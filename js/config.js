@@ -71,9 +71,9 @@ export const RIVALS = ['iron', 'bolt', 'crown'];
 
 // Button timing windows in real seconds: perfect / great / ok
 export const WINDOWS = {
-  easy:   { p: .115, g: .21, o: .34, late: .28, auto: .66, off: 1 },
-  normal: { p: .080, g: .155, o: .27, late: .22, auto: .42, off: 2 },
-  hard:   { p: .045, g: .095, o: .17, late: .13, auto: .20, off: 3 },
+  easy:   { p: .115, g: .21, o: .34, late: .42, auto: .66, off: 1 },
+  normal: { p: .080, g: .155, o: .27, late: .30, auto: .42, off: 2 },
+  hard:   { p: .045, g: .095, o: .17, late: .16, auto: .20, off: 3 },
 };
 // how the rival team's habits change with the chosen difficulty
 export const LEVELS = {

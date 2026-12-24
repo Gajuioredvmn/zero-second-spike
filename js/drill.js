@@ -57,6 +57,7 @@ export class Drill {
     const m = this.m, SB = m.setBeat.bind(m), CH = m.choose.bind(m); this.max = 20; m.serving = 0; m.setBeat = (k, who, ideal, lead, fn, o) => { if (k === 'set') return SB(k, who, ideal, lead, fn, { ...o, alt: false, dump: false, col: 'r' }); m.at(ideal, () => fn('p', 'hit'), k === 'jump' ? 'jump' : 'hit'); return null; }; // the hitters look after themselves
     m.beatDump = () => false; m.canMix = () => false; m.planBlock = () => { m.blk = null; }; m.readyBlock = () => {}; m.wallAhead = () => {}; m.readyDefense = () => {}; m.planDefense = (path, from, spd, soon) => { if (!soon) m.at(path.tDown(BALL_R), () => m.floor(path, 0), 'ball'); };
     m.choose = (g, b) => { if (!m.setPlan || m.setPlan.choice) return; CH(g, 'hit'); const k = m.setPlan.choice, ok = k === this.want && g !== 'a', s = ok ? { p: 3, g: 2, o: 1, b: 0 }[g] ?? 0 : 0; this.combo = s >= 2 ? this.combo + 1 : 0; this.top = Math.max(this.top, this.combo); this.score += s; this.say('set', { s, g, ok, want: this.want, got: k, p: m.setPlan.S }); };
+    { const F = m.fumble.bind(m); m.fumble = pl => { this.combo = 0; this.say('set', { s: 0, g: 'a', ok: false, want: this.want, got: '', p: pl.S }); F(pl); }; }
     m.placeForServe(true); m.ball.held = null; m.state = 'pass'; this.away(); m.emit('newRally', { serving: 0, server: m.server, point: -1 });
   }
   setNext() {
