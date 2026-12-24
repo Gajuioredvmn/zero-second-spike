@@ -1,4 +1,5 @@
 // whole matches with breaks and changes, played through the real buttons: any page error, any wrong number of players? env AWAY SEED N
+await p.evaluate(()=>{ window.__breaks=1; });
 const E=process.env; await p.waitForTimeout(300); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
 for(let k=0;k<+(E.N||2);k++){ const r=await p.evaluate(async([a,seed])=>{ window.__hold=true; dev.save.d.tut=new Proxy({},{get:()=>1,set:()=>true}); dev.save.d.lv='normal'; const f0=JSON.stringify(dev.save.d.form); await dev.startMatch(a,{quick:1,seed}); const g=dev.g,m=g.m,R=dev.renderer,I=dev.input; R.render=()=>{}; let s=seed*77+5; const rnd=()=>(s=(s*1664525+1013904223)>>>0)/4294967296, log={mine:0,theirs:0,changes:0,bad:[]}, BT=[['ace','elegant','lefty','xia','tang'],['quick','tower','han']]; let ask=2+Math.floor(rnd()*3), wait=0;
   for(let f=0;f<60*1500;f++){ const b=m.beat; if(b&&!b.done&&-m.realLeft(b)>=(rnd()-.5)*.12){ I.x=rnd()*2-1; I.y=rnd()*2-1; dev.press(m.colour(b)==='b'?'tip':'hit'); } else if(m.state==='serveWait'&&m.serving===0&&m.t-m.stT>.5) dev.press('hit'); else if(m.state==='point'&&rnd()<.03) dev.press('hit');

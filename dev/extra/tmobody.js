@@ -1,4 +1,5 @@
 // does anybody stand inside anybody else in a time-out? team-mates, the coach and the bench; huddle, change of players, pile of hands, way back. env AWAY N (time-outs) SEED LIST
+await p.evaluate(()=>{ window.__breaks=1; });
 const E=process.env; await p.waitForTimeout(300);
 const r=await p.evaluate(async([a,seed,N])=>{ window.__hold=true; dev.save.d.tut=new Proxy({},{get:()=>1,set:()=>true}); dev.save.d.lv='normal'; dev.save.d.bond={}; await dev.startMatch(a,{quick:1,seed}); const g=dev.g,m=g.m,R=dev.renderer; R.render=()=>{}; m.opt.target=99; m.opt.cap=199;
  const S=[['head',5,5,.105,.10],['chest',2,4,.115,0],['belly',0,2,.115,0]], L=[['arm',7,8,.04,0],['arm',14,15,.04,0],['fore',8,9,.033,0],['fore',15,16,.033,0],['hand',9,10,.03,0],['hand',16,17,.03,0],['thigh',20,21,.07,0],['thigh',24,25,.07,0],['shin',21,22,.05,0],['shin',25,26,.05,0]], Q=L.filter(q=>/arm|fore|hand/.test(q[0]));

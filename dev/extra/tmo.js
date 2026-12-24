@@ -1,4 +1,5 @@
 // a time-out from start to end, seen on the phone. env AWAY SEED SWAP="out:in,out:in" TEAM=0|1 TIMES (s after the call) OUT
+await p.evaluate(()=>{ window.__breaks=1; });
 const E=process.env, OUT=E.OUT||'/tmp/tm', TT=(E.TIMES||'0.5,1.4,2.4,4,6.5,10,13,17').split(',').map(Number); await p.waitForTimeout(300);
 await p.evaluate(async([a,seed,six])=>{ window.__hold=true; dev.save.d.tut=new Proxy({},{get:()=>1,set:()=>true}); dev.save.d.lv='normal'; dev.save.d.bond={}; if(six) dev.save.d.six=six.split(','); await dev.startMatch(a,{quick:1,seed}); const g=dev.g,m=g.m,R=dev.renderer; window.rr=R.render.bind(R); R.render=()=>{}; window.errs=[]; window.tick=()=>{ const b=m.beat; if(b&&!b.done&&-m.realLeft(b)>=0) dev.press(m.colour(b)==='b'?'tip':'hit'); else if(m.state==='serveWait'&&m.serving===0&&m.t-m.stT>1.0) dev.press('hit'); dev.step(1/60); }; },[E.AWAY||'iron',+(E.SEED||5),E.SIX||'']);
 const see=async n=>{ await p.evaluate(()=>{ dev.renderer.render=rr; dev.step(1/4000); dev.renderer.render=()=>{}; }); await p.waitForTimeout(+(E.WAIT||500)); const b=await p.screenshot({type:'jpeg',quality:82,path:`${OUT}${n}.jpg`}); };
