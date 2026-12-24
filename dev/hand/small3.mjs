@@ -1,0 +1,4 @@
+import * as H from '/home/claude/volley/game/js/hand.js'; import { test, shape } from '/tmp/hand/pen.mjs';
+const mx=o=>Math.max(0,...Object.values(o)); const F4=[[-6,8,8],[-5,7,2],[-5,8,-5],[-8,10,-12]];
+for(const lim of [1.0,1.8,2.6]){ let b4=[]; for(let r=34;r<=46;r+=3) for(let d=4;d<=30;d+=2) for(let m=26;m<=58;m+=4) for(let ip=10;ip<=50;ip+=8){ const {g,r:rr,d:dd}=shape({f:F4,t:[r,d,m,ip]}); const o=test(g,rr,dd); const m_=mx(o); if(m_>lim) continue; const gap=H.away(H.place(4,[.0955,-H.thick(4,.0955)[2],0],g[4],rr,dd)); b4.push({t:[r,d,m,ip],m:m_,gap:+(gap*1000).toFixed(1),o}); } b4.sort((p,q)=>p.gap-q.gap); console.log('limit',lim,'n',b4.length); for(const o of b4.slice(0,3)) console.log(JSON.stringify(o)); }
+const {g,r,d}=shape({f:F4,t:[46,8,44,26]}); console.log('old',JSON.stringify(test(g,r,d)),'gap',(H.away(H.place(4,[.0955,-H.thick(4,.0955)[2],0],g[4],r,d))*1000).toFixed(1));

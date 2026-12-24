@@ -13,6 +13,14 @@ npm i three@0.170 playwright                    # 測試用
 node dev/server.mjs /home/claude/volley 8123    # 然後開 http://localhost:8123/game/index.html?dev=1
 ```
 
+`dev/hand/` 和 `dev/extra/` 裡的程式當初分別放在 `/tmp/hand/` 和 `/tmp/` 執行，彼此用這兩個路徑互相引用。要用之前先複製過去：
+
+```bash
+mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ && cp dev/extra/sticks.py dev/extra/firsts.py /tmp/mv/
+```
+
+動作的工具（`tools/mbake.py`、`tools/motion.py`、`tools/mview.py`）不依賴上面的路徑，在儲存庫裡直接跑就可以：`python3 tools/motion.py` 會讀 `meshy/swift/*.bvh`、寫出 `assets/motion.json`（需要 numpy；`mview.py` 另外需要 opencv-python）。
+
 ## 常用檢查
 
 | 指令 | 用途 |
@@ -20,7 +28,11 @@ node dev/server.mjs /home/claude/volley 8123    # 然後開 http://localhost:812
 | `node dev/smoke.mjs` | 整場比賽跑過一遍，看有沒有錯誤 |
 | `node dev/play.mjs <腳本.js> 412 915` | 用無頭瀏覽器開遊戲、停住時鐘，跑一段腳本拍照 |
 | `node dev/play.mjs dev/extra/titlehand.js 412 915` | 標題畫面每個鏡頭＋手部特寫 |
-| `node dev/hand/pen.mjs 0.8` | 33 種手型在真實網格上量手指、拇指、手掌有沒有互相穿過（單位 mm） |
+| `node dev/hand/pen.mjs 0.8` | 37 種手型在真實網格上量手指、拇指、手掌有沒有互相穿過（單位 mm） |
+| `bash dev/extra/run_h.sh dev/extra/fingercheck.js` | 350 張手勢卡：手指對頭、身體、腿、另一隻手臂、另一隻手有沒有穿過（只算持續 0.1 秒以上的） |
+| `LIST="球員|卡片|時間" bash dev/extra/run_h.sh dev/extra/cardshot2.js` | 把某張手勢卡停在某個時間，從四個方向拍手 |
+| `node dev/hand/clasp2.mjs 23 3 warm` | 重新解救球的握法（結果用 `dev/hand/clasp_emit.mjs` 寫進 `js/signs.js`） |
+| `python3 tools/mview.py assets/motion.json - spike@0.1` | 把一段動作畫成火柴人看 |
 | `node dev/hand/solve2.mjs fist,rock` | 重新解會碰在一起的手型 |
 | `python3 tools/motion.py` | 把動作來源檔烘成 `assets/motion.json` |
 
@@ -28,6 +40,16 @@ node dev/server.mjs /home/claude/volley 8123    # 然後開 http://localhost:812
 
 0 hips、1 spine、2 chest、3 upper、4 neck、5 head、6–12 左鎖骨到左手（9 手掌、10/11 手指收合、12 拇指根）、13–19 右邊、20–27 雙腿、28 起頭髮、48/49 前臂中段。
 左邊是本地 +x。我方在 z>0，球網在 z=0。
+
+## 手不穿模
+
+`js/figure.js` 每一格做三件事（都在 `clearArms()` 裡）：
+
+1. 手臂和指尖推到頭、球衣、大腿的外面（`clearHead()`、`outOf()`，用 `swing()` 轉肩或轉肘）。
+2. `handsApart()`：把每隻手看成 20 段圓柱（每根手指三段、拇指三段、手掌四段、手腕一段），算出兩隻手各要移多少，才不會互相穿過、不會穿進另一隻手臂或自己的腿。交叉或交握的手指先整隻手一起找一個方向讓開，再一對一對處理。
+3. 算出來的位移「讓開快、回來慢」地套用，再用 `shift()`（兩節手臂的反向運動）把手腕移過去，手掌朝向不變。
+
+救球時兩手是刻意交握的（`joined > 0.3`），這時跳過第 2、3 步，握法由 `js/anim.js` 的 `clasp()` 直接擺好。
 
 ## 手
 

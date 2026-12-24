@@ -1,0 +1,40 @@
+spike	3.5	01a2a643-66a1-7465-bea6-6273085f3e99	A volleyball player takes three quick approach steps forward, swings both arms back, jumps high off both feet, draws the right arm back behind the head and smashes a ball downward with the right hand at the top of the jump, then lands softly on both feet with bent knees.
+jserve	4.5	01a2a643-6a7a-742b-b76f-78f83f6d821f	A volleyball player throws a ball high up in front with the right hand, runs forward three steps, jumps high and smashes the ball overhead with the right hand at the top of the jump, then lands on both feet and takes two small steps.
+sserve	3.5	01a2a643-6e9e-7193-bf2b-574d49b28a16	A volleyball player stands with the left foot forward, holding a ball in the left hand in front of the chest with the right hand raised beside the head. She tosses the ball up with the left hand, steps forward and hits it overhead with the open right hand, then follows through and stands relaxed.
+set	3.0	01a2a643-7277-751c-a013-24b39fcf2755	A volleyball setter stands with knees bent and both hands raised above the forehead with elbows out to the sides, then pushes a ball straight up with both hands by extending the arms and legs with a small hop, finishing with both arms straight overhead, then lowers the arms.
+pass	3.0	01a2a643-e6f0-72d2-a65d-e8e6d55a1230	A volleyball player stands low with knees bent and feet wide apart, joins both hands together with arms straight in front of the hips, and bumps a ball upward with the forearms by lifting with the legs and shoulders, then returns to a relaxed ready stance.
+dive	4.0	01a2a643-eaa9-7017-a7e9-ef1c5a6c4ec5	A volleyball player sprints two steps forward and dives forward onto the floor with both arms stretched out in front to reach a ball, lands on the chest and slides forward on the stomach, then pushes up with both hands and gets back on the feet.
+block	3.0	01a2a643-eefb-759e-b562-ae6071e0e45f	A volleyball blocker stands with hands at shoulder height, bends the knees, jumps straight up and reaches both arms straight above the head with open hands close together, holds them high, then lands on both feet and bends the knees.
+shuffle	4.0	01a2a643-f286-749f-9d49-7288785b97a4	A person moves sideways to the right with quick shuffle steps, staying low with knees bent and facing forward the whole time, arms held in front.
+spike2	3.0	01a2a646-a2e1-739f-9b51-5ec32a7e1426	a person runs forward, jumps and spikes a volleyball with the right hand
+spike3	3.0	01a2a646-a6b2-77d2-9db2-f46c2f1f4834	a person takes two steps, jumps up high and slams a ball down with the right hand like a dunk
+spike4	3.0	01a2a646-aad7-75ee-88b4-1695febd4a0d	a person jumps and does an overhead smash with the right arm like in badminton, then lands
+jserve2	3.5	01a2a646-af0f-758c-86ab-fa777007aae5	a person tosses a ball up, jumps and hits it with the right hand like a tennis serve
+sserve2	3.0	01a2a646-ecc5-75a1-bd1d-981520a8a2a7	a person serves a volleyball overhand
+sserve3	3.0	01a2a646-f0cf-7677-98b7-cf73bfaf07f7	a person does a tennis serve with the right arm without a racket
+pass2	3.0	01a2a646-f506-72f1-a0e7-5488b066c191	a person bumps a volleyball with both forearms
+pass3	3.0	01a2a646-f8d4-7252-bf25-8c9258c816e2	a person squats slightly with both arms held straight out in front, hands together, then stands up lifting the straight arms
+dive2	4.0	01a2a647-42d8-76df-9166-71230eb57db9	a person dives forward onto the ground to catch a ball, then gets up
+dive3	3.0	01a2a647-46d5-742b-b924-7f4a7def6d54	a person jumps forward and lands flat on their stomach with arms stretched out in front
+block2	3.0	01a2a647-4b4f-766f-a7e8-adc99498958c	a person jumps straight up and raises both arms straight above the head to block a volleyball
+block3	3.0	01a2a647-4ebe-70d0-8351-d913bfbba7e5	a person does a vertical jump reaching as high as possible with both hands
+spike5	3.5	01a2a649-54a1-74e3-b2ca-774fc7ec29b2	a person takes two running steps forward, jumps high and does an overhead smash with the right arm like in badminton, then lands on both feet
+spike6	3.0	01a2a649-5895-7543-96be-b2e138e9b894	a person crouches, leaps up and hits a ball above the head with a big swing of the right arm like a tennis smash, and lands in a low crouch
+jserve3	4.0	01a2a649-5caa-7501-8c8c-7b0503eac743	a person throws a ball up with both hands, takes two running steps, jumps and does an overhead smash with the right arm like in badminton, then lands and walks forward
+sserve4	3.0	01a2a649-60db-707a-9802-7904f2bc0157	a person standing with the left foot forward does an overhand throw with the right arm like throwing a baseball, stepping forward
+sserve5	3.5	01a2a649-a6ed-7288-947c-7b25c9e1b261	a person holds the left arm out in front, lifts it to toss a ball up, pulls the right elbow back behind the head and swings the right hand forward over the head, hitting a ball in front of the face
+setj	3.0	01a2a649-ab02-7336-832d-d5e9f8176f3a	a person jumps straight up and pushes both hands upward above the head at the top of the jump, like pushing a ball up, then lands
+setb	3.0	01a2a649-af01-76b3-aa88-0e865a9c1cb3	a person stands, raises both hands above the forehead, then leans back and pushes both hands up and backward over the head, looking up
+setlow	3.0	01a2a649-b31e-7668-b5f3-5f92f5d453b6	a person squats down low with both hands held above the head, then stands up pushing both hands upward
+stepin	3.0	01a2a649-f833-743b-9ac1-d0fbeef4aaf4	a person steps forward with the right foot into a low lunge with both arms straight out in front, hands together, then lifts the straight arms and steps back
+lunge	3.5	01a2a649-fc2f-707c-a47f-cb4c2f2870b1	a person takes a big step to the left into a deep side lunge, reaching both straight arms down toward the floor on the left side with hands together, then pushes back up to standing
+over2	3.0	01a2a64a-00c1-751c-b169-d0595cd748cd	a person quickly raises both hands in front of the face with palms forward to block a ball, pushing it away, and takes a step back
+ready	4.0	01a2a64a-0476-77c8-a263-b85506735ca3	a person stands in a low athletic stance with feet wide and knees bent, leaning forward with arms hanging in front, shifting weight from foot to foot in place
+blkready	4.0	01a2a64a-4b20-710b-9ec2-cc0d5941e0af	a person stands with knees slightly bent and both hands raised in front of the shoulders, palms forward, bouncing lightly on the toes in place
+run	4.0	01a2a64a-4f17-726a-8540-58ee96b31af4	a person runs forward fast in a straight line
+walk	4.0	01a2a64a-532b-745e-9d48-53370f2d9b45	a person walks forward in a straight line
+skip	4.0	01a2a64a-572e-711d-b733-9408b5ed5e23	a person skips forward happily
+slide	3.0	01a2a64a-9c6f-71f2-abe3-5769ad4df255	a person runs forward and slides on one knee along the floor reaching one arm forward low, then stands up
+roll	3.0	01a2a64a-a081-7416-bfa4-d01a8a564249	a person does a forward shoulder roll on the ground and stands back up
+sit	3.0	01a2a64a-a4c1-774f-9566-3b97cdca56a4	a person stumbles backward and falls down onto their back
+getup	3.0	01a2a64a-a888-7054-a9ef-84ff01958626	a person lying on their back on the ground gets up and stands

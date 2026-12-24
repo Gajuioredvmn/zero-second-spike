@@ -2,39 +2,46 @@
 // t = thumb: its root [toward the fingers, in front of the palm] and its two joints. Where the thumb lies on a finger or meets a finger tip, these numbers were worked out so that it touches and nothing goes through anything.
 import { ARM } from './joy.js';
 const A = [87, 113, -1], B = [84, 113, 0], C = [82, 112, 1], D = [83, 111, 4]; // the four fingers rolled into the palm, side by side
+// The grip for a forearm pass, worked out on the real hands (dev/hand/clasp.mjs): the right hand is a fist, the left hand is wrapped round it, both thumbs lie side by side on top.
+// Seen from the two forearms: x toward the left hand, y up, z along the arms. d: left wrist minus right wrist; F: where the fingers point, P: where the palm looks.
+export const CLASP = { d: [0.0446, 0.0087, -0.0093], L: { F: [0.588, 0.134, 0.798], P: [-0.758, -0.254, 0.601] }, R: { F: [0.099, 0.075, 0.992], P: [0.948, 0.296, -0.117] } };
 export const HANDS = {
-  fist: { f: [A, B, C, D], t: [12, 38, 54, 34] },
+  fist: { f: [A, B, C, D], t: [10, 42, 58, 31] },
   flat: { f: [[-2, 6, -4], [-2, 6, -1], [-2, 7, 2], [0, 9, 5]], t: [24, 8, 6, 4] },
   five: { f: [[-9, 8, 9], [-6, 8, 1], [-6, 9, -7], [-9, 10, -15]], t: [-16, -4, -6, -10] },
   one: { f: [[-5, 7, 0], B, C, D], t: [28, 48, 40, 57] },
   two: { f: [[-6, 8, 10], [-5, 7, -6], C, D], t: [40, 52, 49, 34] },
   duo: { f: [[-5, 7, -3], [-5, 7, 1], C, D], t: [40, 52, 49, 34] },
   three: { f: [[-6, 8, 10], [-5, 7, 0], [-5, 8, -10], [80, 106, 2]], t: [46, 46, 58, 35] },
-  four: { f: [[-6, 8, 8], [-5, 7, 2], [-5, 8, -5], [-8, 10, -12]], t: [46, 8, 44, 26] },
-  rock: { f: [[-7, 8, 5], B, C, [-9, 9, -9]], t: [46, 58, 29, 65] },
+  four: { f: [[-6, 8, 8], [-5, 7, 2], [-5, 8, -5], [-8, 10, -12]], t: [46, 16, 44, 26] },
+  rock: { f: [[-7, 8, 5], B, C, [-9, 9, -9]], t: [46, 60, 35, 56] },
   love: { f: [[-7, 8, 5], B, C, [-9, 9, -9]], t: [-20, -4, -6, -12] },
   shaka: { f: [A, B, C, [-9, 9, -13]], t: [-24, -6, -8, -14] },
   thumb: { f: [A, B, C, D], t: [-22, -2, -4, -14] },
-  pinky: { f: [A, B, C, [-7, 9, -4]], t: [11, 37, 55, 33] },
+  pinky: { f: [A, B, C, [-7, 9, -4]], t: [10, 42, 58, 31] },
   gun: { f: [[-5, 7, 0], B, C, D], t: [-22, -4, -6, -12] },
   gun2: { f: [[-5, 7, -3], [-5, 7, 1], C, D], t: [-22, -4, -6, -12] },
-  ok: { f: [[34, 68, 1], [10, 14, 3], [1, 8, -5], [-4, 6, -13]], t: [35, 40, 17, -17] },
+  ok: { f: [[38, 63, 1], [10, 14, 3], [1, 8, -5], [-4, 6, -13]], t: [34, 45, 22, -22] },
   fheart: { f: [[72, 62, 2], B, C, D], t: [44, 78, 26, 19] },
-  pinch: { f: [[55, 47, 1], [53, 62, 0], [60, 54, -2], [66, 62, -4]], t: [46, 67, 39, -22] },
+  pinch: { f: [[55, 44, 1], [53, 62, 0], [60, 54, -2], [66, 62, -4]], t: [40, 65, 42, -22] },
   claw: { f: [[12, 56, 8], [8, 56, 1], [10, 56, -6], [12, 56, -13]], t: [2, 18, 16, 34] },
-  fox: { f: [[-9, 8, 5], [50, 61, 0], [50, 63, 0], [-11, 9, -9]], t: [46, 63, 44, -22] },
-  snap: { f: [[34, 40, 3], [50, 64, 0], [74, 92, 0], [80, 96, 2]], t: [46, 64, 39, -22] },
+  fox: { f: [[-9, 8, 5], [41, 63, 0], [40, 69, 0], [-11, 9, -9]], t: [42, 49, 41, -22] },
+  snap: { f: [[34, 40, 3], [49, 63, 0], [74, 92, 0], [80, 96, 2]], t: [46, 64, 37, -20] },
   cup: { f: [[24, 22, -4], [26, 22, -1], [28, 24, 2], [30, 26, 5]], t: [16, 24, 8, 12] },
   arch: { f: [[38, 42, -4], [40, 42, -1], [42, 44, 2], [44, 46, 5]], t: [2, 34, 2, -2] },
   lobe: { f: [[50, 50, -4], [50, 50, -1], [52, 52, 2], [54, 54, 5]], t: [10, 62, 2, -8] },
-  cross: { f: [[2, 10, -8], [-8, 8, 7], C, D], t: [40, 52, 49, 34] },
+  cross: { f: [[14, 2, -8], [-16, 38, 7], C, D], t: [40, 52, 49, 34] },
   grip: { f: [[60, 72, 0], [62, 74, 0], [64, 75, 1], [66, 76, 3]], t: [12, 54, 20, 34] },
   hook: { f: [[14, 86, 0], B, C, D], t: [26, 47, 41, 55] }, // nine, the way it is counted here
-  sev: { f: [[66, 42, 1], [64, 54, -1], C, D], t: [39, 80, 54, -22] }, // seven
+  sev: { f: [[59, 41, 1], [57, 59, -1], C, D], t: [46, 76, 44, -22] }, // seven
   axes: { f: [[-7, 8, 3], [84, 6, 0], C, D], t: [-20, -4, -6, -12] }, // thumb, first and middle finger: up, ahead, across
   beak: { f: [[36, 12, -4], [36, 12, -1], [38, 13, 2], [40, 15, 5]], t: [24, 46, 4, 2] },
   ball: { f: [[16, 30, 11], [12, 33, 2], [14, 33, -6], [18, 35, -14]], t: [-8, 14, 4, 12] }, // round a volleyball
   soft: { f: [[10, 16, 2], [16, 20, 0], [20, 24, -1], [24, 28, -3]], t: [12, 14, 8, 14] },
+  cradle: { f: [[8.2, 15.4, 14.2], [6.1, 16.9, 2.6], [7.2, 16.9, -7.8], [9.2, 17.9, -18.1]], t: [10.1, 4.6, -5.6, 3.5] }, // a setter's hand: all finger pads on the ball, the palm off it
+  smash: { f: [[4, 12, 6], [3, 12, 1], [4, 13, -4], [6, 14, -10]], t: [-4, 8, 8, 10] }, // the open, firm hand that hits
+  pfist: { f: [[80.6, 111.6, -1], [73.7, 103.4, 0], [77.5, 92.4, 1], [72.9, 115, 4]], t: [17.5, 7.6, -1.9, 0.7] }, // the fist of a forearm pass: thumb straight along the top
+  pwrap: { f: [[57, 63.6, 0], [66.9, 54, 0], [75.3, 46.3, 0], [66.9, 85.1, 0]], t: [-8.6, 9.1, 34.1, -6.5] }, // the hand that is wrapped round that fist
   small: { f: [[-16, 74, 14], B, C, D], t: [0, 46, 14, 36] }, // one half of a heart made of first fingers and thumbs
 };
 const D2R = Math.PI / 180; for (const k in HANDS) { const h = HANDS[k]; h.g = [...h.f.map(q => q.map(v => v * D2R)), [h.t[2] * D2R, h.t[3] * D2R, 0]]; h.e = [0, h.t[0] * D2R, -h.t[1] * D2R]; }

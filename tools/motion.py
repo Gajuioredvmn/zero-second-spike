@@ -1,118 +1,113 @@
-# Bake the generated motion clips into one compact file the game can play.
-# Every clip ends up on a canonical T-pose skeleton, facing +z, root motion removed,
-# hips height measured in leg lengths, jump height removed (the match logic owns the jump).
-import sys, json, base64, struct, numpy as np
-sys.path.insert(0,'tools'); from motionlib import *
-G=9.81; D2=np.pi/180
-# name: source, [t0,t1], turn (deg), path removal, air [take-off, landing] in source time, marks in source time, out fps, loop seconds of blend
-C={
- 'spike':   dict(src='spike',t=(0,2.35),turn=-40,path=.16,air=(1.02,1.755),m=dict(tk=1.02,arm=1.30,hit=1.515,ld=1.755)),
- 'jserve':  dict(src='jserve',t=(0.10,2.75),turn=0,path=.16,air=(1.47,2.06),m=dict(rel=.80,tk=1.47,arm=1.62,hit=1.785,ld=2.06)),
- 'sserve':  dict(src='sserve',t=(0,2.45),turn=-12,path=.20,m=dict(rel=.76,arm=1.26,hit=1.50)),
- 'set':     dict(src='setball',t=(.45,1.75),turn=14,path=0,ref=1.12,air=(1.09,1.56),m=dict(hit=1.115,up=1.30,ld=1.56)),
- 'pass':    dict(src='pass2',t=(.10,2.05),turn=-3,path=0,ref=1.12,m=dict(low=.95,hit=1.13,up=1.55)),
- 'dive':    dict(src='dive',t=(.70,3.46),turn=-27,path=.10,floor=1,m=dict(go=1.17,hit=1.385,slide=2.0,push=2.62)),
- 'block':   dict(src='block',t=(.45,2.05),turn=1,path=0,ref=1.33,air=(1.095,1.625),m=dict(low=.84,tk=1.095,top=1.35,ld=1.625)),
- 'ready':   dict(src='ready',t=(0,3.96),turn=0,path=0,fps=15,loop=.45),
- 'blkready':dict(src='blkready',t=(0,3.05),turn=0,path=0,fps=15,loop=.45),
- 'shuffle': dict(src='shuffle',t=(.47,1.035),turn=0,path=9,loop=.0,cyc=1),
- 'run':     dict(src='running_glb_url',t=(0.0333,.6667),turn=0,path=9,loop=0,cyc=1,cu=.55),
- 'walk':    dict(src='walking_glb_url',t=(0.0333,1.0667),turn=0,path=9,loop=0,cyc=1,cu=.35),
- 'sad':     dict(src='sad',t=(0,3.95),turn=0,path=0,fps=15),
- 'joy':     dict(src='joy',t=(.25,3.45),turn=0,path=0,fist=.98),
- 'cheer1':  dict(src='cheer1',t=(.1,6.3),turn=0,path=0,fps=20,cu=.75),
- 'cheer2':  dict(src='cheer2',t=(.0333,1.5),turn=0,path=0,cu=.95,loop=.2),
- 'cheer3':  dict(src='cheer3',t=(.35,9.6),turn=0,path=0,fps=20,cu=.7),
- 'cheer4':  dict(src='cheer4',t=(.0333,1.86),turn=0,path=0,cu=.25,loop=.2),
- 'idle1':   dict(src='idle1',t=(.0333,1.86),turn=14,path=0,fps=15,cu=.4,loop=.3),
- 'idle2':   dict(src='idle2',t=(.0333,9.95),turn=0,path=0,fps=12,cu=.35,loop=.5),
- # second set: other ways to do the same job, and livelier players between rallies
- 'slidehit':dict(src='spk2',t=(.95,3.2),turn=-53,path=.16,air=(1.82,2.57),ah=.93,m=dict(tk=1.82,arm=2.16,hit=2.265,ld=2.57)),
- 'stepin':  dict(src='pass',t=(.25,2.55),turn=-4,path=0,ref=.5,m=dict(low=.85,hit=1.15,up=1.55)),
- 'lunge':   dict(src='rcv',t=(1.95,5.1),turn=-28,path=0,ref=2.05,m=dict(go=2.05,low=2.55,hit=3.60,up=4.4)),
- 'over2':   dict(src='rcv',t=(8.4,9.95),turn=36,path=.22,win=1,m=dict(hit=9.43,up=9.62)),
- 'setj':    dict(src='sets',t=(1.45,3.15),turn=14,path=.18,air=(2.31,2.80),m=dict(low=1.9,tk=2.31,hit=2.53,ld=2.80)),
- 'setb':    dict(src='sets',t=(3.05,4.55),turn=-37,path=.25,win=1,m=dict(hit=3.66,up=3.85)),
- 'setlow':  dict(src='sets',t=(6.5,8.45),turn=-30,path=.3,m=dict(low=7.2,hit=7.78,up=8.05)),
- 'slide':   dict(src='slide',t=(0,1.5333),turn=0,path=.10,floor=2,cu=.25,m=dict(go=.12,hit=.42,up=.95)),
- 'roll':    dict(src='roll',t=(0,1.6667),turn=0,path=.10,floor=2,cu=.3,m=dict(go=.05,hit=.27,over=.75,up=1.2)),
- 'sit':     dict(src='fallback',t=(.15,1.6),turn=0,path=.12,floor=2,cu=.2,m=dict(hit=.33,sit=.97)),
- 'getup':   dict(src='getup',t=(.15,1.95),turn=0,path=.12,floor=2,cu=.25,m=dict(up=1.5)),
- 'wag':     dict(src='wag',t=(.4,2.95),turn=0,path=0,fps=20,cu=.15),
- 'thumb':   dict(src='thumb',t=(.4,3.35),turn=0,path=0,fps=20,cu=.9),
- 'muscle':  dict(src='muscle',t=(0,1.9),turn=0,path=0,cu=.98),
- 'hop':     dict(src='hop',t=(.25,2.15),turn=0,path=0,cu=.9),
- 'heart':   dict(src='heart',t=(.3,5.0),turn=0,path=0,fps=20,cu=.35),
- 'rally':   dict(src='rally',t=(.9,6.6),turn=0,path=0,fps=20,cu=.25),
- 'breath':  dict(src='breath',t=(5.25,7.0),turn=0,path=0,ref=6.1,fps=15,cu=.3,loop=.35),
- 'ouch':    dict(src='ouch',t=(.0333,3.7),turn=0,path=0,fps=15,cu=.3,loop=.2),
- 'bounce':  dict(src='bounce',t=(.0333,6.3),turn=0,path=0,fps=20,cu=.7,loop=.25),
- 'skip':    dict(src='skip',t=(0.0,1.4333),turn=0,path=9,loop=0,cyc=1,cu=.35),
- 'excited': dict(src='excited',t=(.4,9.3),turn=0,path=0,fps=20,cu=.85),
-}
-MAIN=[0,1,2,3,4,5,6,7,8,9,13,14,15,16,20,21,22,23,24,25,26,27]
-def gauss(x,s):
-    if s<=0: return x
-    r=int(np.ceil(s*3)); k=np.exp(-.5*(np.arange(-r,r+1)/s)**2); k/=k.sum(); p=np.pad(x,((r,r),(0,0)),'edge') # keep end slope
-    a=2*x[:1]-x[1:r+1][::-1] if len(x)>r else p[:r]; b=2*x[-1:]-x[-r-1:-1][::-1] if len(x)>r else p[-r:]
-    p=np.concatenate([a,x,b]); return np.stack([np.convolve(p[:,i],k,'valid') for i in range(x.shape[1])],1)
-def sl(a,b,t): # nlerp
-    d=(a*b).sum(-1,keepdims=True); b=np.where(d<0,-b,b); return qn(a*(1-t)+b*t)
-def sample(X,i,quat):
-    a=np.clip(np.floor(i).astype(int),0,len(X)-1); b=np.clip(a+1,0,len(X)-1); f=(i-a)
-    f=f.reshape((-1,)+(1,)*(X.ndim-1)); return sl(X[a],X[b],f) if quat else X[a]*(1-f)+X[b]*f
-blob=b''; head={}
-for name,c in C.items():
-    m=load(f"/tmp/mo_{c['src']}.json"); fps0=m['fps']; W=m['W'].copy(); mid=m['mid'].copy(); P=m['P']; leg=m['leg']
-    toe=P[:,[23,27]]; ank=P[:,[22,26]]; fl=np.percentile(toe[:,:,1].min(1),10)
-    if c.get('win'): i0,i1=int(c['t'][0]*fps0),int(c['t'][1]*fps0)+1; fl=np.percentile(toe[i0:i1,:,1].min(1),12)
-    if c.get('floor')==2: # library clips that go to the ground: only lift the body where it would sink in
-        fl=np.percentile(toe.reshape(-1,3)[:,1],4); low=np.min(np.stack([P[:,b,1]-r for b,r in [(9,.035),(16,.035),(8,.04),(15,.04),(21,.05),(25,.05),(0,.105),(2,.10),(3,.11),(5,.075)]]),0)-fl; lift=np.maximum(0,-low); lift=gauss(lift[:,None],1.6)[:,0]; mid[:,1]+=lift; toe=toe+np.array([0,1,0])*lift[:,None,None]
-    elif c.get('floor'): # dive: feet were the reference while running, body must stay above the floor when prone
-        run=int(1.05*fps0); fl=np.percentile(toe[:run,:,1].min(1),20)
-        low=np.min(np.stack([P[:,b,1]-r for b,r in [(9,.045),(16,.045),(8,.045),(15,.045),(21,.055),(25,.055),(0,.115),(2,.115),(3,.13),(5,.06),(23,.02),(27,.02)]]),0)-fl
-        lift=np.maximum(0,-low); lift=gauss(lift[:,None],2.2)[:,0]; mid[:,1]+=lift; toe=toe+np.array([0,1,0])*lift[:,None,None]
-    # hips height above the ankle's standing height, in leg lengths
-    H=(mid[:,1]-fl-(.072 if m['fbx'] else .095))/leg; J=np.zeros(len(H)); tt=np.arange(len(H))/fps0
-    if 'air' in c: a,b=c['air']; u=tt-a; v=G*(b-a)/2; J=np.where((tt>a)&(tt<b),np.maximum(0,v*u-.5*G*u*u) if 'ah' not in c else 4*c['ah']*(u/(b-a))*(1-u/(b-a)),0); H=H-J/leg
-    xz=mid[:,[0,2]]
-    if c['path']==0: ref=xz[int(round(c['ref']*fps0))] if 'ref' in c else xz.mean(0); path=np.broadcast_to(ref,xz.shape)
-    elif c['path']>=9: # cycles: constant speed
-        i0,i1=int(round(c['t'][0]*fps0)),min(len(xz)-1,int(round(c['t'][1]*fps0))); k=np.arange(len(xz))-i0; path=xz[i0]+(xz[i1]-xz[i0])*(k/(i1-i0))[:,None] if name=='shuffle' else np.zeros_like(xz); path=path+(xz-path)[i0:i1].mean(0)
-    else: path=gauss(xz,c['path']*fps0)
-    turn=axis((0,1,0),c['turn']*D2); W=qm(turn[None,None],W); R2=lambda v: np.stack([v[:,0]*np.cos(c['turn']*D2)+v[:,1]*np.sin(c['turn']*D2),-v[:,0]*np.sin(c['turn']*D2)+v[:,1]*np.cos(c['turn']*D2)],1)
-    off=R2(xz-path)/leg; pos=np.stack([off[:,0],H,off[:,1]],1); pth=R2(path-path[0]) # metres travelled by the root, for stride information
-    # foot contacts from the source: low and slow (or moving with the belt in cycles)
-    th=toe[:,:,1]-fl; vel=np.gradient(toe,axis=0)*fps0; sp=np.linalg.norm(vel[:,:,[0,2]],axis=2)
-    if name in('run','walk','skip'): con=th<(.045 if name=='run' else .05); con&=vel[:,:,2]<-.2; bs=-np.median(vel[con][:,2]) if con.any() else 0
-    elif name=='shuffle': rv=vel[:,:,0]-np.gradient(mid[:,0])[:,None]*fps0; con=(th<.022)&(rv<-.7); bs=2.25
-    else: con=(th<.055)&(sp<1.1); bs=0
-    # local rotations
-    L=np.zeros_like(W); L[:,0]=W[:,0]
-    for b in range(1,28): L[:,b]=qm(qc(W[:,PAR[b]]),W[:,b])
-    # wrists: the generator over-bends them, keep a natural range
-    for b in (9,16):
-        q=np.where(L[:,b,3:4]<0,-L[:,b],L[:,b]); an=2*np.arctan2(np.linalg.norm(q[:,:3],axis=1),q[:,3]); lim=np.radians(22); na=np.where(an>lim,lim+np.radians(20)*np.tanh((an-lim)/np.radians(45)),an); ax=q[:,:3]/np.maximum(1e-6,np.linalg.norm(q[:,:3],axis=1,keepdims=True)); L[:,b]=np.concatenate([ax*np.sin(na/2)[:,None],np.cos(na/2)[:,None]],1)
-    # finger curl
-    cur=np.zeros((len(W),4))
-    if m['fbx']:
-        for k,(b,s) in enumerate([(10,1),(11,1),(17,-1),(18,-1)]): d=qr(L[:,b],np.array([s,0,0.])); cur[:,k]=np.clip(np.degrees(np.arctan2(-d[:,1],s*d[:,0])),-25,110)
-        cur=gauss(cur,1.5)
-        if c.get('fist'): cur=np.maximum(cur,c['fist']*78)
-    else: cur[:]=c.get('cu',.35)*78
-    # resample
-    fo=c.get('fps',30); t0,t1=c['t']; n=int(round((t1-t0)*fo))+(0 if c.get('cyc') else 1); ii=(t0+np.arange(n)/fo)*fps0
-    if c.get('cyc'): n=max(12,n); ii=(t0+np.arange(n)*(t1-t0)/n)*fps0; fo=n/(t1-t0)
-    LL=sample(L,ii,True); PP=sample(pos,ii,False); CC=sample(con.astype(float),ii,False)>.5; CU=sample(cur,ii,False); PT=sample(pth,ii,False)
-    if c.get('loop',0)>0: # cross-fade the tail into the head so the loop has no seam
-        k=int(round(c['loop']*fo)); w=(np.arange(k)+1)/(k+1); w=w*w*(3-2*w); N=n-k
-        for i in range(k): LL[N+i]=sl(LL[N+i][None],LL[i][None],w[i])[0]; PP[N+i]=PP[N+i]*(1-w[i])+PP[i]*w[i]; CU[N+i]=CU[N+i]*(1-w[i])+CU[i]*w[i]
-        LL=np.concatenate([LL[k:N],LL[N:]]); PP=np.concatenate([PP[k:N],PP[N:]]); CU=np.concatenate([CU[k:N],CU[N:]]); CC=np.concatenate([CC[k:N],CC[N:]]); PT=PT[k:]; n=len(LL)
-    q=LL[:,MAIN]; q=np.where(q[...,3:4]<0,-q,q); Q=np.round(q[...,:3]*32767).astype('<i2'); PQ=np.round(np.clip(PP,-3.9,3.9)*8192).astype('<i2'); CB=(CC[:,0]*1+CC[:,1]*2).astype('u1'); CUb=np.clip(np.round(CU+30),0,255).astype('u1')
-    raw=Q.tobytes()+PQ.tobytes()+CUb.tobytes()+CB.tobytes(); raw+=b'\0'*((-len(raw))%4)
-    loop=bool(c.get('loop',0)>0 or c.get('cyc')); head[name]=dict(o=len(blob),n=n,fps=round(fo,4),loop=int(loop),m={k:round(v-t0,4) for k,v in c.get('m',{}).items()})
-    if bs: head[name]['v']=round(float(bs),3)
-    if name in('spike','jserve','slidehit','slide','roll'): head[name]['path']=[[round(float(x),2) for x in PT[i]] for i in range(0,n,3)]
-    blob+=raw; print(f"{name:9s} n {n:3d} fps {fo:5.1f} floor {fl:.3f} H {PP[:,1].min():.2f}..{PP[:,1].max():.2f} off {np.abs(PP[:,[0,2]]).max():.2f} contacts L{CC[:,0].mean():.2f} R{CC[:,1].mean():.2f} v {head[name].get('v')} {head[name]['m']}")
-out={'bones':MAIN,'clips':head,'data':base64.b64encode(blob).decode()}
-json.dump(out,open('game/assets/motion.json','w'),separators=(',',':')); print('bytes',len(blob),'json',len(json.dumps(out)))
+# Bake the motion clips into one compact file the game can play: assets/motion.json
+# Sources: Meshy Text to Motion in mode "swift" (meshy/swift/*.bvh). Where one recording does not hold the whole movement, several are put together
+# (an approach run, a jump, the wind-up and whip of an overhand throw), and the hitting arm is aimed at the two moments that matter: cocked, and at the ball.
+# Every clip keeps the clock and the marks the game has always used for it, so the left number of each pair below is that clock, the right one the recording's time.
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from mbake import *
+S = source; M = mirror
+def on(m, pairs): return retime(m, pairs)
+COCK = ((-.80, .22, -.56), (.22, .90, -.38)); TOP = (-.10, .95, .30); PALM = (0, -.35, .94)
+def swing(m, c0, c1, c2, h0, h1, h2, h3, top=TOP):
+    """The hitting arm (right; left-handers are mirrored by the game): cocked from c1 to c2, straight at the ball from h1 to h2."""
+    m = aim(m, 'R', bump(m, c0, c1, c2, h1 - .045), *COCK); return aim(m, 'R', bump(m, h0, h1, h2, h3), top, None, PALM)
+def build():
+    C = {}; throw = M(S('sserve4'))                                   # wind-up .30-.75, whip .83-1.07, follow-through to 1.45
+    # ----- attack: three steps and a jump off both feet -----
+    legs = join(cut(S('spike5'), .5667, 1.4667), cut(S('spike4'), .4667, 1.90), .1333)                               # take-off 1.073, landing 1.543 on its own clock
+    lo = on(legs, [(0, .053), (1.02, 1.073), (1.755, 1.543), (2.35, 2.14)]); th = on(throw, [(0, 0), (.60, .20), (1.02, .45), (1.30, .75), (1.515, 1.07), (1.755, 1.40), (2.35, 1.80)])
+    t = clock(lo); sp = swing(torso(lo, th, ss(1.06, 1.24, t) * (1 - ss(1.74, 2.02, t))), 1.10, 1.28, 1.32, 1.34, 1.515, 1.53, 1.70)
+    C['spike'] = (dict(t=(0, 2.35), path=.16, air=(1.02, 1.755), ah=.27, keeppath=1, m=dict(tk=1.02, arm=1.30, hit=1.515, ld=1.755)), sp)
+    # ----- the same swing out of a running jump off one foot -----
+    lo = on(S('spike5'), [(.95, .683), (1.82, 1.553), (2.57, 2.06), (3.2, 2.69)]); th = on(throw, [(.95, 0), (1.5, .25), (1.82, .45), (2.16, .75), (2.265, 1.07), (2.57, 1.40), (3.2, 1.9)])
+    t = clock(lo); sh = swing(torso(lo, th, ss(1.84, 2.06, t) * (1 - ss(2.56, 2.8, t))), 1.90, 2.13, 2.18, 2.19, 2.265, 2.28, 2.45)
+    C['slidehit'] = (dict(t=(.95, 3.2), path=.16, air=(1.82, 2.57), ah=.31, keeppath=1, m=dict(tk=1.82, arm=2.16, hit=2.265, ld=2.57)), sh)
+    # ----- jump serve: she stands, throws the ball up, two steps, jump -----
+    legs = join(join(cut(S('spike4'), 0, .30), cut(S('spike5'), .9333, 1.4667), .1667), cut(S('spike4'), .4667, 1.90), .1333)   # take-off .873, landing 1.343
+    lo = on(legs, [(.10, 0), (.80, .17), (1.47, .873), (2.06, 1.343), (2.75, 2.033)]); th = on(throw, [(.10, 0), (.80, .20), (1.47, .45), (1.62, .75), (1.785, 1.07), (2.06, 1.40), (2.75, 1.8)])
+    t = clock(lo); js = swing(torso(lo, th, ss(1.38, 1.56, t) * (1 - ss(2.05, 2.30, t))), 1.45, 1.60, 1.64, 1.66, 1.785, 1.80, 1.96)
+    C['jserve'] = (dict(t=(.10, 2.75), path=.16, air=(1.47, 2.06), ah=.27, keeppath=1, m=dict(rel=.80, tk=1.47, arm=1.62, hit=1.785, ld=2.06)), js)
+    # ----- standing serve: the throw itself -----
+    sv = swing(on(throw, [(0, 0), (.76, .40), (1.26, .75), (1.50, 1.07), (2.45, 2.02)]), .95, 1.22, 1.28, 1.30, 1.50, 1.52, 1.70, (-.10, .93, .36))
+    C['sserve'] = (dict(t=(0, 2.45), path=.20, m=dict(rel=.76, arm=1.26, hit=1.50)), sv)
+    # ----- setting -----
+    C['set'] = (dict(t=(.45, 1.75), path=0, ref=1.12, m=dict(hit=1.115, up=1.30, ld=1.56)), on(S('set'), [(.45, .08), (1.115, .75), (1.30, .94), (1.56, 1.17), (1.75, 1.36)]))
+    lo = on(S('setj'), [(1.45, .28), (1.9, .73), (2.31, .97), (2.80, 1.43), (3.15, 1.78)]); up = on(S('setj'), [(1.45, .28), (1.9, .66), (2.31, .86), (2.53, .96), (2.72, 1.13), (2.80, 1.25), (3.15, 1.70)])
+    C['setj'] = (dict(t=(1.45, 3.15), path=.18, air=(2.31, 2.80), m=dict(low=1.9, tk=2.31, hit=2.53, ld=2.80)), compose(lo, up, 1.))
+    C['setb'] = (dict(t=(3.05, 4.55), path=0, ref=3.66, m=dict(hit=3.66, up=3.85)), on(S('setb'), [(3.05, .72), (3.66, 1.33), (3.85, 1.52), (4.55, 2.2)]))
+    lo = on(S('setlow'), [(6.5, .75), (7.2, 1.45), (7.78, 1.90), (8.05, 2.15), (8.45, 2.55)]); up = on(S('set'), [(6.5, .20), (7.2, .55), (7.78, .76), (8.05, .95), (8.45, 1.05)])
+    C['setlow'] = (dict(t=(6.5, 8.45), path=0, ref=7.78, m=dict(low=7.2, hit=7.78, up=8.05)), compose(lo, up, 1.))
+    # ----- passing: down into the knees with straight arms, and up through the ball -----
+    ps = join(cut(S('pass3'), 0, .4667), cut(S('pass3'), 1.60, 2.9), .1)                                           # second part: recording time - 1.2
+    C['pass'] = (dict(t=(.10, 2.05), path=0, ref=1.12, m=dict(low=.95, hit=1.13, up=1.55)), on(ps, [(.10, 0), (.60, .10), (.95, .44), (1.13, .60), (1.55, 1.0), (2.05, 1.5)]))
+    C['stepin'] = (dict(t=(.25, 2.55), path=0, ref=.5, m=dict(low=.85, hit=1.15, up=1.55)), on(M(ps), [(.25, 0), (.85, .40), (1.15, .55), (1.55, .95), (2.55, 1.5)]))
+    C['lunge'] = (dict(t=(1.95, 5.1), path=0, ref=2.05, m=dict(go=2.05, low=2.55, hit=3.60, up=4.4)), on(S('pass3'), [(1.95, .15), (2.05, .22), (2.55, .80), (3.60, 1.15), (4.4, 1.95), (5.1, 2.65)]))
+    C['over2'] = (dict(t=(8.4, 9.95), path=0, ref=9.43, m=dict(hit=9.43, up=9.62)), on(S('over2'), [(8.4, .2), (9.43, 1.23), (9.62, 1.42), (9.95, 1.75)]))
+    # ----- block -----
+    C['block'] = (dict(t=(.45, 2.05), path=0, ref=1.33, air=(1.095, 1.625), m=dict(low=.84, tk=1.095, top=1.35, ld=1.625)), on(S('block2'), [(.45, 1.41), (.84, 1.80), (1.095, 2.03), (1.35, 2.27), (1.625, 2.55), (2.05, 2.97)]))
+    # ----- on the floor -----
+    C['dive'] = (dict(t=(.70, 3.46), path=.10, floor=1, m=dict(go=1.17, hit=1.385, slide=2.0, push=2.62)), on(S('dive3'), [(.70, .37), (1.17, .84), (1.385, 1.055), (2.0, 1.40), (2.62, 1.45), (3.46, .61)]))
+    C['slide'] = (dict(t=(0, 1.5333), path=.10, floor=2, keeppath=1, cu=.25, m=dict(go=.12, hit=.42, up=.95)), on(S('dive3'), [(0, .62), (.12, .74), (.42, 1.06), (.762, 1.38), (.95, 1.20), (1.5333, .62)]))
+    C['roll'] = (dict(t=(0, 1.6667), path=.10, floor=2, keeppath=1, cu=.3, m=dict(go=.05, hit=.27, over=.75, up=1.2)), on(S('roll'), [(0, .55), (.05, .60), (.27, .85), (.75, 1.25), (1.2, 1.85), (1.6667, 2.30)]))
+    C['sit'] = (dict(t=(.15, 1.6), path=.12, floor=2, cu=.2, m=dict(hit=.33, sit=.97)), on(S('sit'), [(.15, .57), (.33, .75), (.97, 1.45), (1.6, 2.1)]))
+    C['getup'] = (dict(t=(.15, 1.95), path=.12, floor=2, cu=.25, m=dict(up=1.5)), on(S('getup'), [(.15, 1.05), (1.5, 2.62), (1.95, 2.95)]))
+    # ----- waiting and moving -----
+    C['ready'] = (dict(t=(.2, 3.9), path=0, fps=15, loop=.45), S('ready'))
+    C['blkready'] = (dict(t=(.3, 3.35), path=0, fps=15, loop=.45), S('blkready'))
+    C['run'] = (dict(t=(2.474, 3.074), path=9, cyc=1, cf=.10, cu=.55), S('run'))
+    C['walk'] = (dict(t=(1.843, 2.843), path=9, cyc=1, cf=.12), S('walk'))
+    C['skip'] = (dict(t=(1.757, 2.690), path=9, cyc=1, cf=.12), S('skip'))
+    C['shuffle'] = (dict(t=(2.0, 3.1), path=9, cyc=1, cf=.12), M(S('shuffle')))
+    return C
+
+# ---------- between the rallies: standing, bouncing, cheering ----------
+# No recording of a cheer was made with "swift": these eighteen are stand-ins put together from what there is. Each keeps the length, the frame rate and the key moments
+# of the clip whose name it carries (the game plays some of them from and to fixed times), but they are plainer than a recorded cheer: see GAPS.md.
+ST = lambda: S('block2')                                             # she simply stands for the first 1.4 s of this recording, then jumps: knees 1.80, off 2.07, top 2.27, down 2.53
+def stand(T, a=.10, b=1.30): return on(ST(), [(0, a), (T / 2, b), (T, a)])            # forth and back, slowly: breathing
+def bob(T, per, deep=1.68, top=1.45):                                # the knees give and stretch (the first part of the crouch), again and again
+    P = []; t = 0
+    while t < T - 1e-6: P += [(t, top), (min(T, t + per / 2), deep)]; t += per
+    return on(ST(), P + [(T + 1e-3, top)] if P[-1][0] < T else P)
+def piece(src, pairs): m = on(S(src) if isinstance(src, str) else src, pairs); return m
+def seq(parts, fade=.28):
+    m = parts[0]
+    for q in parts[1:]: m = join(m, q, fade)
+    return m
+def jump2(lead, low, off, top, down, end):                           # the block jump on a new clock (seconds from the start of the piece)
+    return on(ST(), [(0, 1.80 - min(lead, .45) / .45 * .45), (low, 1.80), (off, 2.07), (top, 2.27), (down, 2.53), (end, 2.97)])
+def both(m, g, upper, fore=None, hand=None):                         # the same for both arms (the left one mirrored)
+    mx = lambda v: None if v is None else (-v[0], v[1], v[2]); m = aim(m, 'R', g, upper, fore, hand); return aim(m, 'L', g, mx(upper), mx(fore), mx(hand))
+FISTS = ((-.28, -.80, .42), (.12, .80, .58)); VEE = ((-.56, .80, .12), None); UP1 = ((-.13, .98, .12), None); BICEPS = ((-.97, .16, .02), (.28, .95, .08))
+REST = ((-.17, -.98, .05), (-.06, -.97, .22)); KNEES = ((-.10, -.97, .22), (-.05, -.99, .10)); RING = ((-.50, .86, .06), (.55, .83, .06)); FWD = ((-.14, .06, .98), None); WAG = ((-.30, -.52, .78), (.06, .90, .42)); HEAD = ((-.62, .70, .32), (.70, .56, -.36))
+def emotes():
+    C = {}
+    def put(name, D, m, fps=30, **k): C[name] = (dict(t=(0, D), path=0, fps=fps, **k), m)
+    put('idle2', 9.9167, stand(9.9167 + .1), 12, cu=.35, loop=.5)
+    put('idle1', 1.8267, on(S('setj'), [(0, .02), (.9133, .45), (1.9, .02)]), 15, cu=.4, loop=.3)
+    m = on(S('ready'), [(0, .60), (.875, 1.30), (1.8, .60)]); put('breath', 1.75, both(m, np.ones(m['n']), *KNEES, (0, 0, -1)), 15, cu=.3, loop=.35)                # bent over, hands on her knees
+    put('bounce', 6.2667, bob(6.4, 1.0444, 1.66), 20, cu=.7, loop=.25)
+    m = bob(1.6, .7333, 1.72); t = clock(m); put('cheer2', 1.4667, both(m, .78 + .22 * np.cos(t * 2 * np.pi / .7333), *FISTS), 30, cu=.95, loop=.2)
+    m = on(ST(), [(0, 1.62), (.28, 1.80), (.52, 2.07), (.74, 2.27), (.96, 2.53), (1.9, 2.97)]); put('cheer4', 1.8267, both(m, bump(m, 1.02, 1.42, 9, 9.1), *REST), 30, cu=.25, loop=.2)   # the arms of a block stay up after the landing: here they come down again
+    m = on(ST(), [(0, 1.35), (.45, 1.80), (.72, 2.07), (.90, 2.27), (1.10, 2.53), (1.5, 2.90), (1.9, 2.97)]); put('hop', 1.9, both(m, bump(m, 1.14, 1.50, 9, 9.1), *REST), 30, cu=.9, air=(.72, 1.10), ah=.07)
+    m = on(ST(), [(0, 1.25), (.55, 1.80), (1.55, 1.86), (1.97, 2.07), (2.16, 2.27), (2.42, 2.53), (3.2, 2.97)]); put('joy', 3.2, both(m, bump(m, .20, .55, 1.62, 1.92), *FISTS), 30, fist=.98)
+    # arms up and a jump, arms up again, a second jump with one arm
+    m = seq([bob(1.1, 1.1, 1.62), jump2(.3, .30, .56, .78, 1.02, 1.5), bob(2.0, 1.0, 1.64), on(S('block3'), [(0, .25), (.30, .57), (.58, .87), (.80, 1.07), (1.04, 1.33), (1.9, 2.2)])], .3); t = clock(m)
+    put('cheer1', 6.2, both(m, bump(m, .25, .75, 1.05, 1.3) + bump(m, 2.75, 3.15, 4.2, 4.55), *VEE), 20, cu=.75)
+    # four jumps, each with other arms
+    m = seq([stand(1.5, .2, .9), jump2(.3, .28, .54, .76, 1.0, 1.6), on(S('spike4'), [(0, .15), (.35, .50), (.62, .80), (.80, .97), (1.0, 1.17), (1.7, 1.9)]), jump2(.3, .28, .54, .76, 1.0, 1.6), on(S('block3'), [(0, .25), (.30, .57), (.58, .87), (.80, 1.07), (1.04, 1.33), (1.7, 2.1)]), jump2(.3, .28, .54, .76, 1.0, 1.7), stand(1.3, .3, .8)], .3)
+    put('cheer3', 9.25, m, 20, cu=.7)
+    # fists, a jump, then one arm straight up from 3.4 to 4.5 (she calls for the ball with exactly that part), a jump with the other arm, and down
+    m = seq([bob(1.4, .7, 1.66), jump2(.3, .28, .54, .76, 1.0, 1.45), bob(2.9, .9667, 1.60), on(S('block3'), [(0, .25), (.30, .57), (.58, .87), (.80, 1.07), (1.04, 1.33), (1.8, 2.2)]), bob(2.3, 1.15, 1.60)], .3); t = clock(m)
+    m = both(m, bump(m, .10, .40, 1.15, 1.45), *FISTS); put('excited', 8.9, aim(m, 'R', bump(m, 3.10, 3.42, 4.50, 4.90), *UP1, (0, 0, 1)), 20, cu=.85)
+    m = bob(5.9, .9833, 1.60); m = both(m, bump(m, 1.0, 1.3, 2.9, 3.3) * (.8 + .2 * np.cos(clock(m) * 2 * np.pi / .49)), *FISTS); put('rally', 5.7, both(m, bump(m, 3.45, 3.84, 4.85, 5.3), *VEE), 20, cu=.25)
+    m = stand(4.8); put('heart', 4.7, both(m, bump(m, .35, .80, 4.0, 4.45), *RING, (0, -1, .2)), 20, cu=.35)
+    m = on(ST(), [(0, 1.30), (.45, 1.52), (1.5, 1.50), (1.9, 1.32)]); put('muscle', 1.9, both(m, bump(m, .22, .62, 1.46, 1.82), *BICEPS, (0, 0, -1)), 30, cu=.98)
+    m = stand(3.0); put('thumb', 2.95, aim(m, 'R', bump(m, .30, .62, 2.25, 2.7), *FWD, (1, 0, 0)), 20, cu=.9)
+    m = stand(2.6); put('wag', 2.55, aim(m, 'R', bump(m, .22, .5, 2.0, 2.35), *WAG, (0, 0, 1)), 20, cu=.15)
+    m = stand(3.8, .1, .9); put('ouch', 3.6667, both(m, np.ones(m['n']), *HEAD, (0, -1, 0)), 15, cu=.3, loop=.2)
+    m = seq([on(ST(), [(0, .2), (.5, .6)]), on(S('ready'), [(0, .5), (3.0, 2.6)]), on(ST(), [(0, .6), (1.2, 1.3)])], .42); put('sad', 3.95, both(m, bump(m, .25, .7, 2.85, 3.3), *KNEES, (0, 0, -1)), 15)
+    return C
+if __name__ == '__main__':
+    # usage: motion.py [out.json]   (default: assets/motion.json of the game)
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(GAME, 'assets', 'motion.json'); clips = {}; C = build(); C.update(emotes())
+    for k, (c, src) in C.items(): raw, head, info = bake(k, c, src); clips[k] = (raw, head); print(info)
+    print('bytes', write(clips, out), 'clips', len(clips))

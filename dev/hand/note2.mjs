@@ -1,0 +1,1 @@
+import { cost, unpack } from '/tmp/hand/clasp2.mjs'; import fs from 'fs'; let v=JSON.parse(fs.readFileSync(process.argv[2])).v; if(v.length===25) v=[...v,87,113,84,113,82,112,83,111]; const n={}; const t0=Date.now(); const c=cost(v,n); console.log('cost',c.toFixed(2),(Date.now()-t0)+'ms',JSON.stringify(n));

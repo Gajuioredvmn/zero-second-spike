@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { loadFace, Face, PT } from './face.js';
 import { grow } from './locks.js';
-import { GLSL as BEND, TINT, graft, root, LAST, feel } from './hand.js';
+import { GLSL as BEND, TINT, graft, root, LAST, feel, FI, TH } from './hand.js';
 THREE.ColorManagement.enabled = false; // colours are authored and shown as plain sRGB values
 
 // the skin of the wrist follows the hand little by little, not all at once, and the thumb pulls only at its own base
@@ -184,6 +184,20 @@ function keepOut(p, a, b, R, X, flat) {
 }
 const Q = () => new THREE.Quaternion(), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const tG = V(), tX = V(), tY = V(), t1 = V(), t2 = V(), t3 = V(), t4 = V(), t5 = V(), t6 = V(), qa = Q(), qb = Q(), qc = Q(), qd = Q();
+// The pieces a hand is made of, for telling whether two hands (or a hand and the other arm) go into each other: every finger is three round pieces (knuckle, second joint, third joint, tip),
+// the thumb three, the palm four along the bones that lead to the knuckles, and one at the wrist. Knuckles and the root of the thumb never move in the hand's own frame (a left hand, metres from the wrist).
+const W0 = [.562, 1.382, .002], KN = FI.map(f => [f.k[0] - W0[0], f.k[1] - W0[1], f.k[2] - W0[2]]), TC = [TH.c[0] - W0[0], TH.c[1] - W0[1], TH.c[2] - W0[2]], NSEG = 20, sA = V(), sB = V(), sR = V(), sU = V(), sM = V();
+// the two points where two pieces come nearest to each other (written into c1, c2), and how far apart those are
+function segseg(p1, q1, p2, q2, c1, c2) {
+  sA.subVectors(q1, p1); sB.subVectors(q2, p2); sR.subVectors(p1, p2); const a = sA.dot(sA), e = sB.dot(sB), f = sB.dot(sR); let s = 0, u = 0;
+  if (a < 1e-12 && e < 1e-12) { /* two points */ } else if (a < 1e-12) u = clampN(f / e, 0, 1); else { const c = sA.dot(sR); if (e < 1e-12) s = clampN(-c / a, 0, 1); else { const b = sA.dot(sB), den = a * e - b * b; s = den > 1e-12 ? clampN((b * f - c * e) / den, 0, 1) : 0; u = (b * s + f) / e; if (u < 0) { u = 0; s = clampN(-c / a, 0, 1); } else if (u > 1) { u = 1; s = clampN((b - c) / a, 0, 1); } } }
+  c1.copy(p1).addScaledVector(sA, s); c2.copy(p2).addScaledVector(sB, u); return c1.distanceTo(c2);
+}
+// how far piece A (a0-a1) has to travel along n until it is rho away from piece B: found by trying (two pieces that lie along each other stay in touch for a long way)
+const fA = V(), fB = V(), fC = V(), fD = V(), fE = V(), fF = V();
+function freeAt(a0, a1, b0, b1, rho, n, t0) {
+  const at = t => segseg(fA.copy(a0).addScaledVector(n, t), fB.copy(a1).addScaledVector(n, t), b0, b1, fC, fD) - rho; let lo = 0, hi = Math.max(t0, .002); for (let k = 0; k < 7 && at(hi) < 0; k++) { lo = hi; hi *= 1.7; } if (at(hi) < 0) return hi * 2; for (let k = 0; k < 5; k++) { const m = (lo + hi) * .5; if (at(m) < 0) lo = m; else hi = m; } return hi;
+}
 
 const TAU2 = Math.PI * 2;
 const zTurn = q => { const a = 2 * Math.atan2(q.z, q.w); return a > Math.PI ? a - TAU2 : a < -Math.PI ? a + TAU2 : a; }; // how far something is turned around its z axis
@@ -252,6 +266,10 @@ export class Character {
     for (const a of [20, 24]) { const P = this.wp[a], E = this.wp[a + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = (.090 - .036 * u + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
     return o.lengthSq() > 1e-8;
   }
+  outOfLeg(p, r, o) { // the same for a finger and her own legs: thigh and shin, the knee included (a hand on a knee lies on it)
+    const s = this.scale; o.set(0, 0, 0); for (const a of [20, 24]) for (let w = 0; w < 2; w++) { const P = this.wp[a + w], E = this.wp[a + w + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), w ? 0 : .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = ((w ? .054 - .014 * u : .090 - .036 * u) + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
+    return o.lengthSq() > 1e-8;
+  }
   swing(j, n, p, d) { // turns the bones j..n around joint j so that point p moves by d
     const S = this.wp[j]; t1.copy(p).sub(S); const l = t1.length(); if (l < .02) return; t2.copy(t1).cross(d); const c = t2.length(); if (c < 1e-7) return; qa.setFromAxisAngle(t2.divideScalar(c), Math.min(.6, Math.atan2(c / l, l + t1.dot(d) / l))); for (let b = j; b <= n; b++) { this.wq[b].premultiply(qa); if (b > j) this.wp[b].sub(S).applyQuaternion(qa).add(S); }
   }
@@ -276,11 +294,46 @@ export class Character {
   clearOther(c) {
     if (Math.abs(this.root.y - c.root.y) > 1.2) return; for (const a of [7, 14]) { const n = a + 5, sd = a === 7 ? 1 : -1; for (let it = 0; it < 3; it++) { let hit = false; for (const [b, x, r] of NEAR) { const p = tY.set(x * sd * this.scale, 0, 0).applyQuaternion(this.wq[a + b]).add(this.wp[a + b]); let on = c.outOfHead(p, r, tX); if (!on) on = c.outOf(p, r, tX) && tX.y * 0 === 0; if (!on || tX.lengthSq() < 4e-6) continue; hit = true; const o = tG.copy(tX); if (b < 1 || it === 0) this.swing(a, n, p, o); else { this.swing(a + 1, n, p, o.multiplyScalar(.6)); p.set(x * sd * this.scale, 0, 0).applyQuaternion(this.wq[a + b]).add(this.wp[a + b]); this.swing(a, n, p, o); } } if (!hit) break; } }
   }
-  // two hands that meet touch each other, they do not go into each other
-  clearHands() {
-    if (this.joined > .3) return; /* a pass: one hand lies in the other on purpose */ if (this.wp[9].distanceToSquared(this.wp[16]) > .07 * this.scale * this.scale) return; const M = PALM.length + 11, L = this.hp = this.hp || [0, 1].map(() => Array.from({ length: M }, () => V())), R_ = (k, i) => i < PALM.length ? PALM[i][3] : this.pts[k][i - PALM.length][3], s = this.scale;
-    for (let it = 0; it < 7; it++) { for (const k of [0, 1]) for (let i = 0; i < M; i++) { const f = i < PALM.length ? null : this.pts[k][i - PALM.length], p = f || PALM[i], x = f ? f[0] : p[1]; L[k][i].set((k ? -x : x) * s, f ? f[1] * s : 0, p[2] * s).applyQuaternion(this.wq[k ? 16 : 9]).add(this.wp[k ? 16 : 9]); } let best = .002, I = -1, K = 0; for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) { const d = (R_(0, i) + R_(1, j)) * s - L[0][i].distanceTo(L[1][j]); if (d > best) { best = d; I = i; K = j; } } if (I < 0) return;
-      const o = tX.copy(L[0][I]).sub(L[1][K]); if (o.lengthSq() < 1e-8) o.set(1, 0, 0).applyQuaternion(this.wq[3]); o.setLength(best * .5); const q = tG.copy(o).negate(); this.swing(7, 12, L[0][I], o); this.swing(14, 19, L[1][K], q); }
+  // where the twenty pieces of hand k (0 left, 1 right) are at this moment: 0-3 knuckle to second joint, 4-7 on to the third joint, 8-11 on to the tip, 12-14 thumb, 15-18 palm, 19 wrist
+  handPieces(k) {
+    const H = this.hs = this.hs || [0, 1].map(() => ({ a: Array.from({ length: NSEG }, () => V()), b: Array.from({ length: NSEG }, () => V()), r: new Float32Array(NSEG) })), o = H[k], F = this.pts[k], s = this.scale, h = k ? 16 : 9, q = this.wq[h], P = this.wp[h], sx = k ? -1 : 1, put = (v, x, y, z) => v.set(x * sx * s, y * s, z * s).applyQuaternion(q).add(P);
+    for (let i = 0; i < 4; i++) { const f = FI[i], K = KN[i], J = F[i * 2], T = F[i * 2 + 1], A = o.a[i], B = o.b[i], D = o.b[4 + i], E = o.b[8 + i]; put(A, K[0], K[1], K[2]); put(B, J[0], J[1], J[2]); put(E, T[0], T[1], T[2]); o.r[i] = (f.r[0] + f.r[1]) * .5 * s; o.r[4 + i] = (f.r[1] + f.r[2]) * .5 * s; o.r[8 + i] = (f.r[2] + f.r[3]) * .5 * s;
+      // the third joint lies where the two last bones of known length meet, on the outer side of the bend
+      const a = (f.L[1] - f.L[0]) * s, b = (f.L[2] - .006 - f.L[1]) * s, d = B.distanceTo(E); sU.subVectors(E, B); if (d > 1e-6) sU.divideScalar(d); if (d >= a + b - 1e-6) D.copy(B).addScaledVector(sU, a * d / (a + b)); else { const x = (a * a - b * b + d * d) / (2 * (d || 1e-6)), hh = Math.sqrt(Math.max(0, a * a - x * x)); sM.subVectors(B, A); sM.addScaledVector(sU, -sM.dot(sU)); const l = sM.length(); D.copy(B).addScaledVector(sU, x); if (l > 1e-6) D.addScaledVector(sM, hh / l); }
+      o.a[4 + i].copy(B); o.a[8 + i].copy(D); put(o.a[15 + i], .024, K[1] * .4, K[2] * .6); o.b[15 + i].copy(A); o.r[15 + i] = .0105 * s; }
+    put(o.a[12], TC[0], TC[1], TC[2]); put(o.b[12], F[8][0], F[8][1], F[8][2]); o.r[12] = .0105 * s; o.a[13].copy(o.b[12]); put(o.b[13], F[9][0], F[9][1], F[9][2]); o.r[13] = F[8][3] * s; o.a[14].copy(o.b[13]); put(o.b[14], F[10][0], F[10][1], F[10][2]); o.r[14] = F[10][3] * s; put(o.a[19], .012, 0, 0); o.b[19].copy(o.a[19]); o.r[19] = .0155 * s; return o;
+  }
+  // Two hands that meet touch each other, and a hand on the other arm lies on it: nothing goes into anything.
+  // The pass works on where the two hands would have to be moved to (o[0] left, o[1] right; the hands keep the way they point), nothing is turned until the end:
+  // 1. each hand against the other forearm and upper arm: only the hand gives way, the arm it touches stays;
+  // 2. the two hands as wholes: fingers that are laced or lie across each other cannot be freed pair by pair (what frees one pair pushes the next one in), so one direction is looked
+  //    for along which the smallest move frees all of them at once: over the back of either hand, straight apart, or back along the fingers;
+  // 3. what is left, pair by pair (each hand gives half).
+  handsApart(o) {
+    const s = this.scale, TH_ = .0015 * s, A = fE, B = fF, rel = t3; o[0].set(0, 0, 0); o[1].set(0, 0, 0); if (this.joined > .3) return; // a pass: one hand lies in the other on purpose, fitted finger by finger
+    const near = this.wp[10].distanceToSquared(this.wp[17]) < .0625 * s * s, /* nothing of a hand is farther than 12.3 cm from the middle of its knuckles */ onArm = [0, 1].map(k => { const ob = k ? 7 : 14, hw = this.wp[k ? 17 : 10]; return segseg(hw, hw, this.wp[ob], this.wp[ob + 1], t5, t6) < .165 * s || segseg(hw, hw, this.wp[ob + 1], this.wp[ob + 2], t5, t6) < .165 * s; }); const onLeg = [0, 1].map(k => { const hw = this.wp[k ? 16 : 9]; for (const a of [20, 24]) if (segseg(hw, hw, this.wp[a], this.wp[a + 1], t5, t6) < .125 * s || segseg(hw, hw, this.wp[a + 1], this.wp[a + 2], t5, t6) < .115 * s) return true; return false; }); /* a hand that lies on a leg; arms that simply hang beside the thighs are kept clear by the pass before this one */ if (!near && !onArm[0] && !onArm[1] && !onLeg[0] && !onLeg[1]) { this.hq = -1; return; }
+    const P = [this.handPieces(0), this.handPieces(1)], L = P[0], R = P[1];
+    const C = this.hc = this.hc || [V(), V(), V(), V(), V(), V(), V(), V()], T = this.ht = this.ht || new Float32Array(8); C[0].set(0, 1, 0).applyQuaternion(this.wq[9]); C[1].copy(C[0]).negate(); C[2].set(0, -1, 0).applyQuaternion(this.wq[16]); C[3].copy(C[2]).negate(); C[4].subVectors(this.wp[9], this.wp[16]).normalize(); C[5].subVectors(this.wp[9], this.wp[10]).normalize(); C[6].subVectors(this.wp[17], this.wp[16]).normalize(); C[7].set(0, 0, 1).applyQuaternion(this.wq[3]);
+    for (let round = 0; round < 3; round++) { let any = false;
+      for (const k of [0, 1]) { if (!onArm[k]) continue; const ob = k ? 7 : 14, S_ = this.wp[ob], E_ = this.wp[ob + 1], H_ = this.wp[ob + 2], Q_ = P[k];
+        for (let it = 0; it < 6; it++) { let best = TH_, I = -1; for (let i = 0; i < NSEG; i++) for (let w = 0; w < 2; w++) { const A_ = w ? E_ : S_, B_ = w ? H_ : E_, dist = segseg(A.copy(Q_.a[i]).add(o[k]), B.copy(Q_.b[i]).add(o[k]), A_, B_, t5, t6), u = t6.distanceTo(A_) / (B_.distanceTo(A_) || 1); if (w && u > .93) continue; /* her own two wrists side by side are the hands' business */ const d = Q_.r[i] + (w ? .0305 - .0075 * u : .036 - .004 * u) * s - dist; if (d > best && dist > 1e-5) { best = d; I = i; tX.copy(t5).sub(t6); } } if (I < 0) break; o[k].addScaledVector(tX.normalize(), best + .0002); any = true; } }
+      if (near) {
+        for (let g = 0; g < 4; g++) { T.fill(0); let n = 0; rel.subVectors(o[0], o[1]);
+          for (let i = 0; i < NSEG; i++) { A.copy(L.a[i]).add(rel); B.copy(L.b[i]).add(rel); for (let j = 0; j < NSEG; j++) { const rho = L.r[i] + R.r[j], dist = segseg(A, B, R.a[j], R.b[j], t5, t6); if (rho - dist <= TH_) continue; n++; t4.subVectors(t5, t6); const c2 = dist * dist; for (let q = 0; q < 8; q++) { const b = t4.dot(C[q]), t = freeAt(A, B, R.a[j], R.b[j], rho, C[q], -b + Math.sqrt(Math.max(0, rho * rho - c2 + b * b))); if (t > T[q]) T[q] = t; } } }
+          if (n < 2) { if (!n && !g && !round) this.hq = -1; break; } let q = 0; for (let k = 1; k < 8; k++) if (T[k] < T[q]) q = k; if (this.hq >= 0 && T[this.hq] < T[q] * 1.3 + .002 * s) q = this.hq; /* stays with the side it chose while that is not clearly worse */ this.hq = q; const t = Math.min(T[q], .08 * s) * .5 + .0001; o[0].addScaledVector(C[q], t); o[1].addScaledVector(C[q], -t); any = true; }
+        for (let it = 0; it < 10; it++) { let best = TH_, I = -1, K = -1; rel.subVectors(o[0], o[1]); for (let i = 0; i < NSEG; i++) { A.copy(L.a[i]).add(rel); B.copy(L.b[i]).add(rel); for (let j = 0; j < NSEG; j++) { const d = L.r[i] + R.r[j] - segseg(A, B, R.a[j], R.b[j], t5, t6); if (d > best) { best = d; I = i; K = j; } } } if (I < 0) break;
+          A.copy(L.a[I]).add(rel); B.copy(L.b[I]).add(rel); const dist = segseg(A, B, R.a[K], R.b[K], t5, t6), d = tX.copy(t5).sub(t6); let both = true;
+          if (dist < .0025 * s) { d.subVectors(L.b[I], L.a[I]).cross(tY.subVectors(R.b[K], R.a[K])); if (d.lengthSq() < 1e-10) d.copy(C[0]); if (d.dot(C[0]) < 0) d.negate(); both = false; } /* the two pieces run right through each other, there is no nearer side: the left hand leaves over its own back, and it alone moves */
+          d.setLength(best * (both ? .5 : 1) + .0001); o[0].add(d); if (both) o[1].sub(d); any = true; } }
+      if (!any && !onLeg[0] && !onLeg[1]) break; // nothing had to move: the hands are where the earlier passes left them, clear of shirt and head
+      let back = false; for (const k of [0, 1]) { const Q_ = P[k], gave = o[k].lengthSq() > 1e-10; if (!gave && !onLeg[k]) continue; for (const i of [8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3, 14, 13, 19]) { const r = Q_.r[i] / s; A.copy(Q_.b[i]).add(o[k]); if (onLeg[k] && this.outOfLeg(A, r, tX)) { o[k].add(tX); A.add(tX); back = true; } if (!gave) continue; if (this.outOf(A, r, tX)) { o[k].add(tX); A.add(tX); back = true; } if (this.outOfHead(A, r, tX)) { o[k].add(tX); back = true; } } } // what gave way must not end up in her shirt or her head, and a hand on a leg lies on it
+      if (!back) break; }
+  }
+  // moves the wrist of an arm (7 left, 14 right) by d: the elbow opens or folds in the plane it is in, the hand keeps the way it points
+  shift(a, d) {
+    const S = this.wp[a], E = this.wp[a + 1], H = this.wp[a + 2], l1 = E.distanceTo(S), l2 = H.distanceTo(E), n = fA.copy(H).add(d).sub(S); let L = n.length(); if (L < 1e-6) return; n.divideScalar(L); L = clampN(L, Math.abs(l1 - l2) + .02, (l1 + l2) * .9985);
+    const pl = fB.copy(E).sub(S); pl.addScaledVector(n, -pl.dot(n)); if (pl.lengthSq() < 1e-8) { pl.set(0, -1, 0); pl.addScaledVector(n, -pl.dot(n)); } pl.normalize(); const ca = clampN((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1), sa = Math.sqrt(1 - ca * ca), nE = fC.copy(S).addScaledVector(n, ca * l1).addScaledVector(pl, sa * l1), nH = fD.copy(S).addScaledVector(n, L);
+    qa.setFromUnitVectors(fE.copy(E).sub(S).normalize(), fF.copy(nE).sub(S).normalize()); this.wq[a].premultiply(qa); fE.copy(H).sub(E).normalize(); qa.setFromUnitVectors(fE, fF.copy(nH).sub(nE).normalize()); this.wq[a + 1].premultiply(qa); fE.copy(nH).sub(H); E.copy(nE); for (let b = a + 2; b <= a + 5; b++) this.wp[b].add(fE);
   }
   clearArms() {
     this.curl(); for (const k of [0, 1]) feel(this.u.uFg.value, k * 5, this.bind[9], this.pts[k]);
@@ -289,7 +342,10 @@ export class Character {
       for (let i = 0; i < 2; i++) { for (const [u, r] of [[1, .036], [.72, .038]]) { p.copy(S).lerp(E, u); if (this.outOf(p, r, o)) this.swing(a, n, p, o); }
         for (const [u, r] of ARM_) { if (u > 1) p.copy(H).lerp(F, .8); else p.copy(E).lerp(H, u); if (this.outOf(p, r, o)) this.swing(a + 1, n, p, o); }
         for (const k of TIPS) { const f = this.pts[a === 7 ? 0 : 1][k]; p.set(f[0] * (a === 7 ? 1 : -1) * this.scale, f[1] * this.scale, f[2] * this.scale).applyQuaternion(this.wq[a + 2]).add(this.wp[a + 2]); if (this.outOf(p, f[3], o)) this.swing(a + 1, n, p, o); } } }
-    this.clearHands();
+    // Hands against the other arm and against each other. What each hand has to give comes quickly and goes slowly, so that a pose which needs a little more in one frame
+    // and a little less in the next does not tremble, and a hand that is let go does not snap back.
+    const O = this.ho = this.ho || [V(), V()], SM = this.hsm = this.hsm || [V(), V()], HB = this.hbp = this.hbp || [V().copy(this.wp[9]), V().copy(this.wp[16])], dtc = Math.max(this.dtc || 0, 1e-4), aDn = 1 - Math.exp(-dtc / .12); this.handsApart(O);
+    for (const k of [0, 1]) { const S_ = SM[k], need = O[k], hw = this.wp[k ? 16 : 9], sp = HB[k].distanceTo(hw) / dtc, aUp = 1 - Math.exp(-dtc / (.032 - .020 * clampN((sp - .10) / .50, 0, 1))); HB[k].copy(hw); /* a hand that arrives fast is met at once; one that is held still is moved calmly, or the push itself would make it restless */ if (this.dtc > 0) S_.lerp(need, need.lengthSq() > S_.dot(need) + 1e-9 ? aUp : aDn); else if (need.lengthSq() > S_.dot(need)) S_.copy(need); /* more is needed that way, or it is needed another way: at once; less of the same: slowly */ if (S_.lengthSq() < 2.5e-9) { S_.set(0, 0, 0); continue; } this.shift(k ? 14 : 7, S_); }
   }
 
   // Fringe, side locks and loose hair: each bundle is a damped spring around the place where the head carries it. It is late when she starts, swings on when she stops,
@@ -311,7 +367,7 @@ export class Character {
   // Hair and jersey hem follow with their own inertia. A ponytail has weight: it hangs, it rides along with most of the head's travel, is late for the rest, and comes to
   // rest by itself. Every joint has a bending limit, so hair swings but never folds or tears.
   sway(dt, wind) {
-    this.clearArms();
+    this.dtc = dt; this.clearArms();
     const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .05), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
     for (const c of this.chains) {
       const base = this.wp[c.b[0]], F = c.front ? 1 : .26; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; Dx = Dy = Dz = 0; }

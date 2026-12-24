@@ -1,0 +1,5 @@
+import * as H from '/home/claude/volley/game/js/hand.js'; import { test, shape } from '/tmp/hand/pen.mjs';
+const C=[82,112,1],D=[83,111,4]; const mx=o=>Math.max(0,...Object.values(o)); const hyp=Math.hypot;
+let best=[]; for(let a=2;a<=14;a+=2) for(let b=-4;b>=-16;b-=2) for(const ja of [2,6,10]) for(const jb of [8,14,20,26,32,38]) for(const sp of [[-8,7],[-10,9],[-12,11],[-14,12]]){ const s={f:[[a,ja,sp[0]],[b,jb,sp[1]],C,D],t:[40,52,49,34]}; const {g,r,d}=shape(s); const o=test(g,r,d); const m=mx(o); if(m>1.0) continue; const ti=H.place(0,[H.FI[0].L[2]-.01,0,0],g[0]), tm=H.place(1,[H.FI[1].L[2]-.01,0,0],g[1]); const dist=hyp(ti[0]-tm[0],ti[1]-tm[1],ti[2]-tm[2]); best.push({a,b,ja,jb,sp,m,dist:+(dist*1000).toFixed(1),dz:+((ti[2]-tm[2])*1000).toFixed(1),dy:+((ti[1]-tm[1])*1000).toFixed(1)}); }
+// crossed: the first finger's tip must be on the far side of the middle finger's (dz<0 means crossed over)
+const ok=best.filter(o=>o.dz<-3); ok.sort((p,q)=>p.dist-q.dist); console.log('clean',best.length,'crossed',ok.length); for(const o of ok.slice(0,10)) console.log(JSON.stringify(o));
