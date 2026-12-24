@@ -219,6 +219,7 @@ export class Comic {
               if (back.has(name) || !actors[j]) continue;
               const head = actors[j].c.wp[5].clone().project(cam);
               const mark = {x:W*(.5+.5*head.x), y:H*(.5-.5*head.y), r:H*.124/height};
+              if (name === 'candy') mark.x = Math.min(mark.x, W - mark.r * (args[0] + .62)); // on a tall screen it would be cut off at the edge
               ctx.save(); ctx.globalAlpha = .84*ease(elapsed/.4);
               INK[name](ctx, mark, ...(name === 'shine' ? [W,H] : args));
               ctx.restore();

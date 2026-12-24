@@ -5,7 +5,7 @@
 | 誰 | 做什麼 |
 |---|---|
 | **GPT** | 只做**畫面**和**動作**的補強：第 2 節（動作）、第 3 節（手與穿模）、第 4 節（畫面） |
-| **Claude** | 其他全部：聲音、規則、操作、對手 AI、存檔、選單流程、聯賽、排先發、暫停與換人、練習場、圖鑑與相簿、四格漫畫、對手重扣把接球的人往後推 |
+| **Claude** | 其他全部：聲音、規則、操作、對手 AI、存檔、選單流程、聯賽、排先發、暫停與換人、練習場、圖鑑與相簿、四格漫畫的故事、對手重扣把接球的人往後推 |
 
 ### 0-1 哪些檔案歸誰動
 
@@ -14,7 +14,7 @@
 | `assets/motion.json`、`meshy/swift/`、`tools/motion.py`、`tools/mbake.py`、`tools/mview.py` | `js/main.js`、`js/sim.js`、`js/brain.js`、`js/bond.js`、`js/config.js`、`js/audio.js` |
 | 人物：`js/anim.js`、`js/figure.js`、`js/hand.js`、`js/signs.js`、`js/ways.js`、`js/face.js`、`js/mimic.js`、`js/looks.js`、`js/locks.js`、`js/joy.js`、`js/own.js`、`js/team.js` | `index.html`（介面的版面和樣式都在裡面） |
 | 場館：`js/arena.js`、`js/stands.js`、`js/props.js`、`js/staff.js`、`js/mascot.js`、`js/referee.js` | `assets/snd/`、`tools/audio/` |
-| 鏡頭與特效：`js/camera.js`、`js/film.js`、`js/fx.js`、`js/smash.js`、`js/arts.js`、`js/drama.js`、`js/focus.js`、`js/replay.js`、`js/title.js` | 6.0 新增的：`js/squad.js`（先發名單、戰術板）、`js/huddle.js`（暫停）、`js/league.js`（聯賽）、`js/comic.js`＋`js/stories.js`（四格漫畫）、`js/drill.js`（練習場）、`js/album.js`（圖鑑與相簿）、`js/faces.js`＋`assets/faces.webp`（31 張小頭像）、`js/snap.js`（把人物拍成圖）、`js/skid.js` |
+| 鏡頭與特效：`js/camera.js`、`js/film.js`、`js/fx.js`、`js/smash.js`、`js/arts.js`、`js/drama.js`、`js/focus.js`、`js/replay.js`、`js/title.js` | 6.0 新增的：`js/squad.js`（先發名單、戰術板）、`js/huddle.js`（暫停）、`js/league.js`（聯賽）、`js/stories.js`（漫畫的故事內容；`js/comic.js` 的播放畫面、鏡頭和燈光從 6.2 起歸 GPT）、`js/drill.js`（練習場）、`js/album.js`（圖鑑與相簿）、`js/faces.js`＋`assets/faces.webp`（31 張小頭像）、`js/snap.js`（把人物拍成圖）、`js/skid.js` |
 
 如果一定要在 Claude 的檔案裡接一行（例如在 `js/main.js` 呼叫新的特效），請單獨做成一個 commit，並在 commit 訊息寫清楚改了哪一行、為什麼。
 
@@ -194,12 +194,16 @@ unset CARDS
 
 `FPS=120 node dev/contacts.mjs` 會模擬三場，分開列出判定球心與顯示球心的結果。接近觸球時逐格檢查顯示球體與手指、手臂及身體碰撞體的距離。負值會讓測試失敗。判定球心維持原球路。拍貼、特寫與回放需另測，`node dev/kit.mjs` 另有回放插值與雙臂夾球的測試。
 
-| 量什麼 | 指令 | 這個儲存庫現在的結果（6.1） |
+`contacts.mjs` 最後一行的手腕反向（門檻 10 公釐）只取樣三場，換一批比賽就會浮動：6.2 量到 11.0 公釐，合併前的版本用 `N=9` 跑也有 12.7 公釐。都發生在方小羽（`quick`）剛開始助跑的那一格，不在觸球的時候。要不要修由 GPT 判斷。
+
+| 量什麼 | 指令 | 6.2 的結果（用畫面上顯示的球量） |
 |---|---|---|
-| **看得到的**：球在身體裡停留 7 格以上、超過 5 公分，每一次都拍成圖 | `bash dev/extra/longs.sh "7:iron 7:crown 9:bolt 21:iron"`，圖在 `/tmp/longs.jpg` | 四場共 68 球：4 次。其中 2 次是沒救到的球彈到腿上；最深 10 公分（魚躍伸手、還沒碰到球的那一瞬間，右上臂） |
+| **看得到的**：球在身體裡停留 7 格以上、超過 5 公分，每一次都拍成圖 | `bash dev/extra/longs.sh "7:iron 7:crown 9:bolt 21:iron"`，圖在 `/tmp/longs.jpg` | 四場共 61 球：0 次 |
 | 球碰到身體的每一次（包括一兩格的） | `AWAY=iron RALLIES=20 node dev/play.mjs dev/extra/ballbody.js 412 915` | 多半是重扣打在手臂上的那一瞬間，4 格（0.04 秒）以內 |
 | 救球的那一刻，球離手和身體多遠 | `node dev/play.mjs dev/extra/touchmeet.js 412 915` | 手和球重疊 1–12 公分（球本來就會壓扁） |
-| 兩位球員有沒有互相穿過 | `bash dev/extra/bodstat.sh 8123 a` | 三場共 46 球：2 次，8.5 公分、0.1 秒，都在得分後慶祝的時候 |
+| 兩位球員有沒有互相穿過 | `bash dev/extra/bodstat.sh 8123 a` | 三場共 46 球：1 次，6.9 公分、0.02 秒 |
+
+**人要真的到得了球（6.2）。** 以前隊友或對手離球還有一到四公尺，球照樣被托出去、打出去，不管動作做得多好，看起來都像沒碰到。`js/sim.js` 已經改成：來不及的人不會被叫到、趕得及的人不減速、起身或落地的時間也算進去。`node dev/reach.mjs 60` 會打 60 場，量每一次觸球時人和球的水平距離；現在 8,836 次裡有 1 次超過標準，改之前 8,675 次裡有 80 次（最遠的離球 3.9 公尺）。
 
 這幾件事是靠下面這些做到的，改動作時請留著：
 
@@ -293,4 +297,8 @@ unset CARDS
 | `END=1 K=serve T=1 node dev/play.mjs dev/extra/drl.js 412 915`（`K` 也可以是 `dig`、`set`） | 練習場打到結束 | 有分數，`page errors 0` |
 | `TOUCH=1 node dev/play.mjs dev/extra/albflow.js 412 915` | 圖鑑和相簿每一頁，用觸控走一遍 | `page errors 0` |
 | `node dev/play.mjs dev/extra/photos.js 412 915` 再 `python3 dev/extra/phsheet.py` | 打一場，把自動拍的照片排成 `/tmp/photos.jpg` | 用眼睛看 |
-| `node dev/play.mjs dev/extra/comics.js 412 915` 再 `python3 dev/extra/cosheet.py` | 九篇四格漫畫 | 用眼睛看 |
+| `node dev/play.mjs dev/extra/comics.js 412 915` 再 `python3 dev/extra/cosheet.py` | 九篇四格漫畫的靜態畫面 | 用眼睛看 |
+| `node dev/play.mjs dev/extra/cineall.js 412 915` | 九篇漫畫實際播放，每一句拍一張，圖在 `/tmp/ca_*.jpg` | `errors 0`，每篇 `done 1` |
+| `MODE=recv,set,jump RALLIES=14 node dev/play.mjs dev/extra/nopress.js 412 915` | 沒按的那一下，球員有沒有自己打出去（`MODE` 是會按的那幾下，可以留空） | `played all the same: 0` |
+| `node dev/reach.mjs 60` | 每一次接、托、扣的時候，人離球多遠（不開瀏覽器，約 20 秒） | 最後一行 `from too far away` 前面的數字接近 0 |
+| `KIND=hit node dev/play.mjs dev/extra/nopics.js 412 915` | 沒按到時的畫面（`recv`、`set`、`jump`、`hit`、`serve`），圖在 `/tmp/np_*.jpg` | 用眼睛看 |
