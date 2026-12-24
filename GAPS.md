@@ -152,29 +152,15 @@
 
 | 量什麼 | 指令 | 還有問題的卡 |
 |---|---|---|
-| 手陷進球衣（對實際球衣網格量，超過 3 公釐） | `bash dev/extra/run_h.sh dev/extra/jerseycheck.js` | 1 張：`i_wall` 的 `crest`，右手無名指 3.5 公釐、0.25 秒 |
-| 前臂互穿、前臂穿過上臂（超過 4 公釐） | `bash dev/extra/run_h.sh dev/extra/armcross.js` | 0 張 |
-| 手指對頭、腿、另一隻手臂（超過 5–10 公釐）、另一隻手（超過 3–4 公釐） | `bash dev/extra/run_h.sh dev/extra/fingercheck.js` | 18 張，見下表 |
+| 手陷進球衣（實際網格超過 3 公釐） | `node dev/rigcheck.mjs jerseycheck` | 0 張 |
+| 前臂互穿或穿過上臂（超過 4 公釐） | `node dev/rigcheck.mjs armcross` | 0 張 |
+| 手指對頭、腿、另一隻手臂（超過 5–10 公釐）或另一隻手（超過 3–4 公釐） | `node dev/rigcheck.mjs fingercheck` | 0 張 |
 
-| 球員 | 卡片 | 哪裡 | 最深（公釐） | 時間（秒） | 持續（秒） |
-|---|---|---|---|---|---|
-| `i_wall` | `pound`（用力跺腳） | 右手拇指進右大腿 | 18.9 | 0.72 | 0.13 |
-| `c_queen` | `c_queen:coronation` | 兩手中指 | 8.6 | 1.95 | 0.13 |
-| `i_wall` | `i_wall:shield` | 兩手拇指 | 7.6 | 1.68 | 0.2 |
-| `c_libero` | `c_libero:key` | 左手中指進右前臂 | 7.2 | 1.65 | 0.1 |
-| `setter` | `setter:sunbud` | 兩手拇指 | 6.9 | 2.05 | **0.5** |
-| `b_shadow` | `b_shadow:crow` | 兩手小指 | 5.3 | 0.75 | 0.27 |
-| `han` | `han:chalk` | 左手食指和右手小指 | 5.1 | 0.75 | 0.1 |
-| 其他 11 張 | `tang:ghosty`、`tang:jackbox`、`han:mist`、`c_violet:palmwave`、`c_spark:shades`、`i_violet` 的 `thanks`、`c_violet` 的 `blade`、`b_cannon:blush`、`quick:bird`、`b_wave:tea`、`elegant:fingertip` | 手指對手指 | 3–4 | — | 0.1–0.13 |
+這些檢查使用固定視角與時間步長，無法排除短暫接觸或其他轉場的問題。手勢卡可用 `ct.h.pinch:12` 這樣的寫法，把手腕向外移 12 公釐。冒號後最多三個數值，依序代表向外、向上、向前的公釐數。
 
-除了 `setter:sunbud` 停了半秒，其他都是手正在移動時擦過去。
+接球保留原本的雙腕位置和拇指方向，只調整握拳側的食指。用 `node dev/hand/check.mjs` 檢查遊戲載入的 37 種手形與接球握法，單手與雙手重疊最大值各為 0.7 公釐。重建握法可執行 `node dev/hand/clasp_emit.mjs dev/hand/clasp4.json`，重新求解請用 `dev/hand/clasp2.mjs` 並重跑網格檢查。
 
-另外兩件已知的事：
-
-1. 救球握拳的那隻手（`js/signs.js` 的 `pfist`），食指指尖會壓進自己拇指根部的肉約 10 公釐。位置在握起來的拳頭裡面，從外面看不到。
-2. 救球的握法在 `js/signs.js` 的 `CLASP`，是用 `dev/hand/clasp2.mjs` 在真實手部網格上解出來的（兩手互相最深 0.64 公釐）。要改握法請重跑那支程式，不要手調數字。
-
-要改的地方都在 `js/figure.js`：`handsApart()`（算兩隻手各要讓多少）、`shift()`（用手肘把手腕移過去）、`offBody()`（移過去之後再確認沒進身體）、`TRUNK`（球衣的尺寸表，由 `dev/extra/fittrunk.py` 對實際球衣擬合）、`clearArms()` 最後一段（讓開要快、回來要慢，避免顫動）。
+其他碰撞修正可參考 `js/figure.js`：`handsApart()`（算兩隻手各要讓多少）、`shift()`（用手肘把手腕移過去）、`offBody()`（移過去之後再確認沒進身體）、`TRUNK`（球衣的尺寸表，由 `dev/extra/fittrunk.py` 對實際球衣擬合）、`clearArms()` 最後一段（讓開要快、回來要慢，避免顫動）。
 
 ### 比賽中的穿模
 
@@ -253,9 +239,9 @@
 | `node dev/smoke.mjs` | 開遊戲、進比賽，有沒有錯誤或缺檔 | `problems: 0 []` |
 | `node dev/play.mjs dev/endtest.js 412 915` | 六場比賽（不按、狂按跳過）都能走到結算畫面 | 六行都有 `score` |
 | `node dev/play.mjs dev/extra/leave.js 412 915` | 中途離開比賽回標題，資源有沒有釋放 | `LEAVE ok … errors 0` |
-| `bash dev/extra/run_h.sh dev/extra/flips.js` | 383 張手勢卡的手腕、手肘有沒有顫動（每次結果相同，適合比較修改前後） | 每 1000 格：手腕約 9、手肘約 9（5.8 的數字是 9.2、8.8） |
+| `node dev/rigcheck.mjs flips` | 383 張手勢卡共 94,601 格，計算移動中突然反向的次數，含刻意變向 | 每千格手腕 2.76 次、手肘 2.28 次 |
 | `bash dev/extra/run_h.sh dev/extra/fingercheck.js`、`jerseycheck.js`、`armcross.js` | 穿模（見第 3 節） | 不比第 3 節的表多 |
-| `node dev/hand/pen.mjs 0.8` | 37 種手型自己有沒有穿過自己 | 只剩 `pfist` 一筆 |
+| `node dev/hand/pen.mjs 0.8` | 37 種手型自己有沒有穿過自己 | 0 筆 |
 | `node dev/play.mjs dev/extra/titlehand.js 412 915` | 標題畫面六個鏡頭和手部特寫，圖在 `/tmp/th/` | 用眼睛看 |
 | `K=recv ST=plat node dev/play.mjs dev/extra/mh.js 412 915` | 比賽中救球的手，從四個方向拍，圖在 `/tmp/mh_*.jpg` | 用眼睛看 |
 | `node dev/play.mjs dev/extra/budget.js 412 915` | 一格畫面的繪製次數和三角形數 | 見第 4-2 節 |
