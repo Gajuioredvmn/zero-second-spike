@@ -72,7 +72,7 @@ export class Album {
     const { $, show, snd } = this.io, t = teamOf(k); this.k = k; if (!this.booth) this.booth = this.io.booth(); this.booth.on = true; show('card'); this.io.live(this.booth); this.sheet(k); await this.io.load(t); if (this.k !== k || !this.booth.on) return; await this.booth.set(k, t, PAGE[t]); if (this.k !== k) return; snd.whoosh(.3); this.again(.7);
   }
   leave() { this.booth?.close(); this.k = null; this.io.live(null); }
-  again(wait) { const L = this.io.save.d.got[this.k] || [], M = L.length ? L : signs(this.k).slice(0, 1); this.booth.play(M[Math.random() * M.length | 0], wait); }
+  again(wait) { const L = this.io.save.d.got[this.k] || [], M = L.length ? L : [this.k + ':photo0']; this.booth.play(M[Math.random() * M.length | 0], wait); }
   sheet(k) {
     const { $, snd, save, bond } = this.io, p = PLAYERS[k], S = $('kSheet'), t = teamOf(k), all = crew(t).filter(q => this.book.has(q)), at = all.indexOf(k); S.replaceChildren(); S.scrollTop = 0; for (const [id, d] of [['kPrev', -1], ['kNext', 1]]) $(id).onclick = () => { snd.whoosh(.3); this.booth.close(); this.booth.on = true; this.open(all[(at + d + all.length) % all.length]); };
     const h = el('div', 'nm2'); h.append(el('i', '', p.no), el('h3', '', p.name)); if (t === 'gale' && k !== 'setter') { const q = el('span', 'hrt'); q.innerHTML = HEART(bond.lv(k)); h.append(q); } S.append(h, el('p', 'ln', `${TEAMS[t].name}　${p.pos}　${p.age} 歲　${Math.round(p.h * 100)} 公分`)); if (p.sp) { const q = el('p', 'sp'); q.append(el('b', '', p.sp), p.tip || ''); S.append(q); }

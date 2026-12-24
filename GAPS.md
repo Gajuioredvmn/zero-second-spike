@@ -148,7 +148,7 @@
 
 ## 3. 手與穿模（GPT）
 
-383 張慶祝／手勢卡全部量過（6.0 多了夏以安、韓青、唐果的 33 張），只算持續 0.1 秒以上的重疊。下面是**這個儲存庫**（Motion Swift 動作）的結果：
+507 張慶祝／手勢卡（原有 383 張，另加 31 人各 4 組拍貼演出），只算持續 0.1 秒以上的重疊。下面是**這個儲存庫**（Motion Swift 動作）的結果：
 
 | 量什麼 | 指令 | 還有問題的卡 |
 |---|---|---|
@@ -158,7 +158,9 @@
 
 這些檢查使用固定視角與時間步長，無法排除短暫接觸或其他轉場的問題。手勢卡可用 `ct.h.pinch:12` 這樣的寫法，把手腕向外移 12 公釐。冒號後最多三個數值，依序代表向外、向上、向前的公釐數。
 
-接球保留原本的雙腕位置和拇指方向，只調整握拳側的食指。用 `node dev/hand/check.mjs` 檢查遊戲載入的 37 種手形與接球握法，單手與雙手重疊最大值各為 0.7 公釐。重建握法可執行 `node dev/hand/clasp_emit.mjs dev/hand/clasp4.json`，重新求解請用 `dev/hand/clasp2.mjs` 並重跑網格檢查。
+低手接球保留雙手相對位置和拇指方向，調整肩膀及前臂迎球的位置。用 `node dev/hand/check.mjs` 檢查遊戲載入的 37 種手形與接球握法，單手與雙手重疊最大值各為 0.7 公釐。重建握法可執行 `node dev/hand/clasp_emit.mjs dev/hand/clasp4.json`，重新求解請用 `dev/hand/clasp2.mjs` 並重跑網格檢查。
+
+球衣和身體共用骨架，分開繪製。袖口和腰間的布料位移也會寫進回放。球衣檢查讀取衣服本身的三角形，套用球員體型與布料偏移後再量測。要重測特定動作，可用 `CARDS=ace:photo0,han:chalk node dev/rigcheck.mjs jerseycheck`。
 
 其他碰撞修正可參考 `js/figure.js`：`handsApart()`（算兩隻手各要讓多少）、`shift()`（用手肘把手腕移過去）、`offBody()`（移過去之後再確認沒進身體）、`TRUNK`（球衣的尺寸表，由 `dev/extra/fittrunk.py` 對實際球衣擬合）、`clearArms()` 最後一段（讓開要快、回來要慢，避免顫動）。
 
@@ -239,7 +241,10 @@
 | `node dev/smoke.mjs` | 開遊戲、進比賽，有沒有錯誤或缺檔 | `problems: 0 []` |
 | `node dev/play.mjs dev/endtest.js 412 915` | 六場比賽（不按、狂按跳過）都能走到結算畫面 | 六行都有 `score` |
 | `node dev/play.mjs dev/extra/leave.js 412 915` | 中途離開比賽回標題，資源有沒有釋放 | `LEAVE ok … errors 0` |
-| `node dev/rigcheck.mjs flips` | 383 張手勢卡共 94,601 格，計算移動中突然反向的次數，含刻意變向 | 每千格手腕 2.76 次、手肘 2.28 次 |
+| `node dev/portraits.mjs` | 逐人連得 17 分，檢查出場和拍貼動作 | 31 種出場、124 組拍貼演出，單場沒有重複的演出編號 |
+| `node dev/kit.mjs` | 近遠景的球衣網格、袖口與腰間位移、回放 | 顯示 OK |
+| `node dev/contacts.mjs` | 三個對手共 186 次觸球，量手指或前臂與未變形球面的距離，負值表示球面壓縮量 | 檢查各動作的最大間距與重疊，另以實際畫面確認 |
+| `node dev/rigcheck.mjs flips` | 507 張手勢卡共 125,229 格，計算移動中突然反向的次數，含刻意變向 | 每千格手腕 2.61 次、手肘 2.36 次 |
 | `bash dev/extra/run_h.sh dev/extra/fingercheck.js`、`jerseycheck.js`、`armcross.js` | 穿模（見第 3 節） | 不比第 3 節的表多 |
 | `node dev/hand/pen.mjs 0.8` | 37 種手型自己有沒有穿過自己 | 0 筆 |
 | `node dev/play.mjs dev/extra/titlehand.js 412 915` | 標題畫面六個鏡頭和手部特寫，圖在 `/tmp/th/` | 用眼睛看 |

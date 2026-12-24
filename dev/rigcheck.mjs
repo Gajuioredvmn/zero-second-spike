@@ -22,6 +22,16 @@ Object.assign(globalThis, {
 });
 // The lab scripts use the browser's absolute /game/ URLs and print shirt
 // numbers to a canvas. Neither changes the rig.
+// CARDS=ace:photo0,setter:photo2 limits the same checks to changed cards.
+const cards = process.env.CARDS?.split(',');
+if (cards) {
+  const { MINE } = await import('../js/own.js');
+  for (const id of cards) if (!Object.values(MINE).some(list => list.includes(id))) throw Error('Unknown card ' + id);
+  for (const key in MINE) {
+    MINE[key] = MINE[key].filter(id => cards.includes(id));
+    if (!MINE[key].length) delete MINE[key];
+  }
+}
 const src = fs.readFileSync(new URL('./extra/'+name+'.js',import.meta.url),'utf8')
   .replaceAll("'/game/js/", "'../js/").replace("await import('../js/looks.js')", 'looks');
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;

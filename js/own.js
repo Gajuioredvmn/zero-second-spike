@@ -1,3 +1,4 @@
+import { portraits } from './portraits.js';
 // Everybody celebrates in her own way, and nobody else does it like her. The ideas come from what they are called and what they are known for on the court:
 // 陳颯 is a cannon and a gust of wind, 林曜晴 the sun, 方小羽 a feather, 葉知夏 a summer leaf ... Every player goes through her own list, one after the other, never the same twice in a match.
 // (how a line is read: see signs.js)
@@ -98,7 +99,7 @@ const W = {
     shove2: '0 rb.c.flat rb.c.flat d.05 @focus | .4 fr.p.flat fr.p.flat /.1 p8 d0 f.06 @kiai | 1.1 rb.c.flat rb.c.flat /.2 p0 f0 | 1.5 fr.p.flat fr.p.flat /.1 p8 f.06 @kiai | 2.3 hip hip p0 f0 @cool',
     watching: '0 ck.v.two hip n3 @glare | .8 fr.f.duo hip /.18 p5 | 1.5 ck.v.two hip /.2 p0 | 2.2 fr.f.duo hip /.16 p6 @smirk',
     mist: '0 dn.X.flat dn.X.flat n-6 @calm | .7 ov.a.flat ov.a.flat /.7 n-12 @relief | 1.9 dn.X.flat dn.X.flat /.6 n2 @calm | 2.7 hh.c.flat hip n8 @warm',
-    chalk: '0 ct.a.flat:13 ct.A.flat:13 n10 @focus | .3 ct.a.flat:13 ct.A.flat:13 +pushM.03x3 | 1.2 fr.u.five fr.u.five /.2 n0 p3 ~starB1x2 @cool | 2.2 crA crB p-2 @smug',
+    chalk: '0 ct.a.flat:13 ct.A.flat:13 n10 @focus | .3 ct.a.flat:13 ct.A.flat:13 +pushM.03x3 | 1.2 fr.u.five fr.u.five /.2 n0 p3 ~starB1x2 @cool | 2.2 hip hip p-2 @smug',
   },
   tang: { keep: [], // sweets and tricks
     cheek: '0 ck.i.fist hip t7 @tongue | .5 ck.i.fist hip +push.012x3 @smile | 1.3 fr.D.five hip /.16 p5 t0 @open | 2.1 mo.e.pinch hip t8 n3 @haha',
@@ -432,9 +433,6 @@ export const HABIT = {
 // the hand that has nothing to say is part of her style too
 const REST = { ace: 'hip', setter: 'back', quick: 'yes', lefty: 'hang', elegant: 'tail', tower: 'rb.c.fist', libero: 'pump', xia: 'hang', han: 'back', tang: 'hip', i_goggle: 'rb.c.flat', i_cannon: 'yes', i_wall: 'hip', i_violet: 'hang', i_wave: 'bl.c.flat', i_giant: 'back', i_libero: 'wing',
   b_shadow: 'back', b_wave: 'rb.c.soft', b_spark: 'lo.n.rock', b_violet: 'hip', b_cannon: 'tail', b_wall: 'yes', b_libero: 'pump', c_shadow: 'back', c_queen: 'hip', c_giant: 'hang', c_goggle: 'rb.c.flat', c_violet: 'rb.c.fist', c_spark: 'lo.n.gun', c_libero: 'hh.c.flat' };
-// what she shows when the whole team poses, and when her name is called: [which of her gestures, at what moment of it]
-const SIG = { ace: ['cannon', .6], setter: ['sunrise', 1.0], quick: ['bird', 1.9], lefty: ['southpaw', 2.2], elegant: ['moon', .9], tower: ['halt', .7], libero: ['two', .3], xia: ['gull', .3], han: ['shove2', .5], tang: ['lolly', 1.5], i_goggle: ['frame', 1.7], i_cannon: ['neigh', .3], i_wall: ['shield', .5], i_violet: ['lotus', 2.1], i_wave: ['sprout', 1.8], i_giant: ['clam', .8], i_libero: ['crawl', .2],
-  b_shadow: ['fox', 1.5], b_wave: ['folding', 1.0], b_spark: ['horns', .6], b_violet: ['quickdraw', .7], b_cannon: ['fingerheart', .9], b_wall: ['traffic', 1.4], b_libero: ['antlers', .3], c_shadow: ['trick', 1.3], c_queen: ['ring', 1.6], c_giant: ['nap', .4], c_goggle: ['book', .3], c_violet: ['seals', 1.2], c_spark: ['twoguns', .5], c_libero: ['pinkyswear', .8] };
 // The other side of the net: what somebody does who has just lost a point. The first eight are for the one who let it fall.
 const LOST = {
   myfault: '0 hang hang n10 @oh | .5 bf.u.flat hip n12 p7 @sorry | 1.9 hh.c.flat hip n14 p8 @sorry',
@@ -465,7 +463,16 @@ const LOST = {
 export const LOSS = {}, FAULT = new Set(Object.keys(LOST).slice(0, 8)); for (const k in LOST) LOSS[k] = sign(LOST[k]);
 export const OWN = {}, MINE = {}, PAIRS = {}, SIGN = {};
 for (const w in W) { MINE[w] = [...W[w].keep]; for (const k in W[w]) if (k !== 'keep') { const id = w + ':' + k; try { OWN[id] = sign(W[w][k], REST[w]); } catch (e) { throw Error(id + ' ' + e.message); } MINE[w].push(id); } }
-for (const w in SIG) { const [k, T] = SIG[w], J = OWN[w + ':' + k], o = {}; let e = 'smile'; for (const [t, , q] of J.k) if (t <= T + .01) Object.assign(o, q); for (const [t, m] of J.e) if (t <= T + .2) e = m; SIGN[w] = { o, e }; } // o: hands and body, e: her face
+for (const w in MINE) portraits(w).forEach((J, i) => {
+  const id = w + ':photo' + i;
+  OWN[id] = J;
+  MINE[w].push(id);
+});
+// Her first portrait is also her introduction and the team photo pose.
+for (const key in MINE) {
+  const J = OWN[key + ':photo0'];
+  SIGN[key] = { o: { ...J.k[0][2], ...J.k[1][2] }, e: J.e[1][1] };
+}
 // Two halves of her gestures make a new one: what she does behind the scorer, and what is left when she has shown all the others in one match.
 for (const w in W) { const L = Object.keys(W[w]).filter(k => k !== 'keep'); PAIRS[w] = L.flatMap(a => L.filter(b => b !== a).map(b => w + ':' + a + '~' + b)); }
 const mix = id => { const [w, q] = id.split(':'), [a, b] = q.split('~'), cut = 1.5, at = s => s.split('|').map(p => { const m = /^\s*([\d.]+)([\s\S]*)$/.exec(p); return [+m[1], m[2]]; }), A = at(W[w][a]).filter(([t]) => t < cut - .15), B = at(W[w][b]).filter(([t]) => t < 2.3), plain = ' p0 n0 r0 w0 t0 u0 d0 h0 s0 f0 l0 k0'; return [...A.map(([t, s]) => t + s), ...B.map(([t, s], i) => (t + cut).toFixed(2) + (i ? s : s.replace(/^\s*(\S+\s+\S+)/, ' $1' + plain)))].join('|') + ' =4.2'; };

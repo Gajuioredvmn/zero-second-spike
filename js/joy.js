@@ -83,7 +83,7 @@ export const SOLO = {
   cheeks: { fr: 'u', T: 3.6, k: [[0, .22, { a: A.cheek, b: A.cheek, tilt: 8, nod: -3 }]], f: (u, P) => { P.tw = 13 * S1(u, 1.35); P.roll = 4 * S1(u, 1.35, .25); P.tilt = 9 * S1(u, .67); P.drop = .03 * Math.abs(S1(u, 1.35)); }, e: [[0, 'star'], [1.2, 'laugh'], [2.5, 'warm']] },
   paws: { fr: 'u', T: 3.6, k: [[0, .20, { a: A.paw, b: A.paw, tilt: 9, pitch: 4 }]], f: (u, P) => { const s = S1(u, 1.1); P.lifta = .035 * s; P.liftb = -.035 * s; P.tilt = 9 * S1(u, .55); P.roll = 5 * S1(u, .55); P.wagp = 24 * s; }, h: [[2.3, .10]], e: [[0, 'smile'], [1.0, 'wink'], [2.2, 'haha']] },
   hero: { fr: 'a', T: 3.6, k: [[0, .20, { a: A.yes, b: A.hip, drop: .10, pitch: 10, tw: 16 }], [.38, .13, { a: A.hero, b: A.hip, drop: .03, pitch: -5, tw: -14, nod: -12, fore: .16 }]], f: (u, P) => { if (u > .6) P.roll = 2.4 * S1(u, .5); }, e: [[0, 'grit'], [.38, 'yah'], [1.4, 'proud'], [2.5, 'bold']] },
-  specsup: { fr: 'u', T: 3.6, k: [[0, .28, { a: A.specs, b: A.crossB, nod: 12 }], [.62, .10, { nod: 4, lifta: .012 }], [.80, .16, { lifta: 0 }], [1.55, .28, { nod: -4, tilt: 5 }], [2.2, .28, { a: A.crossA, b: A.crossB, tilt: 0 }]], e: [[0, 'cool'], [.62, 'smirk'], [2.2, 'proud']] },
+  specsup: { fr: 'u', T: 3.6, k: [[0, .28, { a: A.specs, b: A.hip, nod: 12 }], [.62, .10, { nod: 4, lifta: .012 }], [.80, .16, { lifta: 0 }], [1.55, .28, { nod: -4, tilt: 5 }], [2.2, .28, { a: A.hip, b: A.hip, tilt: 0 }]], e: [[0, 'cool'], [.62, 'smirk'], [2.2, 'proud']] },
   lasso: { fr: 'a', T: 3.7, k: [[0, .20, { a: A.open, b: A.hip, pitch: -3 }], [2.35, .16, { a: A.axe, pitch: 8, drop: .05 }], [2.75, .14, { a: A.yes, pitch: -6, drop: .08 }]], f: (u, P) => { if (u < 2.35) { const f = u * Math.PI * 2 * 1.9; P.circa = [.085 * Math.cos(f), .085 * Math.sin(f)]; P.roll = 4 * Math.cos(f); P.shift = .02 * Math.sin(f); } }, e: [[0, 'cocky'], [1.2, 'haha'], [2.35, 'yah'], [2.8, 'grin']] },
   homer: { fr: 'a', T: 3.9, k: [[0, .26, { a: A.bat, b: A.batb, tw: -34, drop: .08, fore: .10 }], [.62, .10, { a: A.hit, b: A.hitb, tw: 6, drop: .05 }], [.72, .12, { a: A.thru, b: A.thrub, tw: 36, nod: -8 }], [1.55, .25, { a: A.salute, b: A.hip, tw: 0, drop: 0, nod: -14, fore: 0, turn: 10 }], [2.8, .22, { a: A.up, nod: -4, turn: 0 }]], e: [[0, 'focus'], [.6, 'kiai'], [1.1, 'oh'], [1.7, 'star'], [2.8, 'cheer']] },
   strike: { fr: 'f', T: 3.8, go: [[.15, 0, .7, 3.2]], k: [[0, .26, { a: A.swing, b: A.jab, pitch: 20, drop: .08 }], [.55, .16, { a: A.bowl, b: A.tailb, pitch: 26, drop: .22, fore: .24 }], [1.45, .18, { a: A.yes, b: A.yes, pitch: 6, drop: .05, fore: 0 }], [2.0, .16, { a: A.up, b: A.up, pitch: -6, drop: 0, nod: -8 }]], h: [[2.02, .16]], e: [[0, 'focus'], [.6, 'hurry'], [1.45, 'grit'], [2.0, 'haha']] },
@@ -198,4 +198,11 @@ export const COMBOS = Object.keys(HANDS).flatMap(a => Object.keys(MOVES).map(b =
 export function mateCard(name, r = Math.random) {
   const [a, b] = name.split('+'), q = 1.6 + r() * 1.0, X = HANDS[a](q), Y = MOVES[b](q), h = []; if (Y.h) for (let t = .15 + r() * .2; t < 7; t += .52 + r() * .22) h.push([t, .06 + r() * .10]); const n = Math.floor(r() * GLAD.length);
   return { T: 99, k: [[0, .26, { a: X.on[0], b: X.on[1] }]], h, f: (u, P) => { Y.f(u, P); X.f(u, P); }, e: [0, 1, 2, 3, 4].map(i => [i * 1.35, GLAD[(n + i * 5) % GLAD.length]]) };
+}
+
+
+// Gentle dolly, then hold the hands and face in the frame for both poses.
+for (const [i, angle] of [14, -16, 6, -8].entries()) {
+  CAM['portrait' + i] = { fr: 'u', cut: 1, a: [angle, angle * .2],
+    r: [2.1, 1.8], y: [1.48, 1.5], f: [1.08, .84], b: [.57, .46], k: 3 };
 }
