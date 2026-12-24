@@ -2,7 +2,9 @@
 # Copies the game, the build tools, the motion recordings and the test scripts into the clone of the GitHub repository.
 # The repository always gets the motion file that is made of "Motion Swift" recordings only (keep/motion_swift.json = what tools/motion.py bakes).
 # usage: repo/sync.sh
-set -e; S=/home/claude/volley; R=/home/claude/zero-second-spike
+set -e; S=/home/claude/volley; R=/home/claude/zero-second-spike; MARK=$S/repo/.last
+# somebody else works in the repository too: never copy over changes that have not been taken back into the working folder (see push.sh)
+[ -f $MARK ] && [ "$(git -C $R rev-parse HEAD)" != "$(cat $MARK)" ] && { echo 'the clone has moved on: run repo/back.sh first'; exit 1; }
 python3 - <<'PY'
 import os,shutil,filecmp
 S='/home/claude/volley'; R='/home/claude/zero-second-spike'
@@ -34,7 +36,7 @@ PY
 mkdir -p $R/tools/meshy; cp $S/gen_swift.sh $S/gen_3d.sh $S/gen_i2i.sh $S/gen_img.sh $S/glbinfo.py $S/m.sh $R/tools/meshy/; rm -f $R/tools/meshy/gen_lib.sh $R/tools/meshy/gen_motion.sh   # those two fetch motions that this project may not use (animation library, Motion Prime)
 mkdir -p $R/dev/hand $R/dev/extra
 for f in pen.mjs solve.mjs solve2.mjs shapes.mjs heart2.mjs load.mjs t1.mjs feelchk.mjs seam.mjs view2.js v2.sh signs.js s.sh close.js c.sh gest.js gest2.js g.sh g2.sh lo.js aud.js poses.json solved.json solved2.json two.mjs clasp.mjs clasp2.mjs clasp_emit.mjs dump2.mjs dump3.mjs rast.py cradle.mjs note2.mjs relsolve.mjs where.mjs own.mjs small.mjs small2.mjs small3.mjs small4.mjs clasp3.json cradle.json; do [ -f /tmp/hand/$f ] && cp /tmp/hand/$f $R/dev/hand/; done
-for f in titlehand.js th.sh ballhand.js jit.js jsum.py leave.js filelist.py evshot.js ev.sh mixshot.js bondshot.js sheet.sh arts.sh arts.mjs grid.sh wristview.js bodyview.js chkmix.mjs up.sh run_h.sh fingercheck.js cardshot2.js cardshot3.js jerk.js mh.js relpose.js clipview.js hands2.js dbghands.js otrace.js perf2.js jerseycheck.js jerseydbg.js armcross.js flips.js hopt.js cardshotR.js slices2.js fittrunk.py; do [ -f /tmp/$f ] && cp /tmp/$f $R/dev/extra/; done
+for f in titlehand.js th.sh ballhand.js jit.js jsum.py leave.js filelist.py evshot.js ev.sh mixshot.js bondshot.js sheet.sh arts.sh arts.mjs grid.sh wristview.js bodyview.js chkmix.mjs up.sh run_h.sh fingercheck.js cardshot2.js cardshot3.js jerk.js mh.js relpose.js clipview.js hands2.js dbghands.js otrace.js perf2.js jerseycheck.js jerseydbg.js armcross.js flips.js hopt.js cardshotR.js slices2.js fittrunk.py budget.js; do [ -f /tmp/$f ] && cp /tmp/$f $R/dev/extra/; done
 cp /tmp/mv/sticks.py /tmp/mv/firsts.py $R/dev/extra/ 2>/dev/null || true
 cp $S/repo/README.md $R/README.md; cp $S/repo/GAPS.md $R/GAPS.md; cp $S/repo/DEV.md $R/dev/README.md; cp $S/repo/sync.sh $R/tools/sync.sh; rm -rf $R/licenses; cp -r $S/repo/licenses $R/licenses; touch $R/.nojekyll
 printf '__pycache__/\n*.pyc\nnode_modules/\n/game\n/keep\n' > $R/.gitignore

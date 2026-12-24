@@ -1,0 +1,6 @@
+// what one picture of a running match costs: draw calls and triangles, sampled over a rally. env AWAY
+const AWAY=process.env.AWAY||'iron'; await p.waitForTimeout(400); await p.evaluate(()=>{window.__hold=true; dev.save.d.tut=new Proxy({},{get:()=>1,set:()=>true}); dev.save.d.lv='normal';}); await p.evaluate(a=>dev.startMatch(a,{quick:1,seed:5}),AWAY);
+const r=await p.evaluate(()=>{ const g=dev.g,m=g.m,R=dev.renderer,rr=R.render.bind(R),I=dev.input; let n=0,C=0,T=0,on=false; R.render=(...a)=>{ if(on) rr(...a); }; const out=[]; let bt=null;
+ for(let i=0;i<2400;i++){ const b=m.beat; if(b&&!b.done&&m.t>=b.ideal-.008){ dev.press(m.colour(b)==='b'?'tip':'hit'); } on=i>200&&i%80===0; C=T=0; dev.step(1/60); if(on) out.push([m.state,R.info.render.calls,R.info.render.triangles/1000|0]); on=false; } return out; });
+const by={}; for(const [s,c,t] of r) (by[s]=by[s]||[]).push([c,t]); for(const s in by){ const L=by[s]; console.log(s,'pictures',L.length,'calls',Math.min(...L.map(q=>q[0])),'-',Math.max(...L.map(q=>q[0])),'triangles k',Math.min(...L.map(q=>q[1])),'-',Math.max(...L.map(q=>q[1]))); }
+const all=r.map(q=>q[1]).sort((a,b)=>a-b), tr=r.map(q=>q[2]).sort((a,b)=>a-b); console.log('median calls',all[all.length>>1],'median triangles k',tr[tr.length>>1]);

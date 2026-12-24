@@ -22,7 +22,7 @@
 | `meshy/swift/` | 動作的原始錄製（Meshy Text to Motion「Motion Swift」輸出的 BVH）；`meshy/tasks_swift.txt` 是每一段用的提示詞 |
 | `dev/` | 測試與拍照檢查用的程式（說明在 `dev/README.md`） |
 | `licenses/` | 字型與程式庫的授權條款全文 |
-| `GAPS.md` | **還缺什麼**：替代動作、剩下的穿模、還沒做的功能，寫給接手的人看 |
+| `GAPS.md` | **交接清單**：GPT 和 Claude 的分工、哪些檔案歸誰動、要補的動作和穿模、改畫面時不能退步的要求 |
 
 ## 素材來源與授權
 
