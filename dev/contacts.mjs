@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from '../js/vendor/three.module.min.js';
-import { Character, loadModel } from '../js/figure.js';
+import { segseg, Character, loadModel } from '../js/figure.js';
 import { lookOf } from '../js/looks.js';
 import { loadMotion } from '../js/motion.js';
 import { Animator } from '../js/anim.js';
@@ -41,6 +41,31 @@ function measure(c, e) {
 }
 
 let worst = Infinity, checked = 0;
+let grips = 0, gripGap = Infinity, reversal = 0;
+const wrists = new WeakMap();
+function checkHands(a, time) {
+  const c = a.c;
+  if (c.joined > .02) {
+    const L = c.handPieces(0), R = c.handPieces(1);
+    for (let i = 0; i < L.a.length; i++) for (let j = 0; j < R.a.length; j++) {
+      const d = segseg(L.a[i], L.b[i], R.a[j], R.b[j], u, v);
+      gripGap = Math.min(gripGap, d - L.r[i] - R.r[j]);
+    }
+    grips++;
+  }
+  if (a.p.key !== 'quick') return;
+  for (const j of [9, 16]) {
+    const hand = c.wp[j], relative = hand.clone().sub(c.wp[j-2]), prev = wrists.get(hand);
+    const delta = new THREE.Vector3();
+    if (prev && time - prev.time < .06) {
+      delta.subVectors(relative, prev.relative);
+      if (delta.dot(prev.delta) < -.6 * delta.length() * prev.delta.length()) {
+        reversal = Math.max(reversal, Math.min(delta.length(), prev.delta.length()));
+      }
+    }
+    wrists.set(hand, { relative, delta, time });
+  }
+}
 const bodySegments = [[0, 2, .125], [2, 4, .125], [4, 5, .05], [7, 8, .042], [14, 15, .042],
   [20, 21, .075], [21, 22, .05], [22, 23, .045], [24, 25, .075], [25, 26, .05], [26, 27, .045]];
 function checkDisplay(c) {
@@ -83,6 +108,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       }
       const a = rig.get(q);
       a.update(m.t, m.t - t, dt, m, m.ball);
+      checkHands(a, m.t);
       players.push(a.c);
       for (const e of events) if (e.p === q) measure(a.c, e);
     }
@@ -101,3 +127,6 @@ for (const [kind, gaps] of Object.entries(stats)) {
 }
 console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
 assert(checked && worst >= 0);
+console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'quick wrist reversal mm', reversal * 1000);
+assert(grips && gripGap >= 0);
+assert(reversal < .01);

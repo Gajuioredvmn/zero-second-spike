@@ -100,6 +100,8 @@ export const CHEER = {
 };
 // how each player hangs in the air (degrees): bow = bends back, fold = folds through the ball, tuck = both heels up, split = scissor legs, lift = one knee up
 export const FLAIR = {
+  libero: { bow: 5, split: 19, fold: 7 }, i_libero: { bow: 8, tuck: 15 }, b_shadow: { bow: 9, lift: 21, fold: 11 },
+  b_libero: { bow: 6, lift: 13 }, c_libero: { bow: 7, split: 16, tuck: 6 },
   ace: { bow: 13, fold: 12, tuck: 30 }, quick: { bow: 6, fold: 9, split: 25 }, lefty: { bow: 10, fold: 6, split: 13, tuck: 10 }, elegant: { bow: 14, fold: 5, lift: 34 }, tower: { bow: 3, fold: 9 }, setter: { bow: 4, lift: 18 }, xia: { bow: 11, fold: 6, lift: 22 }, han: { bow: 4, fold: 13, tuck: 6 }, tang: { bow: 8, split: 20, tuck: 12 },
   i_cannon: { bow: 17, fold: 16, tuck: 36 }, i_wall: { bow: 3, fold: 11 }, i_violet: { bow: 9, split: 18 }, i_wave: { bow: 9, lift: 28 }, i_giant: { bow: 4, fold: 8, tuck: 8 }, i_goggle: { lift: 16 },
   b_wave: { bow: 12, lift: 32 }, b_spark: { bow: 7, fold: 10, split: 30 }, b_violet: { bow: 12, split: 22, fold: 7 }, b_cannon: { bow: 13, tuck: 28, fold: 10 }, b_wall: { bow: 5, split: 12 },

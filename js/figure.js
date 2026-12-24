@@ -15,6 +15,10 @@ function wristed(p, j, w) {
 export const NB = 50, HAIR0 = 28, HEM0 = 36, HALF0 = 40;
 export const BN = { hips: 0, spine: 1, chest: 2, upper: 3, neck: 4, head: 5, clavL: 6, armL: 7, foreL: 8, handL: 9, fingL: 10, fing2L: 11, thumbL: 12, clavR: 13, armR: 14, foreR: 15, handR: 16, fingR: 17, fing2R: 18, thumbR: 19, thighL: 20, shinL: 21, footL: 22, toeL: 23, thighR: 24, shinR: 25, footR: 26, toeR: 27 };
 export const PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 9, 10, 9, 3, 13, 14, 15, 16, 17, 16, 0, 20, 21, 22, 0, 24, 25, 26, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0];
+// Fixed arm proportions in the rest pose. The mesh and IK share these
+// multipliers. Hand dimensions and the finger contact model stay unchanged.
+const armScale = i => i === 7 || i === 14 ? 1.065 :
+  i === 8 || i === 15 || i === 48 || i === 49 ? 1.035 : 1;
 const HALF = [[3, 7], [3, 14], [7, 8], [14, 15], [0, 20], [0, 24], [20, 21], [24, 25]]; // joints that bend over a bone in between, so shoulders, elbows, hips and knees keep their shape
 
 // Uniforms shared by everything drawn in the world
@@ -94,6 +98,11 @@ uniform vec2 uFit; // added front depth and height of the fullest section, metre
 void fitJersey(inout vec3 p,inout vec3 n){
   float pull=aDrape.w==1.?uCloth.x:aDrape.w==2.?uCloth.y:uCloth.z;
   p+=aDrape.xyz*pull;
+  // Tension travels down the side seam under the raised arm.
+  if(aDrape.w==3.) {
+    float raised=1.-mix(uCloth.y,uCloth.x,smoothstep(-.14,.14,position.x));
+    p.y+=raised*.105*(1.-smoothstep(.89,1.19,position.y));
+  }
   if(uFit.x<=0. || aX.x!=1. || position.z<=.015) return;
   float x=position.x/.156, y=(position.y-uFit.y)/.137;
   float a=max(0.,1.-x*x*x*x), b=max(0.,1.-y*y);
@@ -122,10 +131,10 @@ void main(){
   float fr=1.-max(dot(N,V),0.), nl=dot(N,uLight), lit, sat, ax=abs(vBind.x), y=vBind.y; vec3 c; { float mx=max(alb.r,max(alb.g,alb.b)), mn=min(alb.r,min(alb.g,alb.b)); sat=(mx-mn)/max(mx,.001); }
   if(hair){ // fine strands, a colour that runs from root to tip, soft light between the locks and a sheen that wanders with the camera
     float cap=step(abs(vX.w-.0235),.006), jit=vX.y, along=vUv.y, u=vUv.x*(cap>.5?170.:5.)+jit*91., f1=n1_(u*2.3+along*.9), f2=n1_(u*7.1-along*1.3+17.), k1=1.-smoothstep(.30,.95,fwidth(u*2.3)), k2=1.-smoothstep(.30,.95,fwidth(u*7.1)), fine=.5+(f1-.5)*.70*k1+(f2-.5)*.60*k2;
-    float g=smoothstep(uH[4].x,uH[4].y,along+(jit-.5)*.22+(fine-.5)*.12); vec3 b=mix(mix(uH[0],uH[1],g),uH[5],step(.5,vDye)); b*=.94+.12*jit; alb=b; b*=.84+.32*fine; float lum=dot(b,vec3(.3,.55,.15));
-    float edge=(1.-smoothstep(.02,.20,min(vUv.x,1.-vUv.x)))*(1.-cap), occ=vX.z*(1.-.42*edge)*(.70+.30*smoothstep(.0,.16,along))*(1.-.12*cap); lit=smoothstep(-.45,.70,nl); vec3 dk=b*mix(mix(vec3(.46,.42,.64),vec3(.62,.62,.78),smoothstep(.10,.60,lum)),mix(vec3(.56,.38,.42),vec3(.80,.58,.46),smoothstep(.10,.60,lum)),smoothstep(-.02,.22,b.r-b.b)); occ*=1.-.30*smoothstep(.45,.85,lum)*(1.-fine); c=mix(dk,b*1.06,lit*occ);
+    float g=smoothstep(uH[4].x,uH[4].y,along+(jit-.5)*.22+(fine-.5)*.12); vec3 b=mix(mix(uH[0],uH[1],g),uH[5],step(.5,vDye)); b*=.97+.06*jit; alb=b; b*=.91+.18*fine; float lum=dot(b,vec3(.3,.55,.15));
+    float edge=(1.-smoothstep(.02,.20,min(vUv.x,1.-vUv.x)))*(1.-cap), occ=vX.z*(1.-.42*edge)*(.70+.30*smoothstep(.0,.16,along))*(1.-.12*cap); lit=smoothstep(-.45,.70,nl); vec3 dk=b*mix(mix(vec3(.46,.42,.64),vec3(.62,.62,.78),smoothstep(.10,.60,lum)),mix(vec3(.56,.38,.42),vec3(.80,.58,.46),smoothstep(.10,.60,lum)),smoothstep(-.02,.22,b.r-b.b)); occ*=1.-.30*smoothstep(.45,.85,lum)*(1.-fine); c=mix(dk,b*1.06,(.30+.70*lit)*(.32+.68*occ));
     vec3 T=normalize(vT-N*dot(vT,N)+1e-5), H=normalize(uLight*.9+V); float t1=dot(normalize(T+N*(.02+(fine-.5)*.55)),H), t2=dot(normalize(T+N*(-.16+(fine-.5)*.80)),H), up=smoothstep(-.05,.55,dot(N,H)); float s1=pow(max(1.-t1*t1,0.),26.), s2=pow(max(1.-t2*t2,0.),9.);
-    c=mix(c,uH[2],min(1.,(s1*.62+s2*.20)*up*(.35+.65*occ)*(.65+.7*fine)*(1.-.45*cap))); float rm=pow(fr,2.6)*(.30+.70*smoothstep(-.15,.55,dot(N,uRim)))*(.35+.65*vX.z); c+=(mix(uH[2],vec3(.75,.86,1.),.45)-c)*rm*.42; c*=1.+.10*smoothstep(.55,1.,along)*vX.z; }
+    c=mix(c,uH[2],min(1.,(s1*.21+s2*.065)*up*(.35+.65*occ)*(.65+.7*fine)*(1.-.45*cap))); float rm=pow(fr,2.6)*(.30+.70*smoothstep(-.15,.55,dot(N,uRim)))*(.35+.65*vX.z); c+=(mix(uH[2],vec3(.75,.86,1.),.45)-c)*rm*.21; c*=1.+.10*smoothstep(.55,1.,along)*vX.z; }
   else {
     if(part>.5&&part<2.5||part>10.5&&part<11.5) nl+=.085*(sin(vBind.x*43.+vBind.y*21.+1.4*sin(vBind.y*35.+vBind.z*17.))*.55+sin(vBind.y*57.-vBind.x*26.+vBind.z*33.)*.45); lit=skin?smoothstep(-.16,.44,nl):smoothstep(-.20,.46,nl);
     // Soft occlusion beneath the curved front panel and at the waist folds.
@@ -134,12 +143,33 @@ void main(){
       float lower=(y-uFit.y+.093-.026*pow(ax/.16,2.))/.046;
       lit*=1.-front*min(.72,.18+10.*uFit.x)*exp(-lower*lower);
       float slack=smoothstep(.90,1.,y)*(1.-smoothstep(1.03,1.16,y));
-      lit*=1.-slack*.30*smoothstep(.2,.95,-sin(88.*y+18.*vBind.x));
+      float crease=sin(88.*y+18.*vBind.x);
+      lit*=1.-slack*.46*smoothstep(.05,.95,-crease);
+      lit*=1.-.24*exp(-pow(abs(y-.895)/.010,2.));
+      lit+=slack*.08*smoothstep(.6,1.,crease)*(1.-lit);
     }
     // shadows that clothes throw on the skin right below them
     float sw=px+.0035; if(skin&&y>1.1) lit*=smoothstep(-sw,sw,ax-(uPat<3.5?.250:.286)-.008*sin(atan(vBind.y-1.383,vBind.z)*2.)); if(skin&&y>1.33&&ax<.125) lit=smoothstep(-.55,-.25,dot(uFwd,uLight))*(vBind.z>-.02?smoothstep(-sw,sw,1.4515+10.*ax*ax-y):1.); else if(skin&&y<1.) lit*=smoothstep(-sw,sw,.664-y+.010*sin(atan(vBind.z,vBind.x-.09*sign(vBind.x))*2.)); if(inner) lit=0.;
     float white=(1.-smoothstep(.06,.15,sat))*smoothstep(.66,.88,max(alb.r,max(alb.g,alb.b))); vec3 sh=alb*vec3(.68,.62,.80); sh=mix(sh,alb*vec3(.76,.83,.965),white); if(skin) sh=alb*vec3(.925,.745,.735);
-    c=mix(sh,alb,lit); if(skin) c=mix(c,alb*vec3(1.03,.885,.845),(1.-abs(lit*2.-1.))*.45); float rim=smoothstep(.45,.98,fr)*smoothstep(-.05,.45,dot(N,uRim)); c=mix(c,min(c*1.20+.10,vec3(1.)),rim*(inner?0.:.80)); }
+    // Two painted shadow values and short, body-anchored hatch marks.
+    float cel=.34*smoothstep(.14,.24,lit)+.66*smoothstep(.52,.62,lit);
+    lit=mix(lit,cel,skin?.18:.34);
+    c=mix(sh,alb,lit);
+    float pencil=dot(vBind,vec3(83.,-55.,37.));
+    float grain=1.-smoothstep(.055,.13,abs(fract(pencil)-.5));
+    c*=1.-grain*.098*(1.-smoothstep(.08,.38,fwidth(pencil)))*(1.-lit);
+    if(part==1. && uFit.x>0.){
+      // A broad cast shadow from the supported fabric, with side seams
+      // and diagonal tension folds leading away from the waist.
+      float panel=smoothstep(.01,.06,vBind.z)*(1.-smoothstep(.115,.17,ax));
+      float rise=y-uFit.y+.080-.022*pow(ax/.15,2.);
+      float shade=exp(-rise*rise/.00125)*panel*smoothstep(.005,.058,uFit.x);
+      float seam=sin(82.*y-32.*ax+vBind.z*25.);
+      float fold=smoothstep(.055,.16,ax)*smoothstep(.88,.98,y)*(1.-smoothstep(1.08,1.22,y));
+      c*=1.-vec3(.23,.20,.12)*shade-.14*fold*smoothstep(.12,.93,seam);
+      c+=vec3(.06,.067,.08)*fold*smoothstep(.3,.88,-seam);
+    }
+    if(skin) c=mix(c,alb*vec3(1.03,.885,.845),(1.-abs(lit*2.-1.))*.45); float rim=smoothstep(.45,.98,fr)*smoothstep(-.05,.45,dot(N,uRim)); c=mix(c,min(c*1.20+.10,vec3(1.)),rim*(inner?0.:.80)); }
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
   if(uInk>.001){ float l=dot(alb,vec3(.3,.55,.15)), k=smoothstep(.40,.44,l*(.72+.28*smoothstep(.40,.60,lit))); vec3 ic=vec3(k); if(!hair&&sat>.55&&alb.r>.5) ic=uInkCol; c=mix(c,ic,uInk); }
   if(vSm.x>.02&&!hair){ // ink strokes along the way she came
@@ -153,7 +183,10 @@ ${FIT}
 ${SMEAR}
 uniform vec2 uRes; uniform float uDpr, uWide, uBuild; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 void main(){ vec3 n0=aN.xyz/127.; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position, nf=n0; if(!hair){ fing(pf,nf); pf+=nf*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.); fitJersey(pf,nf); } vec3 p=skinP(hair?tuft(position):pf), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy/q.w-c.xy/c.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
-  float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr); px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/c.w*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=!hair&&aX.y<.5||aX.x>6.5&&aX.x<7.5&&aX.w<.5?vec4(2.,2.,2.,1.):g; }`;
+  float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr); // Pen pressure follows the contour instead of jittering in screen space.
+  float pressure=dot(position,vec3(34.,59.,22.));
+  px*=clamp(1.18-.28*d.y+.14*sin(pressure)+.06*sin(pressure*3.2),.72,1.56);
+  px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/c.w*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=!hair&&aX.y<.5||aX.x>6.5&&aX.x<7.5&&aX.w<.5?vec4(2.,2.,2.,1.):g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
 void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
@@ -178,7 +211,7 @@ void main(){
     vec3 lc=alb*alb*vec3(.60,.34,.36); if(front>.5){ float ex=ax-.0495, cy=1.6012-19.*ex*ex+.050*ex; alb=mix(alb,alb*vec3(.86,.62,.60),on(max(abs(y-cy)-.00042*(1.-smoothstep(.008,.021,abs(ex))),abs(ex)-.0205),px)*.80*(1.-smoothstep(.25,.70,shut))); // nose and lips are drawn with a few strokes
       vec2 nq=vec2(vBind.x+.0004,y-1.5382); float nd=max(max(-nq.x-.0030-nq.y*.45,nq.x*1.0+nq.y*.9-.0006),max(-.0024-nq.y,nq.y-.0040-nq.x*.6)); alb=mix(alb,alb*vec3(.93,.745,.725),on(nd,px*1.5+.0011)*.85); float my=1.5049+.0006*smoothstep(.003,.0125,ax), md=max(abs(y-my)-.00062-.0002*smoothstep(.006,.012,ax),ax-.0131); alb=mix(alb,lc,on(md,px)*.92); alb=mix(alb,alb*vec3(.95,.80,.79),on(max(abs(y-1.4985)-.0004,ax-.0040),px)*.6); }
     if(part>.5&&part<1.5){ float e=length((vec2(vBind.z+.020,y-1.565))/vec2(.0165,.024)); alb=mix(alb,alb*vec3(.93,.76,.74),on((e-.62)*.02,px)*step(.104,ax)); }
-    float nl=dot(N,uLight); vec3 f=normalize(vec3(0.)+uFwd); vec3 fr_=cross(uUp,f), q_=normalize(vec3(vBind.x/.070,(y-1.570)*.30/.10,max(vBind.z,.02)/.085)); float fl=dot(q_.x*fr_+q_.y*uUp+q_.z*f,uLight); nl=mix(nl,fl*.62+.20,front*.94); float lit=smoothstep(-.14,.44,nl); if(part>2.5) lit=smoothstep(-.55,-.25,dot(uFwd,uLight))*smoothstep(-px-.0035,px+.0035,1.4515+10.*ax*ax-y); if(part<.5&&vBind.z<.085) lit*=on(1.468-y,px*2.+.004); if(part<.5) lit*=1.-.88*(1.-smoothstep(.36-px*42.,.62+px*42.,1.-hsv));
+    float nl=dot(N,uLight); vec3 f=normalize(vec3(0.)+uFwd); vec3 fr_=cross(uUp,f), q_=normalize(vec3(vBind.x/.070,(y-1.570)*.30/.10,max(vBind.z,.02)/.085)); float fl=dot(q_.x*fr_+q_.y*uUp+q_.z*f,uLight); nl=mix(nl,fl*.62+.20,front*.94); float lit=smoothstep(-.14,.44,nl); if(part>2.5) lit=smoothstep(-.55,-.25,dot(uFwd,uLight))*smoothstep(-px-.0035,px+.0035,1.4515+10.*ax*ax-y); if(part<.5&&vBind.z<.085) lit*=on(1.468-y,px*2.+.004); if(part<.5) lit*=1.-.51*(1.-smoothstep(.22-px*42.,.78+px*42.,1.-hsv));
     float gl=uFx.y*smoothstep(1.525,1.640,y)*front; vec3 sh=alb*vec3(.930,.760,.750); c=mix(sh,alb,lit); c=mix(c,alb*vec3(1.03,.895,.860),(1.-abs(lit*2.-1.))*.45); c=mix(c,c*vec3(.56,.58,.78),gl); if(gl>.02){ float h=abs(fract(vBind.x/.0085)-.5)*.0085-.00055; c=mix(c,vec3(.25,.24,.42),on(max(h,1.592+.012*sin(vBind.x*160.)-y),px)*uFx.y*.55); }
     float fr=1.-max(dot(N,V),0.); c=mix(c,c*vec3(.97,.86,.85),smoothstep(.45,.95,fr)*.55); c=mix(c,min(c*1.18+.10,vec3(1.)),smoothstep(.50,.98,fr)*smoothstep(-.05,.4,dot(N,uRim))*.60);
     if(uFx.w>.01){ vec2 s=vec2(vBind.x-.0775,y-1.600+.030*fract(uTime*.28)); float d=length(s*vec2(1.,s.y>0.?.48:1.))-.0070; vec3 sw=mix(vec3(.66,.87,.99),vec3(1.),on(length(s-vec2(-.0016,-.001))-.0018,px)); c=mix(c,mix(vec3(.16,.33,.55),sw,on(d+.0009+px*.4,px)),on(d,px)*uFx.w*front); }
@@ -217,7 +250,7 @@ const tG = V(), tX = V(), tY = V(), t1 = V(), t2 = V(), t3 = V(), t4 = V(), t5 =
 // the thumb three, the palm four along the bones that lead to the knuckles, and one at the wrist. Knuckles and the root of the thumb never move in the hand's own frame (a left hand, metres from the wrist).
 const W0 = [.562, 1.382, .002], KN = FI.map(f => [f.k[0] - W0[0], f.k[1] - W0[1], f.k[2] - W0[2]]), TC = [TH.c[0] - W0[0], TH.c[1] - W0[1], TH.c[2] - W0[2]], NSEG = 20, sA = V(), sB = V(), sR = V(), sU = V(), sM = V();
 // the two points where two pieces come nearest to each other (written into c1, c2), and how far apart those are
-function segseg(p1, q1, p2, q2, c1, c2) {
+export function segseg(p1, q1, p2, q2, c1, c2) {
   sA.subVectors(q1, p1); sB.subVectors(q2, p2); sR.subVectors(p1, p2); const a = sA.dot(sA), e = sB.dot(sB), f = sB.dot(sR); let s = 0, u = 0;
   if (a < 1e-12 && e < 1e-12) { /* two points */ } else if (a < 1e-12) u = clampN(f / e, 0, 1); else { const c = sA.dot(sR); if (e < 1e-12) s = clampN(-c / a, 0, 1); else { const b = sA.dot(sB), den = a * e - b * b; s = den > 1e-12 ? clampN((b * f - c * e) / den, 0, 1) : 0; u = (b * s + f) / e; if (u < 0) { u = 0; s = clampN(-c / a, 0, 1); } else if (u > 1) { u = 1; s = clampN((b - c) / a, 0, 1); } } }
   c1.copy(p1).addScaledVector(sA, s); c2.copy(p2).addScaledVector(sB, u); return c1.distanceTo(c2);
@@ -252,12 +285,12 @@ const fused = {}; function fuse(name, list) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
       if (ax > .185 && y > 1.22) {
         const dy = y - 1.382, dz = z - .002;
-        const r = .009 * clampN((ax - .185) / .075, 0, 1) / Math.max(.04, Math.hypot(dy, dz));
+        const r = .012 * clampN((ax - .185) / .075, 0, 1) / Math.max(.04, Math.hypot(dy, dz));
         drape.setXYZW(i, 0, dy * r, dz * r, x > 0 ? 1 : 2);
-      } else if (y > .88 && y < 1.17) {
-        const w = Math.sin(Math.PI * (y - .88) / .29);
-        const r = w * (.009 + .003 * Math.sin(88 * y + 18 * x)) / Math.max(.06, Math.hypot(x, z));
-        drape.setXYZW(i, x * r, -.004 * w, z * r, 3);
+      } else if (y > .855 && y < 1.205) {
+        const w = Math.sin(Math.PI * (y - .855) / .35);
+        const r = w * (.026 + .006 * Math.sin(74 * y + 18 * x + 13 * z)) / Math.max(.06, Math.hypot(x, z));
+        drape.setXYZW(i, x * r, -.014 * w, z * r, 3);
       }
     }
     function split(indices) {
@@ -284,18 +317,22 @@ const TRUNK = [[.80, .176, .134, -.005, 2], [.862, .1745, .1330, -.005, 2.2], [.
 const trunkAt = (y, k) => { let i = 1; while (i < TRUNK.length - 1 && y > TRUNK[i][0]) i++; const a = TRUNK[i - 1], b = TRUNK[i], u = clampN((y - a[0]) / (b[0] - a[0]), 0, 1); return a[k] + (b[k] - a[k]) * u; };
 const NEAR = [[1, .02, .040], [1, .11, .034], [1, .20, .028], [2, .05, .020], [4, .03, .014]]; // elbow, forearm, wrist, palm, fingers
 export const detail = { hi: 440, lo: 380 }; // from this height on the screen every single lock is drawn; a slow phone starts later
+export function supportedDepth(look) {
+  return look.chestDepth ? .006 + look.chestDepth * 1.16 : 0;
+}
 export class Character {
   // look: { skin, hair:[base,tip,light,ribbon], root:[from,to], eye:[dark,mid,glow], iris, shape, brow, lash, build } ; kit: { k:[8 colours], s:[3 colours], pat, print }
   constructor(model, look, kit, opt = {}) {
     this.m = { h: { ...model.h } }; const h = this.m.h, col = c => new THREE.Color(c); this.look = look; this.scale = (opt.height || 1.76) / 1.76; this.bind = h.j.map(a => V(...a)); this.q = Array.from({ length: NB }, Q); this.wq = Array.from({ length: NB }, Q); this.wp = Array.from({ length: NB }, () => V()); while (this.bind.length < NB) this.bind.push(V()); this.off = this.bind.slice(0, 40).map((b, i) => PARENT[i] < 0 ? b.clone() : b.clone().sub(this.bind[PARENT[i]]));
+    for (const i of [8, 9, 15, 16]) this.off[i].x *= armScale(i - 1);
     this.wide = opt.wear && opt.wear !== 'body' ? .008 : 0; this.off[5].y += this.wide ? .009 : .016; // a slim, visible neck
     [this.hairX, this.hairZ] = model.vol || [.117, .137]; this.root = V(); this.rootQ = Q(); this.hip = V(); this.B = new Float32Array(NB * 12); this.par = PARENT.slice(); this.chains = []; this.face = new Face(model.F, look.shape || {}); h.eye = this.face.eye; h.mouth = this.face.mouth;
     for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
     this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .24 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
-    this.depth = this.wide ? 0 : look.chestDepth || 0;
-    this.fit = new THREE.Vector2(this.depth, 1.26 - .32 * this.depth);
+    this.depth = this.wide ? 0 : supportedDepth(look);
+    this.fit = new THREE.Vector2(this.depth, 1.26 - .37 * this.depth);
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.cloth = new THREE.Vector3(1, 1, 1);
     this.u = { uCloth: { value: this.cloth }, uFit: { value: this.fit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
@@ -336,7 +373,7 @@ export class Character {
       if (this.uniform && t4.z > 0) r += .007 * clampN(1 - Math.abs(y - 1.22) / .14, 0, 1);
       // The turned hem projects past the waist profile as a hand rises from the hip.
       if (this.uniform && y < 1.02) r += .010 * clampN(1 - Math.abs(y - .89) / .13, 0, 1);
-      if (this.uniform && y > .88 && y < 1.17) r += .012 * this.cloth.z * Math.sin(Math.PI * (y - .88) / .29);
+      if (this.uniform && y > .855 && y < 1.205) r += .032 * this.cloth.z * Math.sin(Math.PI * (y - .855) / .35);
       const w = this.wide || 0, A = trunkAt(y, 1) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
       if (q < 1) { let gx = Math.sign(x) * u ** (pw - 1) / A, gz = Math.sign(z) * v ** (pw - 1) / B; const g = Math.hypot(gx, gz), far = .10 - .065 * clampN((y - 1.38) / .05, 0, 1), d = q > .05 ? Math.min((1 - q) * q ** (pw - 1) / g, far) : far; /* near the neck nobody is pushed far */ if (q > .05) { gx /= g; gz /= g; } else { gx = x < 0 ? -1 : 1; gz = 0; } const f = d * s * (1 - clampN((y - 1.425) / .03, 0, 1)) * clampN((y - .80) / .06, 0, 1); o.set(gx * f, 0, gz * f).applyQuaternion(this.wq[b]); } }
     for (const a of [20, 24]) { const P = this.wp[a], E = this.wp[a + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = (.090 - .036 * u + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
@@ -378,6 +415,50 @@ export class Character {
       const a = (f.L[1] - f.L[0]) * s, b = (f.L[2] - .006 - f.L[1]) * s, d = B.distanceTo(E); sU.subVectors(E, B); if (d > 1e-6) sU.divideScalar(d); if (d >= a + b - 1e-6) D.copy(B).addScaledVector(sU, a * d / (a + b)); else { const x = (a * a - b * b + d * d) / (2 * (d || 1e-6)), hh = Math.sqrt(Math.max(0, a * a - x * x)); sM.subVectors(B, A); sM.addScaledVector(sU, -sM.dot(sU)); const l = sM.length(); D.copy(B).addScaledVector(sU, x); if (l > 1e-6) D.addScaledVector(sM, hh / l); }
       o.a[4 + i].copy(B); o.a[8 + i].copy(D); put(o.a[15 + i], .024, K[1] * .4, K[2] * .6); o.b[15 + i].copy(A); o.r[15 + i] = .0105 * s; }
     put(o.a[12], TC[0], TC[1], TC[2]); put(o.b[12], F[8][0], F[8][1], F[8][2]); o.r[12] = .0105 * s; o.a[13].copy(o.b[12]); put(o.b[13], F[9][0], F[9][1], F[9][2]); o.r[13] = F[8][3] * s; o.a[14].copy(o.b[13]); put(o.b[14], F[10][0], F[10][1], F[10][2]); o.r[14] = F[10][3] * s; put(o.a[19], .012, 0, 0); o.b[19].copy(o.a[19]); o.r[19] = .0155 * s; return o;
+  }
+  // Check the final bent fingers, after arm filtering and the grip IK.
+  // Separate along the grip axis. Keep the clearance as the fingers open.
+  clearGrip(dt, receiving) {
+    if ((!receiving && this.joined <= .02 && !this.gripGap) || this.wp[9].distanceToSquared(this.wp[16]) > .13) {
+      this.gripGap = 0;
+      return;
+    }
+    this.curl();
+    for (const k of [0, 1]) feel(this.u.uFg.value, k * 5, this.bind[9], this.pts[k]);
+    const axis = fN.subVectors(this.wp[9], this.wp[16]);
+    if (axis.lengthSq() < 1e-7) axis.subVectors(this.wp[7], this.wp[14]);
+    axis.normalize();
+    const left = this.handPieces(0), right = this.handPieces(1);
+    // Decay first. Applying the retained offset after the clearance test
+    // could move a finger through the next finger of the opposite hand.
+    let gap = (this.gripGap || 0) * Math.exp(-dt * 24);
+    for (let pass = 0; pass < 20; pass++) {
+      let step = 0;
+      for (let i = 0; i < NSEG; i++) {
+        const a = fE.copy(left.a[i]).addScaledVector(axis, gap);
+        const b = fF.copy(left.b[i]).addScaledVector(axis, gap);
+        for (let j = 0; j < NSEG; j++) {
+          const r = left.r[i] + right.r[j] + .0004;
+          const d = segseg(a, b, right.a[j], right.b[j], t5, t6);
+          if (d >= r) continue;
+          step = Math.max(step, freeAt(a, b, right.a[j], right.b[j], r, axis, r - d));
+        }
+      }
+      if (!step) break;
+      gap += step;
+    }
+    this.gripGap = gap;
+    if (this.gripGap < .0001) { this.gripGap = 0; return; }
+    fG.copy(axis).multiplyScalar(.5 * this.gripGap);
+    for (const a of [7, 14]) {
+      // At full reach the elbow cannot extend. Protract the shoulder
+      // by the residual so that the final wrist reaches the clear point.
+      const target = fI.copy(this.wp[a + 2]).add(fG);
+      this.shift(a, fG);
+      target.sub(this.wp[a + 2]);
+      for (let j = a; j <= a + 5; j++) this.wp[j].add(target);
+      fG.negate();
+    }
   }
   // Two hands that meet touch each other, and a hand on the other arm lies on it: nothing goes into anything.
   // The pass works on where the two hands would have to be moved to (o[0] left, o[1] right; the hands keep the way they point), nothing is turned until the end:
@@ -467,17 +548,18 @@ export class Character {
       this.fitSpeed = this.fitOffset = this.fitRate = 0;
     } else if (dt > .0001) {
       const speed = (y - this.fitY) / dt;
-      const target = clampN(this.fitSpeed - speed, -.65, .50) / (9.81 * dt);
+      const target = clampN(this.fitSpeed - speed, -.85, .70) / (9.81 * dt);
       this.fitSpeed = speed;
       const steps = Math.ceil(dt * 120), h = dt / steps;
       for (let i = 0; i < steps; i++) {
-        this.fitRate += ((target - this.fitOffset) * 900 - 40 * this.fitRate) * h;
+        this.fitRate += ((target - this.fitOffset) * 550 - 30 * this.fitRate) * h;
         this.fitOffset += this.fitRate * h;
       }
     }
     this.fitY = y;
-    const load = clampN(1 - this.fitOffset, -.45, 2.8);
-    this.fit.set(this.depth * (1 - .07 * front * load), 1.26 - .32 * this.depth * up * load);
+    const travel = Math.min(1.35, .020 / (.37 * this.depth));
+    const load = 1 - clampN(this.fitOffset, -travel, travel);
+    this.fit.set(this.depth * (1 - .12 * front * load + .065 * up * (1 - load)), 1.26 - .37 * this.depth * up * load);
   }
   sway(dt, wind) {
     this.updateFit(dt);
@@ -485,9 +567,9 @@ export class Character {
       const blend = dt > .1 ? 1 : 1 - Math.exp(-13 * dt);
       const lift = i => clampN((this.wp[i + 1].y - this.wp[i].y) / this.scale, -.28, .28);
       const left = lift(7), right = lift(14), fabric = this.cloth;
-      fabric.x += (1 - left * 1.6 - fabric.x) * blend;
-      fabric.y += (1 - right * 1.6 - fabric.y) * blend;
-      fabric.z += (1 - .7 * (left + right) - fabric.z) * blend;
+      fabric.x += (1 - left * .69 - fabric.x) * blend;
+      fabric.y += (1 - right * .69 - fabric.y) * blend;
+      fabric.z += (1 - .46 * (left + right) + .18 * clampN(-(this.fitSpeed || 0) / 3, -1, 1) - fabric.z) * blend;
     }
     this.dtc = dt; this.clearArms();
     const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .05), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
@@ -516,7 +598,7 @@ export class Character {
   upload() {
     const B = this.B, s = this.scale; for (let i = 0; i < 8; i++) { const [a, b] = HALF[i], q = this.wq[40 + i]; q.copy(this.wq[a]).slerp(this.wq[b], .5); this.wp[40 + i].copy(this.wp[b]); this.bind[40 + i].copy(this.bind[b]); }
     for (let i = 0; i < 2; i++) { const f = i ? 15 : 8, h = f + 1; qa.copy(this.wq[f]).invert().multiply(this.wq[h]); const L = this.twl = this.twl || [0, 0]; let a = Math.atan2(qa.x, qa.w) * 2; if (a > Math.PI) a -= TAU2; else if (a < -Math.PI) a += TAU2; if (a - L[i] > Math.PI && a - TAU2 > -3.6) a -= TAU2; else if (L[i] - a > Math.PI && a + TAU2 < 3.6) a += TAU2; L[i] = a; qb.set(Math.sin(a * .25), 0, 0, Math.cos(a * .25)); this.wq[48 + i].copy(this.wq[f]).multiply(qb); if (Math.abs(a) > .9) { const e = (Math.abs(a) - .9) * Math.sign(a) * .12; qb.set(Math.sin(e), 0, 0, Math.cos(e)); (this.fk0 = this.fk0 || [Q(), Q()])[i].copy(this.wq[f]); this.wq[f].multiply(qb); this.fkB = (this.fkB || 0) | 1 << i; } this.wp[48 + i].copy(this.wp[f]); this.bind[48 + i].copy(this.bind[f]); } // the forearm turns along with the hand
-    for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const a = (1 - yy - zz) * s, bb = (xy - wz) * s, c = (xz + wy) * s, d = (xy + wz) * s, e = (1 - xx - zz) * s, f = (yz - wx) * s, g = (xz - wy) * s, h = (yz + wx) * s, k = (1 - xx - yy) * s; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
+    for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const sx = s * armScale(i), a = (1 - yy - zz) * sx, bb = (xy - wz) * s, c = (xz + wy) * s, d = (xy + wz) * sx, e = (1 - xx - zz) * s, f = (yz - wx) * s, g = (xz - wy) * sx, h = (yz + wx) * s, k = (1 - xx - yy) * s; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
     if (this.fkB) { for (let i = 0; i < 2; i++) if (this.fkB >> i & 1) this.wq[i ? 15 : 8].copy(this.fk0[i]); this.fkB = 0; } // only the drawing sees the turned forearm
     this.u.uFwd.value.set(0, 0, 1).applyQuaternion(this.wq[5]); this.u.uUp.value.set(0, 1, 0).applyQuaternion(this.wq[5]); this.curl();
   }

@@ -1,14 +1,14 @@
 // node dev/fit.mjs
 import assert from 'node:assert/strict';
-import { Character } from '../js/figure.js';
+import { Character, supportedDepth } from '../js/figure.js';
 import { Animator } from '../js/anim.js';
 import { CLIP } from '../js/motion.js';
 import { LOOKS, PLAYERS } from '../js/looks.js';
 import { Quaternion, Vector2, Vector3 } from '../js/vendor/three.module.min.js';
 
 for (const key of Object.keys(PLAYERS)) {
-  const depth = LOOKS[key].chestDepth;
-  assert(depth > 0 && depth < .05, key);
+  const depth = supportedDepth(LOOKS[key]);
+  assert(depth > 0 && depth < .065, key);
   for (const fps of [30, 60, 120]) {
     const c = Object.assign(Object.create(Character.prototype), {
       depth, fit: new Vector2(), wp: { 2: new Vector3(0, 1.25, 0) },
