@@ -27,8 +27,8 @@ def tile(m,name):
     from scipy.ndimage import distance_transform_edt as edt
     px=(X1-X0)/(W_*4); d=(edt(b)-edt(~b))*px if b.any() else np.full(b.shape,-1.); d=cv2.resize(d.astype(np.float32),(W_,H_),interpolation=cv2.INTER_AREA); np.save(f'/tmp/hs_{name}.npy',np.clip(127.5+d/SPR*127.5,0,255).astype(np.uint8))
 def atlas(names):
-    A=np.zeros((H_*5,W_*6),np.uint8)
+    A=np.zeros((H_*6,W_*6),np.uint8)
     for i,n in enumerate(names):
         f=f'/tmp/hs_{n}.npy'
         if os.path.exists(f): r,c=divmod(i,6); A[r*H_:(r+1)*H_,c*W_:(c+1)*W_]=np.load(f)
-    cv2.imwrite(OUT+'hairshade.png',A); print('shade',A.shape,os.path.getsize(OUT+'hairshade.png')//1024,'KB')
+    cv2.imwrite(OUT+'hairshade2.png',A); print('shade',A.shape,os.path.getsize(OUT+'hairshade2.png')//1024,'KB')

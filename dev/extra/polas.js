@@ -1,0 +1,2 @@
+// the photo page with the pictures of a real match (from /tmp/photos.json)
+const L=JSON.parse(fs.readFileSync('/tmp/photos.json','utf8')).filter(q=>q.u).slice(0,11); await p.waitForTimeout(500); await p.evaluate(L=>{ window.__hold=true; for(const q of L) dev.photos.add({u:q.u,c:q.c,d:'2026/12/24　對鐵壁鋼構　11：3'}); dev.album.show('photo'); },L); await p.waitForTimeout(900); await shot('pol_a'); await p.locator('.pol').nth(2).click(); await p.waitForTimeout(600); await shot('pol_b');

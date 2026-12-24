@@ -5,7 +5,7 @@
 | 誰 | 做什麼 |
 |---|---|
 | **GPT** | 只做**畫面**和**動作**的補強：第 2 節（動作）、第 3 節（手與穿模）、第 4 節（畫面） |
-| **Claude** | 其他全部：聲音、規則、操作、對手 AI、存檔、選單流程、聯賽模式、排先發與換人、練習場小遊戲、球員圖鑑與相簿、對手重扣把接球的人往後推 |
+| **Claude** | 其他全部：聲音、規則、操作、對手 AI、存檔、選單流程、聯賽、排先發、暫停與換人、練習場、圖鑑與相簿、四格漫畫、對手重扣把接球的人往後推 |
 
 ### 0-1 哪些檔案歸誰動
 
@@ -14,7 +14,7 @@
 | `assets/motion.json`、`meshy/swift/`、`tools/motion.py`、`tools/mbake.py`、`tools/mview.py` | `js/main.js`、`js/sim.js`、`js/brain.js`、`js/bond.js`、`js/config.js`、`js/audio.js` |
 | 人物：`js/anim.js`、`js/figure.js`、`js/hand.js`、`js/signs.js`、`js/ways.js`、`js/face.js`、`js/mimic.js`、`js/looks.js`、`js/locks.js`、`js/joy.js`、`js/own.js`、`js/team.js` | `index.html`（介面的版面和樣式都在裡面） |
 | 場館：`js/arena.js`、`js/stands.js`、`js/props.js`、`js/staff.js`、`js/mascot.js`、`js/referee.js` | `assets/snd/`、`tools/audio/` |
-| 鏡頭與特效：`js/camera.js`、`js/film.js`、`js/fx.js`、`js/smash.js`、`js/arts.js`、`js/drama.js`、`js/focus.js`、`js/replay.js`、`js/title.js` | 之後新增的模式檔案（聯賽、練習場、圖鑑相簿等） |
+| 鏡頭與特效：`js/camera.js`、`js/film.js`、`js/fx.js`、`js/smash.js`、`js/arts.js`、`js/drama.js`、`js/focus.js`、`js/replay.js`、`js/title.js` | 6.0 新增的：`js/squad.js`（先發名單、戰術板）、`js/huddle.js`（暫停）、`js/league.js`（聯賽）、`js/comic.js`＋`js/stories.js`（四格漫畫）、`js/drill.js`（練習場）、`js/album.js`（圖鑑與相簿）、`js/faces.js`＋`assets/faces.webp`（31 張小頭像）、`js/snap.js`（把人物拍成圖）、`js/skid.js` |
 
 如果一定要在 Claude 的檔案裡接一行（例如在 `js/main.js` 呼叫新的特效），請單獨做成一個 commit，並在 commit 訊息寫清楚改了哪一行、為什麼。
 
@@ -23,6 +23,7 @@
 1. 開工前先 `git pull`，推之前再 `git pull --rebase` 一次。不要 `push --force`。
 2. **不要重新排版，也不要跑任何格式化工具。** 這些檔案的行很長，重新排版會讓兩邊的修改無法合併。只改需要改的地方。
 3. 不要改檔名、不要搬移檔案、不要把函式改名（`js/main.js` 會呼叫它們）。
+   如果新增了 `js/` 檔案，跑一次 `python3 tools/mods.py .`（在儲存庫根目錄），它會把檔名加進 `index.html` 最下面的清單，載入時才會先確認那個檔案是最新的。
 4. 一個 commit 只做一件事，訊息用中文寫清楚。
 5. 合併進 `main` 之後，公開網址 https://gajuioredvmn.github.io/zero-second-spike/ 會自動更新，所以推上 `main` 之前一定要先通過第 7 節的檢查。
 
@@ -43,9 +44,10 @@
 8. **花 Meshy 點數前要先得到使用者同意。** 到目前為止 Motion Swift 用了 120 點（40 次生成，每次 3 點），這是使用者同意過的額度；再多要先問。
 9. 對使用者一律用**繁體中文**說明。
 
-## 1. 現在的狀態（5.9）
+## 1. 現在的狀態（6.0）
 
-- 遊戲可以完整打完一場（`node dev/smoke.mjs`、`dev/endtest.js` 都通過）。
+- 遊戲可以完整打完一場、打完一整季聯賽（`node dev/smoke.mjs`、`dev/endtest.js`、`dev/extra/lgflow.js` 都通過）。
+- 6.0 多了：聯賽（六輪＋冠軍戰）、排先發、暫停與換人、練習場三個小遊戲、九篇四格漫畫、圖鑑與相簿、三位替補球員（夏以安 `xia`、韓青 `han`、唐果 `tang`）。
 - 動作檔 `assets/motion.json` 共 42 段，**全部**由 `meshy/swift/*.bvh`（Motion Swift 的輸出）經 `tools/motion.py` 烘出來。
   - 24 段比賽動作（扣、發、托、接、攔、魚躍、翻滾、跑、走…）直接來自對應的錄製。
   - 18 段「球與球之間」的動作（待機、慶祝、懊惱）**沒有錄製**，是用現有錄製拼出來的替代品，比較單調。這是最大的缺口，見第 2 節。
@@ -106,6 +108,20 @@
 
 生成過、但目前沒有用到的錄製（多半效果不好，`jserve3` 堪用）也留在 `meshy/swift/`（`spike`、`spike2`、`spike3`、`spike6`、`jserve`、`jserve2`、`jserve3`、`sserve`、`sserve2`、`sserve3`、`sserve5`、`pass`、`pass2`、`dive`、`dive2`、`block`、`stepin`、`lunge`、`slide`），每一段當時用的提示詞在 `meshy/tasks_swift.txt`（欄位：名稱、秒數、工作編號、提示詞）。
 
+### A-2b 6.0 新功能裡，用程式擺出來的動作
+
+這些現在看得過去，只是比較簡單，優先順序排在 A-1 後面。要不要錄，請先問使用者。
+
+| 用在哪裡 | 現在怎麼做 | 換成錄製的話，應該是什麼動作 |
+|---|---|---|
+| 暫停時圍著教練聽（`js/huddle.js` 的 `EAR`，8 種；身體由 `js/anim.js` 的 `case 'talk'` 播 `idle2`） | 站姿＋程式擺手 | 站著聽人說話：叉腰換重心、彎腰撐著膝蓋喘再站直、抱胸點頭、用手背擦汗。每種 5–9 秒，腳不離開原地 |
+| 聽完答應（`js/huddle.js` 的 `YES`，4 種） | 站姿＋程式擺手 | 用力點頭、握拳放在胸前 |
+| 換人時兩人在場邊擊掌（`js/sim.js` 的 `five()`） | `walk` 走過去，再用 `hop`＋`excited` | 面對面走近、右手擊掌、錯身走開 |
+| 上場前六個人把手疊在一起（`js/team.js` 的 `stackLow`） | 站姿＋程式把手伸到圓心 | 一手往前伸、身體前傾，喊完一起往上舉 |
+| 教練在暫停時講解（`js/staff.js` 的 `talk()`） | 站姿＋程式擺手 | 一邊講、一邊用手比方向 |
+
+練習場、四格漫畫、圖鑑裡的姿勢都是手勢卡（`js/signs.js` 的寫法），不需要錄製。
+
 ### A-3 怎麼做一段新的動作
 
 1. **生成**：用 Meshy 的 Text to Motion，模式選 Motion Swift，每次 3 點，輸出 BVH。`tools/meshy/gen_swift.sh <名稱> <秒數> "<提示詞>"` 會把結果存成 `meshy/swift/<名稱>.bvh`（需要先登入 Meshy CLI 0.4.0）。
@@ -134,13 +150,13 @@
 
 ## 3. 手與穿模（GPT）
 
-350 張慶祝／手勢卡全部量過，只算持續 0.1 秒以上的重疊。下面是**這個儲存庫**（Motion Swift 動作）的結果：
+383 張慶祝／手勢卡全部量過（6.0 多了夏以安、韓青、唐果的 33 張），只算持續 0.1 秒以上的重疊。下面是**這個儲存庫**（Motion Swift 動作）的結果：
 
 | 量什麼 | 指令 | 還有問題的卡 |
 |---|---|---|
 | 手陷進球衣（對實際球衣網格量，超過 3 公釐） | `bash dev/extra/run_h.sh dev/extra/jerseycheck.js` | 1 張：`i_wall` 的 `crest`，右手無名指 3.5 公釐、0.25 秒 |
 | 前臂互穿、前臂穿過上臂（超過 4 公釐） | `bash dev/extra/run_h.sh dev/extra/armcross.js` | 0 張 |
-| 手指對頭、腿、另一隻手臂（超過 5–10 公釐）、另一隻手（超過 3–4 公釐） | `bash dev/extra/run_h.sh dev/extra/fingercheck.js` | 14 張，見下表 |
+| 手指對頭、腿、另一隻手臂（超過 5–10 公釐）、另一隻手（超過 3–4 公釐） | `bash dev/extra/run_h.sh dev/extra/fingercheck.js` | 18 張，見下表 |
 
 | 球員 | 卡片 | 哪裡 | 最深（公釐） | 時間（秒） | 持續（秒） |
 |---|---|---|---|---|---|
@@ -150,7 +166,8 @@
 | `c_libero` | `c_libero:key` | 左手中指進右前臂 | 7.2 | 1.65 | 0.1 |
 | `setter` | `setter:sunbud` | 兩手拇指 | 6.9 | 2.05 | **0.5** |
 | `b_shadow` | `b_shadow:crow` | 兩手小指 | 5.3 | 0.75 | 0.27 |
-| 其他 8 張 | `c_violet:palmwave`、`c_spark:shades`、`i_violet` 的 `thanks`、`c_violet` 的 `blade`、`b_cannon:blush`、`quick:bird`、`b_wave:tea`、`elegant:fingertip` | 手指對手指 | 3–4 | — | 0.1–0.13 |
+| `han` | `han:chalk` | 左手食指和右手小指 | 5.1 | 0.75 | 0.1 |
+| 其他 11 張 | `tang:ghosty`、`tang:jackbox`、`han:mist`、`c_violet:palmwave`、`c_spark:shades`、`i_violet` 的 `thanks`、`c_violet` 的 `blade`、`b_cannon:blush`、`quick:bird`、`b_wave:tea`、`elegant:fingertip` | 手指對手指 | 3–4 | — | 0.1–0.13 |
 
 除了 `setter:sunbud` 停了半秒，其他都是手正在移動時擦過去。
 
@@ -206,17 +223,26 @@
 - **一格畫面的份量**：比賽中約 130 次繪製、74 萬個三角形；慶祝時最多約 95 萬（用 `node dev/play.mjs dev/extra/budget.js 412 915` 量）。這是要在手機上跑的遊戲，改完不要明顯變高。
 - 不用外部網址的資源：圖、模型、字型都放在儲存庫裡，而且要有可以商用的授權，並把授權寫進 `licenses/`。
 
-## 5. Claude 正在做的（請不要動）
+## 5. Claude 做了什麼（請不要動）
 
-**已完成（5.9）**：新配音（全部檢查過是女聲）、對手的「重砲直擊」和接球的人被往後推（`js/skid.js`、`js/anim.js` 的 `shv`）、球不再穿過球員身體。
+**已完成（6.0）**：排先發、暫停與換人、聯賽、練習場、圖鑑與相簿。使用者同意過的項目都做完了，目前沒有正在動的新系統；之後要動工，會先更新這一節。
 
-**接下來依序做**：賽前排先發與賽中暫停換人 → 聯賽模式 → 練習場小遊戲 → 球員圖鑑與相簿。這些會動到 `js/main.js`、`js/sim.js`、`js/config.js`、`js/audio.js`、`index.html`，並新增檔案。
+為了這些功能，Claude 在歸 GPT 的檔案裡**加**過下面的東西（現有球員沒有改）。改這些檔案時請留著：
 
-為了三位新的替補球員（夏以安、韓青、唐果），Claude 還會在 `js/looks.js`、`js/ways.js`、`js/own.js`、`js/arts.js`、`js/staff.js` 各**加**幾筆資料，並新增 `assets/hair_*.json` 三個檔案。只加新的，不改現有球員；會做成單獨的 commit。
+| 檔案 | 加了什麼 |
+|---|---|
+| `js/looks.js`、`js/ways.js`、`js/own.js`、`js/joy.js`、`js/arts.js`、`js/anim.js` 的 `NATURE` | 夏以安、韓青、唐果的外表、站姿、專屬手勢和必殺球特效 |
+| `assets/hair_halfbun.json`、`hair_braidtail.json`、`hair_sidetail.json`、`hairshade2.png` | 這三位的頭髮 |
+| `js/anim.js` 的 `case 'talk'` | 暫停時站著聽教練說話 |
+| `js/staff.js` | 場邊的替補換成真的三位球員；暫停時教練和替補的反應 |
+| `js/stands.js` 的 `ppl` | 練習場裡沒有觀眾 |
+| `js/film.js` 的 `g.shoot`、`g.book.saw` | 得分時自動拍照、記下看過的手勢（給圖鑑和相簿用） |
+
+改了人物的外表之後，小頭像（`assets/faces.webp`）要重做：`python3 tools/faces.py`。
 
 ## 6. 還沒做的檢查
 
-- **沒有在真的手機上測過。** 所有檢查都是在電腦上用無頭瀏覽器跑的。使用者用手機玩（iPhone 和 Android 都有），主要直向（約 412×915）。
+- **沒有在真的手機上測過。** 所有檢查都是在電腦上用無頭瀏覽器跑的。使用者用手機玩（iPhone 和 Android 都有），主要直向（約 412×915）。6.0 的新畫面只在 412×915 和 915×412 看過。
 - **聲音沒有用耳朵聽過**，只有用程式量音量和頻譜。
 - 新的手部推開計算讓每一格多花一點時間（電腦上每位球員都算進去，每格約多 0.3 毫秒），手機上的影響還沒量。
 
@@ -229,9 +255,18 @@
 | `node dev/smoke.mjs` | 開遊戲、進比賽，有沒有錯誤或缺檔 | `problems: 0 []` |
 | `node dev/play.mjs dev/endtest.js 412 915` | 六場比賽（不按、狂按跳過）都能走到結算畫面 | 六行都有 `score` |
 | `node dev/play.mjs dev/extra/leave.js 412 915` | 中途離開比賽回標題，資源有沒有釋放 | `LEAVE ok … errors 0` |
-| `bash dev/extra/run_h.sh dev/extra/flips.js` | 350 張手勢卡的手腕、手肘有沒有顫動（每次結果相同，適合比較修改前後） | 每 1000 格：手腕約 9、手肘約 9（5.8 的數字是 9.2、8.8） |
+| `bash dev/extra/run_h.sh dev/extra/flips.js` | 383 張手勢卡的手腕、手肘有沒有顫動（每次結果相同，適合比較修改前後） | 每 1000 格：手腕約 9、手肘約 9（5.8 的數字是 9.2、8.8） |
 | `bash dev/extra/run_h.sh dev/extra/fingercheck.js`、`jerseycheck.js`、`armcross.js` | 穿模（見第 3 節） | 不比第 3 節的表多 |
 | `node dev/hand/pen.mjs 0.8` | 37 種手型自己有沒有穿過自己 | 只剩 `pfist` 一筆 |
 | `node dev/play.mjs dev/extra/titlehand.js 412 915` | 標題畫面六個鏡頭和手部特寫，圖在 `/tmp/th/` | 用眼睛看 |
 | `K=recv ST=plat node dev/play.mjs dev/extra/mh.js 412 915` | 比賽中救球的手，從四個方向拍，圖在 `/tmp/mh_*.jpg` | 用眼睛看 |
 | `node dev/play.mjs dev/extra/budget.js 412 915` | 一格畫面的繪製次數和三角形數 | 見第 4-2 節 |
+| `node dev/extra/boottest.mjs 8123` | 載入畫面：檔案缺少、下載失敗、沒有 3D 時，有沒有寫出原因 | `plain`、`busy`、`asset`、`coarse` 是 `TITLE`，其他是 `BUTTON` |
+| `bash dev/extra/all6.sh 8123` | 一次跑完大部分檢查（約 13 分鐘），結果在 `/tmp/all6_8123.log` | 每一段都沒有錯誤 |
+| `N=2 node dev/play.mjs dev/extra/fullrun.js 412 915` | 完整比賽，中間隨機喊暫停、換人 | `bad` 是空的，`page errors 0` |
+| `node dev/play.mjs dev/extra/tmobody.js 412 915` | 暫停、換人時有沒有人互相穿過 | 圍著教練時 0 次 |
+| `node dev/play.mjs dev/extra/lgflow.js 412 915` | 從主選單按真的按鈕，打完一整季聯賽 | `page errors 0` |
+| `END=1 K=serve T=1 node dev/play.mjs dev/extra/drl.js 412 915`（`K` 也可以是 `dig`、`set`） | 練習場打到結束 | 有分數，`page errors 0` |
+| `TOUCH=1 node dev/play.mjs dev/extra/albflow.js 412 915` | 圖鑑和相簿每一頁，用觸控走一遍 | `page errors 0` |
+| `node dev/play.mjs dev/extra/photos.js 412 915` 再 `python3 dev/extra/phsheet.py` | 打一場，把自動拍的照片排成 `/tmp/photos.jpg` | 用眼睛看 |
+| `node dev/play.mjs dev/extra/comics.js 412 915` 再 `python3 dev/extra/cosheet.py` | 九篇四格漫畫 | 用眼睛看 |

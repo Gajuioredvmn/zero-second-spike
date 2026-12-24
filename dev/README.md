@@ -29,7 +29,7 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 | `node dev/play.mjs <腳本.js> 412 915` | 用無頭瀏覽器開遊戲、停住時鐘，跑一段腳本拍照 |
 | `node dev/play.mjs dev/extra/titlehand.js 412 915` | 標題畫面每個鏡頭＋手部特寫 |
 | `node dev/hand/pen.mjs 0.8` | 37 種手型在真實網格上量手指、拇指、手掌有沒有互相穿過（單位 mm） |
-| `bash dev/extra/run_h.sh dev/extra/fingercheck.js` | 350 張手勢卡：手指對頭、身體、腿、另一隻手臂、另一隻手有沒有穿過（只算持續 0.1 秒以上的） |
+| `bash dev/extra/run_h.sh dev/extra/fingercheck.js` | 383 張手勢卡：手指對頭、身體、腿、另一隻手臂、另一隻手有沒有穿過（只算持續 0.1 秒以上的） |
 | `bash dev/extra/run_h.sh dev/extra/jerseycheck.js` | 同一批手勢卡：手有沒有陷進實際的球衣網格 |
 | `bash dev/extra/run_h.sh dev/extra/armcross.js` | 同一批手勢卡：前臂有沒有互相穿過 |
 | `bash dev/extra/run_h.sh dev/extra/flips.js` | 同一批手勢卡：手腕、手肘有沒有顫動 |
@@ -38,6 +38,21 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 | `python3 tools/mview.py assets/motion.json - spike@0.1` | 把一段動作畫成火柴人看 |
 | `node dev/hand/solve2.mjs fist,rock` | 重新解會碰在一起的手型 |
 | `python3 tools/motion.py` | 把動作來源檔烘成 `assets/motion.json` |
+
+## 各種模式在哪個檔案
+
+| 檔案 | 內容 |
+|---|---|
+| `js/squad.js` | `Squad`（誰先發、誰輪轉到哪、當天狀態）、`Board`（戰術板，先發頁和暫停頁共用）、`card()`（球員小卡） |
+| `js/huddle.js` | 暫停：圍過去 → 教練說話 → 換人 → 手疊手 → 回場上 |
+| `js/league.js` | 賽程 `PLAN`、積分、疲勞、冠軍戰、聯賽頁 |
+| `js/stories.js`、`js/comic.js` | 四格漫畫的內容、怎麼畫 |
+| `js/snap.js` | 把擺好姿勢的人物拍成一張圖（漫畫、海報、練習場、冠軍合照都用它） |
+| `js/drill.js` | 三個練習：出球、計分、獎牌 |
+| `js/album.js` | 貼紙、球員頁、自動照片、漫畫重看、獎盃 |
+| `js/faces.js`、`assets/faces.webp` | 31 張小頭像（`python3 tools/faces.py` 重做） |
+
+存檔在 `localStorage` 的 `zerospike`，照片在 `zerospike.ph`（最多 24 張，放不下就丟掉最舊的）。
 
 ## 骨架
 

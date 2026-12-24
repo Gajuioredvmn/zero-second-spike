@@ -18,6 +18,10 @@ export const PLAYERS = {
   elegant: pl('elegant', '蘇曼', 11, 27, 1.78, '主攻', .78, .80, .82, .84, .58, .72, { sp: '月弧斜殺', tip: '貼著網切出的超銳角' }),
   tower:   pl('tower', '高凝', 12, 28, 1.90, '攔中', .74, .66, .62, .40, .94, .52, { sp: '銀色高牆', tip: '從更高的地方打下來' }),
   libero:  pl('libero', '丁鈴', 2, 24, 1.64, '自由球員', .30, .60, .98, .98, .10, .40, { sp: '貼地飛燕', tip: '救得到別人救不到的球' }),
+  // on the bench, until somebody sends them in
+  xia:     pl('xia', '夏以安', 8, 24, 1.77, '主攻', .70, .76, .84, .80, .54, .99, { sp: '海風飄球', tip: '球會自己飄，誰也猜不到落點', good: '發球最強' }),
+  han:     pl('han', '韓青', 15, 28, 1.89, '攔中', .84, .70, .60, .38, .99, .46, { sp: '斷崖', tip: '她站在網前，前面就沒有路', good: '攔網最高' }),
+  tang:    pl('tang', '唐果', 10, 25, 1.75, '舉對', .72, .84, .90, .60, .56, .74, { sp: '甜蜜騙局', tip: '看起來甜甜的，其實會騙人', good: '最會騙人' }),
   // --- 鐵壁鋼構 ---
   i_goggle: pl('goggle', '白芷', 3, 26, 1.75, '舉球', .46, .60, .74, .60, .56, .66),
   i_cannon: pl('cannon', '馬若晨', 8, 25, 1.82, '主攻', .90, .78, .72, .62, .66, .78, { star: 1, sp: '怒濤重擊' }),
@@ -47,7 +51,7 @@ export const PLAYERS = {
 // Rotation order [pos1..pos6] at the first serve, 5-1 system: setter, outside, middle, opposite, outside, middle.
 // The libero covers whichever middle is in the back row.
 export const TEAMS = {
-  gale: { id: 'gale', name: '港灣颶風', short: '颶風', col: { main: '#fbfaf6', acc: '#ff3b1f', dark: '#1d2c63' }, six: ['setter', 'ace', 'quick', 'lefty', 'elegant', 'tower'], libero: 'libero' },
+  gale: { id: 'gale', name: '港灣颶風', short: '颶風', col: { main: '#fbfaf6', acc: '#ff3b1f', dark: '#1d2c63' }, six: ['setter', 'ace', 'quick', 'lefty', 'elegant', 'tower'], libero: 'libero', bench: ['xia', 'han', 'tang'] },
   iron: { id: 'iron', name: '鐵壁鋼構', short: '鐵壁', cap: 'i_cannon', tag: '攔網像牆一樣高', hint: '牆一合起來就別硬打。快攻、吊球，或是打她們的手出界', col: { main: '#2b2d34', acc: '#ffc21a', dark: '#0e0f12' }, six: ['i_goggle', 'i_cannon', 'i_wall', 'i_violet', 'i_wave', 'i_giant'], libero: 'i_libero',
     ai: { time: .075, read: .20, move: 1.06, rec: .66, smart: .48, adapt: .55, dig: .70, blkTime: .055, w: { L: 1.1, Q: .7, R: 1.0, P: .3 }, tempo: 1.12, srv: .55, tip: .10, wall: .46, combo: .10, aim: .55 } },
   bolt: { id: 'bolt', name: '閃電宅配', short: '閃電', cap: 'b_wave', tag: '快攻快到看不見', hint: '會繞到舉球員背後打，也會突然切進中間。看準了再推搖桿', col: { main: '#6a35e8', acc: '#d9ff3a', dark: '#1b0e44' }, six: ['b_shadow', 'b_wave', 'b_spark', 'b_violet', 'b_cannon', 'b_wall'], libero: 'b_libero',
@@ -56,11 +60,11 @@ export const TEAMS = {
     ai: { time: .042, read: .13, move: 1.2, rec: .80, smart: .82, adapt: .9, dig: .70, blkTime: .038, w: { L: 1.3, Q: 1.0, R: .9, P: 1.0 }, tempo: .95, srv: .85, tip: .14, wall: .33, zero: .20, combo: .38, aim: .65 } },
 };
 // signature colours for the finishing moves
-export const SP_COL = { ace: '#ff2f14', setter: '#19c9b8', quick: '#ffc400', lefty: '#a24bff', elegant: '#3fa2ff', tower: '#b9c6dc', i_cannon: '#ff8a00', i_wall: '#ffc21a', b_spark: '#c9f000', b_violet: '#a24bff', b_wave: '#35c98e', c_queen: '#ff1744', c_giant: '#19b5a5', c_shadow: '#6fa8ff' };
+export const SP_COL = { ace: '#ff2f14', setter: '#19c9b8', quick: '#ffc400', lefty: '#a24bff', elegant: '#3fa2ff', tower: '#b9c6dc', xia: '#46bfe8', han: '#4fae8c', tang: '#ff6f9a', i_cannon: '#ff8a00', i_wall: '#ffc21a', b_spark: '#c9f000', b_violet: '#a24bff', b_wave: '#35c98e', c_queen: '#ff1744', c_giant: '#19b5a5', c_shadow: '#6fa8ff' };
 
 // What a finishing move does. break: straight through the hands; flash: there before anybody moves; curve: bends round everything; moon: an impossible angle just behind the net;
-// high: from above every block; trick: the setter hits it herself; swallow: a dive that reaches anything; line, verdict: rivals only. A blocker with 'high' can also use it at the net.
-export const ART = { ace: 'break', quick: 'flash', lefty: 'curve', elegant: 'moon', tower: 'high', setter: 'trick', libero: 'swallow', i_cannon: 'break', i_wall: 'high', b_wave: 'curve', b_spark: 'flash', b_violet: 'line', c_queen: 'verdict', c_giant: 'high', c_shadow: 'trick' };
+// high: from above every block; trick: everybody sees a ball that is not there; drift: a ball that floats and will not say where it comes down; swallow: a dive that reaches anything; line, verdict: rivals only. A blocker with 'high' can also use it at the net.
+export const ART = { ace: 'break', quick: 'flash', lefty: 'curve', elegant: 'moon', tower: 'high', setter: 'trick', libero: 'swallow', xia: 'drift', han: 'high', tang: 'trick', i_cannon: 'break', i_wall: 'high', b_wave: 'curve', b_spark: 'flash', b_violet: 'line', c_queen: 'verdict', c_giant: 'high', c_shadow: 'trick' };
 // how well two people know each other: points needed for one, two, three hearts
 export const HEARTS = [18, 50, 110];
 export const RIVALS = ['iron', 'bolt', 'crown'];
@@ -82,21 +86,21 @@ export const OPTION_NAME = { L: '左翼', Q: '快攻', R: '右翼', P: '後排',
 
 // what they shout after their own point (the libero: after a great save)
 export const LINES = {
-  ace: ['看到沒？這就是王牌！', '下一球，也給我！', '攔不住的！'], setter: ['呵呵，騙到了！', '沒想到吧？'], quick: ['太慢了，太慢了！', '一瞬間就沒囉！'], lefty: ['左手，很難猜吧？', '繞過去了。'], elegant: ['剛剛好，壓線。', '呵呵，漂亮吧？'], tower: ['此路不通！', '想都別想！'], libero: ['還沒落地！', '哈哈，我接到了！'],
+  ace: ['看到沒？這就是王牌！', '下一球，也給我！', '攔不住的！'], setter: ['呵呵，騙到了！', '沒想到吧？'], quick: ['太慢了，太慢了！', '一瞬間就沒囉！'], lefty: ['左手，很難猜吧？', '繞過去了。'], elegant: ['剛剛好，壓線。', '呵呵，漂亮吧？'], tower: ['此路不通！', '想都別想！'], libero: ['還沒落地！', '哈哈，我接到了！'], xia: ['哇，進了！', '太開心了！'], han: ['好。再來。', '漂亮。'], tang: ['哈哈，騙到了！', '甜不甜？'],
   i_cannon: ['攔得住就來呀！'], i_wall: ['想過我這關？'], b_wave: ['風向，變了。'], b_spark: ['哈哈，打雷囉！'], b_violet: ['看清楚了嗎？'], c_shadow: ['看錯人囉。'], c_queen: ['這一分，我收下了。'], c_giant: ['太低了。'],
 };
 // which point each of these lines belongs to: k spike or serve, t tip, b block, * any
 export const FITS = { ace: ['*', 'kt', 'k'], setter: ['t', '*'], quick: ['*', 'kt'], lefty: ['kt', 'k'], elegant: ['k', '*'], tower: ['b', 'b'], i_cannon: ['k'], i_wall: ['b'], b_spark: ['k'], c_shadow: ['kt'] };
 // how each player likes to celebrate her own point (clip names in motion.json)
 export const CHEER = {
-  ace: ['joy', 'excited', 'cheer1'], setter: ['heart', 'thumb', 'cheer3'], quick: ['cheer3', 'hop', 'excited'], lefty: ['wag', 'cheer1', 'thumb'], elegant: ['heart', 'cheer1', 'wag'], tower: ['muscle', 'rally', 'joy'], libero: ['excited', 'cheer3', 'hop'],
+  ace: ['joy', 'excited', 'cheer1'], setter: ['heart', 'thumb', 'cheer3'], quick: ['cheer3', 'hop', 'excited'], lefty: ['wag', 'cheer1', 'thumb'], elegant: ['heart', 'cheer1', 'wag'], tower: ['muscle', 'rally', 'joy'], libero: ['excited', 'cheer3', 'hop'], xia: ['cheer1', 'hop', 'heart'], han: ['muscle', 'thumb'], tang: ['excited', 'wag', 'cheer3'],
   i_goggle: ['thumb', 'cheer1'], i_cannon: ['muscle', 'joy'], i_wall: ['wag', 'muscle'], i_violet: ['cheer1', 'joy'], i_wave: ['heart', 'cheer3'], i_giant: ['muscle', 'rally'], i_libero: ['hop', 'excited'],
   b_shadow: ['wag', 'thumb'], b_wave: ['heart', 'cheer1'], b_spark: ['excited', 'cheer3'], b_violet: ['wag', 'cheer1'], b_cannon: ['joy', 'muscle'], b_wall: ['rally', 'cheer1'], b_libero: ['hop', 'cheer3'],
   c_shadow: ['thumb', 'wag'], c_queen: ['wag', 'rally', 'cheer1'], c_giant: ['muscle', 'rally'], c_goggle: ['cheer1', 'thumb'], c_violet: ['joy', 'wag'], c_spark: ['excited', 'muscle'], c_libero: ['cheer3', 'hop'],
 };
 // how each player hangs in the air (degrees): bow = bends back, fold = folds through the ball, tuck = both heels up, split = scissor legs, lift = one knee up
 export const FLAIR = {
-  ace: { bow: 13, fold: 12, tuck: 30 }, quick: { bow: 6, fold: 9, split: 25 }, lefty: { bow: 10, fold: 6, split: 13, tuck: 10 }, elegant: { bow: 14, fold: 5, lift: 34 }, tower: { bow: 3, fold: 9 }, setter: { bow: 4, lift: 18 },
+  ace: { bow: 13, fold: 12, tuck: 30 }, quick: { bow: 6, fold: 9, split: 25 }, lefty: { bow: 10, fold: 6, split: 13, tuck: 10 }, elegant: { bow: 14, fold: 5, lift: 34 }, tower: { bow: 3, fold: 9 }, setter: { bow: 4, lift: 18 }, xia: { bow: 11, fold: 6, lift: 22 }, han: { bow: 4, fold: 13, tuck: 6 }, tang: { bow: 8, split: 20, tuck: 12 },
   i_cannon: { bow: 17, fold: 16, tuck: 36 }, i_wall: { bow: 3, fold: 11 }, i_violet: { bow: 9, split: 18 }, i_wave: { bow: 9, lift: 28 }, i_giant: { bow: 4, fold: 8, tuck: 8 }, i_goggle: { lift: 16 },
   b_wave: { bow: 12, lift: 32 }, b_spark: { bow: 7, fold: 10, split: 30 }, b_violet: { bow: 12, split: 22, fold: 7 }, b_cannon: { bow: 13, tuck: 28, fold: 10 }, b_wall: { bow: 5, split: 12 },
   c_queen: { bow: 19, fold: 14, tuck: 24, lift: 0 }, c_giant: { bow: 5, fold: 12 }, c_goggle: { bow: 10, tuck: 20 }, c_violet: { bow: 12, split: 24, fold: 8 }, c_spark: { bow: 6, split: 20 }, c_shadow: { bow: 5, lift: 24 },

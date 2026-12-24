@@ -1,0 +1,2 @@
+// every line the album can show: is there a recording behind it?
+await p.waitForTimeout(500); const r=await p.evaluate(async()=>{ const S=dev.snd; S.start(); S.load(); S.more(); for(let i=0;i<200&&!(S.buf.voice&&S.buf.bench);i++) await new Promise(r=>setTimeout(r,100)); const T=S.ix.txt,no=[]; let n=0,min=9,max=0; for(const k in T){ const l=S.word(k,.01); if(!l) no.push(k); else { n++; min=Math.min(min,l.length); max=Math.max(max,l.length); } } return {state:S.ctx?.state,voice:!!S.buf.voice,bench:!!S.buf.bench,lines:n,silent:no,min,max}; }); console.log(JSON.stringify(r));

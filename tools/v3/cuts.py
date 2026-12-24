@@ -289,7 +289,29 @@ def ref(): # tidy short men's cut
     h=Hair(29); h.cap(under(LINE_DOWN),.004); put_(h,cut(lib('fumiU'),to=.8),kids=0); put_(h,vol(lib('fumiT'),-.005),kids=0,sway=.4)
     for a0,a1,e1 in ((26,-58,12),(24,-42,20),(22,-26,25),(20,-10,27),(24,6,28),(28,22,26),(32,38,20),(36,54,8)): h.lock([S(a0,66,.008),S(a0*.6+a1*.4,54,.028),S(a1,e1+12,.026),S(a1,e1,.011)],.0190,.0085,n=8,peak=.45,start=.45,pw=1.6,tip=0.,sway=.4,kids=1)
     specs(h,.0345,.0225,.0016); return h
-ORDER=list(ST)
+@cutstyle
+def halfbun(): # soft waves to the shoulders, the top half wound into a small bun
+    h=Hair(30); h.cap(LINE_SOFT,.004); X=flick(wavy_(vol(thin(cut(lib('shinoB')+lib('vicB'),y=1.424,rag=.016,pt=.30),1.16),.006),.017,1.9,st=.18),.34,.60); put_(h,X,kids=1,sway=.8); b=S(180,62,.030); n=nrm(b[None])[0]; dst=b-C
+    for i in range(15): # the upper layer runs back into the bun, over the hair that hangs down
+        az=34+(326-34)*(i+.5)/15; f=abs((az if az<180 else 360-az)); e0=30 if f<70 else 22 if f<110 else 16; a=dirv(az,e0+1.5*h.rnd()); h.lock([onhead(slerp(a,dst,t),.0150+.0150*np.sin(min(1,t*1.5)*np.pi/2)) for t in np.linspace(0,.985,7)],.0245*(1+.1*h.rnd()),.0060,n=9,peak=.42,start=.30,tip=.42,pw=1.7,shade=.32,kids=0,sway=0,vr=(0.,.42))
+    c=b+n*.022; bun(h,c,.036,(0,.92,-.40),8,loose=4,w=.0132); tie(h,b+n*.002,n,.0190,8,.0058)
+    bangs8(h,8,.0180,L=2,out=1.3,air=3)
+    for sd,y in ((1,1.458),(-1,1.446)): h.lock([S(sd*48,28,.012),S(sd*64,6,.022),(sd*.116,1.560,.044),(sd*.100,1.522,.056),(sd*.118,1.488,.054),(sd*.102,y,.066)],.0150,.0066,n=14,peak=.40,start=.45,tip=0.,pw=1.4,sway=1.1,kids=1)
+    return h
+@cutstyle
+def braidtail(): # high ponytail plaited all the way down, open forehead, two long strands at the temples
+    h=Hair(31); h.cap(LINE_SOFTUP,.005); base=S(180,57,.012); pull(h,base,LINE_SOFTUP,26,arc=.0130); d=A3(0,.90,-.44); d/=np.linalg.norm(d); h.tube([base-d*.004,base+d*.010,base+d*.024],.0185,n=3,m=14,part=8,out=[0,.4,1.])
+    b2=base+d*.022; p=[b2,b2+[0,.016,-.026],b2+[0,.002,-.062],b2+[0,-.058,-.090],b2+[0,-.150,-.098],b2+[0,-.250,-.094],b2+[0,-.345,-.098]]; W,e,t=loosebraid(h,p,[28,29,30,31],11,.0290,r1=.52); tie(h,e+t*.002,t,.0112,8,.0050,W)
+    for sd,q,w in ((1,((46,-.001),(5,45,.019),(14,34,.030),(23,17,.031),(31,0,.025),(37,-14,.018),(40,-24,.014)),.0165),(1,((53,-.001),(11,51,.020),(27,38,.031),(42,17,.031),(54,-5,.024),(61,-24,.018),(65,-38,.016)),.0175),(-1,((46,-.001),(-12,44,.018),(-24,31,.028),(-36,12,.028),(-46,-6,.022),(-53,-20,.017)),.0155),(-1,((54,-.001),(-18,51,.019),(-42,37,.029),(-60,14,.028),(-71,-8,.022),(-78,-26,.017)),.0160)): h.lock([S(-4,*q[0])]+[S(*a) for a in q[1:]],w,w*.44,n=16,peak=.45,start=.24,tip=0.,pw=1.5,kids=1,sway=1.,shade=.45)
+    for sd,y in ((1,1.432),(-1,1.446)): h.lock([S(sd*52,30,.010),S(sd*66,6,.018),(sd*.107,1.552,.052),(sd*.101,1.496,.060),(sd*.102,y,.068)],.0125,.0056,n=14,peak=.42,start=.42,tip=0.,pw=1.5,sway=1.1,kids=2)
+    nape(h); return h
+@cutstyle
+def sidetail(): # everything swept into one bouncy tail at the side, held by two candy balls
+    h=Hair(32); h.cap(under(LINE_UP),.005); base=S(-110,43,.012); n=nrm(base[None])[0]; pull(h,base,LINE_UP,26,arc=.0150); put_(h,mirror_(lib('vitaF')),kids=1); put_(h,flick(cut(lib('femS'),y=1.486,rag=.014),.5),kids=1)
+    p=[base,base+n*.024+A3(0,.014,0),base+n*.052+A3(0,.008,-.002),base+n*.076+A3(0,-.030,.000),base+n*.080+A3(.002,-.092,.006),base+n*.078+A3(-.004,-.160,.018),base+n*.090+A3(-.004,-.222,.030)]; ch=pony(h,base,p,[28,29,30,31],w=.0250,r=.029,n=10,wavy=.016,curl=.036,tips=1.2); t=n+A3(0,.45,0); t/=np.linalg.norm(t); tie(h,base+n*.012+A3(0,.004,0),t,.0160,8,.0056)
+    for q in (A3(.006,.010,.030),A3(.010,.030,.012)): h.ball(base+n*.018+q,.0165,part=8,nu=14,nv=9)
+    nape(h); return h
+ORDER=list(ST)+[n for n in CUTS if n not in ST]
 if __name__=='__main__':
     ST.update(CUTS); names=[a for a in sys.argv[1:] if a in ST] or list(ST); miss=[n for n in ORDER if n not in CUTS]; print('old cuts left:',miss) if miss else 0
     for n in names: save(ST[n](),n,ORDER)

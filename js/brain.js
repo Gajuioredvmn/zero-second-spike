@@ -28,6 +28,11 @@ export class Brain {
   sawServe(st, v) { this.srv.push({ st, v }); if (this.srv.length > 8) this.srv.shift(); }
   result(k, won) { const o = won ? this.won : this.lost; for (const q in this.won) this.won[q] *= .93; for (const q in this.lost) this.lost[q] *= .93; o[k] = (o[k] || 0) + 1; }
   good(k) { const t = this.touch[k]; return t[1] / t[0]; }
+  // they have played this team before: what it liked last time is where they start. share(): the same, to be kept
+  recall(k) { for (const o of OPT) this.all[o] = .6 + (k[o] || 0) * 6; this.n = 4; this.quiet = 1; }
+  share() { const S = sum(this.all), o = {}; for (const k of OPT) o[k] = +(this.all[k] / S).toFixed(3); return o; }
+  // a break in the match: they have talked about something else, and part of what looked like a habit is gone
+  forget(q = .5) { for (const o in this.all) this.all[o] = 1 + (this.all[o] - 1) * q; for (const S of [this.when, this.after]) for (const k in S) for (const o in S[k]) S[k][o] *= q; for (const o of [this.won, this.lost]) for (const k in o) o[k] *= q; this.n = Math.floor(this.n * q); this.spots.splice(0, Math.ceil(this.spots.length * (1 - q))); this.srv = []; this.row = [null, 0]; this.said = {}; this.quiet = this.m.rally + 2; this.focus = 0; }
 
   // ---- expecting ----
   expect(q, cross, opt) { // how likely each of their hitters is this time
