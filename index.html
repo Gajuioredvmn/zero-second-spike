@@ -87,6 +87,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .logo{font:400 clamp(60px,21cqmin,134px)/.93 var(--b);color:var(--coral);-webkit-text-stroke-width:clamp(12px,3.8cqmin,24px);transform:skewX(-7deg) rotate(-4deg);transform-origin:0 50%}.logo em{font-style:normal;color:var(--aqua);margin-left:.36em}
 #load{align-items:center;justify-content:center;gap:26px;background:linear-gradient(#e9f7fb 0 62%,#fff 62% 62.8%,#62cbd3 62.8%)}
 #load .bar{position:relative;width:min(340px,70cqw);height:8px;border-radius:4px;background:rgba(255,255,255,.75)}#load .bar i{position:relative;display:block;height:100%;width:0;border-radius:4px;background:var(--coral);transition:width .2s}#load .bar i::after{content:"";position:absolute;right:-15px;top:-12px;width:30px;height:30px;border-radius:50%;background:conic-gradient(var(--coral) 0 60deg,#fff 0 120deg,var(--navy) 0 180deg,#fff 0 240deg,var(--sun) 0 300deg,#fff 0);border:3px solid #fff;box-shadow:var(--soft);animation:roll .8s linear infinite}@keyframes roll{to{transform:rotate(360deg)}}
+#ldT{position:absolute;left:9%;right:9%;top:calc(62.8% + 34px);text-align:center;font:700 15px/1.55 var(--t);color:var(--navy)}#ldT small{display:block;margin-top:9px;font:500 12px/1.4 var(--t);opacity:.75;overflow-wrap:anywhere}#ldR{position:absolute;bottom:calc(46px + var(--sb))}
 #title{justify-content:space-between;align-items:flex-start;padding:calc(24px + var(--st)) calc(22px + var(--sr)) calc(22px + var(--sb)) calc(26px + var(--sl))}
 #title .sub{display:inline-block;font:400 clamp(14px,3.8cqmin,20px)/1.3 var(--b);background:var(--navy);color:#fff;padding:5px 15px 6px;margin:14px 0 0 4px;border-radius:7px;transform:rotate(-4deg)}
 .go{position:relative;font:400 clamp(25px,7.4cqmin,40px)/1 var(--b);background:var(--coral);color:#fff;padding:16px 34px 18px;border-radius:18px 26px 16px 28px;box-shadow:0 6px 0 var(--deep),0 11px 16px rgba(20,48,92,.24);transition:transform .08s,box-shadow .08s;transform:rotate(-1.5deg)}
@@ -163,8 +164,29 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <div id="pause" class="scr dim hide"><h2>暫停</h2><button class="go" id="uGo">繼續</button><div class="row"><button class="go alt" id="uSnd">聲音：開</button><button class="go alt" id="uMus">音樂：開</button></div><div class="row"><button class="go alt" id="uHow">怎麼玩</button><button class="go alt" id="uEnd">離開比賽</button></div></div>
   <div id="res" class="scr hide"></div>
   <div id="tut" class="hide"><div></div></div>
-  <div id="load" class="scr"><h1 class="logo">零秒<br><em>扣殺</em></h1><div class="bar"><i></i></div></div>
+  <div id="load" class="scr"><h1 class="logo">零秒<br><em>扣殺</em></h1><div class="bar"><i></i></div><p id="ldT"></p><button id="ldR" class="go alt hide">再來一次</button></div>
 </div>
-<script type="module" src="js/main.js"></script>
+<script>
+// Starts the game. Outside claude.ai every program file is asked for afresh first: a phone may still hold some of the old ones, and old and new do not fit together. Downloads that fail or hang are tried again, and whatever goes wrong is said in words.
+(() => {
+  const $ = id => document.getElementById(id), bar = document.querySelector('#load .bar i'), T = $('ldT'), R = $('ldR'); let at = performance.now(), dead = false, up = false, was = 0;
+  const B = window.BOOT = {
+    set(p) { if (dead || up) return; at = performance.now(); R.classList.add('hide'); was = Math.max(was, p); bar.style.width = Math.round(was * 100) + '%'; T.textContent = `正在準備球場　${Math.round(was * 100)}%`; },
+    done() { up = true; T.textContent = ''; R.classList.add('hide'); },
+    fail(words, code) { if (dead || up) return; dead = true; T.textContent = words; if (code) { const s = document.createElement('small'); s.textContent = code; T.append(s); } R.classList.remove('hide'); }
+  };
+  R.onclick = () => location.reload(); const word = e => String(e && e.message || e || '');
+  addEventListener('error', e => { if (e.message) B.fail('遊戲沒有啟動成功，請按「再來一次」。', `${e.message}　${(e.filename || '').split('/').pop()}:${e.lineno}`); }); addEventListener('unhandledrejection', e => B.fail('遊戲沒有啟動成功，請按「再來一次」。', word(e.reason)));
+  setInterval(() => { if (dead || up) return; const s = performance.now() - at; if (s > 8000) T.textContent = `網路有點慢，還在下載　${Math.round(was * 100)}%`; if (s > 20000) R.classList.remove('hide'); }, 1000);
+  const raw = window.fetch.bind(window), get = async (u, o, n = 0) => { const c = new AbortController(), k = setTimeout(() => c.abort(), 15000 + n * 10000); try { const r = await raw(u, { ...o, signal: c.signal }); if (r.ok || r.status === 404 || n > 2) return r; throw new Error(`${u} ${r.status}`); } catch (e) { if (n > 2) throw new Error(`${u} ${word(e)}`); await new Promise(q => setTimeout(q, 400 * 3 ** n)); return get(u, o, n + 1); } finally { clearTimeout(k); } };
+  window.fetch = (u, o) => typeof u === 'string' && !/^[a-z]+:/i.test(u) ? get(u, o) : raw(u, o);
+  const M = 'vendor/three.module.min main anim arena arts audio bond brain camera config drama face figure film focus fx hand joy locks looks mascot mimic motion own props referee replay signs sim skid smash staff stands team title ways'.split(' ');
+  (async () => {
+    B.set(.02); { const c = document.createElement('canvas').getContext('webgl2'); if (!c) return B.fail('這個瀏覽器的 3D 畫面沒有啟動。請把其他分頁關掉、重新打開瀏覽器再試；還是不行就換一個瀏覽器。', 'WebGL2'); c.getExtension('WEBGL_lose_context')?.loseContext(); }
+    if (!/claude/.test(location.hostname)) { let n = 0; await Promise.all(M.map(async f => { const r = await get(`js/${f}.js`, { cache: 'no-cache' }); if (!r.ok) throw new Error(`js/${f}.js ${r.status}`); await r.arrayBuffer(); B.set(.02 + .33 * ++n / M.length); })); }
+    await import('./js/main.js');
+  })().catch(e => B.fail(navigator.onLine === false ? '現在沒有連上網路。' : '檔案沒有下載完整，請按「再來一次」。', word(e)));
+})();
+</script>
 </body>
 </html>

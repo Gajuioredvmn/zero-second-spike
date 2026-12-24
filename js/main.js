@@ -30,7 +30,7 @@ const Q = new URLSearchParams(location.search), DEV = Q.has('dev');
 const save = (() => { let d = { won: {}, lv: 'easy', tut: {}, snd: 1, mus: 1 }; try { d = { ...d, ...JSON.parse(localStorage.getItem('zerospike') || '{}') }; } catch (e) {} return { d, put() { try { localStorage.setItem('zerospike', JSON.stringify(d)); } catch (e) {} } }; })();
 
 const bond = new Bond(save);
-const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true, stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEV }); renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
+const renderer = (() => { const o = { canvas: $('gl'), antialias: true, stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEV }; let bad; for (const q of [{}, { powerPreference: 'default' }, { powerPreference: 'default', antialias: false }]) try { return new THREE.WebGLRenderer({ ...o, ...q }); } catch (e) { bad = e; } throw bad; })(); /* some phones refuse the finer settings */ renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
 const cam = new THREE.PerspectiveCamera(44, 1.7, .08, 90), snd = new Sound(); let T_ = null, W = 1, H = 1, rot = false, wantLand = false, pr = Math.min(devicePixelRatio || 1, 2.25), G_ = null, paused = false, screen = 'load';
 
 function resize() {
@@ -366,6 +366,6 @@ function loop(now) {
   if (input.id === null && input.mx !== undefined && !input.keys.l && !input.keys.r && !input.keys.u && !input.keys.d) { input.x = input.mx; input.y = input.my; setKnob(); } G_.tF = performance.now(); G_.frame(dt); adapt(ms);
 }
 async function boot() {
-  resize(); try { await Promise.all([document.fonts.load('40px Vb', '零秒扣殺'), document.fonts.load('40px Vn', '0123'), document.fonts.load('40px Vk', '一球入魂')]); } catch (e) {} await preload(['gale'], p => bar.style.width = p * 100 + '%'); snd.load(); await titleOn(); show('title'); requestAnimationFrame(loop); if (DEV) { window.dev = { startMatch, get g() { return G_; }, get title() { return T_; }, snd, input, press, renderer, cam, shared, THREE, save, resize, show, step(dt) { G_.frame(dt); } }; }
+  resize(); try { await Promise.all([document.fonts.load('40px Vb', '零秒扣殺'), document.fonts.load('40px Vn', '0123'), document.fonts.load('40px Vk', '一球入魂')]); } catch (e) {} BOOT.set(.38); await preload(['gale'], p => BOOT.set(.38 + p * .57)); snd.load(); await titleOn(); show('title'); BOOT.done(); requestAnimationFrame(loop); if (DEV) { window.dev = { startMatch, get g() { return G_; }, get title() { return T_; }, snd, input, press, renderer, cam, shared, THREE, save, resize, show, step(dt) { G_.frame(dt); } }; }
 }
-boot().catch(e => { console.error(e); const h = $('load').querySelector('h1'); h.style.fontSize = '30px'; h.textContent = '載入失敗，請重新整理'; });
+boot().catch(e => { console.error(e); BOOT.fail('遊戲沒有載入完成，請按「再來一次」。', String(e?.message || e)); });
