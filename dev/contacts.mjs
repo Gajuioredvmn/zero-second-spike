@@ -9,6 +9,8 @@ import { Animator } from '../js/anim.js';
 globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))) });
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
+import { BALL_R } from '../js/config.js';
+import { displayBall } from '../js/contact.js';
 import { Match } from '../js/sim.js';
 
 // N=3 FPS=60 node dev/contacts.mjs. This samples the rig near contacts,
@@ -21,7 +23,7 @@ function gap(a, b, r) {
   u.subVectors(b, a);
   v.subVectors(p, a);
   const t = Math.min(1, Math.max(0, v.dot(u) / (u.lengthSq() || 1)));
-  return v.addScaledVector(u, -t).length() - r - .105;
+  return v.addScaledVector(u, -t).length() - r - BALL_R;
 }
 function measure(c, e) {
   p.copy(e.pos);
@@ -35,7 +37,24 @@ function measure(c, e) {
   const mm = Math.round(Math.min(...dist) * 1000);
   assert(Number.isFinite(mm));
   stats[e.type].push(mm);
-  if (mm < -25 || mm > 40) console.log(e.type, e.p.key, e.style || e.p.act.how, mm);
+  if (process.env.VERBOSE && (mm < -25 || mm > 40)) console.log(e.type, e.p.key, e.style || e.p.act.how, mm);
+}
+
+let worst = Infinity, checked = 0;
+const bodySegments = [[0, 2, .125], [2, 4, .125], [4, 5, .05], [7, 8, .042], [14, 15, .042],
+  [20, 21, .075], [21, 22, .05], [22, 23, .045], [24, 25, .075], [25, 26, .05], [26, 27, .045]];
+function checkDisplay(c) {
+  const head = c.wp[5].clone();
+  head.y += c.scale * .10;
+  worst = Math.min(worst, p.distanceTo(head) - BALL_R - c.scale * .115);
+  for (const [a, b, r] of bodySegments) worst = Math.min(worst, gap(c.wp[a], c.wp[b], c.scale * r));
+  for (const k of [0, 1]) {
+    const j = k ? 15 : 8;
+    const hand = c.handPieces(k);
+    worst = Math.min(worst, gap(c.wp[j], c.wp[j + 1], c.scale * .034));
+    for (let i = 0; i < hand.a.length; i++) worst = Math.min(worst, gap(hand.a[i], hand.b[i], hand.r[i]));
+  }
+  checked++;
 }
 
 for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
@@ -50,6 +69,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
     m.update(dt);
     const events = m.ev.filter(e => Object.hasOwn(stats, e.type));
     for (const e of events) active.set(e.p, m.t + .25);
+    const players = [];
     for (const q of m.players) {
       if (!(Math.abs(m.t - q.act.tc) < .76 || m.t < active.get(q))) continue;
       if (!rig.has(q)) {
@@ -63,7 +83,12 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       }
       const a = rig.get(q);
       a.update(m.t, m.t - t, dt, m, m.ball);
+      players.push(a.c);
       for (const e of events) if (e.p === q) measure(a.c, e);
+    }
+    if (!m.ball.held) {
+      p.copy(displayBall(m.ball, players));
+      for (const c of players) checkDisplay(c);
     }
     m.ev.length = 0;
   }
@@ -72,5 +97,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
 for (const [kind, gaps] of Object.entries(stats)) {
   gaps.sort((a, b) => a - b);
   assert(gaps.length > 0);
-  console.log(kind, gaps.length, 'min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
+  console.log(kind, gaps.length, 'simulation min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
 }
+console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
+assert(checked && worst >= 0);

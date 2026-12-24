@@ -48,7 +48,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2; this.hup = 0;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -429,7 +429,7 @@ export class Animator {
       if (this.airA.done && Math.abs(tc - path.t0) < .06) S.ik.p = path.p0;
       else if (tc >= t && tc - t < .1) S.ik.p = path.at(tc);
     }
-    c.fk(); if (W && S.ik) this.close(W, S.ik); this.look(dt, ball, S, t); if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); this.holding(S, dt); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.wristCap(); this.fingers(dt, t); c.sway(dt, null); this.palmContact(S.ik); this.floorContact(S.ik); this.settleArms(S, dt); this.streak(dt, t); c.upload(); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
+    c.fk(); if (W && S.ik) this.close(W, S.ik); this.look(dt, ball, S, t); if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); this.holding(S, dt); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.wristCap(); this.fingers(dt, t); c.sway(dt, null); this.settleArms(S, dt); this.palmContact(S.ik); this.floorContact(S.ik); this.guardWrist(dt); this.streak(dt, t); c.upload(); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
   // an arm that comes through faster than the eye can follow is drawn as strokes along its way (how long they are follows from how fast it really is)
@@ -487,7 +487,79 @@ export class Animator {
     // The closest point may have moved from a fingertip to the forearm.
     if (refine && gap < -.018 && K.w > .8) this.floorContact(K, false);
   }
+  // Smooth bone directions in the torso frame. Translation of the player
+  // does not count as wrist motion. Reduce damping when tracking the ball.
   settleArms(S, dt) {
+    const c = this.c, k = this.p.act.k;
+    const play = k === 'recv' || k === 'set' || k === 'hit';
+    if (!play || dt > .1 || S.hold) {
+      this.playArms = null;
+      this.settlePose(S, dt);
+      return;
+    }
+    this.settled = null;
+    const state = this.playArms ??= [];
+    const chest = c.wq[3], inv = q4.copy(chest).invert();
+    const keep = Math.exp(-dt * (42 + 80 * ss(.3, .98, S.ik?.w || 0)));
+    for (const a of [7, 14]) {
+      for (let j = a; j <= a + 2; j++) {
+        const local = q1.copy(inv).multiply(c.wq[j]);
+        if (state[j]) local.slerp(state[j], keep);
+        else state[j] = Q();
+        state[j].copy(local);
+        c.wq[j].copy(chest).multiply(local);
+        if (j < a + 2) c.wp[j + 1].copy(c.off[j + 1]).multiplyScalar(this.s).applyQuaternion(c.wq[j]).add(c.wp[j]);
+      }
+      for (let j = a + 3; j <= a + 5; j++) this.one(j);
+    }
+    // Preserve the fitted grip while both wrists are still locked. When
+    // the arms straighten, independent elbow limits can pull the wrists
+    // together for a single frame just before the player opens her hands.
+    if (c.joined > .75) {
+      const gap = v1.subVectors(c.wp[9], c.wp[16]);
+      const width = gap.length(), fitted = Math.hypot(...CLASP.d) * this.s;
+      if (width > 1e-5 && width < fitted) {
+        gap.setLength((fitted - width) * .5 * ss(.75, 1, c.joined));
+        c.shift(7, gap);
+        c.shift(14, gap.negate());
+      }
+    }
+    if (keep > .001 && c.joined < .3 && !(S.ik?.w > .8)) {
+      c.offBody(0);
+      c.offBody(1);
+    }
+  }
+  // Catch a one-frame reversal even when the controller changes from
+  // approach to contact. Work relative to each shoulder so jumps and
+  // landing motion pass through untouched. Keep the joined grip intact.
+  guardWrist(dt) {
+    const c = this.c;
+    if (dt > .1 || c.joined > .3 || this.S.hold) { this.wristHistory = null; return; }
+    const history = this.wristHistory ??= [];
+    for (const a of [7, 14]) {
+      const wrist = c.wp[a + 2], shoulder = c.wp[a], prev = history[a];
+      const relative = v1.subVectors(wrist, shoulder);
+      if (!prev) { history[a] = { p: relative.clone(), d: V() }; continue; }
+      const delta = v2.subVectors(relative, prev.p);
+      const dot = delta.dot(prev.d);
+      const turn = dot < 0 && dot * dot > .36 * delta.lengthSq() * prev.d.lengthSq()
+          && prev.d.lengthSq() > .000001;
+      // On release the contact target can disappear in one simulation
+      // step. Limit the follow-through in metres per second of game time.
+      const hit = this.airA?.k === 'hit' && this.airA.done && this.p.air;
+      const limit = hit ? 16 * dt : Infinity;
+      const distance = delta.length();
+      if ((turn && distance < .30) || distance > limit) {
+        const fraction = Math.min(turn ? .04 : 1, limit / distance);
+        c.shift(a, delta.multiplyScalar(fraction - 1));
+        c.offBody(a === 7 ? 0 : 1);
+        relative.subVectors(wrist, shoulder);
+      }
+      prev.d.subVectors(relative, prev.p);
+      prev.p.copy(relative);
+    }
+  }
+  settlePose(S, dt) {
     const c = this.c, k = this.p.act.k;
     if ((!S.solo && k !== 'joy' && k !== 'sad' && k !== 'pose') || S.ik || S.hold || k === 'five' || this.p.air || dt > .1) {
       this.settled = null;
@@ -504,7 +576,7 @@ export class Animator {
         if (!prev) { state[j] = { p: point.clone(), d: V() }; continue; }
         const step = v2.copy(point).sub(prev.p);
         if (step.dot(prev.d) < 0 && prev.d.lengthSq() > 1e-7 && step.lengthSq() < .0064) {
-          point.addScaledVector(step.clampLength(0, .010 * this.s), -.88);
+          point.addScaledVector(step, -.92);
         }
         const axis = v3.copy(point).sub(c.wp[j - 1]).normalize();
         point.copy(c.wp[j - 1]).addScaledVector(axis, length);
@@ -514,6 +586,8 @@ export class Animator {
       }
       old.sub(c.wp[a + 2]);
       for (let j = a + 3; j <= a + 5; j++) c.wp[j].sub(old);
+      // The anti-jitter correction must also clear the moving cloth.
+      if (old.lengthSq() > 1e-10) c.offBody(a === 7 ? 0 : 1);
     }
   }
   streak(dt, t) {

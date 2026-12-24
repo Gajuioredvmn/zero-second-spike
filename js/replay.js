@@ -1,14 +1,54 @@
 // Slow-motion replay: every frame of a rally is remembered (bone matrices and the ball),
 // so the winning hit can be shown again from cameras that were never there.
+import { displayBall } from './contact.js';
+import { feel } from './hand.js';
 import * as THREE from './vendor/three.module.min.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// During replay only the shader matrices advance. Reconstruct the collision
+// points from those same interpolated matrices without changing the live rig.
+const matrix = new THREE.Matrix4();
+function sampleRig(c, rig) {
+  if (!rig) {
+    rig = {
+      scale: c.scale, handPieces: c.handPieces, wp: c.wp.map(() => V()),
+      wq: { 9: new THREE.Quaternion(), 16: new THREE.Quaternion() },
+      pts: c.pts.map(hand => hand.map(point => point.slice()))
+    };
+  }
+  const B = c.B;
+  for (let j = 0; j < 28; j++) {
+    const i = j * 12;
+    matrix.set(B[i], B[i+1], B[i+2], B[i+3], B[i+4], B[i+5], B[i+6], B[i+7],
+      B[i+8], B[i+9], B[i+10], B[i+11], 0, 0, 0, 1);
+    rig.wp[j].copy(c.bind[j]).applyMatrix4(matrix);
+    if (rig.wq[j]) rig.wq[j].setFromRotationMatrix(matrix.extractRotation(matrix)).normalize();
+  }
+  for (const k of [0, 1]) feel(c.u.uFg.value, k * 5, c.bind[9], rig.pts[k]);
+  return rig;
+}
+
 const STEP = 1 / 75, SPAN = 2.2;
 
 export class Replay {
-  constructor(chars) { this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
+  constructor(chars) { this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.rigs = []; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
   record(t, ball) {
-    if (this.on || t - this.last < STEP) return; this.last = t; const o = this.pool.pop() || { cloth: this.ch.map(c => c.cloth.clone()), fit: this.ch.map(c => c.fit.clone()), B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V()) }; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz; this.ch.forEach((c, i) => { o.cloth[i].copy(c.cloth); o.fit[i].copy(c.fit); o.B[i].set(c.B); o.p[i].copy(c.wp[3]); }); this.f.push(o); while (this.f.length && t - this.f[0].t > SPAN) this.pool.push(this.f.shift());
+    if (this.on || t <= this.last || (!ball.contact && t - this.last < STEP)) return;
+    this.last = t;
+    const o = this.pool.pop() || {
+      fingers: this.ch.map(c => c.u.uFg.value.map(v => v.clone())),
+      cloth: this.ch.map(c => c.cloth.clone()), fit: this.ch.map(c => c.fit.clone()),
+      B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V())
+    };
+    o.contact = !!ball.contact; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz;
+    this.ch.forEach((c, i) => {
+      c.u.uFg.value.forEach((v, j) => o.fingers[i][j].copy(v));
+      o.cloth[i].copy(c.cloth); o.fit[i].copy(c.fit);
+      o.B[i].set(c.B); o.p[i].copy(c.wp[3]);
+    });
+    this.f.push(o);
+    while (this.f.length && t - this.f[0].t > SPAN) this.pool.push(this.f.shift());
   }
   clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; }
   // star: the player to follow, tc: moment of contact
@@ -16,7 +56,22 @@ export class Replay {
   sample(t) { const F = this.f; let i = 0; while (i < F.length - 2 && F[i + 1].t < t) i++; const a = F[i], b = F[i + 1] || a, u = clamp((t - a.t) / Math.max(1e-5, b.t - a.t), 0, 1); return [a, b, u]; }
   update(dt, cam, ballOut) { // returns false when finished
     this.rt += dt; const near = Math.abs(this.t - this.tc), sp = this.t < this.tc ? lerp(.16, .55, ss(.02, .30, near)) : lerp(.16, .85, ss(.02, .16, near)); this.t += dt * sp; if (this.t >= this.end) { this.on = false; return false; }
-    const [a, b, u] = this.sample(this.t); this.ch.forEach((c, i) => { c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u); c.fit.lerpVectors(a.fit[i], b.fit[i], u); const A = a.B[i], B = b.B[i], o = c.B; for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u; }); ballOut.x = lerp(a.x, b.x, u); ballOut.y = lerp(a.y, b.y, u); ballOut.z = lerp(a.z, b.z, u); ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
+    const [a, b, u] = this.sample(this.t);
+    this.ch.forEach((c, i) => {
+      c.u.uFg.value.forEach((v, j) => v.lerpVectors(a.fingers[i][j], b.fingers[i][j], u));
+      c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u);
+      c.fit.lerpVectors(a.fit[i], b.fit[i], u);
+      const A = a.B[i], B = b.B[i], o = c.B;
+      for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u;
+    });
+    ballOut.contact = a.contact || b.contact;
+    ballOut.x = lerp(a.x, b.x, u); ballOut.y = lerp(a.y, b.y, u); ballOut.z = lerp(a.z, b.z, u);
+    ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
+    if (ballOut.contact) {
+      this.ch.forEach((c, i) => { this.rigs[i] = sampleRig(c, this.rigs[i]); });
+      const point = displayBall(ballOut, this.rigs);
+      ballOut.x = point.x; ballOut.y = point.y; ballOut.z = point.z;
+    }
     const p = V().lerpVectors(a.p[this.star], b.p[this.star], u), s = this.sp.s, D = this.dir; let P = V(), L = V(), fov = 40; const after = this.t - this.tc;
     if (this.kind === 'stuff') { const q = this.rt; P.set(p.x + D * 3.0, 2.95 - q * .12, -s * 1.5); L.set(p.x, 2.35, 0); fov = 38; }
     else if (after < .035) { // from above the net, face to face with the hitter, drifting past her
