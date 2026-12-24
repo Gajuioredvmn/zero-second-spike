@@ -86,8 +86,8 @@ def emotes():
     m = on(S('ready'), [(0, .60), (.875, 1.30), (1.8, .60)]); put('breath', 1.75, both(m, np.ones(m['n']), *KNEES, (0, 0, -1)), 15, cu=.3, loop=.35)                # bent over, hands on her knees
     put('bounce', 6.2667, bob(6.4, 1.0444, 1.66), 20, cu=.7, loop=.25)
     m = bob(1.6, .7333, 1.72); t = clock(m); put('cheer2', 1.4667, both(m, .78 + .22 * np.cos(t * 2 * np.pi / .7333), *FISTS), 30, cu=.95, loop=.2)
-    m = on(ST(), [(0, 1.62), (.28, 1.80), (.52, 2.07), (.74, 2.27), (.96, 2.53), (1.9, 2.97)]); put('cheer4', 1.8267, both(m, bump(m, 1.02, 1.42, 9, 9.1), *REST), 30, cu=.25, loop=.2)   # the arms of a block stay up after the landing: here they come down again
-    m = on(ST(), [(0, 1.35), (.45, 1.80), (.72, 2.07), (.90, 2.27), (1.10, 2.53), (1.5, 2.90), (1.9, 2.97)]); put('hop', 1.9, both(m, bump(m, 1.14, 1.50, 9, 9.1), *REST), 30, cu=.9, air=(.72, 1.10), ah=.07)
+    m = on(ST(), [(0, 1.45), (.20, 1.74), (.50, 1.42), (1.10, 1.50), (1.9, 1.45)]); put('cheer4', 1.8267, both(m, bump(m, .16, .50, .82, 1.15), *VEE), 30, cu=.25, loop=.2)   # both feet stay on the floor (the game plays this one with planted feet): a dip, and both arms go up
+    m = on(ST(), [(0, 1.35), (.45, 1.80), (.72, 2.07), (.90, 2.27), (1.10, 2.53), (1.5, 2.90), (1.9, 2.97)]); put('hop', 1.9, both(m, bump(m, 1.14, 1.50, 9, 9.1), *REST), 30, cu=.9, air=(.67, 1.13), ah=.14)   # 29 cm high, top at .90: that is the moment two players slap hands
     m = on(ST(), [(0, 1.25), (.55, 1.80), (1.55, 1.86), (1.97, 2.07), (2.16, 2.27), (2.42, 2.53), (3.2, 2.97)]); put('joy', 3.2, both(m, bump(m, .20, .55, 1.62, 1.92), *FISTS), 30, fist=.98)
     # arms up and a jump, arms up again, a second jump with one arm
     m = seq([bob(1.1, 1.1, 1.62), jump2(.3, .30, .56, .78, 1.02, 1.5), bob(2.0, 1.0, 1.64), on(S('block3'), [(0, .25), (.30, .57), (.58, .87), (.80, 1.07), (1.04, 1.33), (1.9, 2.2)])], .3); t = clock(m)

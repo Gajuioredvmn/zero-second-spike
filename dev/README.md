@@ -30,6 +30,9 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 | `node dev/play.mjs dev/extra/titlehand.js 412 915` | 標題畫面每個鏡頭＋手部特寫 |
 | `node dev/hand/pen.mjs 0.8` | 37 種手型在真實網格上量手指、拇指、手掌有沒有互相穿過（單位 mm） |
 | `bash dev/extra/run_h.sh dev/extra/fingercheck.js` | 350 張手勢卡：手指對頭、身體、腿、另一隻手臂、另一隻手有沒有穿過（只算持續 0.1 秒以上的） |
+| `bash dev/extra/run_h.sh dev/extra/jerseycheck.js` | 同一批手勢卡：手有沒有陷進實際的球衣網格 |
+| `bash dev/extra/run_h.sh dev/extra/armcross.js` | 同一批手勢卡：前臂有沒有互相穿過 |
+| `bash dev/extra/run_h.sh dev/extra/flips.js` | 同一批手勢卡：手腕、手肘有沒有顫動 |
 | `LIST="球員|卡片|時間" bash dev/extra/run_h.sh dev/extra/cardshot2.js` | 把某張手勢卡停在某個時間，從四個方向拍手 |
 | `node dev/hand/clasp2.mjs 23 3 warm` | 重新解救球的握法（結果用 `dev/hand/clasp_emit.mjs` 寫進 `js/signs.js`） |
 | `python3 tools/mview.py assets/motion.json - spike@0.1` | 把一段動作畫成火柴人看 |
@@ -46,7 +49,7 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 `js/figure.js` 每一格做三件事（都在 `clearArms()` 裡）：
 
 1. 手臂和指尖推到頭、球衣、大腿的外面（`clearHead()`、`outOf()`，用 `swing()` 轉肩或轉肘）。
-2. `handsApart()`：把每隻手看成 20 段圓柱（每根手指三段、拇指三段、手掌四段、手腕一段），算出兩隻手各要移多少，才不會互相穿過、不會穿進另一隻手臂或自己的腿。交叉或交握的手指先整隻手一起找一個方向讓開，再一對一對處理。
+2. `handsApart()`：把每隻手看成 20 段圓柱（每根手指三段、拇指三段、手掌四段、手腕一段），算出兩隻手各要移多少，才不會互相穿過、不會穿進另一隻手臂、球衣或自己的腿；交叉的前臂一前一後，不互穿；已經貼著身體的那隻手不再讓，由另一隻手讓。交叉或交握的手指先整隻手一起找一個方向讓開，再一對一對處理。
 3. 算出來的位移「讓開快、回來慢」地套用，再用 `shift()`（兩節手臂的反向運動）把手腕移過去，手掌朝向不變。
 
 救球時兩手是刻意交握的（`joined > 0.3`），這時跳過第 2、3 步，握法由 `js/anim.js` 的 `clasp()` 直接擺好。
