@@ -1,0 +1,191 @@
+[
+  {
+    "file": "league_idle2.bvh",
+    "sha256": "e209b8ab8b563dfca705808a9881901d4321f4983e4fb30d31533fa7f78c15a2",
+    "task_id": "01a2a79e-ea32-7159-a2d1-1908fc727808",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_idle1.bvh",
+    "sha256": "9be2f5ec9a0e611e7f8188bc2441029d87379f398c4233353a7ffd994782351b",
+    "task_id": "01a2a7b4-b585-7143-8a34-05832771e86b",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_breath.bvh",
+    "sha256": "e44f1bf7dfcdbf933f4ec6697aa6248657a4b94e6ab428e4f3414f4d8c9718ad",
+    "task_id": "01a2a7b4-baaf-71fb-8e57-7395ece1c8f0",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_bounce.bvh",
+    "sha256": "985d781924fa074e0d2aed38adc0c6a8c101a98538a8e266beb20d5b48930b42",
+    "task_id": "01a2a7b4-b10a-775a-ad19-4de8b0b2f826",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_cheer2.bvh",
+    "sha256": "a76b500680b881b9235196c5a04445173d36a168ed96c0a427bfe090052dcb6d",
+    "task_id": "01a2a7b4-d285-7671-b473-880b4bc90948",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_cheer4.bvh",
+    "sha256": "8126d85675ac9576bf986e4b31b16a817bdb85b652129bdfe4464724da3a39e1",
+    "task_id": "01a2a7b4-dc32-70dc-8eaa-4ab43f38abb4",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_hop.bvh",
+    "sha256": "9b4e02006807afea1c1a7b33fc6e4c54ba0f0dddb63cc3c324a095bf0536cb27",
+    "task_id": "01a2a7b4-d70a-7353-8a4d-7280c470d012",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_joy.bvh",
+    "sha256": "a05405d55184d2f5e1920e1a6b4eb1ce87eb9631d97094b98e01bc63fca8990c",
+    "task_id": "01a2a7b4-eeea-71e3-9052-1bb10ea40708",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_cheer1.bvh",
+    "sha256": "9249b7a7666f91356dde5e7ef34722fb1b750e76af5875bd49ca11ae88b81f57",
+    "task_id": "01a2a7b4-f3e7-740e-be8b-9c6e6d9976fa",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_cheer3.bvh",
+    "sha256": "9065d0cfb98ec3490e9c20503aa033118421a21d81aba9ff9dd0889dde30059b",
+    "task_id": "01a2a7b4-e993-7729-8629-54b2c40c2468",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_excited.bvh",
+    "sha256": "59dd1c484085d11901f4bf06f721f7ce37a409d46bd364a412640cd13da70eee",
+    "task_id": "01a2a7b5-0c22-7010-b5b8-71a13fda5413",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_rally.bvh",
+    "sha256": "3964eb38cb8a00029311f577b161ba209d64808ccaa959301c130812416504c8",
+    "task_id": "01a2a7b5-06c0-71ad-b169-6945e7d4d603",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_heart.bvh",
+    "sha256": "eebbf898d9057e846bc4551757593153b0fe5982d422a75c754144cab06aac09",
+    "task_id": "01a2a7b5-106b-7578-85f8-a6920bef7f66",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_muscle.bvh",
+    "sha256": "dd81892b43736052f4bc09cc3c98648ceb1ef115cd0e6c597b21f5c87d61dc2f",
+    "task_id": "01a2a7b5-214a-765f-8d06-5525c46acc09",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_thumb.bvh",
+    "sha256": "07515328e418507a380a1afe9b559ddb86a77e04cf2858005fed6b07ea878ef4",
+    "task_id": "01a2a7b5-2cd3-74d2-84d5-c49b6fa652bd",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_sad.bvh",
+    "sha256": "6c9452799ae6096816befaa81b88a1ce3bcdb6009bd885413bd539288edf7275",
+    "task_id": "01a2a7b5-46e9-77b4-a7a0-ae3cf0bdeee5",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_spike.bvh",
+    "sha256": "3d6b9f4cb09c1870f9aff6efbcfa9e4eb777a04fb9d9d27567fda4f515ea6563",
+    "task_id": "01a2a7b5-4225-7511-9828-0336fd52d955",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_slidehit.bvh",
+    "sha256": "ae83186c06649599db8dd02edd902c3df056db275dbd65bebf3b6d191dd006a6",
+    "task_id": "01a2a7b5-6f73-718c-b1a0-52c829c77d03",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_jserve.bvh",
+    "sha256": "df34dae6ee0aae385a024f2ba3de8faf68f6e5a2f64a2738a9366dee0f34b52e",
+    "task_id": "01a2a7b5-6a5f-7714-91ff-734983721d59",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_stepin.bvh",
+    "sha256": "f2cfa9f7af3c0cc0123425a2adfc8493600ef2a3a1206f21bb7904d43d66a295",
+    "task_id": "01a2a7b5-7f5e-735d-b657-f364538231ee",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_slide.bvh",
+    "sha256": "f680fac8b66b4172d7a222279e0989017e5d568c20257429a3ff6cfb80ef230c",
+    "task_id": "01a2a7b5-8a2c-7047-b945-dfe889c65bb1",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_sserve.bvh",
+    "sha256": "bffd6c23a71c88f672ce71cca0758fa178a81c820950da76531516f125808740",
+    "task_id": "01a2a7b5-5cef-744a-9c78-d26394ad3520",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_lunge.bvh",
+    "sha256": "a7766958790a120f957bda0d240694423fce4db41a2d4bc82d69994443744359",
+    "task_id": "01a2a7b5-83c4-71f0-b77e-d6a1c547f225",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_dive.bvh",
+    "sha256": "2864bcb3b50e6188bd0b8fe016706aaab0ad5a5fed7e9ead104c94cfb9729c1b",
+    "task_id": "01a2a7b5-99cc-70a6-9785-c4233e3d9ce8",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_over2.bvh",
+    "sha256": "c61a64a20b052015883749a8199bdd1e99238ffc4ab830db514bd8f927de8383",
+    "task_id": "01a2a7b5-9e6e-7755-97af-c56c245c3a8b",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_wag.bvh",
+    "sha256": "c79ba1f48d78787c747c5cd77120b9341999a8921dd648a542bb8d0e4f006dec",
+    "task_id": "01a2a7b5-25bc-704c-ad44-cf71fd1b9874",
+    "mode": "swift",
+    "credits": 3
+  },
+  {
+    "file": "league_ouch.bvh",
+    "sha256": "7403e6237346ddb1f0ed04fee4eb7fb7ceaf2d117bc6894e39aa110f4ea52b37",
+    "task_id": "01a2a7b5-3de4-71eb-9d58-2fb2994c66d6",
+    "mode": "swift",
+    "credits": 3
+  }
+]

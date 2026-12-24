@@ -65,13 +65,23 @@ export class Film {
   loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L[0]; }
   when(sec, fn) { const g = this.g, m = g.m, r = m.rally; g.later(sec, () => { if (m.state === 'point' && m.rally === r && !m.skip && !g.gone) fn(); }); }
   // ---- the decks: every celebration, every camera move, every page and every team scene comes up once in a match, whoever scores ----
-  deal() { this.solo = {}; this.mates = {}; this.sads = {}; this.shots = new Deck(SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
+  deal() { this.solo = {}; this.photos = new Set(); this.mates = {}; this.sads = {}; this.shots = new Deck(SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
   // what the last match has shown comes later in this one
   fresh(k) { return this.old.has(k) ? .22 : 1; } note(k) { this.memo.joy.push(k); return k; }
   // What she plays comes out of her own deck: nobody else has these cards. When she has shown them all, two halves of them make a new one.
-  card(p, big) { const D = this.solo[p.key] = this.solo[p.key] || new Deck(MINE[p.key]); return D.left.length ? this.note(D.draw(c => this.fresh(c) * (c.includes(':') ? 3 : 1) * (big && cardOf(c).fr === 'f' ? 2.5 : 1))) : this.half(p); }
+  card(p, big) {
+    const D = this.solo[p.key] ??= new Deck(MINE[p.key].filter(id => id.includes(':')));
+    if (!D.left.length) return this.half(p);
+    const shots = D.left.filter(id => cardOf(id).portrait);
+    const fresh = shots.filter(id => !this.photos.has(cardOf(id).portrait));
+    const pool = fresh.length ? fresh : shots.length ? shots : D.left;
+    const id = D.draw(c => pool.includes(c) ? this.fresh(c) * (big && cardOf(c).fr === 'f' ? 2.5 : 1) : 0);
+    if (cardOf(id).portrait) this.photos.add(cardOf(id).portrait);
+    return this.note(id);
+  }
   // how we look at it: whatever suits the movement; the biggest points get a whole page
   view(card, big) {
+    if (cardOf(card).portrait) return this.note('@portrait' + (this.log.length % 4)).slice(1);
     const J = cardOf(card), sg = J.sign, wd = this.tall && J.wide > 1.25; return this.note('@' + this.shots.draw(s => { const pg = PAGES[s], K = CAM[s], f = pg || K.fr; let w = f === 'a' || J.fr === 'a' ? 1 : f === J.fr ? 1.5 : .03; if (sg) w *= HANDS[s] ?? 1; if (wd) w *= f === 'f' ? 2.5 : f === 'u' ? .15 : .7; if (s === 'fist') w = FISTS.has(card) || J.up ? 3 : .01; if (s === 'lifted') w = J.h ? 2.2 : .03; if ((s === 'eyes' || s === 'splash' || s === 'strips') && (MASKED.has(card) || J.mask)) w = .01; else if (s === 'eyes') w *= J.f || J.go || J.h?.[0]?.[0] < 1.2 ? .1 : 2; if (s === 'number' && !J.h && J.fr !== 'a') w *= .5; if (J.run) w = pg ? .005 : ROAM.has(s) ? 2 : .02; else if (J.go && (pg || s === 'longlens' || s === 'above')) w *= .1; if (big) w *= pg ? 14 : .12; else if (pg) w *= .8; return w * this.fresh('@' + s); })).slice(1);
   }
   // a team-mate in the background: half of one of her gestures and half of another, never the same two again in this match

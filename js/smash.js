@@ -1,5 +1,5 @@
-// The hit that counts, drawn the way a hand-drawn sports film would: the arm whips past the lens until it is only strokes, the palm sinks into the ball,
-// the ball folds under it and time stands still for a moment, then everything lets go at once. Nothing here is decided: the match waits while it plays.
+// Hit close-up. The match waits while the camera follows the palm and release.
+import { displayBall } from './contact.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { BALL_R } from './config.js';
@@ -60,24 +60,22 @@ export class Smash {
   // the arm: palm on the ball, fingers over its edge; after the release it swings on, down and across
   grip(sq, go) {
     const c = this.c, s = c.scale, sd = this.sd, u = sd > 0 ? 7 : 14, f = u + 1, h = u + 2, [a, b, n, F, P, N, w, pole] = this.v; n.copy(this.n); F.copy(UP).multiplyScalar(.40).addScaledVector(this.d, .92).addScaledVector(this.side, -sd * .22).normalize(); F.addScaledVector(n, -F.dot(n)).normalize(); P.copy(n).multiplyScalar(-1);
-    const palm = BALL_R * (1 - .58 * sq) + .010, up_ = this.up_ = this.up_ || V(); if (!this.set) { // the picture is built around what her arm can reach: the ball sits where the palm is
-      this.set = true; const S = c.wp[u], l = (c.wp[f].distanceTo(S) + c.wp[h].distanceTo(c.wp[f])) * .965; up_.copy(this.C).addScaledVector(n, BALL_R).sub(S).normalize(); up_.addScaledVector(this.d, -.10).normalize(); w.copy(S).addScaledVector(up_, l); this.C.copy(w).addScaledVector(F, .085 * s - .090).addScaledVector(n, -.022 - BALL_R * .46); }
+    const palm = BALL_R + .010, up_ = this.up_ = this.up_ || V(); if (!this.set) { // the picture is built around what her arm can reach: the ball sits where the palm is
+      this.set = true; const S = c.wp[u], l = (c.wp[f].distanceTo(S) + c.wp[h].distanceTo(c.wp[f])) * .965; up_.copy(this.C).addScaledVector(n, BALL_R).sub(S).normalize(); up_.addScaledVector(this.d, -.10).normalize(); w.copy(S).addScaledVector(up_, l); this.C.copy(w).addScaledVector(F, .085 * s - .090).addScaledVector(n, -.022 - BALL_R); }
     a.copy(this.C).addScaledVector(n, palm).addScaledVector(F, .090); w.copy(a).addScaledVector(F, -.085 * s).addScaledVector(n, .012); pole.copy(this.d).multiplyScalar(-.7).addScaledVector(UP, -.4).addScaledVector(this.side, sd * .8);
     this.an.bend(u, f, h, w, pole, 1); N.crossVectors(F, P); const m = this.m4 = this.m4 || new THREE.Matrix4(); m.makeBasis(b.copy(F).multiplyScalar(sd), V().copy(P).multiplyScalar(-1), N.clone().multiplyScalar(-sd)); c.wq[h].setFromRotationMatrix(m);
     for (const [j, k] of [[h + 1, .16 + .13 * sq], [h + 2, .36 + .26 * sq]]) c.q[j].setFromAxisAngle(Z, -sd * k); for (const j of [h + 1, h + 2, h + 3]) this.an.one(j);
     if (go > 0) { const S = c.wp[u], ax = V().crossVectors(this.d, UP).normalize(), q = Q().setFromAxisAngle(ax, -go); for (let j = u; j <= h + 3; j++) { c.wq[j].premultiply(q); if (j > u) c.wp[j].sub(S).applyQuaternion(q).add(S); } }
   }
-  smear(k, A, sgn = 1) { const c = this.c, S = c.wp[this.sd > 0 ? 7 : 14], ax = V().crossVectors(this.d, UP).normalize(); c.u.uSmP.value.set(S.x, S.y, S.z, k); c.u.uSmA.value.set(ax.x * -A * sgn, ax.y * -A * sgn, ax.z * -A * sgn, this.sd); }
-
   // true while the film owns the screen
   update(dt) {
     if (!this.on) return false; this.t += dt; this.k += dt; const g = this.g, m = g.m, B = g.ballV; this.u.uT.value += dt;
     if (this.mode === 'whip') { if (this.t > 1.2) { this.end(); return false; } return true; }
     const t = this.t, r = this.rel; if (t >= this.T) { this.end(); return false; }
-    // how deep the palm is in the ball: slams in, keeps sinking, springs back
-    const slam = 1 - Math.pow(1 - clamp(t / .055, 0, 1), 3), sq = t < r ? slam * (.80 + .20 * ss(0, r, t)) + .10 * Math.exp(-t * 14) * Math.sin(t * 70) : Math.max(0, 1 - (t - r) / .035), go = t < r ? 0 : 1.9 * (1 - Math.pow(1 - clamp((t - r) / .15, 0, 1), 2.2)); this.sq = clamp(sq, 0, 1.12);
-    this.an.update(m.t, dt * .05, dt, m, m.ball); { const i = this.an.mi; i.bl = -1; i.next = Math.max(i.next, .8); i.update(dt, 1); } this.grip(Math.min(1, this.sq), go); if (t < .10) this.smear(1 - t / .10, .85); else if (t > r) this.smear(clamp(1.15 - (t - r) / .16, 0, 1), .95); else this.c.u.uSmP.value.w = 0; this.c.upload();
-    B.u.uDn.value.set(this.n.x, this.n.y, this.n.z, this.sq); return true;
+    // Finger flex through impact and release.
+    const slam = 1 - Math.pow(1 - clamp(t / .055, 0, 1), 3), sq = t < r ? slam * (.80 + .20 * ss(0, r, t)) : Math.max(0, 1 - (t - r) / .035), go = t < r ? 0 : 1.9 * (1 - Math.pow(1 - clamp((t - r) / .15, 0, 1), 2.2)); this.sq = clamp(sq, 0, 1.12);
+    this.an.update(m.t, dt * .05, dt, m, m.ball); { const i = this.an.mi; i.bl = -1; i.next = Math.max(i.next, .8); i.update(dt, 1); } this.grip(Math.min(1, this.sq), go); this.c.u.uSmP.value.w = 0; this.c.upload();
+    B.u.uDn.value.w = B.u.uSq.value.w = 0; return true;
   }
 
   // ---------- lens ----------
@@ -86,9 +84,9 @@ export class Smash {
     if (this.mode === 'whip') { // right behind the ball's place: palm and ball both come straight at the lens and meet in the middle of the ring
       const u = clamp(this.t / .35, 0, 1), fx = V(0, 0, -s), D = lerp(.62, .50, u); c.fov = tall ? lerp(82, 72, u) : lerp(70, 60, u); roll = sd * lerp(.20, .08, u); c.position.copy(C).addScaledVector(fx, D).addScaledVector(UP, lerp(-.02, .05, u)); L.copy(C).addScaledVector(UP, -D * Math.tan(c.fov * .008727) * .17); }
     else {
-      const t = this.t, r = this.rel, e = 1 - Math.exp(-t * 16), push = ss(.05, r, t), sh = Math.exp(-t * 11) * .020, D = lerp(tall ? .50 : .54, tall ? .41 : .43, push), sv = this.view === 1; { const q = V(h.x, h.y + .05, h.z).sub(C), k = q.dot(this.cs); L.copy(C).addScaledVector(q, tall ? .43 : .40).addScaledVector(this.cs, k * (tall ? -.24 : 0) + (tall ? 0 : sd * .16)); }
+      const t = this.t, r = this.rel, e = 1 - Math.exp(-t * 16), push = ss(.05, r, t), D = lerp(tall ? .50 : .54, tall ? .41 : .43, push), sv = this.view === 1; { const q = V(h.x, h.y + .05, h.z).sub(C), k = q.dot(this.cs); L.copy(C).addScaledVector(q, tall ? .43 : .40).addScaledVector(this.cs, k * (tall ? -.24 : 0) + (tall ? 0 : sd * .16)); }
       if (sv) c.position.copy(C).addScaledVector(this.d, D * .62).addScaledVector(this.side, sd * D * .92).addScaledVector(UP, -.20); // from her side, a little below: the whole arm behind the ball
-      else c.position.copy(C).addScaledVector(this.cd, D).addScaledVector(this.cs, sd * (this.turned ? -.34 : tall ? -.15 : -.10)).addScaledVector(UP, (tall ? .045 : .02) - (this.turned ? .06 : 0)); c.position.x += Math.sin(t * 190) * sh; c.position.y += Math.cos(t * 170) * sh; c.fov = (tall ? 70 : 52) + 16 * (1 - e); roll = sd * lerp(-.20, -.12, e);
+      else c.position.copy(C).addScaledVector(this.cd, D).addScaledVector(this.cs, sd * (this.turned ? -.34 : tall ? -.15 : -.10)).addScaledVector(UP, (tall ? .045 : .02) - (this.turned ? .06 : 0)); c.fov = (tall ? 70 : 52) + 16 * (1 - e); roll = sd * lerp(-.20, -.12, e);
       if (t > r) { const v = (t - r) / (this.T - r); c.position.addScaledVector(this.d, .10 * v); c.fov += 22 * v; this.bo = V().copy(this.dv).multiplyScalar(3.2 * v * v + .5 * v); } else this.bo = null; }
     c.up.set(roll, 1, 0); c.lookAt(L); c.updateProjectionMatrix(); c.updateMatrixWorld();
     if (this.mode !== 'whip') { const v = V(h.x, h.y + .05, h.z).project(c), lim = tall ? .46 : .62, over = Math.abs(v.x) - lim; if (over > 0) { const b = V().copy(C).project(c), room = Math.max(0, .50 - Math.sign(v.x) * -b.x), k = Math.min(over, room) * Math.sign(v.x), R_ = V(1, 0, 0).applyQuaternion(c.quaternion); L.addScaledVector(R_, k * Math.tan(c.fov * Math.PI / 360) * c.aspect * c.position.distanceTo(L)); c.lookAt(L); c.updateMatrixWorld(); } } // her face belongs into the picture, too
@@ -97,7 +95,10 @@ export class Smash {
   render(R, W, H) {
     const g = this.g, S = g.scene, cam = this.look(W, H), c = this.c, B = g.ballV, U = this.u, t = this.t, white = this.mode === 'hold'; U.uAsp.value = W / H; U.uM.value = white && t > .085 && t < this.rel ? 1 : 0; U.uAng.value = this.sd * (white ? t < this.rel ? .9 : -.95 : .62); U.uFl.value = white ? Math.max(0, 1 - Math.abs(t - .095) / .035) : 0; { const v = V().copy(this.C).project(cam); U.uC.value.set(v.x * .5 + .5, v.y * .5 + .5); } U.uL.value = t; U.uK.value = this.big ? .9 : .75; { const q = clamp((t - .07) / .10, 0, 1); U.uB.value = white && t < this.rel ? (1 + 1.6 * (q - 1) ** 3 + .6 * (q - 1) ** 2) * (1 + .05 * Math.sin(t * 60) * Math.exp(-t * 5)) * [1, .62, 0, .56, .60, .58, .56, .56][U.uA.value | 0] : 0; }
     const keep = [], own = new Set([c.group, B.m, B.l]); for (const o of S.children) if (!own.has(o) && o.visible) { o.visible = false; keep.push(o); } const bg = S.background, dm = shared.uDim.value, gl = c.u.uGlow.value, fd = c.u.uFade.value, sv = c.shadow.visible, mv = c.mesh.visible, px = c.px, sn = c.seen, bp = B.m.position.clone(), bv = B.m.visible, far = B.u.uFar.value, hot = B.u.uHot.value, au = R.autoClear;
-    S.background = null; shared.uDim.value = 0; c.u.uGlow.value = 0; c.u.uFade.value = 1; c.shadow.visible = false; c.view(9999, true); c.mesh.visible = c.line.visible = true; B.u.uFar.value = 1; B.u.uHot.value = 0; if (white) { B.m.position.copy(this.C); if (this.bo) B.m.position.add(this.bo); B.l.position.copy(B.m.position); } R.setRenderTarget(null); R.autoClear = false; R.clear(); R.render(this.page, this.pc); R.clearDepth(); R.render(S, cam); R.autoClear = au;
+    S.background = null; shared.uDim.value = 0; c.u.uGlow.value = 0; c.u.uFade.value = 1; c.shadow.visible = false; c.view(9999, true); c.mesh.visible = c.line.visible = true; B.u.uFar.value = 1; B.u.uHot.value = 0; if (white) { B.m.position.copy(this.C); if (this.bo) B.m.position.add(this.bo); // The close-up overrides the match pose and ball centre. Resolve again after both overrides.
+      this.visibleBall = displayBall(B.m.position.clone(), [c]);
+      B.m.position.copy(this.visibleBall);
+      B.l.position.copy(B.m.position); } R.setRenderTarget(null); R.autoClear = false; R.clear(); R.render(this.page, this.pc); R.clearDepth(); R.render(S, cam); R.autoClear = au;
     S.background = bg; shared.uDim.value = dm; c.u.uGlow.value = gl; c.u.uFade.value = fd; c.shadow.visible = sv; c.view(px, sn); c.mesh.visible = c.line.visible = mv; B.u.uFar.value = far; B.u.uHot.value = hot; B.m.position.copy(bp); B.l.position.copy(bp); B.m.visible = bv; for (const o of keep) o.visible = true;
   }
 }

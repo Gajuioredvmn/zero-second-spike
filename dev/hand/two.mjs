@@ -1,6 +1,6 @@
 // Two hands together: the grip for a forearm pass (one fist wrapped by the other hand, thumbs side by side on top).
 // Platform frame: x = S toward the left hand, y = U up, z = D forward along the forearms. Both hands are left hands in the resting figure; the right one is mirrored in S.
-import * as H from '/home/claude/volley/game/js/hand.js'; import { pose } from '/tmp/hand/pen.mjs';
+import * as H from '../../js/hand.js'; import { pose } from './pen.mjs';
 export const D2=Math.PI/180, hyp=Math.hypot; const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 export const M=H.mesh_(), FI=H.FI, TH=H.TH, W0=[.562,1.382,.002];
 // rotation: roll about D, then pitch about S (fingers down), then yaw about U (fingers toward the other hand)
