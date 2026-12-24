@@ -182,8 +182,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   window.fetch = (u, o) => typeof u === 'string' && !/^[a-z]+:/i.test(u) ? get(u, o) : raw(u, o);
   const M = 'vendor/three.module.min main anim arena arts audio bond brain camera config drama face figure film focus fx hand joy locks looks mascot mimic motion own props referee replay signs sim skid smash staff stands team title ways'.split(' ');
   (async () => {
-    B.set(.02); { const c = document.createElement('canvas').getContext('webgl2'); if (!c) return B.fail('這個瀏覽器的 3D 畫面沒有啟動。請把其他分頁關掉、重新打開瀏覽器再試；還是不行就換一個瀏覽器。', 'WebGL2'); c.getExtension('WEBGL_lose_context')?.loseContext(); }
+    B.set(.02);
     if (!/claude/.test(location.hostname)) { let n = 0; await Promise.all(M.map(async f => { const r = await get(`js/${f}.js`, { cache: 'no-cache' }); if (!r.ok) throw new Error(`js/${f}.js ${r.status}`); await r.arrayBuffer(); B.set(.02 + .33 * ++n / M.length); })); }
+    { const c = document.createElement('canvas').getContext('webgl2'); if (!c) return B.fail('這個瀏覽器的 3D 畫面沒有啟動。請把其他分頁關掉、重新打開瀏覽器再試；還是不行就換一個瀏覽器。', 'WebGL2'); c.getExtension('WEBGL_lose_context')?.loseContext(); }
     await import('./js/main.js');
   })().catch(e => B.fail(navigator.onLine === false ? '現在沒有連上網路。' : '檔案沒有下載完整，請按「再來一次」。', word(e)));
 })();
