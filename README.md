@@ -37,7 +37,7 @@
 ## 素材來源與授權
 
 - **人物、球館、特效、介面**：本專案自己用程式建立。頭部與髮束的起點是 pixiv VRoid 的 CC0 範例角色。
-- **動作**：全部以 Meshy 的 Text to Motion（Motion Swift）生成，再用 `tools/motion.py` 重新對時、拼接，整理成 `assets/motion.json`。沒有使用 Motion Prime，也沒有使用 Meshy 動畫庫的動作。球與球之間的 18 段（待機、慶祝、懊惱）目前是用現有錄製拼出來的替代品，詳見 `GAPS.md`。發行前請核對[動作來源與授權](licenses/motion.md)。
+- **動作**：全部以 Meshy 的 Text to Motion（Motion Swift）生成，再用 `tools/motion.py` 重新對時、拼接，整理成 `assets/motion.json`。沒有使用 Motion Prime，也沒有使用 Meshy 動畫庫的動作。18 段待機、慶祝及懊惱動作與 9 段比賽動作都已加入新錄製，詳見 `GAPS.md`。發行前請核對[動作來源與授權](licenses/motion.md)。
 - **配音**：以 Qwen3-TTS 生成的原創角色聲音。
 - **音樂與音效**：用 CC0／公有領域的樂器取樣（VCSL、VSCO 2 CE、SM Drums、Karoryfer Samples）和音效（SFX Kit by Wyzowl、SoundFX 套件中標示 CC0 的五個音效）合成。
 - **字型**：Dela Gothic One、Yuji Boku、Anton，皆為 SIL Open Font License 1.1，只取用到的字。授權全文在 `licenses/`。

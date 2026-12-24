@@ -56,6 +56,34 @@ def blend(a, b, w):
     n = min(a['n'], b['n']); w = np.asarray(w, float)[:n]; W = sl(a['W'][:n], b['W'][:n], w[:, None, None]); o = dict(a)
     o.update(W=W, P=a['P'][:n] * (1 - w[:, None, None]) + b['P'][:n] * w[:, None, None], mid=a['mid'][:n] * (1 - w[:, None]) + b['mid'][:n] * w[:, None], n=n); return o
 
+def toe_height(q):
+    """Height relative to the hip midpoint on the game's bind skeleton."""
+    feet = []
+    for thigh, side in ((20, 1), (24, -1)):
+        leg = qm(q[:, 0], q[:, thigh])
+        shin = qm(leg, q[:, thigh + 1])
+        foot = qm(shin, q[:, thigh + 2])
+        point = (qr(q[:, 0], np.array([side*.074, 0, 0])) +
+                 qr(leg, np.array([0., -.3845, 0])) + qr(shin, np.array([0., -.4174, 0])) +
+                 qr(foot, np.array([side*.014, -.078, .102])))
+        feet.append(point[:, 1])
+    return np.minimum(*feet)
+
+def ease_joints(q, pos, legs):
+    """Round fast changes in local rotation, preserving the lower toe's height."""
+    joints = [7, 8, 9, 14, 15, 16]
+    if legs:
+        before = toe_height(q)
+        joints += [20, 21, 22, 24, 25, 26]
+    for b in joints:
+        rot = q[:, b]
+        # Adjacent quaternions must use the same hemisphere before averaging.
+        sign = np.where((rot[1:] * rot[:-1]).sum(1) < 0, -1., 1.)
+        rot[1:] *= np.cumprod(sign)[:, None]
+        rot[:] = qn(gauss(rot, .92))
+    if legs:
+        pos[:, 1] += (before - toe_height(q)) / .802
+
 def bake(name, c, m):
     """One clip. c: t (window in source time) or as+map (the clock of an earlier clip this one stands in for), turn, path, air, m (marks), fps, loop, cyc, floor, cu, ref, win, fist."""
     fps0 = m['fps']; W = m['W'].copy(); mid = m['mid'].copy(); P = m['P']; leg = m['leg']; N = len(W)
@@ -100,6 +128,8 @@ def bake(name, c, m):
         k = int(round(c['loop'] * fo)); w = (np.arange(k) + 1) / (k + 1); w = w * w * (3 - 2 * w); NN = n - k
         for i in range(k): LL[NN + i] = sl(LL[NN + i][None], LL[i][None], w[i])[0]; PP[NN + i] = PP[NN + i] * (1 - w[i]) + PP[i] * w[i]; CU[NN + i] = CU[NN + i] * (1 - w[i]) + CU[i] * w[i]
         LL = np.concatenate([LL[k:NN], LL[NN:]]); PP = np.concatenate([PP[k:NN], PP[NN:]]); CU = np.concatenate([CU[k:NN], CU[NN:]]); CC = np.concatenate([CC[k:NN], CC[NN:]]); PT = PT[k:]; n = len(LL)
+    if c.get('ease'):
+        ease_joints(LL, PP, c['ease'] == 'jump')
     q = LL[:, MAIN]; q = np.where(q[..., 3:4] < 0, -q, q); Q = np.round(q[..., :3] * 32767).astype('<i2'); PQ = np.round(np.clip(PP, -3.9, 3.9) * 8192).astype('<i2'); CB = (CC[:, 0] * 1 + CC[:, 1] * 2).astype('u1'); CUb = np.clip(np.round(CU + 30), 0, 255).astype('u1')
     raw = Q.tobytes() + PQ.tobytes() + CUb.tobytes() + CB.tobytes(); raw += b'\0' * ((-len(raw)) % 4)
     loop = bool(c.get('loop', 0) > 0 or c.get('cyc')); head = dict(n=n, fps=round(fo, 4), loop=int(loop), m={k: round(v - t0, 4) for k, v in c.get('m', {}).items()})
