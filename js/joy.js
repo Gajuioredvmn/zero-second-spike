@@ -40,7 +40,7 @@ const A = ARM, S1 = (t, f, o = 0) => Math.sin((t * f + o) * Math.PI * 2);
 // go = steps she takes meanwhile [when, to the side, toward the camera, speed].
 export const SOLO = {
   sky: { fr: 'f', T: 3.6, k: [[0, .22, { a: A.yes, b: A.yes, drop: .16, pitch: 16 }], [.34, .14, { a: A.up, b: A.yes, drop: 0, pitch: -6, nod: -10 }], [1.55, .16, { a: A.pump, drop: .03 }], [1.75, .14, { a: A.up, drop: 0 }], [2.15, .16, { a: A.pump, drop: .03 }], [2.35, .14, { a: A.up, drop: 0, roll: 5 }]], h: [[.36, .34]], e: [[0, 'grit'], [.36, 'roar'], [1.5, 'cheer'], [2.6, 'grin']] },
-  pull: { fr: 'u', T: 3.6, k: [[0, .20, { a: A.up, b: A.up, pitch: -9, nod: -12 }], [.42, .13, { a: A.yes, b: A.yes, pitch: 20, drop: .10, nod: 14 }], [1.75, .35, { pitch: 4, drop: .03, nod: -8 }], [2.55, .14, { pitch: 14, drop: .07, nod: 6 }]], f: (u, P) => { if (u > .55 && u < 1.7 || u > 2.7) P.shiver = .006; }, e: [[0, 'oh'], [.42, 'kiai'], [1.7, 'roar'], [2.55, 'burn']] },
+  pull: { fr: 'u', T: 3.6, k: [[0, .20, { a: A.up, b: A.up, pitch: -9, nod: -12 }], [.42, .13, { a: A.yes, b: A.yes, pitch: 20, drop: .10, nod: 14 }], [1.75, .35, { pitch: 4, drop: .03, nod: -8 }], [2.55, .14, { pitch: 14, drop: .07, nod: 6 }]], f: (u, P) => { P.nod += 3 * Math.sin(Math.PI * Math.min(1, u / 1.7)); }, e: [[0, 'oh'], [.42, 'kiai'], [1.7, 'roar'], [2.55, 'burn']] },
   sun: { fr: 'a', T: 3.9, k: [[0, .55, { a: A.wide, b: A.wide, pitch: -13, nod: -16 }], [2.5, .5, { a: A.vee, b: A.vee, pitch: -8, nod: -20 }]], f: (u, P) => { P.roll = 3.5 * S1(u, .32); P.turn = 9 * S1(u, .22); }, e: [[0, 'relief'], [1.2, 'proud'], [2.6, 'star']] },
   salute: { fr: 'u', T: 3.4, k: [[0, .16, { a: A.salute, b: A.hang, pitch: -4 }], [1.55, .14, { a: A.you, tilt: -7 }], [2.3, .3, { a: A.hip, b: A.hip, tilt: 0, roll: 3 }]], h: [[0, .05]], e: [[0, 'bold'], [1.5, 'wink'], [2.5, 'grin']] },
   listen: { fr: 'u', T: 3.9, k: [[0, .24, { a: A.ear, b: A.wing, pitch: 15, roll: -7, turn: 24, drop: .05 }], [1.45, .30, { a: A.wing, b: A.ear, roll: 7, turn: -24 }], [2.75, .22, { a: A.lifth, b: A.lifth, pitch: -4, roll: 0, turn: 0, drop: 0 }]], f: (u, P) => { if (u > 2.9) P.lift = .06 * S1(u, 1.6); }, e: [[0, 'cocky'], [1.4, 'oh'], [2.75, 'haha']] },
@@ -61,7 +61,7 @@ export const SOLO = {
   archer: { fr: 'a', T: 3.9, k: [[0, .26, { b: A.bow, a: A.hook, tw: 14, turn: 22 }], [.40, .62, { a: A.string, tw: 24, pitch: -4, turn: 30, drop: .06, side: .08 }], [1.45, .10, { a: A.loosed, tw: 8, pitch: -2 }], [2.55, .30, { a: A.hip, b: A.salute, tw: 0, turn: 0, drop: 0, side: 0, nod: -6 }]], e: [[0, 'focus'], [1.4, 'yah'], [2.0, 'bold'], [2.7, 'cocky']] },
   blade: { fr: 'a', T: 4.0, k: [[0, .24, { a: A.hilt, b: A.sheath, tw: 26, pitch: 15, drop: .14, nod: 8, fore: .14 }], [.75, .10, { a: A.slash, tw: -24, pitch: -3, drop: .05, nod: -4 }], [1.95, .75, { a: A.hilt, tw: 18, pitch: 6, nod: 14, drop: .02 }], [3.0, .22, { nod: -5, tw: 6, pitch: 0, fore: 0 }]], e: [[0, 'glare'], [.72, 'kiai'], [1.3, 'cool'], [3.0, 'smirk']] },
   boxing: { fr: 'a', T: 3.8, k: [[0, .16, { a: A.guard, b: A.guard, pitch: 9, drop: .07, nod: 6, fore: .10 }], [.40, .08, { b: A.jab, tw: 16 }], [.52, .10, { b: A.guard, tw: 0 }], [.72, .08, { a: A.jab, tw: -24 }], [.86, .10, { a: A.guard, tw: 0 }], [1.05, .08, { b: A.jab, tw: 16 }], [1.17, .10, { b: A.guard, tw: 0 }], [1.55, .14, { drop: .15, tw: 24, pitch: 16 }], [1.74, .09, { a: A.up, tw: -18, drop: 0, pitch: -8, nod: -10 }], [2.7, .22, { a: A.guard, b: A.guard, tw: 0, pitch: 4, nod: 0, drop: .04 }]], f: (u, P) => { if (u < 1.5 || u > 2.8) P.drop += .018 * Math.abs(S1(u, 1.9)); }, h: [[1.76, .16]], e: [[0, 'focus'], [.4, 'kiai'], [1.6, 'grit'], [1.75, 'roar'], [2.7, 'bold']] },
-  barbell: { fr: 'f', T: 3.9, k: [[0, .28, { a: A.rack, b: A.rack, drop: .24, pitch: 9, side: .10 }], [.75, .38, { a: A.press, b: A.press, drop: .02, pitch: -5, nod: -10 }], [2.45, .20, { a: A.veef, b: A.veef, drop: .04 }], [2.95, .22, { a: A.hang, b: A.hang, pitch: 5, nod: 0, drop: 0, side: 0 }]], f: (u, P) => { if (u > 1.1 && u < 2.4) P.shiver = .009; }, e: [[0, 'grit'], [.75, 'strain'], [1.5, 'grit'], [2.45, 'roar'], [3.0, 'phew']] },
+  barbell: { fr: 'f', T: 3.9, k: [[0, .28, { a: A.rack, b: A.rack, drop: .24, pitch: 9, side: .10 }], [.75, .38, { a: A.press, b: A.press, drop: .02, pitch: -5, nod: -10 }], [2.45, .20, { a: A.veef, b: A.veef, drop: .04 }], [2.95, .22, { a: A.hang, b: A.hang, pitch: 5, nod: 0, drop: 0, side: 0 }]], f: (u, P) => { if (u > 1.1 && u < 2.4) P.drop += .012 * Math.sin(Math.PI * (u - 1.1) / 1.3) ** 2; }, e: [[0, 'grit'], [.75, 'strain'], [1.5, 'grit'], [2.45, 'roar'], [3.0, 'phew']] },
   drums: { fr: 'u', T: 3.7, k: [[0, .16, { a: A.drum, b: A.drum, pitch: 9, nod: 4 }], [2.55, .12, { a: A.veef, b: A.veef, pitch: -8, nod: -12 }]], f: (u, P) => { if (u < 2.55) { const w = u < 1.5 ? 2.6 : 4.4; P.lifta = .085 * S1(u, w); P.liftb = -.085 * S1(u, w); P.nod = 4 + 5 * S1(u, w / 2); P.drop = .02 * Math.abs(S1(u, w / 2)); } }, e: [[0, 'tongue'], [1.4, 'burn'], [2.55, 'roar']] },
   sweat: { fr: 'u', T: 3.6, k: [[0, .26, { a: A.wipe, b: A.hip, nod: 9, pitch: 6 }], [.85, .14, { a: A.flick, nod: -4, pitch: -3, turn: 12 }], [1.7, .35, { a: A.hang, b: A.hang, turn: 0, nod: -8 }]], f: (u, P) => { if (u > 1.7) P.pitch += 2.2 * S1(u, .7); }, e: [[0, 'phew'], [.85, 'huff'], [1.9, 'relief'], [2.8, 'grin']] },
   thanks: { fr: 'u', T: 3.8, k: [[0, .28, { a: A.pray, b: A.pray, nod: 20, pitch: 5 }], [1.45, .35, { nod: -22, pitch: -6 }], [2.35, .35, { a: A.wide, b: A.wide, pitch: -9 }]], e: [[0, 'proud'], [1.5, 'relief'], [2.4, 'star']] },
@@ -87,7 +87,7 @@ export const SOLO = {
   lasso: { fr: 'a', T: 3.7, k: [[0, .20, { a: A.open, b: A.hip, pitch: -3 }], [2.35, .16, { a: A.axe, pitch: 8, drop: .05 }], [2.75, .14, { a: A.yes, pitch: -6, drop: .08 }]], f: (u, P) => { if (u < 2.35) { const f = u * Math.PI * 2 * 1.9; P.circa = [.085 * Math.cos(f), .085 * Math.sin(f)]; P.roll = 4 * Math.cos(f); P.shift = .02 * Math.sin(f); } }, e: [[0, 'cocky'], [1.2, 'haha'], [2.35, 'yah'], [2.8, 'grin']] },
   homer: { fr: 'a', T: 3.9, k: [[0, .26, { a: A.bat, b: A.batb, tw: -34, drop: .08, fore: .10 }], [.62, .10, { a: A.hit, b: A.hitb, tw: 6, drop: .05 }], [.72, .12, { a: A.thru, b: A.thrub, tw: 36, nod: -8 }], [1.55, .25, { a: A.salute, b: A.hip, tw: 0, drop: 0, nod: -14, fore: 0, turn: 10 }], [2.8, .22, { a: A.up, nod: -4, turn: 0 }]], e: [[0, 'focus'], [.6, 'kiai'], [1.1, 'oh'], [1.7, 'star'], [2.8, 'cheer']] },
   strike: { fr: 'f', T: 3.8, go: [[.15, 0, .7, 3.2]], k: [[0, .26, { a: A.swing, b: A.jab, pitch: 20, drop: .08 }], [.55, .16, { a: A.bowl, b: A.tailb, pitch: 26, drop: .22, fore: .24 }], [1.45, .18, { a: A.yes, b: A.yes, pitch: 6, drop: .05, fore: 0 }], [2.0, .16, { a: A.up, b: A.up, pitch: -6, drop: 0, nod: -8 }]], h: [[2.02, .16]], e: [[0, 'focus'], [.6, 'hurry'], [1.45, 'grit'], [2.0, 'haha']] },
-  rocket: { fr: 'f', T: 3.6, k: [[0, .26, { a: A.clap, b: A.clap, drop: .32, pitch: 6 }], [.95, .10, { drop: 0, pitch: -4, nod: -12 }], [1.75, .22, { a: A.wide, b: A.wide, nod: 0, drop: .03 }]], f: (u, P) => { if (u > .3 && u < .95) { P.shiver = .010; P.drop += .03 * (u - .3); } }, h: [[.97, .50]], e: [[0, 'huff'], [.95, 'yah'], [1.8, 'laugh'], [2.8, 'wink']] },
+  rocket: { fr: 'f', T: 3.6, k: [[0, .26, { a: A.clap, b: A.clap, drop: .32, pitch: 6 }], [.95, .10, { drop: 0, pitch: -4, nod: -12 }], [1.75, .22, { a: A.wide, b: A.wide, nod: 0, drop: .03 }]], f: (u, P) => { if (u > .3 && u < .95) { P.drop += .03 * (u - .3); } }, h: [[.97, .50]], e: [[0, 'huff'], [.95, 'yah'], [1.8, 'laugh'], [2.8, 'wink']] },
   phone: { fr: 'u', T: 3.6, k: [[0, .24, { a: A.phone, b: A.hip, tilt: -12, turn: 10 }], [1.6, .20, { a: A.you, tilt: 0, turn: 0, pitch: 5 }], [2.5, .25, { a: A.phone, tilt: -8, pitch: 0 }]], f: (u, P) => { if (u < 1.6) P.nod = 5 * Math.abs(S1(u, 1.1)); }, e: [[0, 'smile'], [.8, 'laugh'], [1.6, 'wink'], [2.6, 'tongue']] },
   hattip: { fr: 'u', T: 3.6, k: [[0, .26, { a: A.tip, b: A.hip, nod: 12, tilt: 6 }], [.75, .20, { a: A.tipo, nod: 18, pitch: 12 }], [1.75, .26, { a: A.tip, nod: 0, pitch: -2, tilt: -5 }], [2.45, .22, { a: A.hang }]], e: [[0, 'cool'], [.8, 'proud'], [1.8, 'smirk'], [2.6, 'wink']] },
   thinker: { fr: 'u', T: 3.6, k: [[0, .30, { a: A.think, b: A.crossB, tilt: 9, turn: 12 }], [1.65, .12, { a: A.up, b: A.hip, tilt: 0, turn: 0, nod: -8 }], [2.5, .24, { a: A.you, nod: 0 }]], h: [[1.67, .07]], e: [[0, 'think'], [1.62, 'star'], [2.5, 'grin']] },
@@ -95,6 +95,23 @@ export const SOLO = {
 // recorded celebrations are cards as well: [clip, from, speed, until, what the face does, how much of her is in the picture]
 export const TAKE = { joy: ['joy', .32, 1.12, 3.1, 'f'], excited: ['excited', .15, 1.12, 4.6, 'f'], muscle: ['muscle', .05, 1, 1.02, 'u'], hearthands: ['heart', .15, 1.2, 4.6, 'u'], wag: ['wag', .12, 1.05, 2.5, 'u'], thumb: ['thumb', .15, 1, 2.9, 'u'], rally: ['rally', 1.2, 1, 5.6, 'f'], cheerA: ['cheer1', .25, 1.1, 4.6, 'f'], cheerC: ['cheer3', 1.6, 1.05, 5.6, 'a'], bouncy: ['hop', .12, 1.15, 1.85, 'f'] };
 for (const k in TAKE) { const [clip, a, r, b, fr] = TAKE[k]; SOLO[k] = { clip, c0: a, cr: r, c1: b, fr, T: Math.max(3.4, (b - a) / r + .1), k: [], e: null }; }
+
+// Let the face follow the gesture. Ease back to neutral before the next card.
+const accent = (u, start, length) => Math.sin(Math.PI * Math.max(0, Math.min(1, (u - start) / length))) ** 2;
+SOLO.thumb.f = (u, P, a) => {
+  P.nod += 6 * accent(u, .50, .52);
+  P.tilt = (a.left ? -5 : 5) * accent(u, .39, 1.65);
+};
+SOLO.hearthands.f = (u, P) => {
+  const lean = accent(u, .7, 2.55);
+  P.shift = .018 * lean;
+  P.roll += 2 * lean;
+  P.tilt = 5 * accent(u, .88, 2.3);
+};
+SOLO.wag.f = (u, P, a) => {
+  P.turn = (a.left ? 1 : -1) * 4 * accent(u, .26, 1.9);
+  P.nod += 3 * accent(u, 1.4, .7);
+};
 
 // whose style is what: these cards are dealt to her first, as long as they are still in the deck
 export const STYLE = {

@@ -121,7 +121,8 @@ export function sign(txt, rest) { // rest: where her other hand likes to be whil
   const k = [], h = [], e = [], mv = [], go = []; let fr = 'u', T = 3.5, cr = false; for (const part of txt.split('|')) {
     const w = part.trim().split(/\s+/), t = +w[0], o = {}; let d = .22, n = 0; for (const q of w.slice(1)) {
       if (q[0] === '@') e.push([t, q.slice(1)]); else if (q[0] === '^') { h.push([t + .04, +q.slice(1)]); if (+q.slice(1) > .2) fr = fr === 'f' ? 'f' : 'a'; } else if (q[0] === '/') d = +q.slice(1); else if (q[0] === '>') { const [x, z] = q.slice(1).split(',').map(Number); go.push([t, x, z, 3]); fr = 'f'; } else if (q[0] === '=') T = +q.slice(1);
-      else if (q[0] === '+') { const [, nm, both, a, f] = /^\+([a-z]+?)([BM]?)([\d.]+)x([\d.]+)$/.exec(q); mv.push([t, MOVE[nm], +a, +f, { a: true, b: both !== '', m: both === 'M' ? -1 : 1, f: +f }]); }
+      else if (q[0] === '+') { const [, nm, both, a, f] = /^\+([a-z]+?)([BM]?)([\d.]+)x([\d.]+)$/.exec(q); const rate = Math.min(+f, nm === 'flut' ? 3.5 : nm === 'shake' ? 2.2 : 4);
+        mv.push([t, MOVE[nm], +a, rate, { a: true, b: both !== '', m: both === 'M' ? -1 : 1, f: rate }]); }
       else if (q[0] === '~') { const [, nm, both, a, f] = /^~([a-z]+?)([BM]?)([\d.]+)x([\d.]+)$/.exec(q); if (!FX[nm]) throw Error('fingers ' + q); mv.push([t, null, +a, +f, { fx: FX[nm], b: both !== '', m: both === 'M' }]); }
       else if (/^[pnrwtudhsflk]-?[\d.]+$/.test(q)) { o[BODY[q[0]]] = +q.slice(1); if (q[0] === 'k' && +q.slice(1) > 0 || q[0] === 'd' && +q.slice(1) > .25) fr = 'f'; } else { if (q !== '-') o[n ? 'b' : 'a'] = arm(n && q === 'hip' && rest ? rest : q); n++; }
     } const over = q => typeof q[13] === 'string' && q[1] + q[4] * .085 < -.01; if (o.a && o.b && over(o.a) && over(o.b) && o.a[0] === o.b[0] && Math.abs(o.a[2] - o.b[2]) < .06) { o.a = o.a.slice(); o.b = o.b.slice(); o.a[2] += .038; o.a[3] += .030; o.b[2] -= .052; } // two arms that cross lie one over the other

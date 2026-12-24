@@ -396,7 +396,7 @@ const FINGERS = {
   c_spark: { fingersnap: '0 bf.i.snap bf.i.snap ~snapM1x2.4 @cocky | 1.3 bf.i.snap bf.i.snap ~snapB1x2.4 +sway6x1.2 @grin | 2.3 fr.f.gun fr.f.gun /.08 ~bangB1x2.4 t5 @wink',
     chips: '0 fl.a.five hip n8 ~drum1x3.4 @cool | 1.2 fl.a.grip hip /.12 @smirk | 1.6 fr.d.five hip /.12 p7 ~star1x3 @cocky | 2.5 lo.n.gun lo.n.gun /.2 p0 n-4 @wink' },
   c_libero: { promise5: '0 bf.w.pinky hip t6 ~hook1x1.6 @smile | 1.2 fr.t.pinky fr.t.pinky /.2 p5 ~hookB1x2 @warm | 2.3 hh.c.flat hip p0 t0 n6 @proud',
-    origami: '0 ct.h.pinch ct.h.pinch n13 ~pinM1x2.2 @focus | 1.4 cu.t.five cu.t.five /.2 ~petalB1x1.4 @oh | 2.3 fh.t.five fh.t.five /.2 n-2 ~waveM1x2.4 @laugh' },
+    origami: '0 ct.h.pinch:12 ct.h.pinch:12 n13 ~pinM1x2.2 @focus | 1.4 cu.t.five cu.t.five /.2 ~petalB1x1.4 @oh | 2.3 fh.t.five fh.t.five /.2 n-2 ~waveM1x2.4 @laugh' },
 };
 for (const w in FINGERS) Object.assign(W[w], FINGERS[w]);
 // What somebody does with herself while she waits for the whistle. Little things: hair behind the ear, a fringe that is in the way, cold fingers, a wave to somebody in the stands.

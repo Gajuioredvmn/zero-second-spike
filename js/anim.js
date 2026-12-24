@@ -232,7 +232,7 @@ export class Animator {
     const back = x => { x = clamp(x, 0, 1) - 1; return 1 + 1.9 * x * x * x + .9 * x * x; }, cub = x => { x = 1 - (1 - clamp(x, 0, 1)) ** 1.75; return x * x * (3 - 2 * x); }; // an arm starts from rest and lands softly
     for (const k in J.tr) if (k !== 'a' && k !== 'b') { let v = 0; for (const [t, d, w] of J.tr[k]) if (u > t) v = lerp(v, w, back((u - t) / d)); P[k] = v; }
     for (const k of ['a', 'b']) { const L = J.tr[k]; if (!L) continue; let i = -1; while (i + 1 < L.length && u >= L[i + 1][0]) i++; if (i >= 0) { let d = 1; if (i) { d = Math.max(.17, L[i][1], reach_(L[i - 1][2], L[i][2]) / 4.2); if (L[i + 1]) d = Math.min(d, Math.max(.10, L[i + 1][0] - L[i][0])); } P['mix' + k] = [i ? L[i - 1][2] : L[i][2], L[i][2], i ? cub((u - L[i][0]) / d) : 1]; } } /* a hand arrives before it leaves again */ { const w = .6 + this.seed * .5, o = this.seed * 7; P.nod = (P.nod || 0) + 2.2 * Math.sin(u * w * TAU + o); P.roll = (P.roll || 0) + 1.3 * Math.sin(u * w * .5 * TAU + o); P.drop = (P.drop || 0) + .008 * (1 + Math.sin(u * w * TAU + o + 1)); } if (J.f) J.f(u, P, this, q); if (P.armL) P[own > 0 ? 'mixa' : 'mixb'] = P.armL; if (P.armR) P[own > 0 ? 'mixb' : 'mixa'] = P.armR;
-    const arm = (m, sd, up, x, y, z, w, pt) => m && m[0] ? { q0: m[0], q1: m[1], e: m[2], y: (up || 0) + (y || 0), x: x || 0, z: z || 0, wag: w || 0, wp: pt || 0, sh: P.shiver || 0 } : null; S.solo = { [own]: arm(P.mixa, own, P.lifta, (P.sway || 0) + (P.circa ? P.circa[0] : 0), P.rolla ? P.rolla[0] : 0, (P.rolla ? P.rolla[1] : 0) + (P.circa ? P.circa[1] : 0), P.wag, P.wave ? P.wave[0] : P.wagp), [-own]: arm(P.mixb, -own, P.liftb, 0, P.rollb ? P.rollb[0] : 0, P.rollb ? P.rollb[1] : 0, 0, P.wave ? P.wave[1] : -(P.wagp || 0)) }; if (P.oa) for (const [q, o, w, p] of [[S.solo[own], P.oa, P.wa, P.pa], [S.solo[-own], P.ob, P.wb, P.pb]]) if (q) { q.x += o[0]; q.y += o[1]; q.z += o[2]; q.wag += (w || 0) * (q === S.solo[own] ? 1 : 1); q.wp += p || 0; }
+    const arm = (m, sd, up, x, y, z, w, pt) => m && m[0] ? { q0: m[0], q1: m[1], e: m[2], y: (up || 0) + (y || 0), x: x || 0, z: z || 0, wag: w || 0, wp: pt || 0 } : null; S.solo = { [own]: arm(P.mixa, own, P.lifta, (P.sway || 0) + (P.circa ? P.circa[0] : 0), P.rolla ? P.rolla[0] : 0, (P.rolla ? P.rolla[1] : 0) + (P.circa ? P.circa[1] : 0), P.wag, P.wave ? P.wave[0] : P.wagp), [-own]: arm(P.mixb, -own, P.liftb, 0, P.rollb ? P.rollb[0] : 0, P.rollb ? P.rollb[1] : 0, 0, P.wave ? P.wave[1] : -(P.wagp || 0)) }; if (P.oa) for (const [q, o, w, p] of [[S.solo[own], P.oa, P.wa, P.pa], [S.solo[-own], P.ob, P.wb, P.pb]]) if (q) { q.x += o[0]; q.y += o[1]; q.z += o[2]; q.wag += (w || 0) * (q === S.solo[own] ? 1 : 1); q.wp += p || 0; }
     S.cp = P; S.drop += (P.drop || 0) + (P.kneel || 0) * .565; S.drr = 17; if (P.kneel > .01) { S.kneel = clamp(P.kneel, 0, 1); S.kside = -own; } S.spread = [P.side || 0, P.fore || 0]; S.spq = 15; S.hy = 0; const G_ = [];
     for (const [t, H] of J.h || []) { const D = 2 * Math.sqrt(2 * H / G); if (u >= t && u < t + D) { const x = (u - t) / D; S.hy = 4 * H * x * (1 - x); const w = ss(0, .22, x) * (1 - ss(.72, .98, x)); G_.push([20, 12, w * .5], [24, 6, w * .5], [21, 42, w * .6], [25, 58, w * .6]); } }
     if (J.star) for (let i = 0; i < J.star.length; i += 2) { const x = (u - J.star[i]) / J.star[i + 1]; if (x > 0 && x < 1) { const w = ss(0, .25, x) * (1 - ss(.70, 1, x)); G_.length = 0; G_.push([20, 27, w, 1], [24, -27, w, 1], [21, 5, w], [25, 5, w]); } } if (J.click) for (const [t, d, sd] of J.click) { const x = (u - t) / d; if (x > 0 && x < 1) { const w = ss(0, .22, x) * (1 - ss(.70, 1, x)); G_.length = 0; G_.push([20, sd > 0 ? 34 : -9, w, 1], [24, sd > 0 ? 9 : -34, w, 1], [21, 26, w], [25, 26, w]); } } if (G_.length) S.legp = G_;
@@ -305,7 +305,7 @@ export class Animator {
     const c = this.c, s = this.s, t = this.t, M = this.cm = this.cm || { 1: { q: null, w: 0 }, [-1]: { q: null, w: 0 } }; for (const sd of [1, -1]) {
       const K = M[sd], q = S.solo && !S.ik && !S.hold ? S.solo[sd] : null; if (q) { K.q = q; K.w = Math.min(1, K.w + dt * 4.2); } else K.w = Math.max(0, K.w - dt * 4.5); if (K.w < .01 || !K.q) continue; const g = K.q, o = this.armSpot(g.q0, sd); if (g.q1 !== g.q0 && g.e > .001) { const b = this.armSpot(g.q1, sd), e = clamp(g.e, 0, 1); this.bow(o.tg, b.tg, e, sd, o.tg);
         const fr = (F, N, q) => { const n = v3.copy(N).addScaledVector(F, -N.dot(F)).normalize(); return q.setFromRotationMatrix((this.m6 = this.m6 || new THREE.Matrix4()).makeBasis(v4.crossVectors(n, F), n, F)); }; fr(o.F, o.N, q1).slerp(fr(b.F, b.N, q2), e); o.F.set(0, 0, 1).applyQuaternion(q1); o.N.set(0, 1, 0).applyQuaternion(q1); o.E.lerp(b.E, e).normalize(); o.cu = typeof o.cu === 'string' || typeof b.cu === 'string' ? e < .35 ? o.cu : b.cu : lerp(o.cu, b.cu, e); }
-      if (g.x || g.y || g.z) o.tg.add(v1.set(g.x * sd * (g.wag ? 1 : 1), g.y, g.z).multiplyScalar(s).applyQuaternion(c.wq[2])); if (g.sh) o.tg.add(v1.set(Math.sin(t * 61 + sd) * g.sh, Math.sin(t * 53) * g.sh, Math.sin(t * 47 + 1) * g.sh)); if (g.wag) { q1.setFromAxisAngle(v1.set(0, 0, 1).applyQuaternion(c.wq[3]), -g.wag * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); } if (g.wp) { q1.setFromAxisAngle(v1.set(1, 0, 0).applyQuaternion(c.wq[3]), g.wp * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); }
+      if (g.x || g.y || g.z) o.tg.add(v1.set(g.x * sd * (g.wag ? 1 : 1), g.y, g.z).multiplyScalar(s).applyQuaternion(c.wq[2])); if (g.wag) { q1.setFromAxisAngle(v1.set(0, 0, 1).applyQuaternion(c.wq[3]), -g.wag * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); } if (g.wp) { q1.setFromAxisAngle(v1.set(1, 0, 0).applyQuaternion(c.wq[3]), g.wp * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); }
       o.sign = typeof g.q0[13] === 'string' || typeof g.q1?.[13] === 'string' ? 2 : Array.isArray(g.q0) && Array.isArray(g.q1) ? 1 : 0; const w = K.w * K.w * (3 - 2 * K.w); this.putArm(sd, o, w);
     }
   }
@@ -383,10 +383,41 @@ export class Animator {
     if (S.add) for (const [b, x, z, y] of S.add) { q1.setFromEuler(e1.set(x * D2R, (y || 0) * D2R, (z || 0) * D2R)); c.q[b].premultiply(q1); }
     if (S.arms) { const k = S.arms; c.q[6].premultiply(q1.setFromAxisAngle(Z, .30 * k)); c.q[13].premultiply(q1.setFromAxisAngle(Z, -.30 * k)); q1.setFromAxisAngle(X, 8 * D2R * k); q2.copy(q1); c.q[7].premultiply(q1); c.q[14].premultiply(q2); q1.setFromAxisAngle(X, 2.5 * D2R * k); c.q[0].premultiply(q1); if (S.lean) { q1.setFromAxisAngle(Z, -S.lean * 1.6 * k * (p.s > 0 ? -1 : 1)); c.q[0].premultiply(q1); } }
     if (Math.abs(this.lean.x) + Math.abs(this.lean.z) > .004) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), f = this.lean.x * sy + this.lean.z * cy, sd = this.lean.x * cy - this.lean.z * sy; q1.setFromEuler(e1.set(f, 0, -sd)); c.q[0].premultiply(q1); c.hip.applyQuaternion(q2.setFromEuler(e1.set(f * .35, 0, -sd * .35))); }
-    c.fk(); if (W && S.ik) this.close(W, S.ik); this.look(dt, ball, S, t); if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); this.holding(S, dt); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.wristCap(); this.fingers(dt, t); c.sway(dt, null); this.streak(dt, t); c.upload(); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
+    c.fk(); if (W && S.ik) this.close(W, S.ik); this.look(dt, ball, S, t); if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); this.holding(S, dt); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.wristCap(); this.fingers(dt, t); c.sway(dt, null); this.settleArms(S, dt); this.streak(dt, t); c.upload(); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
   // an arm that comes through faster than the eye can follow is drawn as strokes along its way (how long they are follows from how fast it really is)
+  // Brake before reversing a gesture. Keep the solved hand orientation and
+  // restore segment lengths, even when the collision solver has moved the wrist.
+  settleArms(S, dt) {
+    const c = this.c, k = this.p.act.k;
+    if ((!S.solo && k !== 'joy' && k !== 'sad' && k !== 'pose') || S.ik || S.hold || k === 'five' || this.p.air || dt > .1) {
+      this.settled = null;
+      return;
+    }
+    if (dt <= 0) return;
+    const state = this.settled || (this.settled = []);
+    for (const a of [7, 14]) {
+      const old = v4.copy(c.wp[a]);
+      for (let j = a + 1; j <= a + 2; j++) {
+        const point = c.wp[j], prev = state[j];
+        const segment = v1.copy(point).sub(old), length = segment.length();
+        old.copy(point);
+        if (!prev) { state[j] = { p: point.clone(), d: V() }; continue; }
+        const step = v2.copy(point).sub(prev.p);
+        if (step.dot(prev.d) < 0 && prev.d.lengthSq() > 1e-7 && step.lengthSq() < .0064) {
+          point.addScaledVector(step.clampLength(0, .010 * this.s), -.88);
+        }
+        const axis = v3.copy(point).sub(c.wp[j - 1]).normalize();
+        point.copy(c.wp[j - 1]).addScaledVector(axis, length);
+        c.wq[j - 1].premultiply(q1.setFromUnitVectors(segment.normalize(), axis));
+        prev.d.subVectors(point, prev.p);
+        prev.p.copy(point);
+      }
+      old.sub(c.wp[a + 2]);
+      for (let j = a + 3; j <= a + 5; j++) c.wp[j].sub(old);
+    }
+  }
   streak(dt, t) {
     const c = this.c, a = this.p.act, U = c.u.uSmP.value, j = this.left ? 7 : 14, S = c.wp[j], d = v1.copy(c.wp[j + 2]).sub(S).normalize(), tc = a.tc ?? 1e9, on = (a.k === 'hit' || a.k === 'serve' && a.style === 'jump') && !a.tip && a.swing !== undefined && t > a.swing - .04 && t < tc + .17; if (dt < 1e-5) return; // while the world stands still the strokes stay
     const o = this.d0_ || (this.d0_ = V().copy(d)), n = v2.copy(o).cross(d), l = n.length(), w = Math.asin(Math.min(1, l)) / dt; o.copy(d); const k = on ? clamp((w - 8) / 11, 0, 1) : 0, e = 1 - Math.exp(-dt * (k > U.w ? 90 : 34)); U.set(S.x, S.y, S.z, U.w + (k - U.w) * e); if (U.w < .01) U.w = 0; if (k > .02 && l > 1e-5) { n.multiplyScalar(Math.min(.80, w * .034) / l); c.u.uSmA.value.set(n.x, n.y, n.z, this.left ? 1 : -1); }
