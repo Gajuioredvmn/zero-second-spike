@@ -1,5 +1,5 @@
 // Does anything of the hand go into anything else of it? Every point of the real mesh is bent the way the shader bends it and tested against every other part.
-import * as H from '/home/claude/volley/game/js/hand.js'; import fs from 'fs';
+import * as H from '../../js/hand.js'; import fs from 'fs';
 const D=Math.PI/180, hyp=Math.hypot, ss=(a,b,x)=>{ x=Math.max(0,Math.min(1,(x-a)/(b-a))); return x*x*(3-2*x); }, sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const M=H.mesh_(), FI=H.FI, TH=H.TH, FILL=H.FILL_();
 const FRf=FI.map(({k,a})=>({o:k,x:[Math.cos(a),0,Math.sin(a)],y:[0,1,0],z:[-Math.sin(a),0,Math.cos(a)]})), FRt={o:TH.c,x:TH.d,y:TH.n,z:TH.b}, inF=(f,p)=>{ const q=sub(p,f.o); return [dot(q,f.x),dot(q,f.y),dot(q,f.z)]; };
@@ -17,7 +17,7 @@ export function test(g,r,d,o={}){ const P=pose(g,r,d,o.fill??false), C=[0,1,2,3,
     if(t>=1&&t<=4){ if(loc[0]<FI[t-1].r[0]*1.6) continue; const e=H.away(p); if(e<-(o.tol??.0005)) note(t,0,e,i); } else if(t===5){ if(loc[0]<.046) continue; const e=H.away(p); if(e<-(o.tol??.0005)) note(t,0,e,i); } }
   return Object.fromEntries(Object.entries(out).map(([k,v])=>[k,+(-v[0]*1000).toFixed(1)])); }
 export const shape=h=>({ g:[...h.f.map(q=>q.map(v=>v*D)),[h.t[2]*D,h.t[3]*D]], r:h.t[0]*D, d:h.t[1]*D });
-if(process.argv[1].endsWith('pen.mjs')){ const S=await import('/home/claude/volley/game/js/signs.js'); let bad=0; for(const k in S.HANDS){ const {g,r,d}=shape(S.HANDS[k]), o=test(g,r,d), w=Object.entries(o).filter(([,v])=>v>=(+process.argv[2]||1.0)); if(w.length){ bad++; console.log(k.padEnd(7),w.map(([a,v])=>a+' '+v).join('  ')); } } console.log('shapes with something deeper than',(+process.argv[2]||1.0),'mm:',bad,'of',Object.keys(S.HANDS).length); }
+if(process.argv[1].endsWith('pen.mjs')){ const S=await import('../../js/signs.js'); let bad=0; for(const k in S.HANDS){ const {g,r,d}=shape(S.HANDS[k]), o=test(g,r,d), w=Object.entries(o).filter(([,v])=>v>=(+process.argv[2]||1.0)); if(w.length){ bad++; console.log(k.padEnd(7),w.map(([a,v])=>a+' '+v).join('  ')); } } console.log('shapes with something deeper than',(+process.argv[2]||1.0),'mm:',bad,'of',Object.keys(S.HANDS).length); }
 // the same, quick, for a search: only the listed parts are bent and tested (1..4 fingers, 5 thumb); returns [sum of squares beyond what skin gives way, deepest in metres]
 const BY=[0,1,2,3,4,5].map(t=>M.P.map((_,i)=>i).filter(i=>M.T[i]===t&&M.X[i]!==99));
 export function pen(g,r,d,parts,o={}){ const C=[0,1,2,3,4].map(i=>chain(i,g,r,d)), give=o.give??.0003; let s=0, mx=0; for(const t of parts){ for(const i of BY[t]){ const p=t===5?H.place(4,LOC[i],g[4],r,d):H.place(t-1,LOC[i],g[t-1]); for(let j=0;j<5;j++){ if(j+1===t) continue; if(t<5&&j<4&&!parts.includes(5)&&!o.all&&Math.abs(j+1-t)>1) continue; const e=-inChain(p,C[j]); if(e>give){ s+=(e-give)**2; if(e>mx) mx=e; } } if(o.palm&&(t===5?LOC[i][0]>.046:LOC[i][0]>FI[t-1].r[0]*1.6)){ const e=-H.away(p); if(e>give){ s+=(e-give)**2; if(e>mx) mx=e; } } } } return [s,mx]; }

@@ -2,7 +2,7 @@
 // t = thumb: its root [toward the fingers, in front of the palm] and its two joints. Where the thumb lies on a finger or meets a finger tip, these numbers were worked out so that it touches and nothing goes through anything.
 import { ARM } from './joy.js';
 const A = [87, 113, -1], B = [84, 113, 0], C = [82, 112, 1], D = [83, 111, 4]; // the four fingers rolled into the palm, side by side
-// The grip for a forearm pass, worked out on the real hands (dev/hand/clasp.mjs): the right hand is a fist, the left hand is wrapped round it, both thumbs lie side by side on top.
+// The grip for a forearm pass, worked out on the real hands (dev/hand/clasp2.mjs): the right hand is a fist, the left hand is wrapped round it, both thumbs lie side by side on top.
 // Seen from the two forearms: x toward the left hand, y up, z along the arms. d: left wrist minus right wrist; F: where the fingers point, P: where the palm looks.
 export const CLASP = { d: [0.0446, 0.0087, -0.0093], L: { F: [0.588, 0.134, 0.798], P: [-0.758, -0.254, 0.601] }, R: { F: [0.099, 0.075, 0.992], P: [0.948, 0.296, -0.117] } };
 export const HANDS = {
@@ -30,7 +30,7 @@ export const HANDS = {
   cup: { f: [[24, 22, -4], [26, 22, -1], [28, 24, 2], [30, 26, 5]], t: [16, 24, 8, 12] },
   arch: { f: [[38, 42, -4], [40, 42, -1], [42, 44, 2], [44, 46, 5]], t: [2, 34, 2, -2] },
   lobe: { f: [[50, 50, -4], [50, 50, -1], [52, 52, 2], [54, 54, 5]], t: [10, 62, 2, -8] },
-  cross: { f: [[14, 2, -8], [-16, 38, 7], C, D], t: [40, 52, 49, 34] },
+  cross: { f: [[14, 2, -6], [-16, 38, 5], C, D], t: [40, 52, 49, 34] },
   grip: { f: [[60, 72, 0], [62, 74, 0], [64, 75, 1], [66, 76, 3]], t: [12, 54, 20, 34] },
   hook: { f: [[14, 86, 0], B, C, D], t: [26, 47, 41, 55] }, // nine, the way it is counted here
   sev: { f: [[59, 41, 1], [57, 59, -1], C, D], t: [46, 76, 44, -22] }, // seven
@@ -40,7 +40,7 @@ export const HANDS = {
   soft: { f: [[10, 16, 2], [16, 20, 0], [20, 24, -1], [24, 28, -3]], t: [12, 14, 8, 14] },
   cradle: { f: [[8.2, 15.4, 14.2], [6.1, 16.9, 2.6], [7.2, 16.9, -7.8], [9.2, 17.9, -18.1]], t: [10.1, 4.6, -5.6, 3.5] }, // a setter's hand: all finger pads on the ball, the palm off it
   smash: { f: [[4, 12, 6], [3, 12, 1], [4, 13, -4], [6, 14, -10]], t: [-4, 8, 8, 10] }, // the open, firm hand that hits
-  pfist: { f: [[80.6, 111.6, -1], [73.7, 103.4, 0], [77.5, 92.4, 1], [72.9, 115, 4]], t: [17.5, 7.6, -1.9, 0.7] }, // the fist of a forearm pass: thumb straight along the top
+  pfist: { f: [[77.2, 106.2, -1], [73.7, 103.4, 0], [77.5, 92.4, 1], [72.9, 115, 4]], t: [17.5, 7.6, -1.9, 0.7] }, // the fist of a forearm pass: thumb straight along the top
   pwrap: { f: [[57, 63.6, 0], [66.9, 54, 0], [75.3, 46.3, 0], [66.9, 85.1, 0]], t: [-8.6, 9.1, 34.1, -6.5] }, // the hand that is wrapped round that fist
   small: { f: [[-16, 74, 14], B, C, D], t: [0, 46, 14, 36] }, // one half of a heart made of first fingers and thumbs
 };
@@ -93,7 +93,19 @@ export const ORI = {
   j: [-.80, .05, .50, 0, 1, 0], e: [-.80, .30, .45, -.45, 0, -.8], n: [0, -1, 0, 0, 0, -1], N: [0, -1, 0, -1, 0, 0], m: [0, -1, .1, 0, 0, 1], s: [-.80, .34, .30, -.1, -.65, .72], h: [-.35, .93, 0, -.93, -.35, 0], k: [-.75, -.3, -.1, 0, .2, -1], b: [-.85, .45, -.1, 0, -.45, .1], q: [-.6, .5, .6, -.3, -.8, .3],
 };
 const FISTS = new Set(['fist', 'grip', 'thumb', 'claw', 'pinch', 'snap']), NAMED = { hip: 'hip', hang: 'hang', yes: 'yes', pump: 'pump', crA: 'crossA', crB: 'crossB', back: 'behind', nape: 'nape', knee: 'knee', tuck: 'tuck', wing: 'wing', tail: 'tailb' };
-const arm = q => { const [a, b, c] = q.split('.'); if (NAMED[a]) { const r = ARM[NAMED[a]]; return b && r ? [...r.slice(0, 13), b] : r; } const P = POS[a], O = ORI[b]; if (!P || !O || !HANDS[c]) throw Error('sign ' + q); const l = Math.hypot(O[0], O[1], O[2]), g = FISTS.has(c) ? .055 : .085, x = P[1] - O[0] / l * g, y = P[2] - O[1] / l * g; let z = P[3] - O[2] / l * g; if (P[3] > .1) { if (P[0] === CH && Math.abs(x) < .22 && y < .14) z = Math.max(z, .170); if (P[0] === HP && Math.abs(x) < .20) z = Math.max(z, .175); if (P[0] === HD && Math.abs(x) < .10 && y < .20) z = Math.max(z, y < -.07 ? .165 : .150); } return [P[0], x, y, z, ...O, P[4], P[5], P[6], c]; }; // a wrist needs room in front of her, too
+// Optional wrist clearance in millimetres, outward, up and forward.
+// Copy named poses so adjustments stay local to this keyframe.
+const arm = token => {
+  const [name, delta] = token.split(':');
+  const pose = wrist(name);
+  if (!delta) return pose;
+  const offset = delta.split(',').map(Number);
+  if (offset.length > 3 || !offset.every(Number.isFinite)) throw Error('wrist offset ' + token);
+  const out = pose.slice();
+  offset.forEach((mm, i) => { out[i + 1] += mm / 1000; });
+  return out;
+};
+const wrist = q => { const [a, b, c] = q.split('.'); if (NAMED[a]) { const r = ARM[NAMED[a]]; return b && r ? [...r.slice(0, 13), b] : r; } const P = POS[a], O = ORI[b]; if (!P || !O || !HANDS[c]) throw Error('sign ' + q); const l = Math.hypot(O[0], O[1], O[2]), g = FISTS.has(c) ? .055 : .085, x = P[1] - O[0] / l * g, y = P[2] - O[1] / l * g; let z = P[3] - O[2] / l * g; if (P[3] > .1) { if (P[0] === CH && Math.abs(x) < .22 && y < .14) z = Math.max(z, .170); if (P[0] === HP && Math.abs(x) < .20) z = Math.max(z, .175); if (P[0] === HD && Math.abs(x) < .10 && y < .20) z = Math.max(z, y < -.07 ? .165 : .150); } return [P[0], x, y, z, ...O, P[4], P[5], P[6], c]; }; // a wrist needs room in front of her, too
 const BODY = { p: 'pitch', n: 'nod', r: 'roll', w: 'tw', t: 'tilt', u: 'turn', d: 'drop', h: 'hinge', s: 'side', f: 'fore', l: 'lift', k: 'kneel' };
 // what a hand keeps doing until the next key: how far, how often a second
 const MOVE = {

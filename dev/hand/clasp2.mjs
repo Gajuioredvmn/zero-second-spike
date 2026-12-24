@@ -1,6 +1,6 @@
 // Solves the grip for a forearm pass: the right hand is a fist, the left hand is wrapped round it, both thumbs lie side by side on top and point ahead.
 // usage: node clasp.mjs [seed] [rounds]  -> prints the solution and what still touches; writes /tmp/hand/clasp.json
-import * as T from '/tmp/hand/two.mjs'; import * as H from '/home/claude/volley/game/js/hand.js'; import { pose } from '/tmp/hand/pen.mjs'; import fs from 'fs';
+import * as T from './two.mjs'; import * as H from '../../js/hand.js'; import { pose, pen } from './pen.mjs'; import fs from 'fs';
 const D=T.D2, hyp=Math.hypot, FI=H.FI, TH=H.TH, W0=T.W0, M=T.M; let sd=+(process.argv[2]||7); const rnd=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
 const A_=[87,113,-1], B_=[84,113,0], C_=[82,112,1], D_=[83,111,4];
 // variables
@@ -30,6 +30,9 @@ function holes(WL,WR,ax,ay){ grid.fill(0); let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; co
   let h=0; for(let i=0;i<GW*GH;i++) if(grid[i]===0) h++; return h; }
 const R2=Math.SQRT1_2;
 export function cost(v,note){ const { o, L, R, hl, hr }=unpack(v), SL=T.solid(L), SR=T.solid(R); let c=0, deep=0; const PL=pose(L.g,L.r,L.d,true), PR=pose(R.g,R.r,R.d,true);
+  // Keep the curled index finger clear of the base of its own thumb.
+  const [self, depth] = pen(R.g, R.r, R.d, [1,5], {palm:true});
+  c += self * 3e6 + depth ** 2 * 4e6;
   const WL=PL.map(p=>hl.to(p)), WR=PR.map(p=>hr.to(p));
   for(const i of IDX){ let e=SR(hr.from(WL[i]))[0]; if(e<-.0003){ c+=(e+.0003)**2*3e6; if(-e>deep) deep=-e; } e=SL(hl.from(WR[i]))[0]; if(e<-.0003){ c+=(e+.0003)**2*3e6; if(-e>deep) deep=-e; } }
   // the left palm lies on the fist, the left finger pads on its far side
