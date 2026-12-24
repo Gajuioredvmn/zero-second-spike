@@ -76,6 +76,11 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
     else { float v=y-1.205-.95*ax; vec3 g=vec3(-.95*sx,1.,0.); seam(c,abs(v)-.012,uK[1],g,1.); seam(c,abs(v+.034)-.004,uK[1],g,1.); float f=1.02+.95*abs(y-1.09),cs=cos(f),sn=sin(f),ds=ax*cs-abs(p.z-.002)*sn; seam(c,max(-ds,y-1.285),uK[2],vec3(cs*sx,0.,-sn*(p.z<0.?-1.:1.)),1.); }
     if(uPat<3.5&&(ax<.150||y<1.27)){ vec2 q=vec2(p.x*sd,y-(sd>0.?1.196:1.205))/(sd>0.?.25:.31)+.5; if(q.x>.0&&q.x<1.&&q.y>0.&&q.y<1.&&abs(n.z)>.28){ vec2 k=vec2(sd*.5,1.)/(sd>0.?.25:.31); vec4 t=textureGrad(uPrint,vec2((q.x+(sd>0.?0.:1.))*.5,q.y),gX.xy*k,gY.xy*k); c=mix(c,uK[3],t.g); c=mix(c,uK[7],t.r); } }
     float nr=length(vec2(p.x/.074,(p.z+.008+.20*(y-1.42))/.0665)); seam(c,-.0135-(1.-nr)*.070,uK[2],vec3(p.x*12.8,0.,(p.z+.008+.20*(y-1.42))*15.8)/max(nr,.1),step(1.30,y)*step(ax,.12)); seam(c,(uPat<3.5?.223:.258)-(ax+.10*(y-1.39)),uK[2],X_,1.); seam(c,y-.876,uK[2],Y_,1.);
+    if(y>1.30 && ax<.12) {
+      // A narrow piping highlight and contact shadow along the ribbed trim.
+      c+=vec3(.056,.061,.078)*(1.-smoothstep(.012,.055,abs(nr-1.05)));
+      c*=1.-.17*(1.-smoothstep(.01,.09,abs(nr-1.22)));
+    }
     return part>9.5&&part<10.5?(y<.80?uK[4]:uK[0])*vec3(.74,.73,.80):c; }
   if(part<2.5&&uPat>3.5){ vec3 c=uK[4]; seam(c,max(abs(p.z+.010)-.0085,.134-ax),uK[5],Z_,step(uPat,4.5)); c=mix(c,uK[3],ln(y-.094,.0006,aa(Y_))*.6); return c; }
   if(part<2.5){ vec3 c=uK[4]; seam(c,max(abs(p.z)-.018-.05*(.80-y),.10-ax),uK[5],Z_,1.); seam(c,y-.700,uK[5],Y_,1.); return c; }
@@ -104,12 +109,15 @@ void fitJersey(inout vec3 p,inout vec3 n){
     p.y+=raised*.105*(1.-smoothstep(.89,1.19,position.y));
   }
   if(uFit.x<=0. || aX.x!=1. || position.z<=.015) return;
-  float span=position.y<uFit.y ? .168 : .151;
+  float span=position.y<uFit.y ? .190 : .151;
   float x=position.x/.156, y=(position.y-uFit.y)/span;
-  float a=max(0.,1.-x*x*x*x), b=max(0.,1.-y*y);
+  float a=max(0.,1.-x*x), b=max(0.,1.-y*y);
   float d=uFit.x*smoothstep(.015,.065,position.z);
-  p.z+=d*a*a*b*b;
-  n=normalize(n+n.z*d*vec3(8.*x*x*x*a*b*b/.156,4.*y*b*a*a/span,0.));
+  // Continuous crosswise tension over the two sides of the fitted panel.
+  float crossFit=.90+3.3*x*x, panel=a*a*crossFit;
+  float slope=(4.*x*a*crossFit-6.6*x*a*a)/.156;
+  p.z+=d*panel*b*b;
+  n=normalize(n+n.z*d*vec3(slope*b*b,4.*y*b*panel/span,0.));
 }
 `;
 const VERT = /* glsl */`
@@ -141,8 +149,9 @@ void main(){
     // Soft occlusion beneath the curved front panel and at the waist folds.
     if(part==1. && uFit.x>0.){
       float front=smoothstep(.02,.075,vBind.z)*(1.-smoothstep(.11,.16,ax));
-      float lower=(y-uFit.y+.093-.026*pow(ax/.16,2.))/.046;
-      lit*=1.-front*min(.72,.18+10.*uFit.x)*exp(-lower*lower);
+      float bow=(ax-.052)/.085;
+      float lower=(y-uFit.y+.088-.029*bow*bow)/.052;
+      lit*=1.-front*min(.27,.08+3.*uFit.x)*exp(-lower*lower);
       float slack=smoothstep(.90,1.,y)*(1.-smoothstep(1.03,1.16,y));
       float crease=sin(88.*y+18.*vBind.x);
       lit*=1.-slack*.46*smoothstep(.05,.95,-crease);
@@ -151,6 +160,12 @@ void main(){
     }
     // shadows that clothes throw on the skin right below them
     float sw=px+.0035; if(skin&&y>1.1) lit*=smoothstep(-sw,sw,ax-(uPat<3.5?.250:.286)-.008*sin(atan(vBind.y-1.383,vBind.z)*2.)); if(skin&&y>1.33&&ax<.125) lit=smoothstep(-.55,-.25,dot(uFwd,uLight))*(vBind.z>-.02?smoothstep(-sw,sw,1.4515+10.*ax*ax-y):1.); else if(skin&&y<1.) lit*=smoothstep(-sw,sw,.664-y+.010*sin(atan(vBind.z,vBind.x-.09*sign(vBind.x))*2.)); if(inner) lit=0.;
+    if(skin && y>1.38 && y<1.47 && ax<.08) {
+      float edge=length(vec2(vBind.x/.074,(vBind.z+.008+.20*(y-1.42))/.0665));
+      float shade=smoothstep(.62,1.,edge)*smoothstep(.0,.035,vBind.z);
+      lit*=1.-shade;
+      alb*=1.-shade*vec3(.37,.43,.45);
+    }
     float white=(1.-smoothstep(.06,.15,sat))*smoothstep(.66,.88,max(alb.r,max(alb.g,alb.b))); vec3 sh=alb*vec3(.68,.62,.80); sh=mix(sh,alb*vec3(.76,.83,.965),white); if(skin) sh=alb*vec3(.925,.745,.735);
     // Two painted shadow values and short, body-anchored hatch marks.
     float cel=.34*smoothstep(.14,.24,lit)+.66*smoothstep(.52,.62,lit);
@@ -163,11 +178,12 @@ void main(){
       // A broad cast shadow from the supported fabric, with side seams
       // and diagonal tension folds leading away from the waist.
       float panel=smoothstep(.01,.06,vBind.z)*(1.-smoothstep(.115,.17,ax));
-      float rise=y-uFit.y+.092-.022*pow(ax/.15,2.);
+      float bow=(ax-.052)/.085;
+      float rise=y-uFit.y+.088-.029*bow*bow;
       float shade=exp(-rise*rise/.00125)*panel*smoothstep(.005,.058,uFit.x);
       float seam=sin(82.*y-32.*ax+vBind.z*25.);
       float fold=smoothstep(.055,.16,ax)*smoothstep(.88,.98,y)*(1.-smoothstep(1.08,1.22,y));
-      c*=1.-vec3(.29,.25,.16)*shade-.14*fold*smoothstep(.12,.93,seam);
+      c*=1.-vec3(.11,.10,.07)*shade-.14*fold*smoothstep(.12,.93,seam);
       c+=vec3(.06,.067,.08)*fold*smoothstep(.3,.88,-seam);
     }
     if(skin) c=mix(c,alb*vec3(1.03,.885,.845),(1.-abs(lit*2.-1.))*.45); float rim=smoothstep(.45,.98,fr)*smoothstep(-.05,.45,dot(N,uRim)); c=mix(c,min(c*1.20+.10,vec3(1.)),rim*(inner?0.:.80)); }
@@ -282,17 +298,24 @@ const fused = {}; function fuse(name, list) {
     const out = { geo: mk(all), low: mk(low), torso: list.length > 1 ? mk(torso) : null, hair: list.length > 1 ? mk(all.slice(n0)) : null };
     if (!name.startsWith('body|')) return out;
     const part = at.aX, pos = at.position, drape = at.aDrape;
-    // Both sides of a folded cuff move together. Leave collar and shoulder seams pinned.
+    // Both sides of a folded cuff move together. Keep the shoulder seams pinned.
     for (let i = 0; i < list[0].p.length / 3; i++) {
-      if (![1, 10].includes(part.getX(i))) continue;
+      const id = part.getX(i);
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
-      if (ax > .185 && y > 1.22) {
+      // Carry the neckline facing and its skin bridge with the folded lip.
+      // Fade into the fixed neck ring and shoulder, leaving a shallow V.
+      if ((id === 1 || id === 10 || id === 0) && ax < .084 && y > 1.32 && y < 1.47 && z > .016) {
+        const v = (1 - ax / .084) * clampN((y - 1.32) / .096, 0, 1) * clampN((z - .016) / .036, 0, 1);
+        drape.setXYZW(i, 0, -.041 * v, .031 * v, 3);
+      } else if (id !== 1 && id !== 10) continue;
+      else if (ax > .185 && y > 1.22) {
         const dy = y - 1.382, dz = z - .002;
-        const r = .012 * clampN((ax - .185) / .075, 0, 1) / Math.max(.04, Math.hypot(dy, dz));
+        const r = .016 * clampN((ax - .185) / .075, 0, 1) / Math.max(.04, Math.hypot(dy, dz));
         drape.setXYZW(i, 0, dy * r, dz * r, x > 0 ? 1 : 2);
       } else if (y > .855 && y < 1.205) {
         const w = Math.sin(Math.PI * (y - .855) / .35);
-        const r = w * (.026 + .006 * Math.sin(74 * y + 18 * x + 13 * z)) / Math.max(.06, Math.hypot(x, z));
+        const hem = .010 * Math.exp(-(((y - .889) / .024) ** 2));
+        const r = (hem + w * (.019 + .005 * Math.sin(74 * y + 18 * x + 13 * z))) / Math.max(.06, Math.hypot(x, z));
         drape.setXYZW(i, x * r, -.014 * w, z * r, 3);
       }
     }
@@ -575,7 +598,7 @@ export class Character {
   // Hair and jersey hem follow with their own inertia. A ponytail has weight: it hangs, it rides along with most of the head's travel, is late for the rest, and comes to
   // rest by itself. Every joint has a bending limit, so hair swings but never folds or tears.
   jerseyDepth(y) {
-    const h = (y - this.fit.y) / (y < this.fit.y ? .168 : .151);
+    const h = (y - this.fit.y) / (y < this.fit.y ? .190 : .151);
     return Math.abs(h) < 1 ? this.fit.x * (1 - h * h) ** 2 : 0;
   }
   updateFit(dt) {
@@ -609,7 +632,8 @@ export class Character {
       const left = lift(7), right = lift(14), fabric = this.cloth;
       fabric.x += (1 - left * .69 - fabric.x) * blend;
       fabric.y += (1 - right * .69 - fabric.y) * blend;
-      fabric.z += (1 - .46 * (left + right) + .18 * clampN(-(this.fitSpeed || 0) / 3, -1, 1) - fabric.z) * blend;
+      const q = this.wq[2], lean = Math.max(0, 2 * (q.w * q.x - q.y * q.z));
+      fabric.z += (1 + .22 * lean - .46 * (left + right) + .18 * clampN(-(this.fitSpeed || 0) / 3, -1, 1) - fabric.z) * blend;
     }
     this.dtc = dt; this.clearArms();
     const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .05), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing

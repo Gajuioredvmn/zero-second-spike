@@ -171,7 +171,7 @@
 | 前臂互穿或穿過上臂（超過 4 公釐） | `node dev/rigcheck.mjs armcross` | 0 張 |
 | 手指對頭、腿、另一隻手臂（超過 5–10 公釐）或另一隻手（超過 3–4 公釐） | `node dev/rigcheck.mjs fingercheck` | 0 張 |
 
-31 位球員的 124 組拍貼演出逐格重測後，上述三項超過門檻的卡片各為 0 張。球衣檢查有 17,892 格進入網格測距。可執行下列指令重測。省略 CARDS 會跑全部卡片。flips 記錄手腕與肘部轉向，需對照前後幀判斷是否抖動。
+31 位球員的 124 組拍貼演出逐格重測後，上述三項超過門檻的卡片各為 0 張。球衣檢查有 20,648 格進入網格測距。可執行下列指令重測。省略 CARDS 會跑全部卡片。flips 記錄手腕與肘部轉向，需對照前後幀判斷是否抖動。
 
 ```sh
 export CARDS=$(node --input-type=module -e "import {OWN} from './js/own.js'; console.log(Object.keys(OWN).filter(k=>OWN[k].portrait).join(','))")
@@ -302,3 +302,5 @@ unset CARDS
 | `MODE=recv,set,jump RALLIES=14 node dev/play.mjs dev/extra/nopress.js 412 915` | 沒按的那一下，球員有沒有自己打出去（`MODE` 是會按的那幾下，可以留空） | `played all the same: 0` |
 | `node dev/reach.mjs 60` | 每一次接、托、扣的時候，人離球多遠（不開瀏覽器，約 20 秒） | 最後一行 `from too far away` 前面的數字接近 0 |
 | `KIND=hit node dev/play.mjs dev/extra/nopics.js 412 915` | 沒按到時的畫面（`recv`、`set`、`jump`、`hit`、`serve`），圖在 `/tmp/np_*.jpg` | 用眼睛看 |
+
+`tools/v3/jersey-study.blend` 是 4 號球衣的 Blender 4.3 試衣檔，含 Neutral 和 Forward drape 兩個形態鍵，使用簡化色塊。遊戲共用的網格變形與色彩由 `js/figure.js` 計算，編輯試衣檔不會自動更新遊戲。

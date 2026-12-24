@@ -269,7 +269,7 @@ const W = {
     mist: '0 mo.j.cup fc.D.cup n8 @calm | .5 fr.D.five fr.D.five /.4 +flutB8x3 n-2 @huff | 1.4 fr.a.five sd.a.five /.4 u10 | 2.1 hip hip u0 n4 @cool',
   },
   c_queen: { keep: ['royal', 'verdict', 'hairflip'], // the queen, and the phoenix in her name
-    coronation: '0 ct.D.cup ct.D.cup n12 @calm | .6 ov.i.cup ov.i.cup /.5 n0 @proud | 1.3 tt.a.flat:12 tt.a.flat:12 /.25 n-3 @smug | 2.0 hip dn.Y.flat n-6 t5 @cocky',
+    coronation: '0 ct.D.cup ct.D.cup n12 @calm | .6 ov.i.cup ov.i.cup /.5 n0 @proud | 1.3 tp.T.two tp.T.two /.25 n-3 @smug | 2.0 hip dn.Y.flat n-6 t5 @cocky',
     phoenix: '0 cl.c.fist cl.c.fist n14 d.08 @focus | .5 wd.x.five wd.x.five /.35 n-10 p-7 d0 @bold | 1.1 wd.x.five wd.x.five +pumpB.09x1.3 +flutB10x2.6 @roar | 2.4 hip hip n-5 p-2 @smug',
     rise: '0 fl.D.flat hip n4 @cool | .6 fh.D.flat hip /.7 n-6 @glare | 1.5 fh.D.fist hip /.12 @bold | 2.1 fl.d.flat hip /.12 n6 @smug',
     dismiss: '0 bf.n.soft hip u-14 n-4 @bored | .4 bf.n.soft hip +nodh28x1.8 @bored | 1.4 bf.n.soft hip u12 | 1.9 er.i.soft hip u0 t6 @smirk | 2.7 hip hip @cocky',

@@ -6,7 +6,7 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
   const m=(c.uniform||c.body).geometry, D=m.attributes.aDrape.array, P=m.attributes.position.array, N=m.attributes.aN.array, J=m.attributes.aJ.array, W=m.attributes.aW.array, X=m.attributes.aX.array, I=m.index.array, n=P.length/3, bd=c.u.uBuild.value, need=new Uint8Array(n), TT=[];
   for(let t=0;t<I.length;t+=3){ const a=I[t],b=I[t+1],q=I[t+2]; if(X[a*4]!==1||X[b*4]!==1||X[q*4]!==1) continue; const x=Math.abs(P[a*3]+P[b*3]+P[q*3])/3,y=(P[a*3+1]+P[b*3+1]+P[q*3+1])/3; if(x<.20&&y>.80&&y<1.44){ TT.push([a,b,q]); need[a]=need[b]=need[q]=1; } }
   const idx=[]; for(let i=0;i<n;i++) if(need[i]) idx.push(i); let hv=-1; for(let i=0;i<n;i++) if(P[i*3]<-.66&&X[i*4]===0){ hv=i; break; } const S=new Float32Array(n*3);
-  const fit=i=>{ const x=P[i*3]/.156, t=Math.max(0,Math.min(1,(P[i*3+2]-.015)/.05)); return c.jerseyDepth(P[i*3+1])*Math.max(0,1-x**4)**2*t*t*(3-2*t); };
+  const fit=i=>{ const x=P[i*3]/.156, t=Math.max(0,Math.min(1,(P[i*3+2]-.015)/.05)); return c.jerseyDepth(P[i*3+1])*Math.max(0,1-x*x)**2*(.90+3.3*x*x)*t*t*(3-2*t); };
   // Same side-seam rise as fitJersey in figure.js.
   const smooth=t=>{ t=Math.min(1,Math.max(0,t)); return t*t*(3-2*t); };
   const lift=i=>D[i*4+3]===3 ? .105*(1-c.cloth.y-(c.cloth.x-c.cloth.y)*smooth((P[3*i]+.14)/.28))*(1-smooth((P[3*i+1]-.89)/.30)) : 0;

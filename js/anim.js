@@ -686,8 +686,10 @@ export class Animator {
   // landing motion pass through untouched. Keep the joined grip intact.
   guardWrist(dt) {
     const c = this.c;
-    if (dt > .1 || c.joined > .3 || this.S.hold) { this.wristHistory = null; return; }
+    if (dt > .1 || this.S.hold) { this.wristHistory = null; return; }
     const history = this.wristHistory ??= [];
+    // Joined hands share one correction so a reversal cannot pry the grip apart.
+    const pair = c.joined > .3 ? (this.gripCorrection ??= V()).set(0,0,0) : null;
     for (const a of [7, 14]) {
       const wrist = c.wp[a + 2], shoulder = c.wp[a], prev = history[a];
       const relative = v1.subVectors(wrist, shoulder);
@@ -702,12 +704,24 @@ export class Animator {
       const limit = hit ? (this.airA.done ? 12 : 16) * dt : Infinity;
       const distance = delta.length();
       if ((turn && distance < .30) || distance > limit) {
-        const fraction = Math.min(turn ? .01 : 1, limit / distance);
-        c.shift(a, delta.multiplyScalar(fraction - 1));
+        const fraction = Math.min(turn ? (pair ? -.22 * ss(.45, .95, c.joined) : .01) : 1, limit / distance);
+        delta.multiplyScalar(fraction - 1);
+        if (pair) {
+          delta.clampLength(0, .065);
+          if (delta.lengthSq() > pair.lengthSq()) pair.copy(delta);
+          continue;
+        }
+        c.shift(a, delta);
         c.offBody(a === 7 ? 0 : 1);
         relative.subVectors(wrist, shoulder);
       }
       if (dt > 0) prev.d.subVectors(relative, prev.p);
+      if (!pair) prev.p.copy(relative);
+    }
+    if (pair) for (const a of [7,14]) {
+      if (pair.lengthSq()) c.shift(a, pair);
+      const prev = history[a], relative = v1.subVectors(c.wp[a+2],c.wp[a]);
+      if (dt > 0) prev.d.subVectors(relative,prev.p);
       prev.p.copy(relative);
     }
   }

@@ -46,7 +46,7 @@ export function portraits(key) {
   const i = keys.indexOf(key);
   if (i < 0) throw Error('No portrait for ' + key);
   return beats.map(([start, smile, finish, tilt, hop], j) => {
-    const a = keys[(i + j * 7) % keys.length];
+    const a = key === 'c_queen' && j === 1 ? 'b_spark' : keys[(i + j * 7) % keys.length];
     const b = keys[(i + [11, 19, 3, 28][j]) % keys.length];
     const turn = (i % 5 - 2) * 6, bounce = hop ? '^' + hop : '';
     const J = sign(`0 ${start} d.045 p6 w${turn} @grin |

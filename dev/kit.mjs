@@ -21,14 +21,18 @@ for (const px of [1000, 110, 900]) {
   assert.equal(body.index.count + shirt.index.count, original.index.count);
   assert.equal(body.attributes.position, shirt.attributes.position);
   const { aX, aDrape } = shirt.attributes;
-  const zones = new Set();
+  const zones = new Set(), neckline = new Set();
   for (const g of [body, shirt]) {
     for (let i = 0; i < g.index.count; i += 3) {
       const v = g.index.getX(i);
       assert.equal([1, 2, 10, 11].includes(aX.getX(v)), g === shirt);
       if (g === shirt) zones.add(aDrape.getW(v));
+      if (aDrape.getY(v) < -.023 && aDrape.getZ(v) > .017 && aDrape.getW(v) === 3) {
+        neckline.add(aX.getX(v));
+      }
     }
   }
+  assert.deepEqual(neckline, new Set([0, 1, 10]), "V neck, facing and neck bridge");
   assert.deepEqual(zones, new Set([0, 1, 2, 3]));
   c.view(px, false);
   assert(!c.body.visible && !c.uniform.visible);
