@@ -104,11 +104,12 @@ void fitJersey(inout vec3 p,inout vec3 n){
     p.y+=raised*.105*(1.-smoothstep(.89,1.19,position.y));
   }
   if(uFit.x<=0. || aX.x!=1. || position.z<=.015) return;
-  float x=position.x/.156, y=(position.y-uFit.y)/.137;
+  float span=position.y<uFit.y ? .168 : .151;
+  float x=position.x/.156, y=(position.y-uFit.y)/span;
   float a=max(0.,1.-x*x*x*x), b=max(0.,1.-y*y);
   float d=uFit.x*smoothstep(.015,.065,position.z);
   p.z+=d*a*a*b*b;
-  n=normalize(n+n.z*d*vec3(8.*x*x*x*a*b*b/.156,4.*y*b*a*a/.137,0.));
+  n=normalize(n+n.z*d*vec3(8.*x*x*x*a*b*b/.156,4.*y*b*a*a/span,0.));
 }
 `;
 const VERT = /* glsl */`
@@ -162,11 +163,11 @@ void main(){
       // A broad cast shadow from the supported fabric, with side seams
       // and diagonal tension folds leading away from the waist.
       float panel=smoothstep(.01,.06,vBind.z)*(1.-smoothstep(.115,.17,ax));
-      float rise=y-uFit.y+.080-.022*pow(ax/.15,2.);
+      float rise=y-uFit.y+.092-.022*pow(ax/.15,2.);
       float shade=exp(-rise*rise/.00125)*panel*smoothstep(.005,.058,uFit.x);
       float seam=sin(82.*y-32.*ax+vBind.z*25.);
       float fold=smoothstep(.055,.16,ax)*smoothstep(.88,.98,y)*(1.-smoothstep(1.08,1.22,y));
-      c*=1.-vec3(.23,.20,.12)*shade-.14*fold*smoothstep(.12,.93,seam);
+      c*=1.-vec3(.29,.25,.16)*shade-.14*fold*smoothstep(.12,.93,seam);
       c+=vec3(.06,.067,.08)*fold*smoothstep(.3,.88,-seam);
     }
     if(skin) c=mix(c,alb*vec3(1.03,.885,.845),(1.-abs(lit*2.-1.))*.45); float rim=smoothstep(.45,.98,fr)*smoothstep(-.05,.45,dot(N,uRim)); c=mix(c,min(c*1.20+.10,vec3(1.)),rim*(inner?0.:.80)); }
@@ -186,6 +187,8 @@ void main(){ vec3 n0=aN.xyz/127.; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position
   float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr); // Pen pressure follows the contour instead of jittering in screen space.
   float pressure=dot(position,vec3(34.,59.,22.));
   px*=clamp(1.18-.28*d.y+.14*sin(pressure)+.06*sin(pressure*3.2),.72,1.56);
+  // Thin outlines between fingers so adjacent tips stay distinct at match scale.
+  if(!hair && aT.w>.5 && aT.w<5.5 && abs(position.x)>.57) px*=.57;
   px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/c.w*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=!hair&&aX.y<.5||aX.x>6.5&&aX.x<7.5&&aX.w<.5?vec4(2.,2.,2.,1.):g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
@@ -316,9 +319,11 @@ const PALM = [[2, .02, 0, .015], [2, .055, .016, .0115], [2, .055, -.018, .0115]
 const TRUNK = [[.80, .176, .134, -.005, 2], [.862, .1745, .1330, -.005, 2.2], [.89, .175, .1336, -.0044, 2.3], [.92, .165, .1280, -.004, 2.3], [.95, .160, .1198, -.0033, 2.2], [.98, .1505, .1122, -.0023, 2.2], [1.01, .140, .1058, -.0012, 2.2], [1.04, .135, .1008, 0, 2.1], [1.085, .130, .0973, .0021, 2.1], [1.13, .1325, .0998, .0041, 2.1], [1.19, .140, .1067, .0091, 2.2], [1.26, .1480, .1138, .0132, 2.3], [1.32, .1505, .1086, .0069, 2.3], [1.34, .166, .1072, .0018, 2], [1.36, .179, .1026, -.0017, 1.9], [1.38, .1925, .0940, -.0035, 1.8], [1.395, .186, .0885, -.0063, 1.8], [1.41, .179, .0840, -.0095, 1.8], [1.425, .131, .0765, -.0116, 2], [1.455, .080, .055, -.012, 2]];
 const trunkAt = (y, k) => { let i = 1; while (i < TRUNK.length - 1 && y > TRUNK[i][0]) i++; const a = TRUNK[i - 1], b = TRUNK[i], u = clampN((y - a[0]) / (b[0] - a[0]), 0, 1); return a[k] + (b[k] - a[k]) * u; };
 const NEAR = [[1, .02, .040], [1, .11, .034], [1, .20, .028], [2, .05, .020], [4, .03, .014]]; // elbow, forearm, wrist, palm, fingers
-export const detail = { hi: 440, lo: 380 }; // from this height on the screen every single lock is drawn; a slow phone starts later
+export const detail = { hi: 355, lo: 310 }; // from this height on the screen every single lock is drawn; a slow phone starts later
 export function supportedDepth(look) {
-  return look.chestDepth ? .006 + look.chestDepth * 1.16 : 0;
+  // The outer jersey spans the supported bust. Grade its projection by
+  // player while leaving the collar, armholes and garment waist fixed.
+  return look.chestDepth ? .026 + look.chestDepth * 1.25 : 0;
 }
 export class Character {
   // look: { skin, hair:[base,tip,light,ribbon], root:[from,to], eye:[dark,mid,glow], iris, shape, brow, lash, build } ; kit: { k:[8 colours], s:[3 colours], pat, print }
@@ -366,8 +371,9 @@ export class Character {
 
   // Recorded people have other bodies than ours, so an elbow or a hand can end up inside the shirt or a thigh. Whatever is inside is turned out again,
   // the upper arm around the shoulder, the forearm around the elbow, just far enough to touch.
-  outOf(p, r, o) { // how far a point of the arm, r thick, has to move to be outside of trunk and thighs
+  outOf(p, r, o, chestOnly = false) { // how far a point of the arm, r thick, has to move to be outside of trunk and thighs
     const s = this.scale; o.set(0, 0, 0); let b = 2; for (let i = 0; i < 2; i++) { t4.copy(p).sub(this.wp[b]).applyQuaternion(qc.copy(this.wq[b]).invert()).divideScalar(s).add(this.bind[b]); const n = t4.y > 1.33 ? 3 : t4.y > 1.19 ? 2 : t4.y > 1.02 ? 1 : 0; if (n === b) break; b = n; }
+    if (chestOnly && (t4.y < 1.09 || t4.y > 1.36 || t4.z < .005)) return false;
     const y = t4.y; if (y > .80 && y < 1.455) { // Enclose the outer fold of the moving jersey as well as the fitted trunk.
       // Allow for the front panel spanning the fitted contours between ribs and waist.
       if (this.uniform && t4.z > 0) r += .007 * clampN(1 - Math.abs(y - 1.22) / .14, 0, 1);
@@ -376,6 +382,7 @@ export class Character {
       if (this.uniform && y > .855 && y < 1.205) r += .032 * this.cloth.z * Math.sin(Math.PI * (y - .855) / .35);
       const w = this.wide || 0, A = trunkAt(y, 1) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
       if (q < 1) { let gx = Math.sign(x) * u ** (pw - 1) / A, gz = Math.sign(z) * v ** (pw - 1) / B; const g = Math.hypot(gx, gz), far = .10 - .065 * clampN((y - 1.38) / .05, 0, 1), d = q > .05 ? Math.min((1 - q) * q ** (pw - 1) / g, far) : far; /* near the neck nobody is pushed far */ if (q > .05) { gx /= g; gz /= g; } else { gx = x < 0 ? -1 : 1; gz = 0; } const f = d * s * (1 - clampN((y - 1.425) / .03, 0, 1)) * clampN((y - .80) / .06, 0, 1); o.set(gx * f, 0, gz * f).applyQuaternion(this.wq[b]); } }
+    if (chestOnly) return o.lengthSq() > 1e-8;
     for (const a of [20, 24]) { const P = this.wp[a], E = this.wp[a + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = (.090 - .036 * u + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
     return o.lengthSq() > 1e-8;
   }
@@ -418,7 +425,7 @@ export class Character {
   }
   // Check the final bent fingers, after arm filtering and the grip IK.
   // Separate along the grip axis. Keep the clearance as the fingers open.
-  clearGrip(dt, receiving) {
+  clearGrip(dt, receiving, residual = false) {
     if ((!receiving && this.joined <= .02 && !this.gripGap) || this.wp[9].distanceToSquared(this.wp[16]) > .13) {
       this.gripGap = 0;
       return;
@@ -431,7 +438,7 @@ export class Character {
     const left = this.handPieces(0), right = this.handPieces(1);
     // Decay first. Applying the retained offset after the clearance test
     // could move a finger through the next finger of the opposite hand.
-    let gap = (this.gripGap || 0) * Math.exp(-dt * 24);
+    let gap = residual ? 0 : (this.gripGap || 0) * Math.exp(-dt * 24);
     for (let pass = 0; pass < 20; pass++) {
       let step = 0;
       for (let i = 0; i < NSEG; i++) {
@@ -446,6 +453,15 @@ export class Character {
       }
       if (!step) break;
       gap += step;
+    }
+    if (residual) {
+      // Both elbows have already been fitted to the jersey. A second
+      // bend would pull them back into it. Preserve those segment angles.
+      if (gap > 0) for (const a of [7,14]) {
+        const move = (a===7 ? .5 : -.5)*gap;
+        for (let j=a; j<=a+5; j++) this.wp[j].addScaledVector(axis, move);
+      }
+      return;
     }
     this.gripGap = gap;
     if (this.gripGap < .0001) { this.gripGap = 0; return; }
@@ -503,6 +519,30 @@ export class Character {
     const pl = fB.copy(E).sub(S); pl.addScaledVector(n, -pl.dot(n)); if (pl.lengthSq() < 1e-8) { pl.set(0, -1, 0); pl.addScaledVector(n, -pl.dot(n)); } pl.normalize(); const ca = clampN((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1), sa = Math.sqrt(1 - ca * ca), nE = fC.copy(S).addScaledVector(n, ca * l1).addScaledVector(pl, sa * l1), nH = fD.copy(S).addScaledVector(n, L);
     qa.setFromUnitVectors(fE.copy(E).sub(S).normalize(), fF.copy(nE).sub(S).normalize()); this.wq[a].premultiply(qa); fE.copy(H).sub(E).normalize(); qa.setFromUnitVectors(fE, fF.copy(nH).sub(nE).normalize()); this.wq[a + 1].premultiply(qa); fE.copy(nH).sub(H); E.copy(nE); for (let b = a + 2; b <= a + 5; b++) this.wp[b].add(fE);
   }
+  // IK, gesture smoothing and cinematic overrides can move an elbow back
+  // through the shirt after the initial collision pass. Rotate, never stretch.
+  // The first half of the upper arm shares the shoulder seam with the
+  // jersey. Start at 60% of the humerus, where the cuff ends.
+  clearChest() {
+    if (!this.uniform) return false;
+    let changed = false;
+    for (const a of [7,14]) {
+      const shoulder = this.wp[a], elbow = this.wp[a+1], wrist = this.wp[a+2];
+      for (let pass=0; pass<12; pass++) {
+        let moved = false;
+        for (let i=3; i<=10; i++) {
+          const upper = i<=5, t = upper ? i/5 : (i-5)/5;
+          const point = upper ? t3.lerpVectors(shoulder,elbow,t) : t3.lerpVectors(elbow,wrist,t);
+          const radius = upper ? .045-.008*t : .041-.013*t;
+          if (!this.outOf(point,radius,tG,true) || tG.lengthSq()<1e-6) continue;
+          this.swing(i<=6 ? a : a+1,a+5,point,tG);
+          changed = moved = true;
+        }
+        if (!moved) break;
+      }
+    }
+    return changed;
+  }
   clearArms() {
     this.curl(); for (const k of [0, 1]) feel(this.u.uFg.value, k * 5, this.bind[9], this.pts[k]);
     if (this.near) for (const c of this.near) this.clearOther(c);
@@ -535,7 +575,7 @@ export class Character {
   // Hair and jersey hem follow with their own inertia. A ponytail has weight: it hangs, it rides along with most of the head's travel, is late for the rest, and comes to
   // rest by itself. Every joint has a bending limit, so hair swings but never folds or tears.
   jerseyDepth(y) {
-    const h = (y - this.fit.y) / .137;
+    const h = (y - this.fit.y) / (y < this.fit.y ? .168 : .151);
     return Math.abs(h) < 1 ? this.fit.x * (1 - h * h) ** 2 : 0;
   }
   updateFit(dt) {

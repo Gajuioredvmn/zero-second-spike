@@ -32,6 +32,7 @@ import { Comic } from './comic.js';
 import { League, LeaguePage } from './league.js';
 import { Drill, DRILLS, medalOf } from './drill.js';
 import { Album, Book, Booth, photos, crew } from './album.js';
+import { sign } from './signs.js';
 import { snap, strike, lens } from './snap.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -372,7 +373,21 @@ for (const k of ['pointerup', 'click', 'touchend']) addEventListener(k, () => { 
 // ---------------- screens ----------------
 let rival = RIVALS.find(r => !save.d.won[r]) || 'crown', busy = false;
 const portraits = {}, STAR = { iron: 'i_wall', bolt: 'b_spark', crown: 'c_queen' }; async function portrait(id) { // live picture of each rival star for the choice screen and the season's poster
-  if (!portraits[id]) { const star = STAR[id], d = PLAYERS[star], c = await figure(star, id), S = new THREE.Scene(); S.add(c.group); const p = { d, x: 0, z: 0, y: 0, vx: 0, vz: 0, yaw: .32, s: 1, team: 0, air: null, landT: -9, act: { k: 'joy', star: true, t0: -.5, v: .9 }, key: star, lx: () => 0 }, a = new Animator(c, p); for (let i = 0; i < 90; i++) a.update(i / 60 - .45, 1 / 60, 1 / 60, { hit: null }, { x: 0, y: 1.5, z: 5 }); c.shadow.visible = false; portraits[id] = snap(renderer, S, lens(-.25, 1.18, 3.5, .02, 1.36, 0, 24), 560, 760); c.free(); }
+  if (!portraits[id]) {
+    const star = STAR[id], c = await figure(star, id), scene = new THREE.Scene();
+    const [pose, face] = {
+      iron: ['bf.T.two hip t-7 n3', 'wink'],
+      bolt: ['bloom.petal.flat bloom.petal.flat t6', 'smile'],
+      crown: ['mini.cross.fheart hip t5', 'warm']
+    }[id];
+    scene.add(c.group);
+    const cam = lens(0, 1.50, 3.5, 0, 1.36, 0, 24);
+    const a = strike(c, star, {J:sign('0 ' + pose + ' @' + face + ' =99'), face, t:1.25, yaw:-8, cam:cam.position});
+    a.wristCap(18, 16);
+    c.upload();
+    portraits[id] = snap(renderer, scene, cam, 560, 760);
+    c.free();
+  }
   const o = portraits[id], cv = document.createElement('canvas'); cv.width = o.width; cv.height = o.height; cv.getContext('2d').drawImage(o, 0, 0); return cv;
 }
 async function openPick() { squad.src = ''; show('pick'); six_(); const L = $('lanes'); L.replaceChildren(...RIVALS.map(id => { const T = TEAMS[id], b = document.createElement('button'); b.className = 'lane'; b.dataset.id = id; b.style.background = { iron: '#ffd15c', bolt: '#a98bf5', crown: '#ee8296' }[id]; const d = document.createElement('div'), h = document.createElement('h2'), s = document.createElement('small'); h.textContent = T.name; s.textContent = T.hint; d.append(h, s); b.append(d); if (save.d.won[id]) { const w = document.createElement('span'); w.className = 'won'; w.textContent = '已擊敗'; b.append(w); } b.onclick = () => { rival = id; mark(); snd.tap(); }; return b; })); const mark = () => { for (const e of L.children) { e.classList.toggle('sel', e.dataset.id === rival); e.querySelector('small').style.display = e.dataset.id === rival ? '' : 'none'; } for (const e of $('lv').children) e.classList.toggle('on', e.dataset.l === save.d.lv); $('lvT').textContent = { easy: '圈圈收得慢，對手也學得慢。', normal: '對手會記住你愛打什麼，偶爾還會臨時變招。', hard: '圈圈只在畫面上。對手反應更快，變招變到最後一刻。' }[save.d.lv] || ''; }; openPick.mark = mark; mark(); for (const e of [...L.children]) portrait(e.dataset.id).then(c => { if (e.isConnected) e.prepend(c); }).catch(() => {}); }
