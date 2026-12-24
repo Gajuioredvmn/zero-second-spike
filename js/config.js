@@ -48,11 +48,11 @@ export const PLAYERS = {
 // The libero covers whichever middle is in the back row.
 export const TEAMS = {
   gale: { id: 'gale', name: '港灣颶風', short: '颶風', col: { main: '#fbfaf6', acc: '#ff3b1f', dark: '#1d2c63' }, six: ['setter', 'ace', 'quick', 'lefty', 'elegant', 'tower'], libero: 'libero' },
-  iron: { id: 'iron', name: '鐵壁鋼構', short: '鐵壁', tag: '攔網像牆一樣高', hint: '牆一合起來就別硬打。快攻、吊球，或是打她們的手出界', col: { main: '#2b2d34', acc: '#ffc21a', dark: '#0e0f12' }, six: ['i_goggle', 'i_cannon', 'i_wall', 'i_violet', 'i_wave', 'i_giant'], libero: 'i_libero',
+  iron: { id: 'iron', name: '鐵壁鋼構', short: '鐵壁', cap: 'i_cannon', tag: '攔網像牆一樣高', hint: '牆一合起來就別硬打。快攻、吊球，或是打她們的手出界', col: { main: '#2b2d34', acc: '#ffc21a', dark: '#0e0f12' }, six: ['i_goggle', 'i_cannon', 'i_wall', 'i_violet', 'i_wave', 'i_giant'], libero: 'i_libero',
     ai: { time: .075, read: .20, move: 1.06, rec: .66, smart: .48, adapt: .55, dig: .70, blkTime: .055, w: { L: 1.1, Q: .7, R: 1.0, P: .3 }, tempo: 1.12, srv: .55, tip: .10, wall: .46, combo: .10, aim: .55 } },
-  bolt: { id: 'bolt', name: '閃電宅配', short: '閃電', tag: '快攻快到看不見', hint: '會繞到舉球員背後打，也會突然切進中間。看準了再推搖桿', col: { main: '#6a35e8', acc: '#d9ff3a', dark: '#1b0e44' }, six: ['b_shadow', 'b_wave', 'b_spark', 'b_violet', 'b_cannon', 'b_wall'], libero: 'b_libero',
+  bolt: { id: 'bolt', name: '閃電宅配', short: '閃電', cap: 'b_wave', tag: '快攻快到看不見', hint: '會繞到舉球員背後打，也會突然切進中間。看準了再推搖桿', col: { main: '#6a35e8', acc: '#d9ff3a', dark: '#1b0e44' }, six: ['b_shadow', 'b_wave', 'b_spark', 'b_violet', 'b_cannon', 'b_wall'], libero: 'b_libero',
     ai: { time: .060, read: .17, move: 1.12, rec: .70, smart: .62, adapt: .7, dig: .64, blkTime: .05, w: { L: .8, Q: 1.5, R: .9, P: .9 }, tempo: .92, srv: .65, tip: .16, wall: .17, zero: .55, combo: .50, aim: .55 } },
-  crown: { id: 'crown', name: '王座電機', short: '王座', tag: '三連霸的聯盟女王', hint: '她們記得你打過的每一球，還會假裝要扣。每一球都要換招', col: { main: '#a3132c', acc: '#ffd36b', dark: '#2b0610' }, six: ['c_shadow', 'c_queen', 'c_giant', 'c_goggle', 'c_violet', 'c_spark'], libero: 'c_libero',
+  crown: { id: 'crown', name: '王座電機', short: '王座', cap: 'c_queen', tag: '三連霸的聯盟女王', hint: '她們記得你打過的每一球，還會假裝要扣。每一球都要換招', col: { main: '#a3132c', acc: '#ffd36b', dark: '#2b0610' }, six: ['c_shadow', 'c_queen', 'c_giant', 'c_goggle', 'c_violet', 'c_spark'], libero: 'c_libero',
     ai: { time: .042, read: .13, move: 1.2, rec: .80, smart: .82, adapt: .9, dig: .70, blkTime: .038, w: { L: 1.3, Q: 1.0, R: .9, P: 1.0 }, tempo: .95, srv: .85, tip: .14, wall: .33, zero: .20, combo: .38, aim: .65 } },
 };
 // signature colours for the finishing moves
@@ -74,7 +74,7 @@ export const WINDOWS = {
 // how the rival team's habits change with the chosen difficulty
 export const LEVELS = {
   easy:   { time: 1.30, read: .05, dig: .12, rec: -.03, blk: 1.4, smart: -.12, move: .98, pow: .97, bite: 1.1, learn: .65, combo: .5, far: .12, fly: 1, aim: -.12, our: 1.10, trick: 0, late: .4, sp: .13, star: .10 },
-  normal: { time: .88, read: -.02, dig: .31, rec: .06, blk: .82, smart: .08, move: 1.05, pow: 1.10, bite: 1.8, learn: 1, combo: 1, far: .18, fly: 1, aim: .03, our: 1.04, trick: .20, late: .38, sp: .24, star: .30 },
+  normal: { time: .88, read: -.02, dig: .32, rec: .06, blk: .82, smart: .08, move: 1.05, pow: 1.10, bite: 1.8, learn: 1, combo: 1, far: .18, fly: 1, aim: .08, our: 1.04, trick: .20, late: .38, sp: .24, star: .30 },
   hard:   { time: .62, read: -.05, dig: .32, rec: .11, blk: .60, smart: .17, move: 1.12, pow: 1.14, bite: 1.6, learn: 1.25, combo: 1.25, far: .22, fly: .9, aim: .15, our: 1, trick: .42, late: .50, sp: .30, star: .38 },
 };
 

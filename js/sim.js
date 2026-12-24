@@ -57,6 +57,8 @@ class Player {
 const OPT = ['L', 'Q', 'R', 'P'], DOWN = { p: 'g', g: 'o', o: 'b', b: 'b' };
 
 const HIGH = { recv: .92, jump: .98, block: 1.12, hit: 1.18, set: 1.28 }; // how fast time runs before it leans back for a touch
+const BODY = [[5, .10, .125], [5, .27, .115], [3, .05, .14], [2, .04, .14], [1, .02, .14], [0, -.02, .14]]; // head (now, and when she has straightened up), upper chest, chest, belly, hips: bone, metres above it, radius
+const SOLID = [[5, 5, .11, .10], [2, 4, .12, 0], [0, 2, .125, 0], [20, 21, .075, 0], [21, 22, .05, 0], [22, 23, .045, 0], [24, 25, .075, 0], [25, 26, .05, 0], [26, 27, .045, 0], [7, 8, .042, 0], [8, 9, .036, 0], [14, 15, .042, 0], [15, 16, .036, 0]]; // what a dead ball bounces off: from bone to bone, radius, metres above
 export const BEAT = 60 / 172; // the pulse of the music
 export class Match {
   constructor(o) {
@@ -129,7 +131,7 @@ export class Match {
     const bt = this.beat; if (!bt || bt.done) return;
     const e = -this.realLeft(bt) + sub; if (e < -bt.early) { this.emit('early', { beat: bt.kind }); return; }
     if (Math.abs(e) < .20) this.cal = clamp(this.cal + e * .12, -.02, .11); // a screen, a finger and an eye all take a moment; the game learns how long and draws the ring that much earlier
-    let g = this.judge(e); const blue = this.colour(bt) === 'b', off = bt.kind !== 'jump' && !bt.free && !bt.both && blue !== (b === 'tip'); if (off && bt.kind === 'recv') for (let n = blue ? this.win.off : 1; n > 0; n--) g = DOWN[g];
+    let g = this.judge(e * (bt.tight || 1)); const blue = this.colour(bt) === 'b', off = bt.kind !== 'jump' && !bt.free && !bt.both && blue !== (b === 'tip'); if (off && bt.kind === 'recv') for (let n = blue ? this.win.off : 1; n > 0; n--) g = DOWN[g];
     bt.done = true; bt.grade = g; bt.err = e; this.emit('judge', { beat: bt.kind, grade: g, err: e, who: bt.who, off, col: this.colour(bt) }); if (off) this.emit('wrong', { beat: bt.kind, want: blue ? 'b' : 'r' }); if (bt.kind === 'hit' && this.hit) this.hit.gold = this.colour(bt) === 'y'; if (g === 'p') this.stats.perfect++; this.feed(off ? 0 : g === 'p' ? .055 : g === 'g' ? .030 : .008);
     this.beat = null; bt.fn(g, b);
   }
@@ -190,9 +192,9 @@ export class Match {
     const serve = h.opt === 'SV'; let ch = human ? (serve ? (h.jg === 'p' ? 2 : 0) : this.chain.r + this.chain.s + this.chain.j) : (h.aiChain ?? 0); if (h.hg === 'p' && human) ch++;
     const special = human ? !!h.gold && (!h.tip || h.opt === 'D') && !serve && h.hg !== 'a' : !!h.aiSpecial, art = special ? ART[p.key] || 'break' : ''; if (special && h.opt === 'D') h.tip = false; if (special && human) { this.heat = 0; ch = Math.max(ch, 4); } const tier = special ? 3 : Math.min(2, Math.max(0, ch - 1));
     pos.z = Math.sign(pos.z || s) * Math.max(Math.abs(pos.z), .16);
-    let tgt = h.target || this.aimTarget(i, h, h.aim || { x: 0, y: 0 }); if (art) tgt = this.artTarget(art, i, h, tgt, pos); const er = (art ? .45 : 1) * { p: .10, g: .34, o: .75, b: 1.15, a: .55 }[h.hg] * (h.tip ? .7 : 1) * (serve ? 1.25 : 1); if (!h.tip && h.hg === 'a') tgt = { x: tgt.x * .4, z: -s * 6.3 };
+    let tgt = h.target || this.aimTarget(i, h, h.aim || { x: 0, y: 0 }); if (art) tgt = this.artTarget(art, i, h, tgt, pos); const er = (art ? .45 : h.sq ? .35 : 1) * { p: .10, g: .34, o: .75, b: 1.15, a: .55 }[h.hg] * (h.tip ? .7 : 1) * (serve ? 1.25 : 1); if (!h.tip && h.hg === 'a') tgt = { x: tgt.x * .4, z: -s * 6.3 };
     tgt = { x: tgt.x + this.rng.gauss() * er * .55, y: BALL_R, z: tgt.z + this.rng.gauss() * er * .75 };
-    let power = (human ? 1 : this.teams[i].ai.pow || 1) * (serve ? p.d.srv : p.d.pow) * (.5 + .5 * gf) * (.55 + .45 * jf) + tier * .045 + (special ? .12 : 0), ay, ax = 0, T, path, kind = 'spike';
+    let power = (human ? 1 : this.teams[i].ai.pow || 1) * (serve ? p.d.srv : p.d.pow) * (.5 + .5 * gf) * (.55 + .45 * jf) + tier * .045 + (special ? .12 : h.sq ? .10 : 0), ay, ax = 0, T, path, kind = 'spike';
     const dist = hyp(tgt.x - pos.x, tgt.z - pos.z);
     if (h.tip) { let top = 0; if (h.hg === 'p' || h.hg === 'g') for (const b of this.court(1 - i)) if (b.act.k === 'blk' && Math.abs((b.act.tgt ?? b.x) - pos.x) < 1.0) top = Math.max(top, b.reach + b.blkH + .16); kind = 'tip'; path = this.clearNet(pos, tgt, .50 + dist * .040, -G, Math.max(.16, top - NET)); power = .15; }
     else if (serve) {
@@ -209,8 +211,8 @@ export class Match {
     p.act.dirYaw = this.aimYaw(p, tgt, pos); this.setPath(path); this.offBlock = null; this.ball.tier = tier; this.lastTouch = p; this.hit = null; this.cancel('jump'); this.beat = null;
     const v = path.v0, spd = hyp(v.x, v.y, v.z); this.ball.spin = kind === 'tip' ? { x: -s * 4, y: 0, z: 0 } : h.float ? { x: 0, y: .6, z: 0 } : { x: -s * (18 + 30 * power), y: ax ? ax * 2 : 0, z: 0 };
     if (!serve) this.touches = 3;
-    this.emit(serve ? 'serve' : 'attack', { p, kind, speed: spd, tier, special, art, grade: h.hg, opt: h.opt, pos, target: tgt, tip: h.tip, chain: ch, human, zero: !!h.zero, wall: h.wall });
-    this.attackInfo = { p, kind, spd, tier, special, art, mix: !!h.mix, serve, style: serve ? (h.float ? 'float' : 'jump') : '', opt: h.opt, t: this.t, zero: !!h.zero, wall: h.wall, soft: this.sat, hg: h.hg, luck: this.rng.next(), wary: this.brain[1 - i].wary(), read: this.guess?.k === h.opt };  this.sat = false; if (human && !serve) this.stats.opt[h.opt] !== undefined && this.stats.opt[h.opt]++;
+    this.emit(serve ? 'serve' : 'attack', { p, kind, speed: spd, tier, special, art, grade: h.hg, opt: h.opt, pos, target: tgt, tip: h.tip, chain: ch, human, zero: !!h.zero, wall: h.wall, sq: h.sq || null });
+    this.attackInfo = { p, kind, spd, tier, special, art, mix: !!h.mix, serve, style: serve ? (h.float ? 'float' : 'jump') : '', opt: h.opt, t: this.t, zero: !!h.zero, wall: h.wall, soft: this.sat, hg: h.hg, luck: this.rng.next(), wary: this.brain[1 - i].wary(), read: this.guess?.k === h.opt, sq: h.sq || null };  this.sat = false; if (human && !serve) this.stats.opt[h.opt] !== undefined && this.stats.opt[h.opt]++;
     if (!serve && h.opt !== 'D') this.brain[1 - i].sawBall(tgt, h.opt, p.key, h.tip); p.act.done = true; this.afterCross(path, i);
   }
 
@@ -252,11 +254,21 @@ export class Match {
     return { ...w, m, block: h.opt === 'SV' ? 0 : this.blockedAt(1 - h.p.team, h, w) };
   }
   aiPickCourse(h, early, again) { // the rival spiker looks at the block, the floor and at who is standing there; most of the time it is the lane she had in mind from the start
-    const i = h.p.team, B = this.brain[i], aim = o => B.aim(h.pc, { h, spd: lerp(17, 25, h.p.d.pow), ...o }); if (early) { h.pre = aim({}); if (h.plan) h.soft = B.aim(h.pc, { short: 1, spd: 7 }); this.hint = h.plan ? h.soft : h.pre; return; }
-    h.target = aim({ again, pre: again ? null : h.pre, from: again ? h.target : null }); const nb = this.court(1 - i).filter(p => p.act.k === 'blk' && Math.abs(p.x - h.pc.x) < 1.4).length;
-    if (h.plan !== undefined ? h.plan : this.rng.chance(B.feint(h.opt) * (nb >= 2 ? 1.5 : .7))) { h.tip = true; h.target = h.soft || B.aim(h.pc, { short: 1, spd: 7 }); } this.hint = h.target; if (again) return; B.went(h.target);
-    const ai = this.teams[i].ai; h.aiChain = this.rng.chance(.25 + ai.smart * .35) ? 2 : 1; const star = !!h.p.d.star; h.aiSpecial = !h.tip && h.hg === 'p' && star && this.passQ > .7 && this.rng.chance(LEVELS[this.opt.level].star + this.cross * .03); if (h.aiSpecial) this.emit('charge', { p: h.p });
+    const i = h.p.team, B = this.brain[i], aim = o => B.aim(h.pc, { h, spd: lerp(17, 25, h.p.d.pow), ...o }); if (early) { h.pre = aim({}); if (h.plan) h.soft = B.aim(h.pc, { short: 1, spd: 7 }); this.hint = h.plan ? h.soft : h.pre; this.takeAim(h); return; }
+    const sq = !again && this.square(h); if (!sq) { if (h.sq) this.emit('unlock', { p: h.p }); h.sq = null; } h.target = sq || aim({ again, pre: again ? null : h.pre, from: again ? h.target : null }); const nb = this.court(1 - i).filter(p => p.act.k === 'blk' && Math.abs(p.x - h.pc.x) < 1.4).length;
+    if (h.sq) ; else if (h.plan !== undefined ? h.plan : this.rng.chance(B.feint(h.opt) * (nb >= 2 ? 1.5 : .7))) { h.tip = true; h.target = h.soft || B.aim(h.pc, { short: 1, spd: 7 }); } this.hint = h.target; if (again) return; B.went(h.target);
+    const ai = this.teams[i].ai; h.aiChain = this.rng.chance(.25 + ai.smart * .35) ? 2 : 1; const star = !!h.p.d.star; h.aiSpecial = !h.tip && !h.sq && h.hg === 'p' && star && this.passQ > .7 && this.rng.chance(LEVELS[this.opt.level].star + this.cross * .03); if (h.aiSpecial) this.emit('charge', { p: h.p });
   }
+
+  // Now and then somebody with a heavy arm does not look for a gap. She picks one of ours and hits straight at her, and everybody can see it coming: this one is about standing firm.
+  takeAim(h) {
+    const p = h.p, i = p.team, o = 1 - i; if (this.human !== o || h.plan || h.zero || h.mix || h.opt === 'Q' || this.passQ < .5 || this.rally < (this.sqR ?? 1)) return; const heavy = clamp((p.d.pow - .58) / .24, 0, 1) * (p.d.star ? 1 : .75); if (!this.rng.chance(.95 * heavy)) return;
+    let best = null, bs = -9; for (const q of this.court(o)) { if (q.isFront || q.air || q.down > this.t || q.act.k === 'blk' || q.act.k === 'blkReady') continue; const g = q.goal, d = Math.abs(g.z), dx = Math.abs(g.x - h.pc.x); if (d < 4.6 || d > 8.2 || dx > 5) continue; const v = -Math.abs(d - 6.3) * .3 - dx * .12 + (q.role === 'L' ? .25 : 0) - (q.role === 'S' ? .3 : 0) + this.rng.next() * .5 - this.blockedAt(o, h, this.through(h.pc, g)) * 1.6; if (v > bs) { bs = v; best = q; } }
+    if (!best || bs < -2.2) return; h.sq = best; this.sqR = this.rally + 1 + (this.rng.next() * 3 | 0); this.hint = { x: best.goal.x, z: best.goal.z }; this.emit('lock', { p, at: best, T: h.th - this.t });
+  }
+  // the ball goes through the place where her forearms are and would come down behind her; null if hands or anything else are in the way
+  square(h) { const q = h.sq; if (!q || q.air || q.down > this.t || q.act.k === 'blk') return null; const w = this.through(h.pc, q); return this.blockedAt(q.team, h, w) > .5 ? null : w; }
+  through(c, q) { const dx = q.x - c.x, dz = q.z - c.z, l = hyp(dx, dz) || 1, e = clamp((8.6 - Math.abs(q.z)) / Math.max(.2, Math.abs(dz) / l), 0, 1.7); return { x: q.x + dx / l * e, z: q.z + dz / l * e }; }
 
   setPath(p) { this.ball.path = p; this.ball.free = false; this.ball.held = null; }
 
@@ -310,7 +322,7 @@ export class Match {
       if (opt.skip === p) continue; if (p.air && p.air.t0 + 2 * p.air.v / G > tl - .1) continue; let tc = path.tDown(hC + .1); if (!isFinite(tc) || tc < this.t) tc = tl - .02;
       if (p.down > tc - .05) continue; const P = path.at(tc); if (Math.abs(P.x) > 8.1 || Math.abs(P.z) > 14.8) continue; const busy = p.down > this.t ? p.down - this.t : p.air ? p.air.t0 + 2 * p.air.v / G - this.t + .12 : p.act.k === 'blk' ? .1 : 0, ai = this.teams[def].ai, react = info?.art && !opt.touched ? (this.isHuman(def) ? .16 : { flash: .34, trick: .47, moon: .25, curve: .30, high: .22 }[info.art] || .2) : opt.touched ? .16 : opt.dump ? .34 : info?.zero ? lerp(.30, .20, p.d.rec) - (info.read ? .08 : 0) : info?.mix ? lerp(.31, .22, p.d.rec) /* her weight is on the wrong foot: she went with the first runner */ : info?.kind === 'tip' && !this.isHuman(def) ? lerp(.40, .20, this.teams[def].ai.smart) + (info.wall === 'closed' ? .16 : 0) - .16 * (info.wary || 0) : info?.soft && this.isHuman(def) ? .02 : lerp(.17, .10, p.d.rec), av = Math.max(0, tc - this.t - react - busy);
       const own = this.isHuman(def) && p.role === 'L' && (this.bond[p.key] || 0) >= 1 ? .22 : 0, run = p.spd * av * (.55 + .45 * Math.min(1, av / .5)) * (this.isHuman(def) ? LEVELS[this.opt.level].our : ai.move), dist = hyp(P.x - p.x, P.z - p.z), stand = .62 + p.d.rec * .22, dive = 1.0 + p.d.rec * .45 + own, m = run + stand - dist;
-      const sc = m + (p.role === 'L' ? .15 : 0) - (p.role === 'S' ? .35 : 0); if (!best || sc > best.sc) best = { p, sc, m, dive, tc, P, dist, run };
+      const sc = m + (p.role === 'L' ? .15 : 0) - (p.role === 'S' ? .35 : 0) + (info?.sq === p && !opt.touched ? .8 : 0); if (!best || sc > best.sc) best = { p, sc, m, dive, tc, P, dist, run };
     } return best;
   }
 
@@ -324,11 +336,11 @@ export class Match {
     const judge = !touched && out && (hum ? far > .12 : far > .1 + this.rng.next() * .35 * (1.2 - this.teams[def].ai.smart));
     const old = this.lastDig; if (old && old !== b.p && old.act.k === 'recv' && this.t < old.act.tc) this.act(old, 'ready'); this.lastDig = b.p; const was = b.p.act.k === 'recv' ? b.p.act : null;
     const dive = b.sw || margin < (hum ? -.12 : .1), iv = path.vel(b.tc), il = hyp(iv.x, iv.z) || 1; this.go(b.p, b.P.x + iv.x / il * .40, b.P.z + iv.z / il * .40, b.p.spd * 1.12, { face: 'ball', own: 1 }); this.act(b.p, 'recv', { tc: b.tc, p: b.P, style: judge ? 'leave' : dive ? 'dive' : (spd < 9.5 && path.at(b.tc - .22).y > 1.7 ? 'over' : 'plat'), from });
-    if (b.p.act.style === 'over') { const t2 = path.tDown(b.p.reach - .32), P2 = path.at(t2); if (t2 > this.t + .25 && hyp(P2.x - b.p.x, P2.z - b.p.z) < b.p.spd * Math.max(0, t2 - this.t - .28) * .82 + .30) { b.tc = t2; b.P = path.at(t2); b.p.act.tc = t2; b.p.act.p = b.P; this.go(b.p, b.P.x + iv.x / il * .16, b.P.z + iv.z / il * .16, b.p.spd, { own: 1, face: 'ball' }); } else b.p.act.style = 'plat'; }
-    this.manner(b, was, spd); if (b.sw) { b.p.act.how = 'slide'; b.p.act.swift = 1; } if (b.p.act.style === 'dive') this.lunge(b, path);
+    if (b.p.act.style === 'over') { const t2 = path.tDown(b.p.reach - .21), P2 = path.at(t2); if (t2 > this.t + .25 && hyp(P2.x - b.p.x, P2.z - b.p.z) < b.p.spd * Math.max(0, t2 - this.t - .28) * .82 + .30) { b.tc = t2; b.P = path.at(t2); b.p.act.tc = t2; b.p.act.p = b.P; this.go(b.p, b.P.x + iv.x / il * .16, b.P.z + iv.z / il * .16, b.p.spd, { own: 1, face: 'ball' }); } else b.p.act.style = 'plat'; }
+    if (info.sq === b.p && !touched && b.p.act.style === 'plat') { b.p.act.brace = 1; b.p.act.how = 'pass'; } this.manner(b, was, spd); if (b.p.act.brace) b.p.act.how = 'pass'; if (b.sw) { b.p.act.how = 'slide'; b.p.act.swift = 1; } if (b.p.act.style === 'dive') this.lunge(b, path);
     if (hum) {
       const D = this.dig; if (this.beat && (this.beat.kind === 'block' || this.beat.kind === 'gamble') && !this.beat.done) this.beat = null;
-      if (provisional) return; if (b.m + b.dive < -1.0) this.beat = null; else this.setBeat('recv', b.p, b.tc - .012, 1, (g, k) => { D.grade = g; b.p.act.style = b.p.act.style === 'leave' ? 'plat' : b.p.act.style; if (b.sw && k === 'hit' && g !== 'b') { D.sw = true; { const l = this.bond.libero || 0; this.heat = l >= 3 ? .75 : l >= 2 ? .5 : .25; } this.emit('swallow', { p: b.p, P: b.P }); } }, { miss: () => {}, out: judge, hard: spd > 13, col: b.sw ? 'y' : b.p.act.style === 'dive' ? 'b' : 'r', ...(b.sw ? { both: 1 } : {}) });
+      if (provisional) return; if (b.m + b.dive < -1.0) this.beat = null; else this.setBeat('recv', b.p, b.tc - .012, 1, (g, k) => { D.grade = g; b.p.act.style = b.p.act.style === 'leave' ? 'plat' : b.p.act.style; if (b.sw && k === 'hit' && g !== 'b') { D.sw = true; { const l = this.bond.libero || 0; this.heat = l >= 3 ? .75 : l >= 2 ? .5 : .25; } this.emit('swallow', { p: b.p, P: b.P }); } }, { miss: () => {}, out: judge, hard: spd > 13, tight: info.sq === b.p && !touched ? 1.9 : 1, col: b.sw ? 'y' : b.p.act.style === 'dive' ? 'b' : 'r', ...(b.sw ? { both: 1 } : {}) });
       if (!provisional) this.at(b.tc, () => this.humanDig(D, judge), 'ball');
     } else if (!provisional) { if (judge) this.at(tl, () => this.floor(path, from), 'ball'); else this.at(b.tc, () => this.aiDig(this.dig), 'ball'); }
   }
@@ -346,7 +358,7 @@ export class Match {
     if (A.how === 'lunge') { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), k = .50 * A.sd; p.goal.x -= c * k; p.goal.z += s * k; } // she stops short of the line and reaches out to the side
   }
   // a dive is met low, arms stretched, body arriving behind the ball; as a last chance the back of the hand lies flat on the floor and the ball bounces off it
-  lunge(b, path) { const flat = b.p.act.how === 'slide' && this.isHuman(b.p.team), t0 = path.tDown(.165), t2 = flat && t0 - b.tc < .20 ? t0 : path.tDown(.40); if (t2 > this.t + .12 && t2 - b.tc < .20 && t2 > b.tc) { b.tc = t2; b.P = path.at(t2); b.p.act.tc = t2; b.p.act.p = b.P; } const p = b.p, dx = b.P.x - p.x, dz = b.P.z - p.z, l = hyp(dx, dz) || 1, rc = b.p.act.how === 'roll' ? .66 : b.p.act.how === 'slide' ? .80 : .92, k = Math.max(0, l - rc) / l; this.go(p, p.x + dx * k, p.z + dz * k, p.spd * 1.15, { face: 'ball', own: 1 }); p.act.gx = p.goal.x; p.act.gz = p.goal.z; }
+  lunge(b, path) { const flat = b.p.act.how === 'slide' && this.isHuman(b.p.team), t0 = path.tDown(.165), t2 = flat && t0 - b.tc < .20 ? t0 : path.tDown(.40); if (t2 > this.t + .12 && t2 - b.tc < .20 && t2 > b.tc) { b.tc = t2; b.P = path.at(t2); b.p.act.tc = t2; b.p.act.p = b.P; } const p = b.p; let dx = b.P.x - p.x, dz = b.P.z - p.z; const l = hyp(dx, dz) || 1, rc = b.p.act.how === 'roll' ? .66 : b.p.act.how === 'slide' ? .80 : .92, k = Math.max(0, l - rc) / l, iv = path.vel(b.tc), il = hyp(iv.x, iv.z); let tx = p.x + dx * k, tz = p.z + dz * k; if (il > 2) { const vx = iv.x / il, vz = iv.z / il, c = (dx * vx + dz * vz) / l, w = dx * vz - dz * vx; if (c > .60) { const sg = w < 0 ? -1 : 1, C = .57, S = .82 * sg; tx = b.P.x - (vx * C + vz * S) * rc; tz = b.P.z - (vz * C - vx * S) * rc; } } /* whoever runs after the ball would lie right under it: she comes in from the side */ this.go(p, tx, tz, p.spd * 1.15, { face: 'ball', own: 1 }); p.act.gx = p.goal.x; p.act.gz = p.goal.z; }
   stickHelp(b, P) { // pushing the stick toward the ball stretches the reach, pushing away costs it
     const m = hyp(this.stick.x, this.stick.y); if (m < .3) return 0; const dx = P.x - b.p.x, dz = P.z - b.p.z, l = hyp(dx, dz) || 1, dot = (this.stick.x * dx + -this.stick.y * dz) / (m * l); return dot > .35 ? .95 * dot : dot < -.4 ? -.5 : 0;
   }
@@ -355,6 +367,7 @@ export class Match {
     const L = LEVELS[this.opt.level], help = this.stickHelp(b, b.P), dv = b.p.act.style === 'dive', reach = b.m + b.dive + help + (dv ? ({ p: 1.05, g: .70, o: .25 }[g] || 0) * L.fly : 0), hard = (clamp((spd - 13) / 13, 0, 1.1) + tier * .10) * (L.bite || 1), rc = b.p.d.rec, far = clamp((-b.m - help * .9) / 1.2, 0, 1.4) * L.far; let ok, q;
     if (reach < 0) ok = 0; else if (g === 'p') { ok = .99 - hard * .10 * (1.25 - rc) - far - (D.special ? L.sp : 0); q = 1 - hard * .10; } else if (g === 'g') { ok = 1 - hard * .24 * (1.35 - rc) - far * 1.5 - (D.special ? L.sp * 1.5 : 0); q = .84 - hard * .18; } else if (g === 'o') { ok = .97 - hard * .46 * (1.3 - rc * .8) - far * 1.8 - (D.special ? L.sp * 1.8 : 0); q = .62 - hard * .16; }
     else if (g === 'b') { ok = .72 - hard * .55 - far; q = .42; } else { ok = this.win.auto + .50 - hard * .95 + rc * .12 - far; q = .46; }
+    if (D.info.sq === b.p && !D.touched && reach >= 0) { ok = clamp(({ p: .98, g: .52, o: .15, b: .04 }[g] ?? .06) + (g === 'p' ? 0 : (rc - .7) * .35 - (tier > 1 ? .04 : 0)), .02, .985); q = { p: .76, g: .50, o: .34 }[g] ?? .30; } // straight at her: no running, only nerve. In time she holds it, late it goes through her
     if (b.m < 0) q = Math.min(q, g === 'p' ? .86 : .62); this.finishDig(D, this.rng.chance(ok), q, reach < 0);
   }
   // is this one going down? The camera has to know before the ball does
@@ -371,13 +384,14 @@ export class Match {
   finishDig(D, ok, q, unreach) {
     const { b, def, path, info } = D, p = b.p, pos = path.at(this.t); if (ok && !D.sw && hyp(pos.x - p.x, pos.z - p.z) > (this.isHuman(def) ? 2.05 : 1.65)) { ok = false; unreach = true; } /* nobody plays a ball she is nowhere near */ this.brain[1 - def].sawTouch(p, ok ? q : 0, p.act.style === 'dive', pos.x, pos.z); if (info.serve) this.brain[1 - def].sawServe(info.style, ok ? q : 0); this.fall(p); this.dig = null; this.beat = this.beat && this.beat.kind === 'recv' ? null : this.beat;
     if (!ok) {
-      if (unreach || this.rng.chance(.3)) { this.emit('miss', { p, far: unreach }); this.at(D.tl, () => this.floor(path, D.from), 'ball'); return; }
-      const v = path.vel(this.t), a = this.rng.range(-1, 1), qk = new Path(this.t, { ...pos }, { x: v.x * .3 + a * 7, y: this.rng.range(2.5, 6), z: v.z * .35 + this.rng.gauss() * 2 }, -G); this.setPath(qk); qk.T = qk.tDown(BALL_R) - this.t; this.lastTouch = p; this.ball.spin = { x: a * 20, y: 9, z: -a * 14 };
-      if (D.spd > 14 && p.act.style === 'plat' && this.fun.chance(.4 + D.tier * .25)) this.floored(p); this.emit('shank', { p, pos, speed: D.spd, serve: info.serve, tier: D.tier }); this.at(qk.tDown(BALL_R), () => this.floor(qk, D.from), 'ball'); return;
+      if (unreach || this.rng.chance(.3) && this.clearOf(p, path)) { this.emit('miss', { p, far: unreach }); this.at(D.tl, () => this.floor(path, D.from), 'ball'); return; }
+      const v = path.vel(this.t); let a = this.rng.range(-1, 1), qk = null; const hers = !D.touched && info.sq === p, mk = k => new Path(this.t, { ...pos }, { x: v.x * .3 + a * (7 + k), y: this.rng.range(2.5, 6) + (hers ? 3.5 : 0) + k * .5, z: v.z * (hers ? .45 : .35) + this.rng.gauss() * 2 }, -G);
+      for (let k = 0; k < 9; k++) { qk = mk(k); if (this.clearOf(p, qk)) break; a = Math.sign(a || 1) * (k & 1 ? -1 : 1) * this.rng.range(.45, 1); } this.setPath(qk); /* it glances off her arms and past her or over her, never through her */ qk.T = qk.tDown(BALL_R) - this.t; this.lastTouch = p; this.ball.spin = { x: a * 20, y: 9, z: -a * 14 };
+      if (D.spd > 14 && p.act.style === 'plat' && (D.info.sq && !D.touched || this.fun.chance(.4 + D.tier * .25))) this.floored(p, D.info.sq ? 2.6 : 1.5); this.emit('shank', { p, pos, speed: D.spd, serve: info.serve, tier: D.tier }); this.at(qk.tDown(BALL_R), () => this.floor(qk, D.from), 'ball'); return;
     }
     if (p.role === 'L' && p.act.style === 'plat' && D.spd > 17 && D.grade !== 'p' && this.fun.chance(.5)) this.floored(p); this.lastTouch = p; this.touches = 1; this.cross++; this.stats.digs[def]++; this.stats.longest = Math.max(this.stats.longest, this.cross); this.chain = { r: D.grade === 'p' ? 1 : 0, s: 0, j: 0 }; if (this.isHuman(def)) this.soul = [D.grade === 'p' ? 2 : D.grade === 'g' ? 1 : 0, 0, 0]; this.passQ = q; if (this.isHuman(def) && p.act.style === 'dive') this.feed(.06);
     this.emit('recv', { p, pos, q, grade: D.grade || 'a', speed: D.spd, serve: info.serve, style: p.act.style, sw: !!D.sw, special: D.special, human: this.isHuman(def), dive: p.act.style === "dive" }); this.ball.tier = 0;
-    this.planSet(def, p, pos, q);
+    const stands = p.act.style === 'plat'; this.planSet(def, p, pos, q); if (stands) this.shove(p, D);
   }
 
   planCover(path, team, blockTeam) { // our own spike came straight back: a team-mate may still scoop it up
@@ -398,11 +412,13 @@ export class Match {
     const jumpset = q > .66 && !emergency, r_ = this.fun.next(), at_ = this.W(i, tx, td), soon = hyp(S.x - at_.x, S.z - at_.z) / (S.spd * .92) < .95;
     const how = emergency ? (r_ < .72 ? 'bump' : 'set') : q < .42 ? (r_ < .45 ? 'bump' : 'set') : jumpset ? (r_ < .58 && soon ? 'setj' : r_ > .90 && q > .85 ? 'one' : 'set') : 'set'; // looks and height of the set
     const hs = how === 'bump' ? S.d.h * .60 : how === 'setlow' ? S.d.h * .74 : S.reach + (how === 'setj' ? .05 : how === 'one' ? -.02 : jumpset ? -.10 : -.18), apex = Math.max(pos.y + 1.25, lerp(4.5, 3.35, q)), up = Math.sqrt(2 * (apex - pos.y) / G), dn = Math.sqrt(2 * Math.max(.05, apex - hs) / G); let T = up + dn;
-    const tgt = { ...this.W(i, tx, td), y: hs }; const need = hyp(S.x - tgt.x, S.z - tgt.z) / (S.spd * .92) + .12;
+    let tgt = { ...this.W(i, tx, td), y: hs }; const need = hyp(S.x - tgt.x, S.z - tgt.z) / (S.spd * .92) + .12;
     if (need > T) { const alt = this.court(i).filter(p => p !== passer && !p.air).map(p => ({ p, n: hyp(p.x - tgt.x, p.z - tgt.z) / (p.spd * .92) + .15 })).sort((a, b) => a.n - b.n)[0]; if (alt && alt.n < need) { S = alt.p; emergency = true; } if (alt && Math.min(alt.n, need) > T + .25) { this.lost(i, pos, tgt, T); return; } T = Math.max(T, Math.min(alt ? alt.n : 9, need)); }
-    const path = Path.to(this.t, pos, tgt, T, -G); this.setPath(path); this.ball.spin = { x: s * 5, y: 2, z: 0 }; const ts = this.t + T; this.state = 'pass';
+    let path = Path.to(this.t, pos, tgt, T, -G); if (passer) { const all = q_ => { let m = this.room(passer, q_); for (const o of this.court(i)) if (o !== passer && Math.abs(o.x - pos.x) < 1.6 && Math.abs(o.z - pos.z) < 1.6) m = Math.min(m, this.room(o, q_)); return m; }; let r = all(path); if (r <= 0) for (const dx of [.4, -.4, .8, -.8, 1.2, -1.2, 1.7, -1.7]) { const x = clamp(tx + dx, -4.4, 4.9), w = { ...this.W(i, x, td), y: hs }, q_ = Path.to(this.t, pos, w, T, -G), n = all(q_); if (n > r) { r = n; path = q_; tx = x; tgt = w; } if (r > 0) break; } } // past her own head, not through it
+    this.setPath(path); this.ball.spin = { x: s * 5, y: 2, z: 0 }; const ts = this.t + T; this.state = 'pass';
     this.setPlan = { i, S, ts, tgt, tx, td, q, emergency, f, jumpset, choice: null, passer }; const pl = this.setPlan;
-    this.go(S, tgt.x + s * .19, tgt.z + s * .07, S.spd, { face: 'left' }); this.act(S, 'set', { tc: ts, p: tgt, jump: jumpset, how }); if (jumpset) this.at(ts - (how === 'setj' ? .20 : .03), () => { S.air = { t0: this.t, v: 2.1 }; S.vx *= .2; S.vz *= .2; }, 'setjump');
+    if (how === 'bump') { const l = hyp(path.v0.x, path.v0.z), k = l > .8 ? .38 / l : 0; this.go(S, tgt.x + path.v0.x * k + (k ? 0 : s * .19), tgt.z + path.v0.z * k + s * .07, S.spd, { face: 'left' }); } else this.go(S, tgt.x + s * .19, tgt.z + s * .07, S.spd, { face: 'left' }); // from below she stands behind the ball, from above under it
+    this.act(S, 'set', { tc: ts, p: tgt, jump: jumpset, how }); if (jumpset) this.at(ts - (how === 'setj' ? .20 : .03), () => { S.air = { t0: this.t, v: 2.1 }; S.vx *= .2; S.vz *= .2; }, 'setjump');
     this.planApproach(pl); this.readyBlock(1 - i, pl);
     for (const p of this.court(i)) if (p !== S && !Object.values(pl.opt).some(o => o.p === p)) { this.goL(p, p.lx() * .7, clamp(p.dd(), 3.5, 6), p.spd * .7, { face: 'ball' }); if (p.act.k !== 'recv' || p !== passer) this.act(p, 'ready'); }
     if (hum) { const dump = this.beatDump(pl); this.setBeat('set', S, ts - .012, T, (g, b) => this.choose(g, b), { miss: () => this.choose('a', 'hit'), opts: pl.opt, dump, alt: dump && this.ready() && ART[S.key] === 'trick', col: dump && !this.ready() && this.rng.chance(.20) ? 'b' : 'r', free: true }); }
@@ -425,7 +441,7 @@ export class Match {
     };
     const slow = emergency || q < .42, mid = !slow && q < .68, T = (a, b, c) => (slow ? c : mid ? b : a) * tp + (a > .5 && this.isHuman(i) ? { easy: .20, normal: .15, hard: .02 }[this.opt.level] ?? .15 : 0);
     const swift = !slow && !mid, run = pl.combo = this.isHuman(i) ? '' : this.brain[i].combo(q); if (run === 'in' && f.LF && f.LF !== pl.passer) add('L', f.LF, clamp(clamp(tx - 2.0, -2.5, 1.2) - 1.4, -3.3, -1.95), .72, T(.62, .8, 1.2), true, -4.4, 4.3, .78); else add('L', f.LF, -3.7, .68, T(.76, .96, 1.26), true, -4.7, 4.1, .80);
-    add('Q', f.MF, swift ? clamp(tx - 2.0, -2.5, 1.2) : clamp(tx - 1.0, -1.9, 1.7), .62, T(.30, .42, .8), !slow, swift ? clamp(tx - 3.0, -3.6, .4) : clamp(tx - 1.7, -2.6, 1.0), swift ? 4.0 : 3.3, swift ? .62 : .66); // with a good pass the middle comes from far away, at full speed
+    let qx_ = swift ? clamp(tx - 2.0, -2.5, 1.2) : clamp(tx - 1.0, -1.9, 1.7); if (Math.abs(qx_ - tx) < 1.0) qx_ = tx + (tx < -.9 ? 1.0 : -1.0); const qs_ = qx_ > tx ? 1 : 0; /* an arm's length from the setter, whichever side, and coming from that side */ add('Q', f.MF, qx_, .62, T(.30, .42, .8), !slow, qs_ ? Math.min(3.4, tx + (swift ? 2.6 : 1.7)) : swift ? clamp(tx - 3.0, -3.6, .4) : clamp(tx - 1.7, -2.6, 1.0), swift ? 4.0 : 3.3, swift ? .62 : .66); // with a good pass the middle comes from far away, at full speed
     if (f.RF !== f.S || emergency) { if (run === 'back' && f.RF !== pl.passer) add('R', f.RF, clamp(tx + 1.5, 2.1, 3.3), .70, T(.46, .6, 1.2), true, 4.3, 3.7, .70); else add('R', f.RF, 3.7, .68, T(.70, .90, 1.2), true, 4.15, 4.1, .80); } else add('R', f.OPP, 3.15, 2.05, T(.84, 1.0, 1.3), true, 3.5, 6.6, .82);
     add('P', f.BM, -.5, 2.05, T(.72, .90, 1.2), !slow, -.7, 6.9, .84);
     if (!Object.values(pl.opt).some(o => o.ok)) { const o = pl.opt.L || pl.opt.R || Object.values(pl.opt)[0]; if (o) { o.ok = true; o.T = Math.max(o.T, o.p.down - ts + o.dur + .4); o.th = ts + o.T; o.tj = o.th - o.v / G * .93; } }
@@ -537,7 +553,7 @@ export class Match {
 
   nextRally() {
     this.rally++; this.hasty = this.skip; if (this.pendingRot !== undefined) { const i = this.pendingRot; this.serving = i; for (const p of this.teams[i].rot) p.slot = p.slot === 1 ? 6 : p.slot - 1; this.pendingRot = undefined; this.emit('rotate', { team: i }); }
-    for (const p of this.players) { p.tight = 0; p.snug = false; } this.placeForServe(false); this.emit('newRally', { serving: this.serving, server: this.server, point: this.matchPoint() }); if (this.human !== null) { const c = this.brain[1 - this.human].talk(); if (c) this.emit('call', { ...c, p: this.teams[1 - this.human].all.find(p => p.on && p.d.star) || this.teams[1 - this.human].rot[0] }); }
+    for (const p of this.players) { p.tight = 0; p.snug = false; } this.placeForServe(false); this.emit('newRally', { serving: this.serving, server: this.server, point: this.matchPoint() }); if (this.human !== null) { const c = this.brain[1 - this.human].talk(); if (c) { const T = this.teams[1 - this.human]; this.emit('call', { ...c, p: T.all.find(p => p.on && p.key === T.cap) || T.all.find(p => p.on && p.d.star) || T.rot[0] }); } }
   }
   matchPoint() { const T = this.opt.target, f = i => this.score[i] >= T - 1 && this.score[i] > this.score[1 - i]; return f(0) ? 0 : f(1) ? 1 : -1; }
 
@@ -592,13 +608,28 @@ export class Match {
     if (b.path) { b.path.at(this.t, b); const v = b.path.vel(this.t); b.vx = v.x; b.vy = v.y; b.vz = v.z; if (this.t < b.path.t0) { b.path.at(b.path.t0, b); } return; }
     if (!b.free) return; const pz = b.z; b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     if (b.y < BALL_R) { b.y = BALL_R; if (b.vy < -.5) { if (b.vy < -1.6) this.emit('bounce', { pos: { x: b.x, y: b.y, z: b.z }, speed: -b.vy }); b.vy *= -.70; b.vx *= .86; b.vz *= .86; } else { b.vy = 0; const k = Math.exp(-dt * .55); b.vx *= k; b.vz *= k; } b.spin.x = -b.vz * -9; b.spin.z = -b.vx * 9; }
+    if (this.bodies) for (const p of this.players) { if (Math.abs(p.x - b.x) > 1.4 || Math.abs(p.z - b.z) > 1.4) continue; const W = this.bodies(p); if (W) for (const [i, j, r, up] of SOLID) { // it rolls against somebody, or drops on her
+      const A = W[i], C = W[j], ex = C.x - A.x, ey = C.y - A.y, ez = C.z - A.z, u = clamp(((b.x - A.x) * ex + (b.y - A.y - up) * ey + (b.z - A.z) * ez) / (ex * ex + ey * ey + ez * ez + 1e-9), 0, 1); let nx = b.x - A.x - ex * u, ny = b.y - A.y - up - ey * u, nz = b.z - A.z - ez * u; const d = hyp(nx, ny, nz), R = r + BALL_R; if (d >= R) continue; if (d < 1e-3) { nx = 0; ny = 1; nz = 0; } else { nx /= d; ny /= d; nz /= d; }
+      const g = Math.min(R - d, 4.5 * dt + .01); b.x += nx * g; b.y = Math.max(BALL_R, b.y + ny * g); b.z += nz * g; const vn = b.vx * nx + b.vy * ny + b.vz * nz; if (vn < 0) { b.vx -= 1.35 * vn * nx; b.vy -= 1.35 * vn * ny; b.vz -= 1.35 * vn * nz; } } }
     if (pz * b.z < 0 && b.y < NET + BALL_R && b.y > NET - 1.05 && Math.abs(b.x) < 4.9) { b.z = Math.sign(pz) * .12; b.vz *= -.18; b.vx *= .5; } const mx = 9.6, mz = 15.2; if (Math.abs(b.x) > mx) { b.x = Math.sign(b.x) * mx; b.vx *= -.45; } if (Math.abs(b.z) > mz) { b.z = Math.sign(b.z) * mz; b.vz *= -.45; }
   }
 
   // a dive ends on the floor: she slides, pushes herself up and only then has a next job
   fall(p) { const A = p.act; if (A.k !== 'recv' || A.style !== 'dive' || A.slid) return; A.slid = true; const l = hyp(p.vx, p.vz) || 1, v = Math.min(3.1, l); p.vx *= v / l; p.vz *= v / l; p.down = this.t + (A.how === 'roll' ? .95 : A.how === 'slide' ? .72 : 1.0); p.fell = A; }
   // knocked off her feet by a ball that was too heavy
-  floored(p) { const A = p.act; if (A.k !== 'recv' || p.air || p.down > this.t) return; A.how = 'sit'; A.style = 'sit'; A.t1 = this.t; A.slid = true; p.fell = A; p.down = this.t + 1.55; const v = this.ball.path ? this.ball.path.vel(this.t) : { x: 0, z: 0 }, l = hyp(v.x, v.z) || 1; p.vx = v.x / l * 1.5; p.vz = v.z / l * 1.5; }
+  // A heavy ball moves whoever takes it standing: she digs her shoes in and slides, the later she was the further
+  shove(p, D) {
+    if (p.air || p.down > this.t || !D.path) return; const v = D.path.vel(this.t), l = hyp(v.x, v.z) || 1, g = { p: .62, g: .85, o: 1.15, b: 1.25 }[D.grade] ?? .85, w = clamp((D.spd - 15) / 14, 0, 1.15) * (D.info.serve ? .45 : 1) + (D.info.sq && !D.touched ? .30 : 0), d = Math.min(1.25, w * g * .95); if (d < .10) return;
+    const T = lerp(.28, .52, clamp(d / 1.1, 0, 1)), k = 3.2 / T; p.vx = v.x / l * d * k; p.vz = v.z / l * d * k; p.shv = { t0: this.t, t1: this.t + T, T, k, d, x: v.x / l, z: v.z / l }; this.emit('shove', { p, d, T, sq: !!(D.info.sq && !D.touched), speed: D.spd });
+  }
+  // does a ball that comes off her arms get away without going through her body?
+  // How much room is left between them, in metres; below zero it goes through her. bodies: where her head, chest and hips really are in the picture (set by the game; without it she is a post)
+  room(p, q) {
+    const W = this.bodies?.(p), o = this.rm_ = this.rm_ || {}; let m = 9; for (let u = .015; u < .44; u += .02) { q.at(this.t + u, o); if (o.y < 0) break; const vx = p.vx * u * .5, vz = p.vz * u * .5; if (W) { for (const [b, y, r] of BODY) { const w = W[b], dx = w.x + vx - o.x, dy = w.y + y - o.y, dz = w.z + vz - o.z; m = Math.min(m, Math.sqrt(dx * dx + dy * dy + dz * dz) - r - BALL_R); } } else if (o.y < 1.78 - u * 1.2) m = Math.min(m, hyp(o.x - p.x - vx, o.z - p.z - vz) - .34); }
+    return m;
+  }
+  clearOf(p, q) { return this.room(p, q) > 0; }
+  floored(p, v0 = 1.5) { const A = p.act; if (A.k !== 'recv' || p.air || p.down > this.t) return; A.how = 'sit'; A.style = 'sit'; A.t1 = this.t; A.slid = true; p.fell = A; p.down = this.t + 1.55; const v = this.ball.path ? this.ball.path.vel(this.t) : { x: 0, z: 0 }, l = hyp(v.x, v.z) || 1; p.vx = v.x / l * v0; p.vz = v.z / l * v0; }
 
   movePlayer(p, dt) {
     const g = p.goal;
@@ -606,6 +637,7 @@ export class Match {
     else {
       const A = p.act; if (A.k === 'recv' && A.style === 'dive') { if (this.t > A.tc && !A.slid) this.fall(p); else if (this.t > A.tc - (A.swift ? .30 : this.isHuman(p.team) ? .36 : .30) && this.t <= A.tc && A.gx !== undefined) { const left = Math.max(.02, A.tc - this.t), l = hyp(A.gx - p.x, A.gz - p.z), v = Math.min(A.swift ? 24 : this.isHuman(p.team) ? 11.5 : 9.2, l / left), k = 1 - Math.exp(-dt * 26); if (l > .02) { p.vx += ((A.gx - p.x) / l * v - p.vx) * k; p.vz += ((A.gz - p.z) / l * v - p.vz) * k; } p.x += p.vx * dt; p.z += p.vz * dt; if (p.z * p.s < .3) p.z = p.s * .3; this.turn(p, dt); return; } }
       if (this.t < p.down) { const k = Math.exp(-dt * (p.fell?.how === 'roll' ? (p.down - this.t > .28 ? 1.5 : 7) : p.fell?.how === 'slide' ? 3.4 : 5.5)); p.vx *= k; p.vz *= k; p.x += p.vx * dt; p.z += p.vz * dt; if (p.z * p.s < .3) p.z = p.s * .3; return; }
+      if (p.shv && this.t < p.shv.t1) { const k = Math.exp(-dt * p.shv.k); p.vx *= k; p.vz *= k; p.bvx = p.bvz = 0; p.x += p.vx * dt; p.z += p.vz * dt; return; } // sliding back with her weight against it
       let dx = g.x - p.x, dz = g.z - p.z; const d = hyp(dx, dz); let sp = g.spd; if (g.arr) { const left = g.arr - this.t; sp = left > .03 ? clamp(d / left * (left > .35 ? 1.0 : 1.02), 0, 8.2) : Math.min(8, d * 12); } else sp = Math.min(sp, Math.sqrt(2 * 13 * d) * .72, d * 14); if (this.t - p.landT < .22) sp *= .15;
       p.bvx = d > .002 ? dx / d * sp : 0; p.bvz = d > .002 ? dz / d * sp : 0; const calm = this.state === 'point' || this.state === 'preServe' || this.state === 'serveWait', wx = p.bvx + (p.fx || 0), wz = p.bvz + (p.fz || 0), ax = wx - p.vx, az = wz - p.vz, al = hyp(ax, az), mx = (g.arr ? 34 : calm ? 11 : 19) * dt; if (al > mx) { p.vx += ax / al * mx; p.vz += az / al * mx; } else { p.vx = wx; p.vz = wz; } p.x += p.vx * dt; p.z += p.vz * dt; const lim = .3; if (p.on && p.z * p.s < lim) p.z = p.s * lim;
     }
@@ -614,7 +646,7 @@ export class Match {
   turn(p, dt) { // facing: yaw 0 looks along +z
     const g = p.goal;
     const b = this.ball; let yaw, f = g.face; const net = p.s > 0 ? Math.PI : 0, k = p.act.k;
-    if (k === 'joy' || k === 'sad') { yaw = typeof f === 'number' ? f : f === 'dir' ? hyp(p.vx, p.vz) > .7 ? Math.atan2(p.vx, p.vz) : p.team ? Math.PI : 0 : f === 'mate' && g.mate ? this.mixA(Math.atan2(g.mate.x - p.x, g.mate.z - p.z), p.team ? Math.PI : 0, .30) : f === 'cam' ? (p.team ? Math.PI : 0) : p.yaw; } else if (typeof f === 'number') yaw = f; else if (k === 'set') yaw = Math.atan2(-p.s * 1, -p.s * .35); else if (k === 'hit' || k === 'serve') { yaw = net; if (p.act.run && !p.air && hyp(p.vx, p.vz) > 1.2) { const dir = Math.atan2(p.vx, p.vz); yaw = this.mixA(net, dir, .7); } else if (!p.act.run && k === 'hit' && !p.act.jumped) yaw = this.mixA(net, Math.atan2(b.x - p.x, b.z - p.z), .5); } else if (k === 'blk' || k === 'blkReady' || this.backToServer(p)) yaw = net; else yaw = Math.atan2(b.x - p.x, b.z - p.z);
+    if (k === 'joy' || k === 'sad') { yaw = typeof f === 'number' ? f : f === 'dir' ? hyp(p.vx, p.vz) > .7 ? Math.atan2(p.vx, p.vz) : p.team ? Math.PI : 0 : f === 'mate' && g.mate ? this.mixA(Math.atan2(g.mate.x - p.x, g.mate.z - p.z), p.team ? Math.PI : 0, .30) : f === 'cam' ? (p.team ? Math.PI : 0) : p.yaw; } else if (typeof f === 'number') yaw = f; else if (k === 'set' && p.act.how !== 'bump') yaw = Math.atan2(-p.s * 1, -p.s * .35); else if (k === 'hit' || k === 'serve') { yaw = net; if (p.act.run && !p.air && hyp(p.vx, p.vz) > 1.2) { const dir = Math.atan2(p.vx, p.vz); yaw = this.mixA(net, dir, .7); } else if (!p.act.run && k === 'hit' && !p.act.jumped) yaw = this.mixA(net, Math.atan2(b.x - p.x, b.z - p.z), .5); } else if (k === 'blk' || k === 'blkReady' || this.backToServer(p)) yaw = net; else yaw = Math.atan2(b.x - p.x, b.z - p.z);
     if (k === 'serveIdle') { const far = hyp(g.x - p.x, g.z - p.z); yaw = far > .7 && hyp(p.vx, p.vz) > .6 ? Math.atan2(p.vx, p.vz) : net; } if (!p.on) yaw = Math.PI / 2; let da = (yaw - p.yaw) % 6.283185; if (da > Math.PI) da -= 6.283185; if (da < -Math.PI) da += 6.283185; p.yaw += da * (1 - Math.exp(-dt * (p.air ? 7 : k === 'serveIdle' ? 7.5 : 11)));
   }
   // while one of us serves, everybody else looks at the net: nobody turns round to the ball behind her
@@ -628,11 +660,12 @@ export class Match {
     // team-mates in a scene stand close, but only where they are meant to stand: whoever is still on her way keeps clear of the others
     const way = p => p.snug ? 0 : hyp(p.goal.x - p.x, p.goal.z - p.z), close = (p, q) => { if (!p.tight || !q.tight) return 0; const n = Math.min(p.tight, q.tight); return Math.max(n, Math.min(.82, .34 + .80 * Math.max(way(p), way(q)))); };
     for (const p of L) p.ax = p.az = 0; const go = (p, b, v) => p.air || p.down > t || p[b] === undefined ? p[v] : p[b]; // where she means to go, without the swerve itself: else two people answer each other's answer for ever
+    const sets = o => o.act.k === 'set' && o.act.tc !== undefined && t < o.act.tc + .30 || o.down > t && !dead; // everybody leaves room for the one who sets, and nobody runs over somebody on the floor
     for (let a = 0; a < L.length; a++) { const p = L[a]; for (let c = a + 1; c < L.length; c++) {
       const q = L[c]; if (q.team !== p.team || !p.on && !q.on) continue; const dx = q.x - p.x, dz = q.z - p.z; if (Math.abs(dx) > 2.6 || Math.abs(dz) > 2.6) continue; const both = p.air && q.air, d = Math.max(1e-3, hyp(dx, dz)), nx = dx / d, nz = dz / d; let u = free(p), v = free(q); if (!both) { if (p.air) u = 0; if (q.air) v = 0; }
       // on a course that ends too close: both bend their way a little, well before they meet
-      const rx = go(q, 'bvx', 'vx') - go(p, 'bvx', 'vx'), rz = go(q, 'bvz', 'vz') - go(p, 'bvz', 'vz'), vv = rx * rx + rz * rz; if (vv > .25 && !both) { const tc = -(dx * rx + dz * rz) / vv; if (tc > 0 && tc < 1.1) { let mx = dx + rx * tc, mz = dz + rz * tc; const md = hyp(mx, mz), near = close(p, q) || (dead ? 1.06 : .72); if (md < near) { if (md > .10) { mx /= md; mz /= md; } else { mx = nz; mz = -nx; } const f = (near - md) * 4.2 * (1 - tc * .55); p.ax -= mx * f * u; p.az -= mz * f * u; q.ax += mx * f * v; q.az += mz * f * v; } } }
-      const want = p.act.k === 'five' && q.act.k === 'five' ? .7 : close(p, q) || (both ? .53 : dead ? 1.0 : .64); if (d >= want) continue; const w = u + v || 1, k = (want - d) * soft * .5, hz = dead ? Math.min(want, .62) : .52, h = d < hz ? (hz - d) * hard : 0, mp = Math.max(k * u, h * u / w), mq = Math.max(k * v, h * v / w); p.x -= nx * mp; p.z -= nz * mp; q.x += nx * mq; q.z += nz * mq;
+      const rx = go(q, 'bvx', 'vx') - go(p, 'bvx', 'vx'), rz = go(q, 'bvz', 'vz') - go(p, 'bvz', 'vz'), vv = rx * rx + rz * rz; if (vv > .25 && !both) { const tc = -(dx * rx + dz * rz) / vv; if (tc > 0 && tc < 1.1) { let mx = dx + rx * tc, mz = dz + rz * tc; const md = hyp(mx, mz), near = close(p, q) || (dead ? 1.06 : p.down > t || q.down > t ? 1.15 : sets(p) || sets(q) ? 1.0 : .76); if (md < near) { if (md > .10) { mx /= md; mz /= md; } else { mx = nz; mz = -nx; } const f = (near - md) * 4.2 * (1 - tc * .55); p.ax -= mx * f * u; p.az -= mz * f * u; q.ax += mx * f * v; q.az += mz * f * v; } } }
+      const want = p.act.k === 'five' && q.act.k === 'five' ? .7 : close(p, q) || (both ? .53 : dead ? 1.0 : p.down > t || q.down > t ? 1.0 : sets(p) || sets(q) ? .84 : .66); if (d >= want) continue; const w = u + v || 1, k = (want - d) * soft * .5, hz = dead ? Math.min(want, .62) : p.down > t || q.down > t ? .80 : sets(p) || sets(q) ? .64 : .55, h = d < hz ? (hz - d) * hard : 0, mp = Math.max(k * u, h * u / w), mq = Math.max(k * v, h * v / w); p.x -= nx * mp; p.z -= nz * mp; q.x += nx * mq; q.z += nz * mq;
     } }
     { const k = 1 - Math.exp(-dt * 14); for (const p of L) { p.fx = (p.fx || 0) + (p.ax - (p.fx || 0)) * k; p.fz = (p.fz || 0) + (p.az - (p.fz || 0)) * k; } }
   }

@@ -1,0 +1,7 @@
+// how often a rival's hard hit that nobody blocks ends on our floor: straight at somebody / anywhere else. node killrate.mjs games level sigma
+import { Match } from '/home/claude/volley/game/js/sim.js'; const N=+(process.argv[2]||20), level=process.argv[3]||'normal', S=+(process.argv[4]||60)/1000; let sd=99; const rnd=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; }, gs=()=>Math.sqrt(-2*Math.log(1-rnd()))*Math.cos(6.2832*rnd());
+for(const away of ['iron','bolt','crown']){ const C={sq:[0,0],other:[0,0]}, G={}; let pts=[0,0],w=0;
+ for(let g=0;g<N;g++){ const m=new Match({human:0,away,level,seed:900+g,target:11}); m.pauseLen=.05; let guard=0,last=null,when=0,cur=null;
+  while(!m.over&&guard++<400000){ const b=m.beat; if(m.state==='serveWait'&&m.serving===0) m.press('hit'); if(b&&b!==last){ last=b; when=gs()*S; } if(b&&!b.done&&-m.realLeft(b)>=when) m.press(m.colour(b)==='b'?'tip':'hit'); m.update(1/60);
+   for(const e of m.ev){ if(e.type==='attack'&&e.p.team===1) cur=e.tip?null:e.sq?'sq':'other'; if(cur&&e.type==='block'&&e.p.team===0) cur=null; if(cur&&e.type==='recv'&&e.p.team===0){ C[cur][0]++; if(cur==='sq') G[e.grade]=(G[e.grade]||0)+1; cur=null; } if(cur&&e.type==='point'){ if(e.win===1) C[cur][1]++; cur=null; } } m.ev.length=0; } pts[0]+=m.score[0]; pts[1]+=m.score[1]; w+=m.score[0]>m.score[1]; }
+ const f=c=>`${c[0]+c[1]} hits, ${(100*c[1]/Math.max(1,c[0]+c[1])).toFixed(0)}% on the floor`; console.log(away,'| at her:',f(C.sq),JSON.stringify(G),'| elsewhere:',f(C.other),'| won',w+'/'+N,'points',pts.join(':')); }
