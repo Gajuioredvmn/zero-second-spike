@@ -37,3 +37,17 @@ for (const clip of Object.values(CLIP)) {
   }
 }
 console.log(Object.keys(CLIP).length,'clips in both directions OK');
+// A receive immediately followed by a fall must keep the hands together
+// through contact and release them before the player braces on the floor.
+const target = { x:0, y:.83, z:.53 };
+const fall = { k:'recv', style:'sit', how:'sit', t0:0, tc:1, t1:1, p:target };
+const pl = { key:'ace', d, team:0, s:1, on:true, x:0, z:0, y:0, vx:0, vz:0, yaw:0,
+  air:null, down:2.55, landT:-9, act:fall, fell:fall, goal:{x:0,z:0,spd:3} };
+const a = new Animator(c,pl);
+a.placeFeet();
+a.choose(1,1/60);
+assert.equal(a.S.ik.k,'plat');
+assert.equal(a.S.ik.w,1);
+assert.equal(a.S.ik.p,target);
+a.choose(1.16,1/60);
+assert(!a.S.ik);

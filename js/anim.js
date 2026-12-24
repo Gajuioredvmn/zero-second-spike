@@ -76,7 +76,17 @@ export class Animator {
       case 'hit': if (!a.run && !p.air && a.fl > .30 && v < 2.4 && t < a.start && t - a.t0 > .32) { up = { c: CLIP.excited, t: 3.74 + .16 * Math.sin(t * 8 + this.seed * 6), m }; S.half = .15; this.calls = true; S.look = .85; } else this.calls = false; /* calls for the ball */ if (a.run && t >= a.start - .02) { const nm = this.hitClip(a), C = CLIP[nm], left = a.tj - t; let ct = C.m.tk - left; if (left < .05) ct = C.m.tk - .05 + (.05 - left) * .10; this.ctG = clamp(ct, 0, C.m.tk - .03); this.tG = t; act(nm, this.ctG, { half: .075, yaw: this.runYaw(a, 1, v), tw: 0, look: .7, yr: 16 }); this.exM = left < .3 ? 3 : 0; return; } break;
       case 'serve': { const jump = a.style === 'jump', C = CLIP[jump ? 'jserve' : 'sserve'], M = C.m, r = a.rel ?? a.t0 + .2; let ct; if (t < r) ct = M.rel - (r - t) * (jump ? 1.6 : 1); else if (jump) { ct = M.rel + (t - r) / Math.max(.2, a.tj - r) * (M.tk - M.rel); if (ct > M.tk - .04) ct = M.tk - .04 + (t - a.tj) * .1; } else ct = this.swingTime(t, a, r, M, a.tc + .5); this.ctG = Math.max(0, ct); this.tG = t; act(jump ? 'jserve' : 'sserve', this.ctG, { half: .10, yaw: p.yaw, tw: 0, look: jump ? .8 : .7 }); this.toss = { a, r }; if (!jump && a.tc !== undefined) this.sw = { d: t - Math.max(a.tc, (a.swing ?? -9) + .05), sd: this.left ? 1 : -1 }; if (!jump) S.warp = this.hitWarp('sserve', t, a); this.exM = 3; return; }
       case 'recv': { const d = t - a.tc; if (a.style === 'leave') { if (d > -.45) up = { c: CLIP.blkready, t: this.t, m }; break; }
-        if (a.style === 'sit') { const u = t - a.t1, sm = CLIP.sit.m; a.syaw = a.syaw ?? this.yaw; const o = { half: .07, yaw: a.syaw, tw: 0, look: .45, nofoot: u > .22 && u < 1.05, yr: 20 }; if (u < .62) act('sit', sm.hit + u * 1.12, o); else act('getup', .10 + (u - .62) * 1.38, o); S.u.m = S.l.m = this.seed > .5; this.exM = u < .45 ? 5 : u < 1.1 ? 3 : 0; this.exE = u < .9 ? 3 : 0; return; } // knocked over by the ball
+        if (a.style === 'sit') {
+          // A hard dig changes state on contact. Keep the forearm platform
+          // through impact before releasing the hands for the fall.
+          const impact = t - a.t1;
+          if (a.p && impact < .14) {
+            const w = 1 - ss(.03, .14, impact);
+            S.ik = { h:'LR', w, j:w, k:'plat', p:a.p };
+            S.warp = this.warpTo('pass', CLIP.pass.m.hit, this.seed > .5, a, impact, .45, 'pass');
+            if (S.warp) S.warp.w *= w;
+          }
+          const u = t - a.t1, sm = CLIP.sit.m; a.syaw = a.syaw ?? this.yaw; const o = { half: .07, yaw: a.syaw, tw: 0, look: .45, nofoot: u > .22 && u < 1.05, yr: 20 }; if (u < .62) act('sit', sm.hit + u * 1.12, o); else act('getup', .10 + (u - .62) * 1.38, o); S.u.m = S.l.m = this.seed > .5; this.exM = u < .45 ? 5 : u < 1.1 ? 3 : 0; this.exE = u < .9 ? 3 : 0; return; } // knocked over by the ball
         if (a.style === 'dive') { const nm = a.how && CLIP[a.how] ? a.how : 'dive', M = CLIP[nm].m, md = (a.p ? this.side(a.p) : 0) < 0, roll = nm === 'roll', sl = nm === 'slide', end = roll ? 1.06 : sl ? .86 : 1.12; if (d > -.30 && d < end) { const ct = d < 0 ? M.hit + d : roll ? M.hit + d * 1.30 : sl ? (d < .36 ? M.hit + d * .95 : .762 + (d - .36) * 1.55) : d < .32 ? M.hit + d * 1.2 : d < .55 ? lerp(M.hit + .384, M.push, (d - .32) / .23) : M.push + (d - .55) * 1.46; act(nm, ct, { half: d < -.1 ? .05 : .075, yaw: a.dyaw ?? this.yaw, tw: 0, look: d < .25 ? .7 : roll && d < .75 ? 0 : .35, nofoot: d < (roll ? .86 : sl ? .56 : .92), yr: 22 }); S.u.m = md; S.l.m = md; if (d < -.05) a.dyaw = (a.p ? Math.atan2(a.p.x - p.x, a.p.z - p.z) : p.yaw) - (roll ? .62 : sl ? .55 : 0) * (md ? -1 : 1); S.warp = this.warpTo(nm, M.hit, md, a, d, .85, sl ? 'slide' : 'dive'); S.ik = { h: sl ? (md ? 'R' : 'L') : 'LR', w: ss(-.13, -.02, d) * (1 - ss(.03, .16, d)), j: ss(-.30, -.12, d) * (1 - ss(.06, .20, d)), k: sl ? 'slide' : 'dive', p: a.p }; this.exM = d < .2 ? 1 : 3; this.exE = d > .1 && d < .5 ? 3 : 0; return; } break; }
         if (a.style === 'over') { const nm = a.how === 'over2' ? 'over2' : 'set', M = CLIP[nm].m; if (d > -.44 && d < .42) { up = { c: CLIP[nm], t: M.hit + d, m: false }; S.ik = { h: 'LR', w: ss(-.15, -.02, d) * (1 - ss(.02, .10, d)), f: ss(-.42, -.20, d) * (1 - ss(0, .08, d)), k: 'set', p: d < 0 ? a.p : null }; S.warp = this.warpTo(nm, M.hit, false, a, d, .4, 'set'); S.look = .5; } break; }
         if (d > -.52 && held(d) < (a.how === 'lunge' ? .62 : .50)) { const nm = a.how === 'stepin' ? 'stepin' : 'pass', M = CLIP[nm].m, mm = nm === 'pass' && this.seed > .5; up = { c: CLIP[nm], t: M.hit + held(d), m: mm }; S.half = d < -.25 ? .075 : .05; S.ik = { h: 'LR', w: ss(-.19, -.03, d) * (1 - ss(.04, .20, d)), j: ss(-.38, -.18, d) * (1 - ss(.06, .22, d)), k: 'plat', p: a.p }; S.warp = this.warpTo(nm, M.hit, mm, a, d, a.how === 'lunge' ? .75 : .45, 'pass'); if (a.how === 'lunge' && S.warp) { S.warp.e = this.meetOn('pass', M.hit, mm, 'lunge', .62, a.sd < 0, 'pass'); S.warp.up = .24; } S.look = .45; this.exM = d > -.25 && d < .2 ? 3 : 0; if (a.brace && d < .05) { const w = ss(-.45, -.12, d); S.drop += .06 * w; S.spread = [.065 * w, .08 * w]; S.spq = 12; } /* she sees it coming and plants herself */
@@ -173,12 +183,16 @@ export class Animator {
   // solver lifts and replants the moving foot, keeping the support foot locked.
   contactPose(S, U, L) {
     const c = U.c, d = U.t - (c.m?.hit ?? 0);
-    if (!S.ik && !S.solo && !S.hold) {
+    if (!S.ik && !S.solo?.[1] && !S.solo?.[-1] && !S.hold) {
       if (c === CLIP.breath || (c === CLIP.sad && U.t > .35 && U.t < 2.8)) S.pose = 'knees';
       if (c === CLIP.cheer2 || (c === CLIP.rally && U.t < 3.12)) {
         const beat = U.t * TAU * (c === CLIP.cheer2 ? 2 / c.dur : 2);
         const clap = { q0: ARM.clapf, q1: ARM.clapo, e: .5 + .5 * Math.cos(beat) };
         S.solo = { 1: clap, [-1]: clap };
+      }
+      if (c === CLIP.joy && U.t > 2.4) {
+        const rest = { q0: ARM.wide, q1: ARM.hang, e: ss(2.55, 3.05, U.t) };
+        S.solo = { 1: rest, [-1]: rest };
       }
       if (c === CLIP.ouch) S.pitch += 15 * (.5 - .5 * Math.cos(TAU * U.t / c.dur));
       if (c === CLIP.bounce) S.pitch += 3 * Math.sin(TAU * 6 * U.t / c.dur);
