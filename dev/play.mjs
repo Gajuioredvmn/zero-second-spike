@@ -1,0 +1,6 @@
+// usage: node dev/play.mjs <script.js> [w] [h] : opens the game with its loop held, then runs a script that steps time and takes pictures
+import { launch } from './pw.mjs'; import fs from 'fs'; const [scr,w=1280,h=591]=process.argv.slice(2);
+const b=await launch(); const p=await b.newPage({viewport:{width:+w,height:+h},hasTouch:process.env.TOUCH==='1',deviceScaleFactor:+(process.env.DPR||1)}); let errs=0; p.on('console',m=>{const t=m.text(); if(!/GPU stall|404|GL Driver/.test(t)) console.log('>',t.slice(0,400));}); p.on('pageerror',e=>{errs++; if(errs<6) console.log('ERR',e.stack.split('\n').slice(0,4).join(' | '));});
+if(process.env.SEEDR!=='0') await p.addInitScript(()=>{ let s=20261223; Math.random=()=>{ s|=0; s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }); await p.goto('http://localhost:8123/game/index.html?dev=1'); await p.waitForFunction('window.dev',null,{timeout:120000});
+const shot=async(n,q=80)=>p.screenshot({path:`/tmp/${n}.jpg`,type:'jpeg',quality:q});
+const fn=new (Object.getPrototypeOf(async function(){}).constructor)('p','shot','fs',fs.readFileSync(scr,'utf8')); await fn(p,shot,fs); await b.close();

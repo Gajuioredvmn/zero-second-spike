@@ -1,0 +1,3 @@
+// node dev/expr.mjs out.jpg key:team ... : each face with every drawn expression
+import { launch } from './pw.mjs'; import fs from 'fs'; const [out,...K]=process.argv.slice(2); const b=await launch(); const p=await b.newPage({viewport:{width:1700,height:900}}); p.on('pageerror',e=>console.log('ERR',e.message)); await p.goto('http://localhost:8123/dev/turn.html'); await p.waitForFunction('window.done',null,{timeout:60000});
+for(const [i,k] of K.entries()){ const [key,team]=k.split(':'); await p.evaluate(([a,b,c])=>window.exprs(a,b,c),[key,team,{row:i,rows:K.length,first:i===0}]); } const u=await p.evaluate(()=>document.querySelector('canvas').toDataURL('image/jpeg',.93)); fs.writeFileSync(out,Buffer.from(u.split(',')[1],'base64')); await b.close();

@@ -1,0 +1,12 @@
+<!doctype html><html><body style="margin:0;background:#9fd3ea">
+<script type="module">
+// shows baked clips on a real character: one row per clip
+import * as THREE from '../game/js/vendor/three.module.min.js';
+import { loadModel, Character, shared } from '../game/js/character.js'; import { Animator } from '../game/js/anim.js'; import { loadMotion, CLIP, newPose, sample } from '../game/js/motion.js'; import { PLAYERS } from '../game/js/config.js';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.outputColorSpace=THREE.LinearSRGBColorSpace; document.body.appendChild(r.domElement); r.autoClear=false; r.setScissorTest(true);
+await loadMotion('../game/assets/'); const FJ=await (await fetch('../game/assets/faces.json')).json(); const tx=async n=>{ const t=await new THREE.TextureLoader().loadAsync('../game/assets/'+n+'.webp'); t.flipY=false; return t; };
+const s=new THREE.Scene(); s.background=new THREE.Color(0xcfeaf5); const fl=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshBasicMaterial({color:0xf0c890})); fl.rotation.x=-Math.PI/2; s.add(fl); for(let i=-9;i<=9;i++) for(const h of [0,1]){ const l=new THREE.Mesh(new THREE.PlaneGeometry(h?.012:18,h?18:.012),new THREE.MeshBasicMaterial({color:0xd99a60})); l.rotation.x=-Math.PI/2; l.position.set(h?i*.5:0,.002,h?0:i*.5); s.add(l);}
+window.rows=async(o)=>{ const key=o.key||'ace', d=PLAYERS[key], c=new Character(await loadModel(d.m,'../game/assets/'),await tx(d.m+'_gale'),{height:d.h,front:await tx('f_'+d.m+'_gale'),info:FJ[d.m+'_gale']}); s.add(c.group); const pl={d,x:0,z:0,y:0,vx:0,vz:0,yaw:0,s:1,team:0,act:{k:'idle',t0:0},lx:()=>0}; const an=new Animator(c,pl), n=o.n||12, w=o.w||150, h=o.h||210, P=newPose(); r.setSize(n*w,h*o.L.length); shared.uRes.value.set(n*w,h); shared.uDpr.value=1;
+ o.L.forEach((L,j)=>{ const [name,t0,t1,cam]=L, C=CLIP[name], a=t0??0, b=t1??C.dur; for(let i=0;i<n;i++){ const t=a+(b-a)*i/(n-1); sample(C,t,P,!!L[4]); an.pose(P,0,0,0,0,0); c.fk(); c.upload(); const A=((cam??35)*Math.PI/180), cm=new THREE.PerspectiveCamera(30,w/h,.05,50), R=o.R||4.6; cm.position.set(Math.sin(A)*R,1.5,Math.cos(A)*R); cm.lookAt(0,o.y||.95,0); const vx=i*w, vy=(o.L.length-1-j)*h; r.setViewport(vx,vy,w,h); r.setScissor(vx,vy,w,h); r.clear(); r.render(s,cm); } }); s.remove(c.group); return o.L.map(L=>[L[0],CLIP[L[0]].dur,CLIP[L[0]].m]); };
+window.done=true;
+</script></body></html>

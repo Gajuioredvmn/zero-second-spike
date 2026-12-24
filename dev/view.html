@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:#cfd6dc">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q=new URLSearchParams(location.search), f=q.get('f'), W=+(q.get('w')||1500), H=+(q.get('h')||760);
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); document.body.appendChild(r.domElement);
+const s=new THREE.Scene(); s.background=new THREE.Color(0xcfd6dc);
+s.add(new THREE.HemisphereLight(0xffffff,0xb0a8a0,2.4)); const d=new THREE.DirectionalLight(0xffffff,1.6); d.position.set(2,4,5); s.add(d);
+const g=await new GLTFLoader().loadAsync(f); const m=g.scene; s.add(m);
+m.updateMatrixWorld(true); const b=new THREE.Box3().setFromObject(m,true); const c=b.getCenter(new THREE.Vector3()), z=b.getSize(new THREE.Vector3());
+window.info={min:b.min.toArray(),max:b.max.toArray()};
+const mode=q.get('mode')||'body', views=mode==='face'?[0,35,90]:[0,45,90,180];
+m.traverse(o=>{if(o.isMesh){o.frustumCulled=false; if(q.get('wire'))o.material.wireframe=true;}});
+r.autoClear=false; r.setScissorTest(true); const n=views.length, w=W/n;
+views.forEach((a,i)=>{const cam=new THREE.PerspectiveCamera(mode==='face'?16:22,w/H,.01,100); const R=mode==='face'?z.y*1.05:z.y*3.1; const ty=mode==='face'?b.max.y-z.y*.115:c.y;
+ cam.position.set(c.x+Math.sin(a*Math.PI/180)*R,ty,c.z+Math.cos(a*Math.PI/180)*R); cam.lookAt(c.x,ty,c.z); r.setViewport(i*w,0,w,H); r.setScissor(i*w,0,w,H); r.clear(); r.render(s,cam);});
+window.done=1;
+</script></body></html>

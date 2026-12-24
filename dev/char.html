@@ -1,0 +1,11 @@
+<!doctype html><html><body style="margin:0;background:#3bb7b0">
+<script type="module">
+import * as THREE from '../game/js/vendor/three.module.min.js';
+import { loadModel, Character, shared } from '../game/js/character.js';
+const q=new URLSearchParams(location.search), W=1500,H=760, r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,stencil:true}); r.setSize(W,H); r.outputColorSpace=THREE.LinearSRGBColorSpace; document.body.appendChild(r.domElement);
+const s=new THREE.Scene(); s.background=new THREE.Color(0x3bb7b0); const fl=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshBasicMaterial({color:0x2ea39c})); fl.rotation.x=-Math.PI/2; s.add(fl);
+const names=(q.get('n')||'ace').split(','), tex=(q.get('t')||'/tmpx/ace_gale.jpg').split(','); let x=-(names.length-1)*.5*+(q.get('gap')||1.5);
+for(let i=0;i<names.length;i++){ const m=await loadModel(names[i],'../game/assets/'); const t=await new THREE.TextureLoader().loadAsync(tex[i]); t.flipY=false; t.anisotropy=4; const c=new Character(m,t); c.root.set(x,0,0); c.rootQ.setFromAxisAngle(new THREE.Vector3(0,1,0),+(q.get('yaw')||0)*Math.PI/180); c.hip.copy(c.bind[0]); c.fk(); if(q.get('sway'))for(let k=0;k<200;k++)c.sway(.016); c.upload(); s.add(c.group); x+=+(q.get('gap')||1.5); }
+r.autoClear=false; r.setScissorTest(true); const face=q.get('mode')==='face', views=(q.get('v')||(face?'0,35,90':'0,45,90,180')).split(',').map(Number), n=views.length,w=W/n; shared.uRes.value.set(w,H); shared.uInk.value=+(q.get('ink')||0);
+views.forEach((a,i)=>{const cam=new THREE.PerspectiveCamera(face?16:22,w/H,.05,100),R=+(q.get('R')||(face?1.85:5.4)),ty=+(q.get('y')||(face?1.55:.9)); cam.position.set(Math.sin(a*Math.PI/180)*R,ty+(face?0:.25),Math.cos(a*Math.PI/180)*R); cam.lookAt(0,ty,0); r.setViewport(i*w,0,w,H); r.setScissor(i*w,0,w,H); r.clear(); r.render(s,cam);}); window.done=1;
+</script></body></html>

@@ -1,0 +1,6 @@
+// large portraits of every player of one team, as they appear in the cut-ins. env AWAY, WHO=us|them, OUT
+const AWAY=process.env.AWAY||'iron', TM=process.env.WHO==='us'?0:1, OUT=process.env.OUT||'fc', ROWS=JSON.parse(process.env.ROWS||'[[-1,1,0,0.42],[1,2,2,0.42]]');
+await p.waitForTimeout(400); await p.evaluate(()=>{window.__hold=true; for(const k of ['serve','recv','dig','set','jump','hit','block','gamble']) dev.save.d.tut[k]=1;});
+await p.evaluate(a=>dev.startMatch(a,{quick:1,seed:5}),AWAY); await p.evaluate(()=>{ document.getElementById('hud').style.display='none'; });
+const { n }=await p.evaluate(async t=>{ const cam=await import('/game/js/camera.js'); window.PN=cam.PANEL; const g=dev.g; for(let i=0;i<30;i++) dev.step(1/60); return {n:g.m.teams[t].all.length}; },TM);
+for(let r=0;r<ROWS.length;r++) for(let i=0;i<n;i++){ await p.evaluate(([t,i,row])=>{ const g=dev.g,q=g.m.teams[t].all[i],c=g.ch.get(q),a=g.an.get(q); a.force={m:row[1],e:row[2]}; g.stop=false; q.act={k:'idle',t0:g.m.t}; g.fx.panels.length=0; const L=dev.renderer.render.bind(dev.renderer); g.fx.panel(0,[[0,1],[1,1],[1,0],[0,0]],99,PN.bust(c,row[0],q.team?'#8d63f2':'#ff8a70',{a:row[3],fov:18}),{full:true,quick:.001}); g.m.hold=true; for(let k=0;k<26;k++) dev.step(1/60); },[TM,i,ROWS[r]]); await shot(`${OUT}_${r}_${i}`,90); }

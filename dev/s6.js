@@ -1,0 +1,10 @@
+// full matches with a slightly sloppy bot; watch for exceptions, stuck states and odd positions
+await p.mouse.click(5,5);
+for (const [away,err] of [['iron',.05],['bolt',.04],['crown',.05]]) {
+ await p.evaluate(()=>{window.__hold=true; for(const k of ['serve','recv','dig','set','jump','hit','block','gamble']) dev.save.d.tut[k]=1;});
+ await p.evaluate(a=>dev.startMatch(a,{quick:1,seed:77}),away);
+ const r=await p.evaluate((E)=>{ const g=dev.g,m=g.m,I=dev.input,R=dev.renderer; if(!window.rr){ window.rr=R.render.bind(R); } R.render=()=>{}; let bt=null,e=0,k='L',n=0,maxHand=0,slip=0,out=[]; const px=new Map();
+  for(let i=0;i<60*60*14&&!m.over;i++){ dev.step(1/60); n++; const b=m.beat; if(b&&b!==bt){bt=b;e=(Math.random()+Math.random()-1)*E*2; k='LQRP'[Math.random()*4|0]; bt.a=[Math.random()*2-1,Math.random()*1.5-.5]; bt.skip=b.kind==='gamble'&&Math.random()<.6;} if(b&&!b.done&&!b.skip){ if(b.kind==='set'){I.x={L:-1,R:1}[k]||0;I.y=k==='P'?-1:0;} else if(b.kind==='recv'){const q=b.who.act.p,l=Math.hypot(q.x-b.who.x,q.z-b.who.z)||1;I.x=(q.x-b.who.x)/l;I.y=-(q.z-b.who.z)/l;} else {I.x=b.a[0];I.y=b.a[1];} if((m.t-b.ideal)/m.ts>=e) dev.press(Math.random()<.07?'tip':'hit'); } else if(m.state==='serveWait'&&m.serving===0&&m.t-m.stT>.4) dev.press('hit');
+   for(const p of m.players){ const a=g.an.get(p); if(p.on&&!p.air&&p.y===0) for(const f of a.feet){ const q=px.get(f); if(q&&f.planted&&f.inAir===0&&q.pl&&f.hit===q.hit){ const d=Math.hypot(f.pos.x-q.x,f.pos.z-q.z); if(d>1e-6) slip+=d; } px.set(f,{x:f.pos.x,z:f.pos.z,pl:f.planted&&f.inAir===0,hit:f.hit}); } }
+   if(!isFinite(g.dir.p.x+cam_ok(g))) { out.push('cam NaN '+i); break; } }
+  function cam_ok(g){return g.dir.l.x+g.dir.f;} R.render=window.rr; return {score:m.score,frames:n,min:(m.rt/60).toFixed(1),rallies:m.stats.rallies.length,mean:(m.stats.rallies.reduce((a,b)=>a+b,0)/m.stats.rallies.length).toFixed(1),longest:m.stats.longest,kills:m.stats.kills,blocks:m.stats.blocks,aces:m.stats.aces,opt:m.stats.opt,slip:+slip.toFixed(4),out,state:m.state}; },err); console.log(away,JSON.stringify(r)); }

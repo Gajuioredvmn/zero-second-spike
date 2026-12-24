@@ -1,0 +1,2 @@
+import { createRequire } from 'module'; const require=createRequire('/opt/npm-tools/node_modules/'); export const { chromium }=require('playwright');
+export const launch=()=>chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-background-networking','--autoplay-policy=no-user-gesture-required']});

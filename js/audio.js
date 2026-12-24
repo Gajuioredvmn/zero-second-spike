@@ -1,0 +1,114 @@
+// Sound: recorded instruments, a hall full of voices and court noises, played from three sprites and four music stems.
+// Files: sfx (court), voice (players and announcer), stand (crowd, chants, endings), m_* (music, all in step at 172 bpm).
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a), DIR = 'assets/snd/';
+const FILE = { voice: 'voice5', sfx: 'sfx3', drama: 'drama2' }; // renamed whenever the sprite changes, so an old copy can never meet a new index
+const BPM = 172, BAR = 240 / BPM, CLICK = .05;
+
+export class Sound {
+  constructor() { this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
+  // fetching starts at once, decoding after the first tap
+  load() { if (this.idx) return; this.idx = fetch(DIR + 'index6.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'stand', 'm_title', 'voice', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
+  start() { // must be called from a tap
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume?.(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} const c = this.ctx = new C({ latencyHint: 'interactive' }); c.resume?.();
+    const G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; lim.connect(G(.90, c.destination)); // the compressor adds loudness of its own; this keeps the tips of the hits whole
+    this.master = G(this.on ? 1 : 0, lim); this.sfx = G(1.16, this.master); this.vox = G(.74, this.master); this.stand = G(.66, this.master); this.bedG = G(1, this.master); this.bedF = c.createBiquadFilter(); this.bedF.type = 'lowpass'; this.bedF.frequency.value = 19000; this.bedF.Q.value = .5; this.bedF.connect(this.bedG); this.crowd = G(.50, this.bedF); this.mus = G(this.music ? .47 : 0, this.bedF); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 19000; this.lp.Q.value = .4; this.duckG = G(1, this.lp); this.lp.connect(this.mus); this.load(); for (const n in this.raw) this.decode(n);
+  }
+  decode(n) { const b = this.raw[n]; if (!b || !this.ctx || this.buf[n]) return; this.raw[n] = null; const ok = q => { this.buf[n] = q; if (n[0] !== 'm') { const d = q.getChannelData(0), m = Math.min(d.length, q.sampleRate * .3 | 0); let i = 0; while (i < m && Math.abs(d[i]) < .35) i++; this.off[n] = i < m ? i / q.sampleRate - CLICK : 0; } this.loopsOn(n); }; let c = this.ctx; if (n === 'voice' || n === 'stand') try { c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, n === 'voice' ? 24000 : 32000); } catch (e) {} /* half the memory, same sound */ const copy = c === this.ctx ? null : b.slice(0), p = c.decodeAudioData(b, ok, () => { if (copy) this.ctx.decodeAudioData(copy, ok, () => {}); }); p?.catch?.(() => {}); }
+  setOn(v) { this.on = v; if (this.ctx) this.master.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .03); }
+  setMusic(v) { this.music = v; if (this.ctx) this.mus.gain.setTargetAtTime(v ? .47 : 0, this.ctx.currentTime, .05); }
+  ok() { return this.ctx && this.ctx.state === 'running'; }
+  // --- one-shots ---
+  has(f, k) { return this.buf[f] && this.ix?.[f]?.[k]; }
+  play(f, k, v = 1, o = {}) {
+    if (!this.ok()) return 0; const e = this.has(f, k); if (!e || this.live > 40 && !o.must) return 0; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + (o.at || 0), r = (o.rate || 1) * (o.fix ? 1 : this.rate < .8 ? .82 : 1); s.buffer = this.buf[f]; s.playbackRate.value = r; g.gain.value = v; let to = o.to || (f === 'sfx' ? this.sfx : f === 'voice' ? this.vox : this.stand); if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p).connect(to); } else g.connect(to); let n = s; if (o.lp) { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = o.lp; s.connect(b); n = b; } n.connect(g); s.start(t, Math.max(0, e[0] + this.off[f]), e[1]); this.live++; s.onended = () => { this.live--; }; return e[1] / r;
+  }
+  any(f, base, n, v, o) { let i = Math.random() * n | 0; if (n > 1 && i === this.last[base]) i = (i + 1) % n; this.last[base] = i; return this.play(f, base + i, v, o); }
+  s(k, v, o) { return this.play('sfx', k, v, o); }
+  duck(a, hold = .12, rel = .22) { if (!this.ok()) return; const g = this.bedG.gain, t = this.ctx.currentTime, back = this.deep(this.brD || 0); g.cancelScheduledValues(t); g.setTargetAtTime(Math.min(back, 1 - a), t, .007); g.setTargetAtTime(back, t + hold, rel); }
+  // The hall holds its breath: from the moment she leaves the floor until somebody's hand meets the ball, music and stands sink away behind a closing door. d: how deep, 0..1
+  deep(d) { return Math.pow(10, -1.15 * d); }
+  breath(d = 0, tc) {
+    if (!this.ok()) return; const t = this.ctx.currentTime, g = this.bedG.gain, f = this.bedF.frequency, was = this.brD || 0; d = clamp(d, 0, 1); if (!d && !was) return; this.brD = d; this.brT = d ? performance.now() + 2400 : 0;
+    g.cancelScheduledValues(t); f.cancelScheduledValues(t); g.setTargetAtTime(this.deep(d), t, tc ?? (d ? .06 : .20)); f.setTargetAtTime(d ? 19000 * Math.pow(420 / 19000, Math.min(1, d * 1.15)) : 19000, t, d ? .05 : .04);
+  }
+  // air drawn in through the teeth: the only thing to be heard up there
+  inhale(v = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; if (!this.nzL) { const b = this.nzL = c.createBuffer(1, c.sampleRate * .6 | 0, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nzL; b.type = 'bandpass'; b.Q.value = .9; b.frequency.setValueAtTime(1500, t); b.frequency.exponentialRampToValueAtTime(3400, t + .30); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.17 * v, t + .24); g.gain.exponentialRampToValueAtTime(.0006, t + .36); s.connect(b).connect(g).connect(this.sfx); s.start(t); s.stop(t + .40); }
+  // --- court ---
+  spike(p = .8, tier = 0, pan = 0) { const t = clamp(tier, 0, 2) | 0; this.any('sfx', `spike${t}_`, 3, .55 + .5 * p, { pan: pan * .6, rate: rnd(.97, 1.04), must: 1 }); if (tier > 1) this.s('boom', .42 + .2 * (tier - 1), { must: 1 }); this.duck([.72, .86, .94][t], .10 + .07 * t, .16 + .06 * t); }
+  bump(p = .5, pan = 0) { if (p > .68) { this.any('sfx', 'dig_', 3, .5 + .55 * p, { pan: pan * .6, rate: rnd(.97, 1.03) }); this.duck(.70, .10, .16); } else this.any('sfx', 'bump_', 4, .5 + .7 * p, { pan: pan * .6, rate: rnd(.96, 1.04) }); }
+  setT(pan = 0) { this.any('sfx', 'set_', 4, .85, { pan: pan * .6, rate: rnd(.96, 1.04) }); }
+  floor(p = .8, pan = 0) { this.any('sfx', 'floor_', 3, .35 + .75 * p, { pan: pan * .6, rate: rnd(.96, 1.03), must: 1 }); if (p > .5) this.duck(.92, .16, .20); }
+  bounce(p, pan = 0) { this.any('sfx', 'bounce_', 3, .9 * p, { pan: pan * .6, rate: rnd(.95, 1.08) }); }
+  block(p = 1, pan = 0) { if (p >= 1) { this.s('stuff', 1, { pan: pan * .5, must: 1 }); this.duck(.94, .24, .24); } else { this.any('sfx', 'block_', 3, .9, { pan: pan * .5 }); this.duck(.72, .10, .16); } }
+  net(pan = 0) { this.any('sfx', 'net_', 2, .9, { pan: pan * .6 }); }
+  squeak(p = 1, pan = 0) { const t = performance.now(); if (t - (this.sq || 0) < 170) return; this.sq = t; this.any('sfx', 'squeak_', 8, rnd(.45, 1) * p, { pan: pan * .7, rate: rnd(.88, 1.16) }); }
+  stepS(p = .5, pan = 0) { this.any('sfx', 'step_', 4, p * rnd(.8, 1.1), { pan: pan * .7, rate: rnd(.92, 1.1) }); }
+  jump(pan = 0) { this.any('sfx', 'jump_', 2, .85, { pan: pan * .6, rate: rnd(.96, 1.05) }); }
+  land(p = .7, pan = 0) { this.any('sfx', 'land_', 2, p, { pan: pan * .6, rate: rnd(.95, 1.06) }); }
+  dive(pan = 0) { this.s('dive', .9, { pan: pan * .6 }); }
+  clap(pan = 0) { if (this.has('sfx', 'clap_0')) this.any('sfx', 'clap_', 2, 1, { pan: pan * .5, rate: rnd(.96, 1.05) }); else this.any('sfx', 'set_', 4, 1, { pan: pan * .5, rate: 1.35 }); }
+  whoosh(p = .5, up = false) { this.s(up ? 'whoosh_2' : p > .5 ? 'whoosh_1' : 'whoosh_0', .4 + .8 * p, { fix: 1 }); }
+  swish(p = .6, pan = 0) { this.any('sfx', 'swish_', 2, p, { pan: pan * .6, rate: rnd(.92, 1.1) }); }
+  slow() { this.s('slowin', .85, { fix: 1 }); } slowEnd() { this.s('slowout', .8, { fix: 1 }); }
+  charge() { this.s('charge', .95, { fix: 1, must: 1 }); } boom(v = 1) { this.s('boom', v, { fix: 1, must: 1 }); this.duck(.6, .35, .4); } riser(v = .8) { this.s('riser', v, { fix: 1 }); }
+  heart(v = 1) { this.s('heart', v, { fix: 1, must: 1 }); }
+  // a camera: the mirror goes up, the mirror comes down
+  shutter() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; if (!this.nz) { const b = this.nz = c.createBuffer(1, Math.floor(c.sampleRate * .06), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / d.length * 7); } for (const [at, f, v] of [[0, 3400, .55], [.062, 2300, .42], [.085, 5200, .25]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nz; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 1.1; g.gain.value = v; s.connect(b).connect(g).connect(this.sfx); s.start(t + at); } }
+  // the signature moments: a wall that rises, a brush stamp, the soul spike, somebody faster than the eye
+  big(k, v = 1, o = {}) { return this.play('drama', k, v, { to: this.sfx, fix: 1, must: 1, ...o }); }
+  wall(v = 1) { if (!this.big('wall_' + (v >= 1 ? 0 : 1), .75 * v)) this.boom(.5 * v); this.duck(.55, .5, .6); }
+  stamp(n) { if (!this.big('stamp_' + clamp(n, 1, 4), n === 4 ? .95 : .7)) this.chain(n); } soul() { if (!this.big('soul', 1)) this.boom(1); this.duck(.8, .5, .7); } zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
+  hush(on) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const [q, v] of [[this.stand.gain, .66], [this.crowd.gain, .50]]) { q.cancelScheduledValues(t); q.setTargetAtTime(on ? .06 : v, t, on ? .10 : .02); } this.quietT = on ? performance.now() + 2600 : 0; } // the hall holds its breath
+  tick(g) { const k = { p: 'perfect', g: 'good', o: 'okay', b: 'bad' }[g]; if (k) this.s(k, .8, { fix: 1 }); }
+  chain(n) { this.s('chain_' + clamp(n, 1, 3), .85, { fix: 1, at: .05 }); }
+  // the count before a touch: two knocks on the beat of the music; the third one is the player's own
+  tok(n, at = 0, v = 1) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime + Math.max(0, at), f = n > 1 ? 330 : 440;
+    for (const [m, a, d, k] of [[1, .52, .075, 'triangle'], [2.76, .24, .030, 'sine'], [5.4, .08, .012, 'square']]) { const o = c.createOscillator(), g = c.createGain(); o.type = k; o.frequency.setValueAtTime(f * m * 1.4, t); o.frequency.exponentialRampToValueAtTime(f * m, t + .028); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(a * v, t + .002); g.gain.exponentialRampToValueAtTime(.0008, t + d + .05); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + d + .07); }
+  }
+  tap() { this.s('tap', .9, { fix: 1 }); } go() { this.s('go', .95, { fix: 1 }); } card(v = .8) { this.s('card', v, { fix: 1 }); }
+  whistle(long) { this.s(long ? 'whistle_l' : 'whistle_s', .62, { fix: 1, pan: .25, must: 1 }); } whistleEnd() { this.s('whistle_e', .7, { fix: 1, pan: .25, must: 1 }); }
+  // --- voices ---
+  // Every player has a voice of her own, and each line was acted for one kind of moment: kind_player_number.
+  lines(k, who) { const C = this.lc = this.lc || {}, q = who ? `${k}_${who}_` : k + '_'; if (!C[q] && this.ix?.voice) C[q] = Object.keys(this.ix.voice).filter(n => n.startsWith(q)); return C[q] || []; }
+  // p: the player; team-mates never talk over each other unless it must be heard
+  speak(k, p, o = {}) {
+    const t = performance.now(), w = p.team ? 'b' : 'a'; if (!this.ok() || (o.p != null && Math.random() > o.p) || t + (o.at || 0) * 1000 < (this.busy[w] || 0) && !o.must) return 0; let L; if (p.team) { const m = 'r' + (1 + [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0) % 4); L = this.lines('r' + k, m); if (!L.length) L = this.lines('r' + k); } else { L = this.lines(k, p.key); if (!L.length && o.any) L = this.lines(k); }
+    if (!L.length) return 0; let n = o.n != null ? L.find(q => q.endsWith('_' + o.n)) : null; if (!n) { const S = this.saidL = this.saidL || {}, F = L.filter(q => q !== S[k + p.key]); n = (F.length ? F : L)[Math.random() * (F.length || L.length) | 0]; S[k + p.key] = n; }
+    const d = this.play('voice', n, (o.v || 1) * (p.team ? .46 : .92), { pan: (o.pan || 0) * .6, fix: 1, at: o.at, lp: p.team ? 9000 : 0, must: o.must }); if (d) this.onLip?.(p, this.lip(n), o.at || 0); if (d) this.busy[w] = Math.max(this.busy[w] || 0, t + (o.at || 0) * 1000 + Math.min(d, 1.1) * 1000 + 60); return d;
+  }
+  // the scorer's own words; the rivals' stars are close enough to be heard clearly
+  line(key, i, team) { if (!this.ok()) return 0; const n = `ln_${key}_${i}`, d = this.play('voice', n, team ? .74 : 1, { fix: 1, must: 1 }); if (d) { this.busy[team ? 'b' : 'a'] = performance.now() + d * 1000 + 60; this.onLip?.(key, this.lip(n), 0); } return d; }
+  // what the mouth does during a line: a vowel and a loudness every 60 ms
+  lip(n) { const t = this.ix?.lip?.[n], C = this.lipC = this.lipC || {}; if (!t) return null; return C[n] = C[n] || (t.match(/../g) || []).map(q => [q[0], +q[1] / 9]); }
+  // shouts from the bench: go, good, bad
+  coach(kind, who, o = {}) { const t = performance.now(); if (!this.ok() || t < (this.busy.c || 0)) return null; const L = this.lines('coach' + kind, who); if (!L.length) return null; const S = this.saidL = this.saidL || {}, F = L.filter(q => q !== S[kind + who]), n = (F.length ? F : L)[Math.random() * (F.length || L.length) | 0]; S[kind + who] = n; const d = this.play('voice', n, o.v || .55, { pan: o.pan ?? -.45, fix: 1, at: o.at, lp: 9000 }); if (!d) return null; this.busy.c = t + ((o.at || 0) + d) * 1000 + 900; return { d, lip: this.lip(n) }; }
+  pa(k, at = 0) { const c = this.ctx; if (!this.ok()) return; const t = Math.max(c.currentTime + at, this.paT || 0), e = this.has('voice', 'pa_' + k); if (!e || t - c.currentTime > 4) return; this.play('voice', 'pa_' + k, .72, { at: t - c.currentTime, fix: 1, must: 1 }); this.paT = t + e[1] * .8; }
+  // --- stands ---
+  roar(p = 1, o = {}) { const k = p > 1.2 ? 'cheer_long' : p > .7 ? 'cheer_big' : 'cheer_mid'; this.play('stand', k, clamp(.45 + .5 * p, 0, 1) * (o.v || 1), { rate: rnd(.96, 1.04), fix: 1, must: 1, at: o.at }); if (p > .7) this.play('stand', 'applause', .6 * (o.v || 1), { at: .7, fix: 1, rate: rnd(.95, 1.05) }); this.pull = Math.max(this.pull, p); }
+  sigh(v = .7) { this.play('stand', 'aww', v, { fix: 1, rate: rnd(.96, 1.04) }); } ooh(v = .7) { this.play('stand', 'ooh', v, { fix: 1, rate: rnd(.96, 1.05) }); } gasp(v = .6) { this.play('stand', 'gasp', v, { fix: 1, rate: rnd(.96, 1.05) }); }
+  // --- music and loops that run all the time, in step; only their volumes change ---
+  loopsOn(n) { if (!this.ix) return; if (n === 'stand') for (const k of ['murmur', 'excite', 'ch_gale', 'ch_iron', 'ch_bolt', 'ch_crown']) this.loop(k, 'stand', this.ix.stand[k], k[0] === 'c' ? 1 : 0); if (n === 'm_title') this.loop(n, n, this.ix[n], 1); if (['m_base', 'm_band', 'm_lead'].includes(n)) { if (this.buf.m_base && this.buf.m_band && this.buf.m_lead) for (const k of ['m_base', 'm_band', 'm_lead']) this.loop(k, k, this.ix[k], 1); } }
+  loop(k, f, e, synced) {
+    if (this.loops[k] || !e) return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[f]; s.loop = true; const o = Math.max(0, e[0] + (f[0] === 'm' ? this.off.stand ?? this.off.sfx ?? 0 : this.off[f])); s.loopStart = o; s.loopEnd = o + e[1]; g.gain.value = 0; s.connect(g).connect(f[0] === 'm' ? this.duckG : this.crowd); if (synced) { if (!this.t0) { this.t0 = c.currentTime + .08; this.pos = -.08; this.lastC = c.currentTime; } const at = c.currentTime + .06, ph = (((this.pos + (at - this.lastC) * this.rate) % e[1]) + e[1]) % e[1]; s.playbackRate.value = this.rate; s.start(at, o + ph); } else s.start(c.currentTime, o + Math.random() * e[1]); this.loops[k] = { s, g, synced, v: 0 };
+  }
+  vol(k, v, tc = .18) { const l = this.loops[k]; if (!l || Math.abs(l.v - v) < .004) return; l.v = v; l.g.gain.setTargetAtTime(v, this.ctx.currentTime, tc); }
+  sync() { const t = this.ctx.currentTime; if (this.lastC == null) this.lastC = t; const d = Math.max(0, t - this.lastC), R = this.rate, k = this.tc || .07, e = Math.exp(-d / k); this.ra = this.ra ?? R; this.pos += R * d + (this.ra - R) * k * (1 - e); this.ra = R + (this.ra - R) * e; this.lastC = t; }
+  lag() { return this.ctx ? clamp(this.ctx.outputLatency || this.ctx.baseLatency || .02, 0, .16) : 0; }
+  // seconds until the next beat is heard, plus the moment a thumb that moves with it needs to reach the glass; null when nothing is playing
+  toBeat() { if (!this.ok() || !this.loops.m_base) return null; this.sync(); const B = 60 / BPM, lag = this.lag() + .03, d = (lag - this.pos) % B; return d < 0 ? d + B : d; }
+  tempo(r, tc = .07) { if (this.rate === r) return; this.sync(); this.rate = r; this.tc = tc; const t = this.ctx.currentTime; for (const k in this.loops) { const l = this.loops[k]; if (l.synced) l.s.playbackRate.setTargetAtTime(r, t, tc); } }
+  update(dt, m = {}) { // m: scene (title, intro, wait, toss, rally, point, over), heat 0..1, slow (muffled), drag (the tape itself runs slow: replays only, never while somebody has to press on the beat), streak (+us / -them), last (match point)
+    if (this.quietT && performance.now() > this.quietT) this.hush(0); if (this.brT && performance.now() > this.brT) this.breath(0);
+    if (!this.ok()) return; const c = this.ctx; this.sync(); this.pull = Math.max(0, this.pull - dt * .35); const S = m.scene || 'title', h = m.heat || 0, k = m.last ? 1 : 0;
+    this.tempo(m.drag ? .56 : 1, .07); if (!!m.slow !== !!this.wasSlow) { this.wasSlow = !!m.slow; this.lp.frequency.setTargetAtTime(m.slow ? 900 : 19000, c.currentTime, m.slow ? .05 : .06); }
+    const V = { title: [.95, 0, 0, 0], intro: [0, .95, .75, .0], wait: [0, .85, k * .45, 0], toss: [0, .24, 0, 0], rally: [0, .58 + .30 * h, .46 + .36 * h, clamp(h * 1.15 - .12 + k * .30, 0, .86)], point: [0, .9, .72, .55], over: [0, 0, 0, 0] }[S] || [0, 0, 0, 0], tc = S === 'toss' ? .10 : S === 'over' ? .25 : S === 'rally' ? .06 : .30;
+    this.vol('m_title', V[0], .3); this.vol('m_base', V[1], tc); this.vol('m_band', V[2], tc); this.vol('m_lead', V[3], S === 'rally' ? .15 : tc);
+    const demo = S === 'title', st = m.streak || 0, chant = S === 'wait' || S === 'rally' && h > .30 || S === 'intro'; this.vol('murmur', demo ? .30 : S === 'toss' ? .20 : S === 'rally' ? .24 + .14 * h : .55, .3); this.vol('excite', demo ? 0 : clamp(h * .55 + this.pull * .5 + (k ? .12 : 0), 0, .8) * (S === 'toss' ? .2 : 1), .22);
+    for (const id of ['gale', 'iron', 'bolt', 'crown']) { const us = id === 'gale', mine = us ? st >= 0 : st < 0; this.vol('ch_' + id, chant && mine && (us || id === this.away) ? ((us ? .62 : .46) + k * .12) * (S === 'rally' ? .45 + .35 * h : 1) : 0, .25); }
+  }
+  // the next eighth note, so that stings land on the beat
+  beatIn(div = .5) { this.sync(); const u = 60 / BPM * div, p = this.pos; return (Math.ceil(p / u) * u - p) / this.rate; }
+  point(us) { if (!this.ok()) return; this.play('stand', us ? 'j_pt_us' : 'j_pt_them', us ? .80 : .62, { at: this.loops.m_base ? this.beatIn() : 0, fix: 1, must: 1, to: this.mus }); this.duck(.5, .5, .5); }
+  fanfare(win) { if (!this.ok()) return; this.play('stand', win ? 'j_win' : 'j_lose', win ? 1 : .9, { fix: 1, must: 1, to: this.mus, at: .05 }); if (win) this.roar(1.4, { v: .8, at: .2 }); }
+}

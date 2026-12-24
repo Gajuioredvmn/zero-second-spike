@@ -1,0 +1,3 @@
+// node grow.mjs outdir style...  : grows hair exactly as the game does and writes plain arrays for the shadow tool
+import fs from 'fs'; import { grow } from '../../game/js/locks.js'; const [out, ...names] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
+for (const n of names) { const t = performance.now(), m = grow(JSON.parse(fs.readFileSync(new URL('../../game/assets/hair_' + n + '.json', import.meta.url)))); fs.writeFileSync(`${out}/${n}.p`, Buffer.from(m.p.buffer)); fs.writeFileSync(`${out}/${n}.i`, Buffer.from(Uint32Array.from(m.ix).buffer)); fs.writeFileSync(`${out}/${n}.x`, Buffer.from(m.x.buffer)); console.log(n, 'verts', m.h.nv, 'tris', m.h.nt, 'low', m.h.nl, (performance.now() - t).toFixed(0) + ' ms'); }

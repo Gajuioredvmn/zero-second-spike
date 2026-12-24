@@ -1,0 +1,1 @@
+cd /home/claude/volley; rm -f /tmp/hand/v_*.png; timeout 115 node dev/lab/fig.mjs /tmp/hand/gest.js 2>&1 | grep -v -E "agent|accounts|llow|README|If a host|Use the" | head -12; python3 /tmp/hand/sheet.py ${1:-/tmp/hand/g.jpg} ${2:-6}

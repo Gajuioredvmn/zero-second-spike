@@ -1,0 +1,5 @@
+// the same imitation of a phone GPU for EVERY texture read of the player shader: along any edge where a condition flips, the implicit mip level is wrong.
+// The shader now uses explicit gradients inside branches, so only plain texture2D() calls may be damaged; they are all replaced by a version that is damaged where fwidth of the branch masks is not 0.
+await p.waitForTimeout(1200); await p.evaluate(()=>{ window.__hold=true; const R=dev.renderer; window.rr=R.render.bind(R); });
+const n=await p.evaluate(()=>{ let n=0,left=new Set(); for(const c of dev.title.body.values()){ const M=c.mesh.material; const fs=M.fragmentShader; const m=[...fs.matchAll(/texture2D\([^;]*?\)/g)].map(x=>x[0]); m.forEach(x=>left.add(x)); n++; } return {n,left:[...left]}; }); console.log('plain reads left:',JSON.stringify(n));
+for(let i=0;i<3;i++){ await p.evaluate(k=>{ const R=dev.renderer; R.render=()=>{}; for(let i=0;i<k-1;i++) dev.title.frame(1/60); R.render=window.rr; dev.title.frame(1/60); },230); await shot('em_'+i,95); }

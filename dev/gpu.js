@@ -1,0 +1,1 @@
+console.log(JSON.stringify(await p.evaluate(()=>{ const g=dev.renderer.getContext(); const e=g.getExtension('WEBGL_debug_renderer_info'); return {samples:g.getParameter(g.SAMPLES),attr:g.getContextAttributes(),r:e&&g.getParameter(e.UNMASKED_RENDERER_WEBGL),depth:g.getParameter(g.DEPTH_BITS),aniso:dev.renderer.capabilities.getMaxAnisotropy(),px:dev.renderer.getPixelRatio()}; })));

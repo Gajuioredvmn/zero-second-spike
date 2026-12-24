@@ -1,0 +1,27 @@
+// Slow-motion replay: every frame of a rally is remembered (bone matrices and the ball),
+// so the winning hit can be shown again from cameras that were never there.
+import * as THREE from './vendor/three.module.min.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const STEP = 1 / 75, SPAN = 2.2;
+
+export class Replay {
+  constructor(chars) { this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
+  record(t, ball) {
+    if (this.on || t - this.last < STEP) return; this.last = t; const o = this.pool.pop() || { B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V()) }; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz; this.ch.forEach((c, i) => { o.B[i].set(c.B); o.p[i].copy(c.wp[3]); }); this.f.push(o); while (this.f.length && t - this.f[0].t > SPAN) this.pool.push(this.f.shift());
+  }
+  clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; }
+  // star: the player to follow, tc: moment of contact
+  start(star, tc, kind, dir) { if (this.f.length < 12 || tc - this.f[0].t < .12) return false; this.on = true; this.star = this.keys.indexOf(star); this.sp = star; this.tc = tc; this.kind = kind; this.t = Math.max(this.f[0].t + .01, tc - .40); this.end = Math.min(this.f[this.f.length - 1].t, tc + (kind === 'stuff' ? .42 : .46)); this.rt = 0; this.dir = dir || 1; this.hit = false; this.shot = kind === 'stuff' ? 2 : 0; this.cut = true; return true; }
+  sample(t) { const F = this.f; let i = 0; while (i < F.length - 2 && F[i + 1].t < t) i++; const a = F[i], b = F[i + 1] || a, u = clamp((t - a.t) / Math.max(1e-5, b.t - a.t), 0, 1); return [a, b, u]; }
+  update(dt, cam, ballOut) { // returns false when finished
+    this.rt += dt; const near = Math.abs(this.t - this.tc), sp = this.t < this.tc ? lerp(.16, .55, ss(.02, .30, near)) : lerp(.16, .85, ss(.02, .16, near)); this.t += dt * sp; if (this.t >= this.end) { this.on = false; return false; }
+    const [a, b, u] = this.sample(this.t); this.ch.forEach((c, i) => { const A = a.B[i], B = b.B[i], o = c.B; for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u; }); ballOut.x = lerp(a.x, b.x, u); ballOut.y = lerp(a.y, b.y, u); ballOut.z = lerp(a.z, b.z, u); ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
+    const p = V().lerpVectors(a.p[this.star], b.p[this.star], u), s = this.sp.s, D = this.dir; let P = V(), L = V(), fov = 40; const after = this.t - this.tc;
+    if (this.kind === 'stuff') { const q = this.rt; P.set(p.x + D * 3.0, 2.95 - q * .12, -s * 1.5); L.set(p.x, 2.35, 0); fov = 38; }
+    else if (after < .035) { // from above the net, face to face with the hitter, drifting past her
+      const q = this.rt; P.set(p.x + D * (1.25 - q * .26), Math.max(2.72, p.y + .30) + q * .07, s * Math.max(p.z * s - 2.5, -.95)); L.copy(p); L.y += .10; fov = 41; this.ph = 0; }
+    else { if (this.ph === 0) { this.cut = true; this.ph = 1; } const bx = ballOut; P.set(bx.x * .8 + D * 1.1, Math.max(.5, bx.y + .25), bx.z + s * 2.3); L.set(bx.x, bx.y - .05, bx.z - s * 1.5); fov = 58; }
+    if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(D * -.09, 1, 0); cam.lookAt(this.L); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const h = !this.hit && this.t >= this.tc; if (h) this.hit = true; this.justHit = h; return true;
+  }
+}

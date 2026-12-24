@@ -1,0 +1,2 @@
+import fs from 'fs'; globalThis.fetch=async u=>({json:async()=>JSON.parse(fs.readFileSync('game/'+u,'utf8'))}); const {loadMotion,CLIP,sample,newPose}=await import('../game/js/motion.js'); await loadMotion('assets/');
+for(const k in CLIP){ const c=CLIP[k], P=newPose(), o=[]; for(let i=0;i<=8;i++){ sample(c,c.dur*i/8.001,P); const [x,y,z,w]=P.q; const fx=2*(x*z+w*y), fz=1-2*(x*x+y*y); o.push(Math.round(Math.atan2(fx,fz)*57.3)); } console.log(k.padEnd(9),c.dur.toFixed(2),c.loop?'loop':'','hip yaw',o.join(' ')); }

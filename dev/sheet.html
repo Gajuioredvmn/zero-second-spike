@@ -1,0 +1,12 @@
+<!doctype html><html><body style="margin:0;background:#cfd6dc">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q=new URLSearchParams(location.search), names=q.get('n').split(','), W=1600, H=+q.get('h')||900, cols=+q.get('c')||8, rows=Math.ceil(names.length*2/cols), face=q.get('mode')==='face';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); document.body.appendChild(r.domElement); r.autoClear=false; r.setScissorTest(true);
+const w=W/cols,h=H/rows; let i=0;
+for(const n of names){ const s=new THREE.Scene(); s.background=new THREE.Color(0xcfd6dc); s.add(new THREE.HemisphereLight(0xffffff,0xb0a8a0,2.4)); const d=new THREE.DirectionalLight(0xffffff,1.6); d.position.set(2,4,5); s.add(d);
+ const g=await new GLTFLoader().loadAsync('/meshy/'+n+'_rig.glb'); s.add(g.scene); g.scene.updateMatrixWorld(true); g.scene.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
+ for(const a of (face?[12,150]:[20,160])){ const c=i%cols, rw=Math.floor(i/cols); i++; const cam=new THREE.PerspectiveCamera(face?15:20,w/h,.01,100), R=face?1.9:5.4, ty=face?1.55:.9; cam.position.set(Math.sin(a*Math.PI/180)*R,ty,Math.cos(a*Math.PI/180)*R); cam.lookAt(0,ty,0); r.setViewport(c*w,H-(rw+1)*h,w,h); r.setScissor(c*w,H-(rw+1)*h,w,h); r.clear(); r.render(s,cam);} }
+window.done=1;
+</script></body></html>
