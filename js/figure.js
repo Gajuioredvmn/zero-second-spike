@@ -84,12 +84,26 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
   if(part<8.5) return uH[3]; return uS[1];
 }
 `;
+// Fitted jersey in bind space. Keep the original print coordinates and bend the
+// normals by the same depth gradient for both lighting and the ink outline.
+const FIT = /* glsl */`
+uniform vec2 uFit; // added front depth and height of the fullest section, metres
+void fitJersey(inout vec3 p,inout vec3 n){
+  if(uFit.x<=0. || aX.x!=1. || position.z<=.015) return;
+  float x=position.x/.156, y=(position.y-uFit.y)/.137;
+  float a=max(0.,1.-x*x*x*x), b=max(0.,1.-y*y);
+  float d=uFit.x*smoothstep(.015,.065,position.z);
+  p.z+=d*a*a*b*b;
+  n=normalize(n+n.z*d*vec3(8.*x*x*x*a*b*b/.156,4.*y*b*a*a/.137,0.));
+}
+`;
 const VERT = /* glsl */`
 ${SKIN}
+${FIT}
 ${SMEAR}
 attribute vec4 aJ2,aW2; vec3 skinS(vec3 n){ vec3 r=vec3(0.); for(int k=0;k<4;k++){ float w=aW2[k]; if(w<.002) continue; int i=int(aJ2[k]+.5)*3; r+=w*vec3(dot(uB[i].xyz,n),dot(uB[i+1].xyz,n),dot(uB[i+2].xyz,n)); } return normalize(r); }
 uniform float uBuild; varying vec3 vN, vW, vBind, vN0, vT; varying float vDye; varying vec2 vUv; varying vec4 vX;
-void main(){ vec3 n0=aN.xyz/127.; vN0=n0; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position, nf=n0; if(!hair) fing(pf,nf); vec3 p=skinP(hair?tuft(position):pf+nf*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.)); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; vT=hair?skinN(aT.xyz/127.):vec3(0.); vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.); }`;
+void main(){ vec3 n0=aN.xyz/127.; vN0=n0; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position, nf=n0; if(!hair){ fing(pf,nf); pf+=nf*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.); fitJersey(pf,nf); } vec3 p=skinP(hair?tuft(position):pf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; vT=hair?skinN(aT.xyz/127.):vec3(0.); vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.); }`;
 const FRAG = /* glsl */`
 precision highp float;
 uniform vec3 uLight, uRim, uInkCol, uGlowCol, uUp, uFwd; uniform float uInk, uDim, uGlow, uFlash, uLit, uFade; uniform vec4 uHead;
@@ -121,9 +135,10 @@ void main(){
 // contour: the same shape turned inside out and grown by a hair; its colour comes from what it surrounds
 const OVERT = /* glsl */`
 ${SKIN}
+${FIT}
 ${SMEAR}
 uniform vec2 uRes; uniform float uDpr, uWide, uBuild; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
-void main(){ vec3 n0=aN.xyz/127.; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position, nf=n0; if(!hair) fing(pf,nf); vec3 p=skinP(hair?tuft(position):pf+nf*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.)), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy/q.w-c.xy/c.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
+void main(){ vec3 n0=aN.xyz/127.; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position, nf=n0; if(!hair){ fing(pf,nf); pf+=nf*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.); fitJersey(pf,nf); } vec3 p=skinP(hair?tuft(position):pf), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy/q.w-c.xy/c.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
   float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr); px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/c.w*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=!hair&&aX.y<.5||aX.x>6.5&&aX.x<7.5&&aX.w<.5?vec4(2.,2.,2.,1.):g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
@@ -236,7 +251,10 @@ export class Character {
     this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .24 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
-    this.u = { ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.depth = this.wide ? 0 : look.chestDepth || 0;
+    this.fit = new THREE.Vector2(this.depth, 1.26 - .32 * this.depth);
+    this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
+    this.u = { uFit: { value: this.fit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.body = mesh(model.torso || model.geo, mat(VERT, FRAG, this.u), 3); this.hair = mesh(model.hair || model.geo, mat(VERT, FRAG, this.u, { stencilWrite: true, stencilRef: 64, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }), 3.1); this.hair.visible = !!model.hair; this.skin = mesh(this.face.geo, mat(FVERT, FFRAG, this.fu, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 3.2);
@@ -262,7 +280,7 @@ export class Character {
   // the upper arm around the shoulder, the forearm around the elbow, just far enough to touch.
   outOf(p, r, o) { // how far a point of the arm, r thick, has to move to be outside of trunk and thighs
     const s = this.scale; o.set(0, 0, 0); let b = 2; for (let i = 0; i < 2; i++) { t4.copy(p).sub(this.wp[b]).applyQuaternion(qc.copy(this.wq[b]).invert()).divideScalar(s).add(this.bind[b]); const n = t4.y > 1.33 ? 3 : t4.y > 1.19 ? 2 : t4.y > 1.02 ? 1 : 0; if (n === b) break; b = n; }
-    const y = t4.y; if (y > .80 && y < 1.455) { const w = this.wide || 0, A = trunkAt(y, 1) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
+    const y = t4.y; if (y > .80 && y < 1.455) { const w = this.wide || 0, A = trunkAt(y, 1) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
       if (q < 1) { let gx = Math.sign(x) * u ** (pw - 1) / A, gz = Math.sign(z) * v ** (pw - 1) / B; const g = Math.hypot(gx, gz), far = .10 - .065 * clampN((y - 1.38) / .05, 0, 1), d = q > .05 ? Math.min((1 - q) * q ** (pw - 1) / g, far) : far; /* near the neck nobody is pushed far */ if (q > .05) { gx /= g; gz /= g; } else { gx = x < 0 ? -1 : 1; gz = 0; } const f = d * s * (1 - clampN((y - 1.425) / .03, 0, 1)) * clampN((y - .80) / .06, 0, 1); o.set(gx * f, 0, gz * f).applyQuaternion(this.wq[b]); } }
     for (const a of [20, 24]) { const P = this.wp[a], E = this.wp[a + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = (.090 - .036 * u + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
     return o.lengthSq() > 1e-8;
@@ -378,7 +396,34 @@ export class Character {
   }
   // Hair and jersey hem follow with their own inertia. A ponytail has weight: it hangs, it rides along with most of the head's travel, is late for the rest, and comes to
   // rest by itself. Every joint has a bending limit, so hair swings but never folds or tears.
+  jerseyDepth(y) {
+    const h = (y - this.fit.y) / .137;
+    return Math.abs(h) < 1 ? this.fit.x * (1 - h * h) ** 2 : 0;
+  }
+  updateFit(dt) {
+    if (!this.depth) return;
+    // A supported, damped spring driven by vertical chest acceleration.
+    // Project world down into the torso as the player leans forward.
+    const y = this.wp[2].y / this.scale, q = this.wq[2];
+    const up = 1 - 2 * (q.x * q.x + q.z * q.z), front = 2 * (q.y * q.z - q.w * q.x);
+    if (this.fitY === null || dt > .1 || Math.abs(y - this.fitY) > .25) {
+      this.fitSpeed = this.fitOffset = this.fitRate = 0;
+    } else if (dt > .0001) {
+      const speed = (y - this.fitY) / dt;
+      const target = clampN(this.fitSpeed - speed, -.65, .50) / (9.81 * dt);
+      this.fitSpeed = speed;
+      const steps = Math.ceil(dt * 120), h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        this.fitRate += ((target - this.fitOffset) * 900 - 40 * this.fitRate) * h;
+        this.fitOffset += this.fitRate * h;
+      }
+    }
+    this.fitY = y;
+    const load = clampN(1 - this.fitOffset, -.45, 2.8);
+    this.fit.set(this.depth * (1 - .07 * front * load), 1.26 - .32 * this.depth * up * load);
+  }
   sway(dt, wind) {
+    this.updateFit(dt);
     this.dtc = dt; this.clearArms();
     const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .05), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
     for (const c of this.chains) {

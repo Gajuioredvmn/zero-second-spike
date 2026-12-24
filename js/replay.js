@@ -8,7 +8,7 @@ const STEP = 1 / 75, SPAN = 2.2;
 export class Replay {
   constructor(chars) { this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
   record(t, ball) {
-    if (this.on || t - this.last < STEP) return; this.last = t; const o = this.pool.pop() || { B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V()) }; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz; this.ch.forEach((c, i) => { o.B[i].set(c.B); o.p[i].copy(c.wp[3]); }); this.f.push(o); while (this.f.length && t - this.f[0].t > SPAN) this.pool.push(this.f.shift());
+    if (this.on || t - this.last < STEP) return; this.last = t; const o = this.pool.pop() || { fit: this.ch.map(c => c.fit.clone()), B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V()) }; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz; this.ch.forEach((c, i) => { o.fit[i].copy(c.fit); o.B[i].set(c.B); o.p[i].copy(c.wp[3]); }); this.f.push(o); while (this.f.length && t - this.f[0].t > SPAN) this.pool.push(this.f.shift());
   }
   clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; }
   // star: the player to follow, tc: moment of contact
@@ -16,7 +16,7 @@ export class Replay {
   sample(t) { const F = this.f; let i = 0; while (i < F.length - 2 && F[i + 1].t < t) i++; const a = F[i], b = F[i + 1] || a, u = clamp((t - a.t) / Math.max(1e-5, b.t - a.t), 0, 1); return [a, b, u]; }
   update(dt, cam, ballOut) { // returns false when finished
     this.rt += dt; const near = Math.abs(this.t - this.tc), sp = this.t < this.tc ? lerp(.16, .55, ss(.02, .30, near)) : lerp(.16, .85, ss(.02, .16, near)); this.t += dt * sp; if (this.t >= this.end) { this.on = false; return false; }
-    const [a, b, u] = this.sample(this.t); this.ch.forEach((c, i) => { const A = a.B[i], B = b.B[i], o = c.B; for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u; }); ballOut.x = lerp(a.x, b.x, u); ballOut.y = lerp(a.y, b.y, u); ballOut.z = lerp(a.z, b.z, u); ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
+    const [a, b, u] = this.sample(this.t); this.ch.forEach((c, i) => { c.fit.lerpVectors(a.fit[i], b.fit[i], u); const A = a.B[i], B = b.B[i], o = c.B; for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u; }); ballOut.x = lerp(a.x, b.x, u); ballOut.y = lerp(a.y, b.y, u); ballOut.z = lerp(a.z, b.z, u); ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
     const p = V().lerpVectors(a.p[this.star], b.p[this.star], u), s = this.sp.s, D = this.dir; let P = V(), L = V(), fov = 40; const after = this.t - this.tc;
     if (this.kind === 'stuff') { const q = this.rt; P.set(p.x + D * 3.0, 2.95 - q * .12, -s * 1.5); L.set(p.x, 2.35, 0); fov = 38; }
     else if (after < .035) { // from above the net, face to face with the hitter, drifting past her
