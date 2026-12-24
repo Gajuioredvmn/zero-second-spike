@@ -171,7 +171,7 @@
 | 前臂互穿或穿過上臂（超過 4 公釐） | `node dev/rigcheck.mjs armcross` | 0 張 |
 | 手指對頭、腿、另一隻手臂（超過 5–10 公釐）或另一隻手（超過 3–4 公釐） | `node dev/rigcheck.mjs fingercheck` | 0 張 |
 
-31 位球員的 124 組拍貼演出逐格重測後，上述三項超過門檻的卡片各為 0 張。球衣檢查有 18,903 格進入網格測距。可執行下列指令重測。省略 CARDS 會跑全部卡片。flips 記錄手腕與肘部轉向，需對照前後幀判斷是否抖動。
+31 位球員的 124 組拍貼演出逐格重測後，上述三項超過門檻的卡片各為 0 張。球衣檢查有 18,650 格進入網格測距。可執行下列指令重測。省略 CARDS 會跑全部卡片。flips 記錄手腕與肘部轉向，需對照前後幀判斷是否抖動。
 
 ```sh
 export CARDS=$(node --input-type=module -e "import {OWN} from './js/own.js'; console.log(Object.keys(OWN).filter(k=>OWN[k].portrait).join(','))")
@@ -304,3 +304,18 @@ unset CARDS
 | `KIND=hit node dev/play.mjs dev/extra/nopics.js 412 915` | 沒按到時的畫面（`recv`、`set`、`jump`、`hit`、`serve`），圖在 `/tmp/np_*.jpg` | 用眼睛看 |
 
 `tools/v3/jersey-study.blend` 是 4 號球衣的 Blender 4.3 試衣檔，含 Neutral 和 Forward drape 兩個形態鍵，使用簡化色塊。遊戲共用的網格變形與色彩由 `js/figure.js` 計算，編輯試衣檔不會自動更新遊戲。
+
+### 球員比例與方小雨樣板
+
+`tools/v3/quick-athlete.blend` 含球衣、內襯、軀幹試衣面、頭髮和 40 骨的編輯用骨架。遊戲沿用角色原有的表情、手指及動作系統，動態計算扭轉與中間關節。試衣面只用於 Blender，遊戲省略球衣遮住的軀幹表面。臉部貼圖、隊色、布料動態以遊戲顯示為準。
+
+修改 `tools/v3/athlete.py` 後在專案根目錄執行以下指令，會重建試衣檔和 `assets/athlete.json`。若手掌拓撲或共用網格的頂點順序變更，也要重新產生。請先另存 Blender 手動編輯的版本。
+
+```sh
+node tools/v3/athlete.mjs > /tmp/athlete.json
+blender -b -t 2 -P tools/v3/athlete.py
+node dev/athlete.mjs
+node dev/kit.mjs
+node dev/opening.mjs
+node dev/takeoff.mjs
+```

@@ -17,8 +17,8 @@ export const BN = { hips: 0, spine: 1, chest: 2, upper: 3, neck: 4, head: 5, cla
 export const PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 9, 10, 9, 3, 13, 14, 15, 16, 17, 16, 0, 20, 21, 22, 0, 24, 25, 26, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0];
 // Fixed arm proportions in the rest pose. The mesh and IK share these
 // multipliers. Hand dimensions and the finger contact model stay unchanged.
-const armScale = i => i === 7 || i === 14 ? 1.065 :
-  i === 8 || i === 15 || i === 48 || i === 49 ? 1.035 : 1;
+const armScale = (i, fit) => i === 7 || i === 14 ? fit?.upper ?? 1.065 :
+  i === 8 || i === 15 || i === 48 || i === 49 ? fit?.fore ?? 1.035 : 1;
 const HALF = [[3, 7], [3, 14], [7, 8], [14, 15], [0, 20], [0, 24], [20, 21], [24, 25]]; // joints that bend over a bone in between, so shoulders, elbows, hips and knees keep their shape
 
 // Uniforms shared by everything drawn in the world
@@ -331,7 +331,25 @@ const fused = {}; function fuse(name, list) {
     return out;
   })();
 }
-export async function loadModel(style, wear = 'body') { const [body, hair, F, ink] = await Promise.all([get(wear), style ? get('hair_' + style) : null, loadFace(), tex('ink.png')]); const hs = hair ? await tex('hairshade2.png') : null; const j = body.h.j.map(a => a.slice()); if (hair) hair.h.j.forEach((p, i) => { j[28 + i] = p; }); return { ...fuse(wear + '|' + style, hair ? [body, hair] : [body]), vol: hair ? volume(hair) : null, tufts: hair ? hair.sway : null, F, ink, hs, h: { j, ch: hair ? hair.h.ch : [], shade: hair ? hair.h.shade : -1, head: hair?.h.head || [0, 1.62, -.01, .16] } }; }
+// The Blender correction is indexed against the shared mesh after grafting
+// the articulated hands. Keep the original cached body available as a fallback.
+let fittedBody;
+async function courtBody() {
+  const [body, fit] = await Promise.all([get('body'),
+    fetch('assets/athlete.json').then(r => r.json()).catch(() => null)]);
+  if (!fit || !Array.isArray(fit.shoulder) || fit.shoulder.length !== 3 ||
+      ![fit.head, fit.upper, fit.fore, fit.neck, ...fit.shoulder].every(Number.isFinite)) return body;
+  let delta;
+  try { delta = new Int8Array(bytes(fit.delta).buffer); }
+  catch { return body; }
+  if (delta.length !== body.p.length) return body;
+  const p = body.p.map((v, i) => v + delta[i] / 8000);
+  const j = body.h.j.slice();
+  j[7] = fit.shoulder;
+  j[14] = [-j[7][0], j[7][1], j[7][2]];
+  return { ...body, p, h: { ...body.h, j }, fit };
+}
+export async function loadModel(style, wear = 'body') { const [body, hair, F, ink] = await Promise.all([wear === 'body' ? (fittedBody ??= courtBody()) : get(wear), style ? get('hair_' + style) : null, loadFace(), tex('ink.png')]); const hs = hair ? await tex('hairshade2.png') : null; const j = body.h.j.map(a => a.slice()); if (hair) hair.h.j.forEach((p, i) => { j[28 + i] = p; }); return { ...fuse(wear + '|' + style, hair ? [body, hair] : [body]), vol: hair ? volume(hair) : null, tufts: hair ? hair.sway : null, F, ink, hs, h: { fit: body.fit, j, ch: hair ? hair.h.ch : [], shade: hair ? hair.h.shade : -1, head: hair?.h.head || [0, 1.62, -.01, .16] } }; }
 
 // points of an arm that must stay outside of the head: bone counted from the upper arm, along it, across it, how thick she is there
 const HAND = [[0, .20, 0, .042], [1, .02, 0, .040], [1, .09, 0, .034], [1, .16, 0, .030], [1, .22, 0, .026], [2, .045, .026, .0135], [2, .045, -.024, .0135], [2, .063, .021, .0100], [2, .056, -.024, .0095]]; // fingers and thumb: see feel() in hand.js
@@ -352,10 +370,11 @@ export class Character {
   // look: { skin, hair:[base,tip,light,ribbon], root:[from,to], eye:[dark,mid,glow], iris, shape, brow, lash, build } ; kit: { k:[8 colours], s:[3 colours], pat, print }
   constructor(model, look, kit, opt = {}) {
     this.m = { h: { ...model.h } }; const h = this.m.h, col = c => new THREE.Color(c); this.look = look; this.scale = (opt.height || 1.76) / 1.76; this.bind = h.j.map(a => V(...a)); this.q = Array.from({ length: NB }, Q); this.wq = Array.from({ length: NB }, Q); this.wp = Array.from({ length: NB }, () => V()); while (this.bind.length < NB) this.bind.push(V()); this.off = this.bind.slice(0, 40).map((b, i) => PARENT[i] < 0 ? b.clone() : b.clone().sub(this.bind[PARENT[i]]));
-    for (const i of [8, 9, 15, 16]) this.off[i].x *= armScale(i - 1);
-    this.wide = opt.wear && opt.wear !== 'body' ? .008 : 0; this.off[5].y += this.wide ? .009 : .016; // a slim, visible neck
+    this.headFit = h.fit?.head ?? 1;
+    for (const i of [8, 9, 15, 16]) this.off[i].x *= armScale(i - 1, h.fit);
+    this.wide = opt.wear && opt.wear !== 'body' ? .008 : 0; this.off[5].y += this.wide ? .009 : h.fit?.neck ?? .016; // a slim, visible neck
     [this.hairX, this.hairZ] = model.vol || [.117, .137]; this.root = V(); this.rootQ = Q(); this.hip = V(); this.B = new Float32Array(NB * 12); this.par = PARENT.slice(); this.chains = []; this.face = new Face(model.F, look.shape || {}); h.eye = this.face.eye; h.mouth = this.face.mouth;
-    for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
+    for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]).multiplyScalar(this.headFit); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale * this.headFit); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
     this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .24 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
@@ -636,7 +655,7 @@ export class Character {
       fabric.z += (1 + .22 * lean - .46 * (left + right) + .18 * clampN(-(this.fitSpeed || 0) / 3, -1, 1) - fabric.z) * blend;
     }
     this.dtc = dt; this.clearArms();
-    const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .05), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
+    const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s * this.headFit, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s * this.headFit, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .05), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
     for (const c of this.chains) {
       const base = this.wp[c.b[0]], F = c.front ? 1 : .26; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; Dx = Dy = Dz = 0; }
       if (n) { c.b0.copy(base); if (!c.front) for (const p of c.p) { p.x += Dx * (1 - F); p.y += Dy * (1 - F); p.z += Dz * (1 - F); } } const bx = Dx * F / Math.max(st, 1e-5), by = Dy * F / Math.max(st, 1e-5), bz = Dz * F / Math.max(st, 1e-5), ax = -bx / F * .42, ay = -by / F * .42, az = -bz / F * .42; // what the head does to the tail, and the air on the way
@@ -662,7 +681,7 @@ export class Character {
   upload() {
     const B = this.B, s = this.scale; for (let i = 0; i < 8; i++) { const [a, b] = HALF[i], q = this.wq[40 + i]; q.copy(this.wq[a]).slerp(this.wq[b], .5); this.wp[40 + i].copy(this.wp[b]); this.bind[40 + i].copy(this.bind[b]); }
     for (let i = 0; i < 2; i++) { const f = i ? 15 : 8, h = f + 1; qa.copy(this.wq[f]).invert().multiply(this.wq[h]); const L = this.twl = this.twl || [0, 0]; let a = Math.atan2(qa.x, qa.w) * 2; if (a > Math.PI) a -= TAU2; else if (a < -Math.PI) a += TAU2; if (a - L[i] > Math.PI && a - TAU2 > -3.6) a -= TAU2; else if (L[i] - a > Math.PI && a + TAU2 < 3.6) a += TAU2; L[i] = a; qb.set(Math.sin(a * .25), 0, 0, Math.cos(a * .25)); this.wq[48 + i].copy(this.wq[f]).multiply(qb); if (Math.abs(a) > .9) { const e = (Math.abs(a) - .9) * Math.sign(a) * .12; qb.set(Math.sin(e), 0, 0, Math.cos(e)); (this.fk0 = this.fk0 || [Q(), Q()])[i].copy(this.wq[f]); this.wq[f].multiply(qb); this.fkB = (this.fkB || 0) | 1 << i; } this.wp[48 + i].copy(this.wp[f]); this.bind[48 + i].copy(this.bind[f]); } // the forearm turns along with the hand
-    for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const sx = s * armScale(i), a = (1 - yy - zz) * sx, bb = (xy - wz) * s, c = (xz + wy) * s, d = (xy + wz) * sx, e = (1 - xx - zz) * s, f = (yz - wx) * s, g = (xz - wy) * sx, h = (yz + wx) * s, k = (1 - xx - yy) * s; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
+    for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const radial = (i === 5 || (i >= 28 && i < 36)) ? s * this.headFit : s; const sx = radial * armScale(i, this.m.h.fit), a = (1 - yy - zz) * sx, bb = (xy - wz) * radial, c = (xz + wy) * radial, d = (xy + wz) * sx, e = (1 - xx - zz) * radial, f = (yz - wx) * radial, g = (xz - wy) * sx, h = (yz + wx) * radial, k = (1 - xx - yy) * radial; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
     if (this.fkB) { for (let i = 0; i < 2; i++) if (this.fkB >> i & 1) this.wq[i ? 15 : 8].copy(this.fk0[i]); this.fkB = 0; } // only the drawing sees the turned forearm
     this.u.uFwd.value.set(0, 0, 1).applyQuaternion(this.wq[5]); this.u.uUp.value.set(0, 1, 0).applyQuaternion(this.wq[5]); this.curl();
   }

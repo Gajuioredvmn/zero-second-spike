@@ -49,6 +49,9 @@ export function portraits(key) {
     const a = key === 'c_queen' && j === 1 ? 'b_spark' : keys[(i + j * 7) % keys.length];
     const b = j === 1 && key === 'tower' ? 'i_cannon' : j === 1 && key === 'i_giant' ? 'tower' : keys[(i + [11, 19, 3, 28][j]) % keys.length];
     const turn = (i % 5 - 2) * 6, bounce = hop ? '^' + hop : '';
+    // Clear the waist on the way into and out of the photo.
+    if (key === 'han' && j < 2) start = 'ch.u.fist ch.u.fist';
+    if (key === 'i_violet' && j === 0) start = 'rb.c.fist:30,0,24 rb.c.fist:30,0,24';
     const J = sign(`0 ${start} d.045 p6 w${turn} @grin |
       .38 ${poses[a]} /.32 d0 p0 t${tilt} n-4 ${bounce} @${smile} |
       1.62 ${poses[b]} /.36 w${-turn} t${-tilt} n3 @${finish} |
