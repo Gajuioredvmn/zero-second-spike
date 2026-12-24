@@ -118,7 +118,7 @@ export class Smash {
     // Finger flex through impact and release.
     this.wind = 1 - ss(.02 + .15 * this.an.quickness, .78, t / r);
     const slam = ss(.73, .86, t / r), sq = t < r ? slam * (.80 + .20 * ss(0, r, t)) : Math.max(0, 1 - (t - r) / .035), go = t < r ? 0 : 1.9 * (1 - Math.pow(1 - clamp((t - r) / .15, 0, 1), 2.2)); this.sq = clamp(sq, 0, 1.12);
-    this.an.update(m.t, dt * .05, dt, m, m.ball); { const i = this.an.mi; i.set('roar', .13, 9); i.bl = -1; i.next = Math.max(i.next, .8); i.update(dt, 1); } this.grip(Math.min(1, this.sq), go); this.c.u.uSmP.value.w = 0; this.c.upload();
+    this.an.update(m.t, dt * .05, dt, m, m.ball); { const i = this.an.mi; i.set('roar', .13, 9); i.bl = -1; i.next = Math.max(i.next, .8); i.update(dt, 1); } this.grip(Math.min(1, this.sq), go); this.c.clearChest(); this.c.u.uSmP.value.w = 0; this.c.upload();
     B.u.uDn.value.w = B.u.uSq.value.w = 0; return true;
   }
 

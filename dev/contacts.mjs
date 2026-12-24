@@ -68,6 +68,18 @@ function checkHands(a, time) {
 }
 const bodySegments = [[0, 2, .125], [2, 4, .125], [4, 5, .05], [7, 8, .042], [14, 15, .042],
   [20, 21, .075], [21, 22, .05], [22, 23, .045], [24, 25, .075], [25, 26, .05], [26, 27, .045]];
+let chestMax = 0, chestFrames = 0;
+function checkChest(c) {
+  const q = new THREE.Vector3(), push = new THREE.Vector3();
+  for (const a of [7,14]) for (let i=3; i<=10; i++) {
+    const j = i<=5 ? a : a+1, t = i<=5 ? i/5 : (i-5)/5;
+    q.lerpVectors(c.wp[j], c.wp[j+1], t);
+    if (c.outOf(q, i<=5 ? .045-.008*t : .041-.013*t, push, true)) {
+      chestMax = Math.max(chestMax, push.length());
+      if (push.length()>.003) chestFrames++;
+    }
+  }
+}
 function checkDisplay(c) {
   const head = c.wp[5].clone();
   head.y += c.scale * .10;
@@ -109,6 +121,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       const a = rig.get(q);
       a.update(m.t, m.t - t, dt, m, m.ball);
       checkHands(a, m.t);
+      checkChest(a.c);
       players.push(a.c);
       for (const e of events) if (e.p === q) measure(a.c, e);
     }
@@ -129,4 +142,7 @@ console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
 assert(checked && worst >= 0);
 console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'quick wrist reversal mm', reversal * 1000);
 assert(grips && gripGap >= 0);
+
+console.log('Chest overlap mm', chestMax*1000, 'samples >3mm', chestFrames);
 assert(reversal < .01);
+assert.equal(chestFrames, 0);
