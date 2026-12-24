@@ -1,6 +1,6 @@
 # 排球動作的來源與發行檢查
 
-遊戲讀取的是 `assets/motion.json`。重建時，`tools/motion.py` 和 `tools/mbake.py` 只讀取 `meshy/swift/` 內的 BVH。生成記錄在 `meshy/tasks_swift.txt`，包含檔名、秒數、Meshy 任務 ID 和提示詞。18 段球與球之間的片段仍為既有錄製的組合。手指姿勢和觸球校正由遊戲程式處理。
+遊戲讀取的是 `assets/motion.json`。重建時，`tools/motion.py` 和 `tools/mbake.py` 只讀取 `meshy/swift/` 內的 BVH。生成記錄在 `meshy/tasks_swift.txt`，包含檔名、秒數、Meshy 任務 ID 和提示詞。原始檔的 SHA-256 校驗值、生成模式和任務編號見 `meshy/league.json`，可執行 `python3 dev/motion-audit.py` 核對。本次 27 份 `league_` 錄製皆由 Motion Swift 生成，各花費 3 點，總計 81 點。遊戲依片段選用部分或全部動作，另做鏡像、重新對時、姿勢混合、起跳與落地校正。手指姿勢和觸球校正由遊戲程式處理。
 
 從倉庫根目錄執行以下指令，確認發行版能從留存的素材重建。需要 Python 3 和 NumPy。
 

@@ -1,0 +1,2 @@
+# Preserve downloaded BVH bytes for the source manifest.
+meshy/swift/league_*.bvh -text -diff
