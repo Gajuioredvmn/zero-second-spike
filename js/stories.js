@@ -3,7 +3,7 @@
 export const STORIES = {
   open: { t: '開季第一天', p: [
     { bg: ['plain', '#ff9a6b'], fr: [.28, 1.66, .80], who: [{ k: 'ace', x: 0, yaw: 8, s: '0 up.u.fist hip n-5 p-3', f: 'roar' }], ink: [['focus', 0]], say: [{ w: 0, t: '今年一定\n要拿冠軍！', k: 'loud', x: .76, y: .36 }] },
-    { bg: 'gym', fr: [-.26, 1.56, .72], who: [{ k: 'setter', x: 0, yaw: -10, s: '0 cn.a.fist hip t7 n3', f: 'smirk' }], say: [{ w: 0, t: '那先決定，\n誰要擦地板？', x: .25, y: .34 }] },
+    { bg: 'gym', fr: [-.26, 1.56, .72], who: [{ k: 'setter', x: 0, yaw: -10, s: '0 fc.u.one hip t7 n3', f: 'smirk' }], say: [{ w: 0, t: '那先決定，\n誰要擦地板？', x: .25, y: .34 }] },
     { bg: ['plain', '#cfe6ef'], fr: [0, 1.52, .84], who: [{ k: 'ace', x: -.52, yaw: -40, s: '0 back back n-8 t-5', f: 'oh', at: [-3, 2.0, .6] }, { k: 'quick', x: .02, yaw: 14, s: '0 nape hip n-10', f: 'phew', at: [.6, 2.6, 1] }, { k: 'libero', x: .52, yaw: 42, s: '0 back back n4 t6', f: 'shy', at: [3, 1.2, .5] }], ink: [['sweat', 0, -1], ['sweat', 1, 1], ['sweat', 2, 1]], say: [{ t: '……', k: 'low', s: 1.7, x: .5, y: .13 }] },
     { bg: 'gym', fr: [.27, 1.64, .90], who: [{ k: 'tower', x: 0, yaw: 6, s: '0 crA crB n3', f: 'calm', t: 1.4 }], ink: [['shine', 0]], say: [{ w: 0, t: '我擦好了。', x: .77, y: .26 }, { t: '早上五點擦的', k: 'low', x: .77, y: .60 }] },
   ] },
@@ -45,7 +45,7 @@ export const STORIES = {
   ] },
   cup: { t: '總冠軍', p: [
     { bg: ['plain', '#ffc832'], fr: [0, 1.74, .98], who: [{ k: 'ace', x: 0, yaw: 0, s: '0 up.T.fist up.T.fist n-8 p-5', f: 'haha' }], ink: [['rays', 0], ['shine', 0]], sfx: [{ t: '冠軍！', x: .20, y: .72, s: 43, r: -9 }] },
-    { bg: 'gym', fr: [-.26, 1.56, .72], who: [{ k: 'setter', x: 0, yaw: -10, s: '0 cn.a.fist hip t7 n3', f: 'smirk' }], say: [{ w: 0, t: '那麼，\n誰要擦獎盃？', x: .25, y: .34 }] },
+    { bg: 'gym', fr: [-.26, 1.56, .72], who: [{ k: 'setter', x: 0, yaw: -10, s: '0 fc.u.one hip t7 n3', f: 'smirk' }], say: [{ w: 0, t: '那麼，\n誰要擦獎盃？', x: .25, y: .34 }] },
     { bg: ['plain', '#cfe6ef'], fr: [0, 1.54, .86], who: [{ k: 'ace', x: -.56, yaw: -30, s: '0 back back n-8', f: 'oh', at: [-3, 2, .6] }, { k: 'quick', x: 0, yaw: 10, s: '0 nape hip n-10', f: 'phew', at: [.6, 2.6, 1] }, { k: 'libero', x: .56, yaw: 40, s: '0 back back n4 t6', f: 'shy', at: [3, 1.2, .5] }], ink: [['sweat', 0, -1], ['sweat', 1, 1], ['sweat', 2, 1]], say: [{ t: '……', k: 'low', s: 1.7, x: .5, y: .13 }] },
     { bg: ['plain', '#ffe9a8'], fr: [.27, 1.64, .90], who: [{ k: 'tower', x: 0, yaw: 6, s: '0 crA crB n3', f: 'warm', t: 1.4 }], ink: [['shine', 0]], say: [{ w: 0, t: '我擦好了。', x: .77, y: .30 }] },
   ] },

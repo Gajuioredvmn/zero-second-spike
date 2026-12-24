@@ -171,7 +171,7 @@
 | 前臂互穿或穿過上臂（超過 4 公釐） | `node dev/rigcheck.mjs armcross` | 0 張 |
 | 手指對頭、腿、另一隻手臂（超過 5–10 公釐）或另一隻手（超過 3–4 公釐） | `node dev/rigcheck.mjs fingercheck` | 0 張 |
 
-31 位球員的 124 組拍貼演出逐格重測後，上述三項超過門檻的卡片各為 0 張。球衣檢查有 16,930 格進入網格測距。可執行下列指令重測。省略 CARDS 會跑全部卡片。flips 記錄手腕與肘部轉向，需對照前後幀判斷是否抖動。
+31 位球員的 124 組拍貼演出逐格重測後，上述三項超過門檻的卡片各為 0 張。球衣檢查有 17,892 格進入網格測距。可執行下列指令重測。省略 CARDS 會跑全部卡片。flips 記錄手腕與肘部轉向，需對照前後幀判斷是否抖動。
 
 ```sh
 export CARDS=$(node --input-type=module -e "import {OWN} from './js/own.js'; console.log(Object.keys(OWN).filter(k=>OWN[k].portrait).join(','))")

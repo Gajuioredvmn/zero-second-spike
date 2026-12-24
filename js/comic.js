@@ -62,11 +62,179 @@ export class Comic {
   // shows a story; resolves when it has been read
   play(id) { return this.turn(() => this.play_(id)); }
   async play_(id) {
-    const S = STORIES[id]; if (!S) return; const { $, show, snd } = this.io, box = $('cPan'), tall = this.io.size()[1] > this.io.size()[0]; this.on = true; show('comic'); $('cHead').textContent = S.t; box.replaceChildren(); box.className = tall ? 'v' : 'g'; const el = S.p.map((_, i) => { const e = document.createElement('div'); e.className = 'pn p' + i; box.append(e); return e; }); await new Promise(r => requestAnimationFrame(() => r())); let ready = 0, seen = 0, go = null, done = null; const u = Math.min(2, Math.max(1.5, devicePixelRatio || 1)), end = new Promise(r => { done = r; });
-    const reveal = () => { if (seen >= ready) return; el[seen].classList.add('in'); snd.card(.8); seen++; const e = el[seen - 1]; setTimeout(() => { if (e.isConnected) snd.tap(); }, 230); $('cGo').classList.toggle('hide', seen < S.p.length); clearTimeout(go); if (seen < S.p.length) go = setTimeout(next, 2600 + (S.p[seen - 1].say || []).reduce((a, q) => a + q.t.length, 0) * 95); }, next = () => { if (seen < ready) reveal(); else if (seen < S.p.length) go = setTimeout(next, 120); }, close = () => { clearTimeout(go); if (!this.on) return; this.on = false; done(); };
-    box.onpointerdown = () => { snd.start(); if (seen < S.p.length) next(); }; $('cGo').onclick = () => { snd.go(); close(); }; $('cSkip').onclick = () => { snd.tap(); close(); }; $('cGo').classList.add('hide');
-    for (let i = 0; i < S.p.length && this.on; i++) { const r = el[i].getBoundingClientRect(), w = el[i].offsetWidth, h = el[i].offsetHeight, L = await this.draw({ seed: i, ...S.p[i] }, w, h, u); L[1].className = 'bl'; el[i].append(...L); ready = i + 1; if (i === 0) reveal(); await new Promise(q => setTimeout(q, 16)); }
-    await end; box.onpointerdown = null; this.free();
+    const story = STORIES[id];
+    if (!story) return;
+    const { $, show, snd, renderer: R } = this.io;
+    const box = $('cPan'), screen = document.createElement('canvas');
+    const caption = document.createElement('div'), cue = document.createElement('small');
+    const ctx = screen.getContext('2d'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.replaceChildren(screen, caption, cue);
+    box.className = 'cinema';
+    $('cHead').textContent = story.t;
+    $('cGo').classList.add('hide');
+    show('comic');
+    this.on = true;
+    let frame, advance, closed = false;
+    const close = () => { closed = true; advance?.(); };
+    $('cSkip').onclick = close;
+    $('cGo').onclick = close;
+    box.onpointerdown = () => { snd.start(); advance?.(); };
+    try {
+      for (const [index, panel] of story.p.entries()) {
+        if (closed) break;
+        const scene = new THREE.Scene(), cam = lens(0, 1.6, 3, 0, 1.6, 0, 30);
+        const room = document.createElement('canvas');
+        room.width = 1440; room.height = 900;
+        const g = room.getContext('2d');
+        const [bg, col] = Array.isArray(panel.bg) ? panel.bg : [panel.bg];
+        ROOM[bg](g, room.width, room.height, col);
+        const glow = g.createRadialGradient(530, 230, 40, 530, 230, 1050);
+        glow.addColorStop(0, '#fff8d96e'); glow.addColorStop(.62, '#ffead000'); glow.addColorStop(1, '#16245555');
+        g.fillStyle = glow; g.fillRect(0, 0, room.width, room.height);
+        // Backlight from the high windows and a soft diagonal pool of sunlight.
+        g.save();
+        g.globalCompositeOperation = 'screen';
+        g.transform(1, 0, -.43, 1, 0, 0);
+        const ray = g.createLinearGradient(0, 0, 0, 880);
+        ray.addColorStop(0, '#fff1ba70'); ray.addColorStop(1, '#ffcd8000');
+        g.fillStyle = ray;
+        for (const x of [220, 590, 960, 1330, 1700]) {
+          g.fillRect(x, 0, 144, 900); g.fillRect(x+159, 0, 22, 900);
+        }
+        g.restore();
+        seed = 119 + 157*index;
+        const back = new Set(['focus','rays','gloom','speed']);
+        for (const [name] of panel.ink || []) if (back.has(name)) {
+          g.save(); g.globalAlpha = .35;
+          INK[name](g, { x:720, y:350, r:120 }, room.width, room.height);
+          g.restore();
+        }
+        const actors = [];
+        for (const q of panel.who) {
+          const c = await this.who(q.k, q.team || 'gale');
+          if (closed) break;
+          const J = sign(q.s + ' @' + (q.f || 'calm') + ' =99');
+          const t = Math.max(.55, (q.t ?? 1.2) - .50);
+          const x = (q.x || 0) * (panel.who.length > 1 ? 1.18 : 1);
+          const a = strike(c, q.k, { ...q, x, t, J, face: q.f, at: q.at ? vec(...q.at) : 'cam', cam: cam.position });
+          a.wristCap(12, 12); c.upload();
+          scene.add(c.group);
+          a.mi.next = 1.4 + actors.length * .5;
+          actors.push({ a, t: t + .3, c, q });
+        }
+        if (closed) break;
+        const texture = new THREE.CanvasTexture(room);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        scene.background = texture;
+        const lines = [...(panel.say || []), ...(panel.sfx || [])];
+        if (!lines.length) lines.push({ t: '' });
+        const crowd = actors.length > 1;
+        const heads = actors.map(({ c }) => c.wp[5].clone().add(vec(0, .055 * c.scale, 0)));
+        const mid = heads.reduce((p, h) => p.add(h), vec()).multiplyScalar(1 / heads.length);
+        const span = Math.max(...heads.map(h => h.x)) - Math.min(...heads.map(h => h.x));
+        const final = index === story.p.length - 1;
+        const reach = Math.max(...actors.map(({c}, j) => Math.max(c.wp[9].y, c.wp[16].y) - heads[j].y));
+        const duration = lines.reduce((n, l) => n + 1.55 + .095 * l.t.length, .85);
+        cue.textContent = '0' + (index + 1) + '   /   0' + story.p.length;
+        snd.card(.65);
+        let elapsed = 0, last = 0, lineIndex = -1, lastCel = 0;
+        try { await new Promise((resolve, reject) => {
+          advance = () => { cancelAnimationFrame(frame); advance = null; resolve(); };
+          const draw = now => {
+            try { render(now); } catch (err) { reject(err); }
+          };
+          const render = now => {
+            const dt = last ? Math.min(.08, (now - last) / 1000) : 0;
+            last = now;
+            if (!document.hidden) elapsed += dt;
+            if (elapsed >= duration && !final) { advance(); return; }
+            let i = 0, t = Math.max(0, elapsed - .32);
+            while (i + 1 < lines.length && t >= 1.55 + .095 * lines[i].t.length) {
+              t -= 1.55 + .095 * lines[i++].t.length;
+            }
+            const line = lines[i], speaker = line.w ?? Math.floor(actors.length / 2);
+            const focus = heads[speaker] || mid;
+            if (i !== lineIndex) {
+              lineIndex = i;
+              caption.textContent = line.t.replace(/\n/g, '');
+              actors.forEach(({a}) => a.mi.hush());
+              if (line.w !== undefined) {
+                const beats = Array.from(line.t, (ch, k) => /[，。！？、…\s]/.test(ch)
+                  ? ['_', 0] : ['aienou'[k % 6], .28 + .12 * (k % 3)]);
+                actors[speaker]?.a.mi.talk(beats, .095);
+              }
+              caption.className = line.w === undefined ? 'aside' : '';
+              if (!reduced) caption.animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}], {duration:230});
+            }
+            if (final && (i === lines.length - 1 && t > .45)) $('cGo').classList.remove('hide');
+            const w = box.clientWidth, h = box.clientHeight;
+            if (!w || !h) { frame = requestAnimationFrame(draw); return; }
+            const aspect = w / Math.max(1, h);
+            const ease = x => { x = clamp(x, 0, 1); return x*x*(3-2*x); };
+            const u = reduced ? .5 : ease(elapsed / duration);
+            // Establish the group, then cut along the same eye line to the speaker.
+            const reverse = crowd && line.w !== undefined && (i > 0 || (!reduced && t > .98));
+            const dir = crowd ? (focus.x < mid.x ? 1 : -1) : (index % 2 ? -1 : 1);
+            const yaw = dir * (reverse ? .92 - u * .09 : crowd ? .14 - u * .18 : .26 - u * .32);
+            const target = mid.clone().lerp(focus, reverse ? .87 : crowd ? .22 * u : 1);
+            const height = crowd && !reverse ? Math.max(1.06, (span + .64) / aspect) :
+              Math.max(.69, .88 * panel.fr[2], .48 / aspect);
+            const dist = (reverse ? 2.30 : crowd ? 3.80 : 2.95) * (1.09 - .17 * u);
+            target.y -= Math.min(.54, height * (crowd && !reverse ? .20 : .16));
+            if (!crowd && reach > .16) target.y += Math.min(.19, reach - .12);
+            target.x += dir * Math.min(.14, aspect * .09) * (1 - .48 * u);
+            cam.position.copy(target).add(vec(Math.sin(yaw) * dist, height * (.12 - .09*u), Math.cos(yaw) * dist));
+            cam.aspect = aspect;
+            cam.fov = 2 * Math.atan(height / (2 * dist) * (1.12 - .16*u)) * 180 / Math.PI;
+            cam.lookAt(target); cam.updateProjectionMatrix();
+            texture.repeat.set(.88, .91); texture.offset.set(.06 + .075 * yaw, .04 + .018 * u);
+            // Animate on twos at 24 fps. Keep the camera fluid and run
+            // all five 60 Hz simulation steps for each new drawing.
+            const cel = Math.floor(elapsed * 12);
+            for (const actor of actors) {
+              const { a, c, q } = actor;
+              if (cel > lastCel && elapsed < duration) {
+                for (let step = 0; step < 5; step++) {
+                  actor.t += 1/60;
+                  a.update(actor.t, 1/60, 1/60, a.m, {x:0,y:1.5,z:5});
+                }
+                a.wristCap(12, 12); c.upload();
+                if (q.f) a.mi.set(q.f, 9, 99);
+                c.shadow.visible = false;
+              }
+            }
+            lastCel = cel;
+            // Render to the existing WebGL surface, copying only the film gate.
+            const gl = R.domElement, dpr = R.getPixelRatio();
+            const scale = Math.min(gl.width / w, gl.height / h, 2);
+            const W = Math.max(1, Math.floor(w*scale)), H = Math.max(1, Math.floor(h*scale));
+            if (screen.width !== W || screen.height !== H) { screen.width = W; screen.height = H; }
+            const old = R.getViewport(new THREE.Vector4());
+            R.setViewport(0, 0, W/dpr, H/dpr);
+            R.clear(); R.render(scene, cam);
+            ctx.drawImage(gl, 0, gl.height-H, W, H, 0, 0, W, H);
+            R.setViewport(old);
+            // Reaction marks are anchored in the camera's current projection.
+            for (const [name, j, ...args] of panel.ink || []) {
+              if (back.has(name) || !actors[j]) continue;
+              const head = actors[j].c.wp[5].clone().project(cam);
+              const mark = {x:W*(.5+.5*head.x), y:H*(.5-.5*head.y), r:H*.124/height};
+              ctx.save(); ctx.globalAlpha = .84*ease(elapsed/.4);
+              INK[name](ctx, mark, ...(name === 'shine' ? [W,H] : args));
+              ctx.restore();
+            }
+            if (!final || elapsed < duration) frame = requestAnimationFrame(draw);
+          };
+          frame = requestAnimationFrame(draw);
+        }); } finally { texture.dispose(); }
+      }
+    } finally {
+      cancelAnimationFrame(frame);
+      this.on = false;
+      box.onpointerdown = $('cGo').onclick = $('cSkip').onclick = null;
+      box.replaceChildren();
+      this.free();
+    }
   }
   // one player on a clear ground (menus)
   one(P, w, h, u = 2) { return this.turn(() => this.one_(P, w, h, u)); }
