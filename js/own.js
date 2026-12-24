@@ -412,22 +412,21 @@ const WAIT = {
   hum: '0 lo.d.one hip n4 @smile | .2 lo.d.one hip ~nod1x2.87 +sway3x1.43 | 2.3 hip hip @calm =2.7',
   plan: '0 fc.U.five hip n10 ~count1x2.4 @think | 2.2 hip hip n0 @bold =2.7',
   sweat: '0 fo.a.fist hip n6 @phew | .4 fo.a.fist hip +shake.05x1.2 | 1.5 hip hip n-3 @relief =2.0',
-  shake: '0 dn.n.five dn.n.five @calm | .2 dn.n.five dn.n.five ~wigB1x5 +shakeM.03x5 | 1.3 yes yes /.16 @focus =2.0',
   think: '0 mo.i.one hip n4 u8 @think | .5 mo.i.one hip ~nod.6x1.6 | 1.7 fc.u.one hip /.16 n-2 u0 @star =2.4',
   shy: '0 ct.i.one ct.i.one n10 @shy | .3 ct.i.one ct.i.one ~nodM.6x1.8 t5 | 1.6 back hip n0 t0 @smile =2.2',
   reachup: '0 ov.a.flat ov.a.flat /.5 n-8 @relief | 1.1 ov.a.flat ov.a.flat r7 | 1.8 ov.a.flat ov.a.flat r-7 | 2.5 hip hip r0 n0 @smile =3.0',
   dust: '0 ct.a.flat ct.A.flat n6 @calm | .2 ct.a.flat ct.A.flat +pushM.03x3 | 1.1 hip hip n-3 @bold =1.6',
   drum: '0 ck.c.five rb.c.flat n5 t6 ~drum1x2 @bored | 1.5 hip hip n0 t0 @focus =2.0',
-  knuckle: '0 ct.c.fist ct.c.flat n8 @cool | .4 ct.c.fist ct.c.flat +shakeM.010x5 | 1.1 ct.c.flat ct.c.fist /.2 +shakeM.010x5 | 1.8 hip hip n-3 @glare =2.3',
+  knuckle: '0 ct.c.fist ct.c.flat n8 @cool | .4 ct.c.fist ct.c.flat | 1.1 ct.c.flat ct.c.fist /.2 | 1.8 hip hip n-3 @glare =2.3',
   neck: '0 nape hip t9 @bored | .7 nape hip t-6 +twist5x1.2 | 1.6 hip hip t0 n-3 @focus =2.1',
   snaps: '0 bf.i.snap hip t4 ~snap1x2.87 +sway3x1.43 @cocky | 1.6 hip hip t0 @grin =2.1',
   okay: '0 hi.u.ok hip u26 @smile | .8 hi.u.ok hip u26 ~pin.5x2 @wink | 1.5 hip hip u0 =2.0',
 };
 export const WAITING = {}; for (const k in WAIT) WAITING[k] = sign(WAIT[k]);
 export const HABIT = {
-  ace: ['shake', 'knuckle', 'cheeks', 'sweat', 'fringe'], setter: ['hum', 'hello', 'think', 'tuck', 'plan', 'okay'], quick: ['peace', 'shake', 'stretchfingers', 'hello', 'reachup', 'hum'], lefty: ['stretchfingers', 'tuck', 'hum', 'reachup', 'snaps'], elegant: ['tuck', 'ponytail', 'drum', 'stretchfingers', 'fringe'], tower: ['neck', 'drum', 'knuckle', 'dust', 'sweat'], libero: ['peace', 'hello', 'shy', 'cheeks', 'hum', 'okay'], xia: ['hello', 'ponytail', 'stretchfingers', 'hum', 'reachup'], han: ['neck', 'knuckle', 'dust', 'reachup'], tang: ['peace', 'snaps', 'shy', 'fringe', 'okay'],
-  i_goggle: ['think', 'plan', 'dust', 'tuck'], i_cannon: ['knuckle', 'shake', 'cheeks', 'neck'], i_wall: ['knuckle', 'neck', 'dust', 'drum'], i_violet: ['sweat', 'stretchfingers', 'ponytail', 'tuck'], i_wave: ['tuck', 'hello', 'dust', 'reachup'], i_giant: ['reachup', 'neck', 'okay', 'sweat'], i_libero: ['shake', 'reachup', 'cheeks', 'peace'],
-  b_shadow: ['fringe', 'shy', 'drum', 'stretchfingers'], b_wave: ['tuck', 'stretchfingers', 'hum', 'fringe'], b_spark: ['snaps', 'shake', 'peace', 'hum'], b_violet: ['ponytail', 'drum', 'snaps', 'neck'], b_cannon: ['ponytail', 'cheeks', 'peace', 'shy', 'okay'], b_wall: ['knuckle', 'reachup', 'cheeks', 'dust'], b_libero: ['shy', 'hello', 'cheeks', 'peace', 'hum'],
+  ace: ['knuckle', 'cheeks', 'sweat', 'fringe'], setter: ['hum', 'hello', 'think', 'tuck', 'plan', 'okay'], quick: ['peace', 'stretchfingers', 'hello', 'reachup', 'hum'], lefty: ['stretchfingers', 'tuck', 'hum', 'reachup', 'snaps'], elegant: ['tuck', 'ponytail', 'drum', 'stretchfingers', 'fringe'], tower: ['neck', 'drum', 'knuckle', 'dust', 'sweat'], libero: ['peace', 'hello', 'shy', 'cheeks', 'hum', 'okay'], xia: ['hello', 'ponytail', 'stretchfingers', 'hum', 'reachup'], han: ['neck', 'knuckle', 'dust', 'reachup'], tang: ['peace', 'snaps', 'shy', 'fringe', 'okay'],
+  i_goggle: ['think', 'plan', 'dust', 'tuck'], i_cannon: ['knuckle', 'cheeks', 'neck'], i_wall: ['knuckle', 'neck', 'dust', 'drum'], i_violet: ['sweat', 'stretchfingers', 'ponytail', 'tuck'], i_wave: ['tuck', 'hello', 'dust', 'reachup'], i_giant: ['reachup', 'neck', 'okay', 'sweat'], i_libero: ['reachup', 'cheeks', 'peace'],
+  b_shadow: ['fringe', 'shy', 'drum', 'stretchfingers'], b_wave: ['tuck', 'stretchfingers', 'hum', 'fringe'], b_spark: ['snaps', 'peace', 'hum'], b_violet: ['ponytail', 'drum', 'snaps', 'neck'], b_cannon: ['ponytail', 'cheeks', 'peace', 'shy', 'okay'], b_wall: ['knuckle', 'reachup', 'cheeks', 'dust'], b_libero: ['shy', 'hello', 'cheeks', 'peace', 'hum'],
   c_shadow: ['fringe', 'drum', 'snaps', 'dust'], c_queen: ['fringe', 'drum', 'tuck', 'neck'], c_giant: ['reachup', 'neck', 'hum', 'shy'], c_goggle: ['think', 'plan', 'tuck', 'drum'], c_violet: ['stretchfingers', 'dust', 'ponytail', 'neck'], c_spark: ['snaps', 'hello', 'okay', 'peace'], c_libero: ['cheeks', 'tuck', 'plan', 'shy'],
 };
 // the hand that has nothing to say is part of her style too

@@ -6,13 +6,13 @@ const poses = {
   ace: 'bf.T.two hip',
   setter: 'bloom.petal.flat bloom.petal.flat',
   quick: 'ck.u.fist ck.u.fist',
-  lefty: 'hip bf.t.two',
-  elegant: 'mini.cross.fheart hip',
+  lefty: 'hang hi.u.five',
+  elegant: 'arch.curve.cup arch.curve.cup',
   tower: 'bf.u.thumb bf.u.thumb',
   libero: 'bf.T.claw bf.T.claw',
-  xia: 'tp.T.two tp.T.two',
+  xia: 'up.u.fist rb.c.fist',
   han: 'bf.u.rock hip',
-  tang: 'bf.u.two bf.u.two',
+  tang: 'hi.T.five hi.T.five',
   i_goggle: 'bf.u.ok bf.u.ok',
   i_cannon: 'fh.u.thumb hip',
   i_wall: 'jw.u.fist hip',
@@ -22,17 +22,17 @@ const poses = {
   i_libero: 'ck.u.one ck.u.one',
   b_shadow: 'hip bf.u.rock',
   b_wave: 'bf.u.shaka bf.u.shaka',
-  b_spark: 'bf.u.two ck.u.fist',
+  b_spark: 'bf.u.thumb ck.u.fist',
   b_violet: 'hip mini.cross.fheart',
   b_cannon: 'bf.u.fist bf.u.fist',
   b_wall: 'hip bf.u.thumb',
-  b_libero: 'ck.u.fist bf.T.two',
-  c_shadow: 'tp.T.two hip',
+  b_libero: 'ck.u.fist bloom.petal.flat',
+  c_shadow: 'tp.a.flat hang',
   c_queen: 'bloom.petal.flat mini.cross.fheart',
   c_giant: 'bf.u.love bf.u.love',
   c_goggle: 'hip bf.u.ok',
   c_violet: 'mini.cross.fheart bloom.petal.flat',
-  c_spark: 'bf.T.two bf.T.shaka',
+  c_spark: 'wd.T.five wd.T.five',
   c_libero: 'hip ck.u.one',
 };
 const keys = Object.keys(poses);
@@ -47,7 +47,7 @@ export function portraits(key) {
   if (i < 0) throw Error('No portrait for ' + key);
   return beats.map(([start, smile, finish, tilt, hop], j) => {
     const a = key === 'c_queen' && j === 1 ? 'b_spark' : keys[(i + j * 7) % keys.length];
-    const b = keys[(i + [11, 19, 3, 28][j]) % keys.length];
+    const b = j === 1 && key === 'tower' ? 'i_cannon' : j === 1 && key === 'i_giant' ? 'tower' : keys[(i + [11, 19, 3, 28][j]) % keys.length];
     const turn = (i % 5 - 2) * 6, bounce = hop ? '^' + hop : '';
     const J = sign(`0 ${start} d.045 p6 w${turn} @grin |
       .38 ${poses[a]} /.32 d0 p0 t${tilt} n-4 ${bounce} @${smile} |

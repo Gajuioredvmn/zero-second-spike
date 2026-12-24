@@ -151,10 +151,17 @@ export class Animator {
     if (P) { S.wpi = (P.pitch || 0) * w; S.drop += (P.drop || 0) * w; S.wro = (P.roll || 0) * w * (this.pm_ ? 1 : -1); } else S.wpi = S.wro = 0;
     if (loco) { if (calm && v < 3.4 && !p.skip && !p.slump) { S.pose = W.k === 'loose' ? null : W.k; S.wpi += W.r[2] * .25; } return; }
     const osc = (h, f, o = 0) => f ? h * Math.sin((T * f + o) * TAU) : 0;
+    // Settle into one stance until the opening toss, including a long manual wait.
+    if (calm && m.score?.every(n => n === 0)) {
+      S.pose = k === 'blkReady' ? W.n : p.team === m.serving ? 'low' : W.r[0];
+      S.drop += Math.max(.02, W.r[1]) + osc(.003, .34);
+      S.wpi += W.r[2] * .6;
+      return;
+    }
     if (k === 'blkReady') { S.pose = W.n; S.drop += .02 + W.r[1] * .35 + Math.abs(osc(W.r[4] * .7, W.r[5] * .5)); S.wpi += W.r[2] * .4; return; }
     if (k === 'idle' || p.team === m.serving && calm) { // our own serve: everybody passes the time differently, and changes her mind now and then
       if ((this.wT = (this.wT ?? this.seed * 3) - (this.dt_ || 0)) <= 0) { this.wT = 3.2 + this.seed * 2.6 + Math.random() * 2.5; this.wI = ((this.wI ?? Math.floor(this.seed * 7)) + 1) % W.w.length; } S.pose = st === 'toss' || !calm ? p.z * p.s < 3 ? W.n : W.r[0] : W.w[(this.wI ?? Math.floor(this.seed * 7)) % W.w.length]; S.wro += osc(W.r[6] || .9, W.r[7] || .4); S.yaw = (S.yaw ?? p.yaw) + W.r[3] * .8 * D2R; S.spread = W.f === 1 ? [.085, 0] : W.f === 2 ? [.035, .11] : [.01 + .03 * this.seed, .03 * this.seed]; return; }
-    const [arms, dr, pi, yw, bo, hz, sw, sh] = W.r, live = !calm && st !== 'toss'; S.pose = live && (arms === 'knees' || arms === 'clasp' || arms === 'one' || arms === 'loose' || arms === 'shake') ? (dr > .02 ? 'open' : 'low') : arms; S.drop += dr + Math.abs(osc(bo, hz * .5)); S.wpi += pi; S.wro += osc(sw, sh); S.yaw = (S.yaw ?? p.yaw) + yw * D2R;
+    const [arms, dr, pi, yw, bo, hz, sw, sh] = W.r, live = !calm && st !== 'toss'; S.pose = live && (arms === 'knees' || arms === 'clasp' || arms === 'one' || arms === 'loose') ? (dr > .02 ? 'open' : 'low') : arms; S.drop += dr + Math.abs(osc(bo, hz * .5)); S.wpi += pi; S.wro += osc(sw, sh); S.yaw = (S.yaw ?? p.yaw) + yw * D2R;
   }
   // arms go where the pose says: places on her own hips, knees, chest or head
   pose2(S, dt) {
@@ -162,7 +169,7 @@ export class Animator {
     const c = this.c, s = this.s, P = POSE[this.pz_], w = w0 * w0 * (3 - 2 * w0), wide = (c.wide || 0) + .000, t = this.t;
     for (const sd of [1, -1]) {
       const q = P.b && (sd > 0) === this.pm_ ? P.b : P.a, [part, x, y, z, fx, fy, fz, px, py, pz, ex, ey, ez, cu] = q, u = sd > 0 ? 7 : 14, f = u + 1, h = u + 2, B = part === 'hips' ? 0 : part === 'chest' ? 3 : part === 'head' ? 5 : sd > 0 ? 21 : 25, R = part === 'knee' ? c.wq[sd > 0 ? 20 : 24] : c.wq[B], D = part === 'knee' ? c.wq[0] : R, tg = V(x * sd, y, z), F = V(fx * sd, fy, fz), N = V(px * sd, py, pz), E = V(ex * sd, ey, ez);
-      if (part === 'head') tg.z -= Math.max(0, c.hairZ - .137); if (part !== 'knee' && part !== 'head') { tg.x += sd * wide; tg.z += Math.sign(z) * wide; } if (P.shake) { tg.x += Math.sin(t * 34 + sd) * .013; tg.y += Math.sin(t * 41) * .010; F.x += Math.sin(t * 34 + sd) * .35; } if (P.rub) { tg.y += Math.sin(t * 9 + sd * 1.57) * .022; }
+      if (part === 'head') tg.z -= Math.max(0, c.hairZ - .137); if (part !== 'knee' && part !== 'head') { tg.x += sd * wide; tg.z += Math.sign(z) * wide; } if (P.rub) { tg.y += Math.sin(t * 9 + sd * 1.57) * .022; }
       if (part === 'knee') { tg.set(0, 0, 0).addScaledVector(X, x * sd).addScaledVector(Y, y).addScaledVector(Z, z); } tg.multiplyScalar(s).applyQuaternion(R).add(c.wp[B]); F.applyQuaternion(part === 'knee' ? R : D).normalize(); N.applyQuaternion(part === 'knee' ? R : D).normalize(); E.applyQuaternion(c.wq[2]).normalize();
       const rel = Q().copy(c.wq[f]).invert().multiply(c.wq[h]), ax = V().copy(c.wp[h]).lerp(tg, w).sub(c.wp[u]).normalize(), e0 = V().copy(c.wp[f]).sub(c.wp[u]); e0.addScaledVector(ax, -e0.dot(ax)).normalize(); E.addScaledVector(ax, -E.dot(ax)).normalize(); e0.lerp(E, w); this.bend(u, f, h, tg, null, w, { dir: e0 }); this.hinge(sd, w); c.wq[h].copy(c.wq[f]).multiply(rel); this.setHand(sd, F, N, w, cu);
     }
@@ -176,6 +183,7 @@ export class Animator {
   // ---------- between rallies nobody just stands there ----------
   fidget(act, S, t, dt, v) {
     const m = this.m, p = this.p, st = m && m.state, F = this.fid; if (!m || !p.on || m.over || (st !== 'preServe' && st !== 'serveWait') || p === m.server || v > .5) { this.fid = null; return false; }
+    if (m.score?.every(n => n === 0)) { this.fid = null; return false; }
     if (F && F.J) { F.u += dt; if (F.u >= F.J.T) { this.fid = null; this.fidT = .7 + Math.random() * 2.2; return false; } act('idle2', this.t + this.seed * 9, { half: .16, look: .55, stand: true }); S.re = true; this.play(S, null, F.J, F.u); return true; }
     if (F) { F.u += dt * F.r; if (F.u >= F.b) { this.fid = null; this.fidT = .5 + Math.random() * 2.4; return false; } act(F.c, F.u, { half: .13, look: F.look ?? .55 }); S.u.m = S.l.m = F.m; S.re = true; this.exM = F.x || 0; this.exE = F.y || 0; return true; }
     if ((this.fidT -= dt) > 0) return false; const H_ = HABIT[p.key]; if (H_ && Math.random() < .72) { let k = H_[Math.random() * H_.length | 0]; if (k === this.fidL) k = H_[(H_.indexOf(k) + 1) % H_.length]; this.fidL = k; this.fid = { J: WAITING[k], u: 0, k: p.act.k }; return this.fidget(act, S, t, 0, v); } const mine = m.lastWin === p.team, tired = (m.stats.rallies[m.stats.rallies.length - 1] || 0) >= 6, L = [['bounce', 0, 2.95, 1.05, 3], ['bounce', 0, 1.6, 1.1, 3], ['cheer2', .05, 1.25, 1, 2, 2], ['rally', 3.0, 5.6, 1.1, 2, 1], ['hop', .12, 1.85, 1.1, 2, 2], ['excited', 3.35, 4.7, 1, 1.6, 1], ['breath', 0, 2.4, 1, tired ? 7 : .8, 0], ['thumb', .15, 2.9, 1.1, mine ? 2 : .7, 2]]; let sum = 0; for (const q of L) sum += q[4]; let r = Math.random() * sum, q = L[0]; for (const e of L) if ((r -= e[4]) <= 0) { q = e; break; } this.fid = { c: q[0], u: q[1], b: q[2], r: q[3], x: q[5] || 0, y: q[5] === 2 && Math.random() < .5 ? 2 : 0, m: Math.random() < .5, k: p.act.k, look: q[0] === 'breath' ? .2 : .55 }; return this.fidget(act, S, t, 0, v);
@@ -211,7 +219,7 @@ export class Animator {
   }
   flight(act, t, A, t0, L) {
     const name = this.hitClip(A), M = CLIP[name].m, tL = t0 + L, tc_ = A.tc ?? tL, tc = Math.max(tc_, (A.swing ?? (A.none ? tL : t > tc_ + .03 ? tc_ + .03 : -9)) + .05); let ct; /* A.none: nobody told her to hit, her arm stays where it is */ if (t >= tL) ct = M.ld + (t - tL); else { ct = this.swingTime(t, A, t0, M, tL); if (ct > M.hit) { let u = clamp((t - tc) / Math.max(.08, tL - tc), 0, 1); if (A.tip) u = u * u; ct = lerp(M.hit, M.ld, u); } }
-    act(name, ct, { half: .045, yaw: this.runYaw(A, 1 - ss(M.tk - .1, M.arm + .05, ct), Math.hypot(this.p.vx, this.p.vz)), tw: 0, look: t > tc ? .25 : .7, yr: 15 }); const S = this.S, d = this.hitD = t - tc; this.sw = { d, sd: this.left ? 1 : -1, tip: !!A.tip }; if (A.swing !== undefined || d > 0) S.ik = { h: this.left ? 'L' : 'R', w: ss(-.05, -.008, d) * (1 - ss(.017, .075, d)), k: 'hit', p: A.p, tip: A.tip }; if (A.p && !A.decoy) S.warp = this.hitWarp(name, t, A); this.exM = d > -.09 ? 1 : 3; if (t > tL) S.look = .7; if (t < tL + .1) this.flair(S, A, M, ct);
+    act(name, ct, { half: .045, yaw: this.runYaw(A, 1 - ss(M.tk - .1, M.arm + .05, ct), Math.hypot(this.p.vx, this.p.vz)), tw: 0, look: t > tc ? .25 : .7, yr: 15 }); const S = this.S, d = this.hitD = t - tc; this.sw = { d, sd: this.left ? 1 : -1, tip: !!A.tip }; if (A.swing !== undefined || d > 0) S.ik = { h: this.left ? 'L' : 'R', w: ss(-.05, -.008, d) * (1 - ss(.017, .075, d)), k: 'hit', p: A.p, tip: A.tip }; if (A.p && !A.decoy) S.warp = this.hitWarp(name, t, A); this.exM = d > -.09 ? 1 : 3; if (t > tL) S.look = .7; if (t < tL + .1) this.flair(S, A, M, ct, t);
   }
   // Time the plant and weight transfer off the clip markers. The existing foot
   // solver lifts and replants the moving foot, keeping the support foot locked.
@@ -267,7 +275,7 @@ export class Animator {
     }
   }
   // everybody hangs in the air in her own way: how far she bends back, what her legs do, how hard she folds through the ball
-  flair(S, A, M, ct) {
+  flair(S, A, M, ct, t) {
     const f = FLAIR[this.p.key] || { bow: 6 }, r = .75 + (A.fl ?? .5) * .6, ck = ss(M.tk + .02, M.arm, ct) * (1 - ss(M.hit - .08, M.hit + .05, ct)), ar = ss(M.tk, M.tk + .13, ct) * (1 - ss(M.hit + .03, M.ld - .02, ct)), cr = ss(M.hit - .06, M.hit + .08, ct) * (1 - ss(M.hit + .12, M.ld + .04, ct)), L = this.left ? 24 : 20, R = this.left ? 20 : 24, a = S.add = []; const drive = A.tip || A.decoy ? 0 : A.k === 'serve' ? .8 : .53 + .47 * this.power;
     const bend = (-((f.bow || 0) + 14 * drive) * ck + ((f.fold || 0) + 11 * drive) * cr) * r / 3;
     // Wind the hitting shoulder back, then transfer rotation to the front.
@@ -278,7 +286,23 @@ export class Animator {
     // Elevate the hitting clavicle. The opposite elbow draws down to the ribs.
     a.push([this.left ? 6 : 13, 0, side * 14 * extend]);
     a.push([this.left ? 14 : 7, 0, side * 12 * extend]);
-    if (A.k === 'hit' && A.how === 'slide') return; const G = S.legp = [], g = (b, th, sh, w) => { w = Math.min(.92, w * ar * r); G.push([b, th, w], [b + 1, sh, w]); }; if (drive && A.k === 'hit') { g(L, 18, 91, .78 * drive * ck); g(R, 7, 74, .73 * drive * ck); } if (f.tuck) { g(L, 24, 98, f.tuck / 40); g(R, 16, 86, f.tuck / 40); } if (f.split) { g(R, -34, 66, f.split / 32); g(L, 26, 64, f.split / 32); } if (f.lift) { g(R, -50, 92, f.lift / 38); g(L, 5, 20, f.lift / 38); }
+    // Clock the legs off flight, independent of how long the player holds
+    // the striking arm. Keep one trailing foot on a one-foot slide takeoff.
+    const legs = S.legp = [];
+    if (A.k === 'hit') {
+      const u = clamp((t - this.air0.t0) / this.airL, 0, 1);
+      const weight = ss(.02, .28, u) * (1 - ss(.60, .97, u));
+      const load = 1 - ss(.42, .83, u);
+      const slide = A.how === 'slide';
+      const lead = slide ? 14 : (f.split || 0) * .28;
+      const bend = (f.tuck || 0) * .32 + (f.lift || 0) * .18;
+      const fold = 43 + 24 * drive + bend;
+      legs.push([L, 13 * load, weight], [L+1, fold * load + 9, weight],
+        [R, (6 - lead) * load, weight], [R+1, (fold - 14 - lead) * load + 7, weight]);
+      return;
+    }
+    const g = (b, th, sh, w) => { w = Math.min(.92, w * ar * r); legs.push([b, th, w], [b + 1, sh, w]); };
+    if (f.tuck) { g(L, 24, 98, f.tuck / 40); g(R, 16, 86, f.tuck / 40); } if (f.split) { g(R, -34, 66, f.split / 32); g(L, 26, 64, f.split / 32); } if (f.lift) { g(R, -50, 92, f.lift / 38); g(L, 5, 20, f.lift / 38); }
   }
   hitClip(a) { return a.k === 'serve' ? (a.style === 'jump' ? 'jserve' : 'spike') : a.how === 'slide' ? 'slidehit' : 'spike'; }
   // run along the approach line, then open up to the net in the air
