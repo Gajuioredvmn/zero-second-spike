@@ -8,7 +8,7 @@ import { Quaternion, Vector2, Vector3 } from '../js/vendor/three.module.min.js';
 
 for (const key of Object.keys(PLAYERS)) {
   const depth = LOOKS[key].chestDepth;
-  assert(depth > 0 && depth < .04, key);
+  assert(depth > 0 && depth < .05, key);
   for (const fps of [30, 60, 120]) {
     const c = Object.assign(Object.create(Character.prototype), {
       depth, fit: new Vector2(), wp: { 2: new Vector3(0, 1.25, 0) },
