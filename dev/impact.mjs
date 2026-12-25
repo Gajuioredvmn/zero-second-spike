@@ -6,6 +6,10 @@ import { BallView } from '../js/arena.js';
 import { Focus } from '../js/focus.js';
 import { Smash } from '../js/smash.js';
 import { Director } from '../js/camera.js';
+import { SIGNATURE } from '../js/arts.js';
+import { FORM } from '../js/ink7.js';
+import { MOODS } from '../js/mimic.js';
+import { PLAYERS } from '../js/config.js';
 
 const V=(...v)=>new THREE.Vector3(...v);
 const ballV=new BallView(new THREE.Scene());
@@ -133,3 +137,65 @@ for (const aspect of [9/20, .5, .75, 16/9]) {
   fx.panels.length=0;
 }
 console.log('Approach framing, freeze, opponent slide and return to controls OK');
+// Use real player metadata, including the reverse cut on a left-hand hit.
+// Support inserts are live and disposable. They must lose to every input.
+const motions=new Set();
+for (const [key,d] of Object.entries(PLAYERS)) {
+  const s=SIGNATURE[key];
+  assert(s && FORM[key] && MOODS[s.ready] && MOODS[s.release],key);
+  assert(s.motion.every(Number.isFinite));
+  const path=[s.play,...s.motion].join('/');
+  assert(!motions.has(path),key);
+  motions.add(path);
+  const q={key,d,team:key.includes('_')?1:0,act:{k:s.play}};
+  g.away=({i:"iron",b:"bolt",c:"crown"})[key[0]];
+  g.ch.set(q,{court:true});
+  if(s.play==='hit') {
+    for (const [W,H] of [[360,800],[844,390]]) {
+      Object.assign(fx,{W,H});
+      smash.hit(q,b,V(6,-12,18),{T:.4});
+      assert.equal(fx.panels[0].opts.from,d.lefty?'left':'right');
+      assert(fx.panels.reduce((a,q)=>a+area(q.shape),0)<.112);
+      assert(fx.panels.every(x=>x.shape.every(([u,v])=>u>-.01&&u<1.01&&v>0&&v<.93)));
+      smash.end();
+    }
+  } else {
+    const m=g.m={human:0,lastTouch:q,t:1,rt:100*motions.size,offBlock:p,attackInfo:{p:q,serve:true,spd:20}};
+    g.inkMeet={type:s.play,p:q,time:1,zero:true,dive:true};
+    g.ring.visible=false;
+    smash.reply();
+    assert.equal(fx.panels[1]?.camFn.only,g.ch.get(q),key);
+    assert(area(fx.panels[1].shape)<.065);
+    m.beat={done:false};
+    smash.reply();
+    assert(!fx.panels[1]);
+    m.lastTouch=null;
+    smash.reply();
+    m.lastTouch=q;
+    m.rt+=2;
+    smash.reply();
+    assert(!fx.panels[1]);
+    delete g.m;
+  }
+}
+console.log(motions.size,'player motions, handed panels and input priority OK');
+
+// A glance must avoid the frozen display ball, even when the simulation
+// has already advanced to the opposite end of the court.
+for (const aspect of [.5,1.9]) {
+  const cam=new THREE.PerspectiveCamera(60,aspect,.01,60);
+  cam.updateMatrixWorld();
+  g.m={ball:V(0,-2,-4)};
+  g.display=V(.01,1.15,-4);
+  g.ring.visible=false;
+  const panel=fx.panels[1]={l:.2,L:.2,camFn:{glance:true},shape:[[.34,.82],[.98,.82],[.98,.66],[.34,.66]]};
+  smash.frameGlance(cam);
+  assert(panel.pinned && panel.shape.every(([x])=>x<.48));
+  const before=JSON.stringify(panel);
+  smash.frameGlance(cam);
+  assert.equal(JSON.stringify(panel),before);
+  g.ring.visible=true;
+  smash.frameGlance(cam);
+  assert(!fx.panels[1]);
+}
+console.log('Reaction panel leaves the palm and the ball visible');

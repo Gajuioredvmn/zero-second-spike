@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { BALL_R } from './config.js';
 import { PANEL } from './camera.js';
-import { LOOK } from './arts.js';
+import { LOOK, SIGNATURE } from './arts.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const UP = V(0, 1, 0);
@@ -91,7 +91,9 @@ export class Smash {
     this.panel = panel;
     // Save the wider double exposure for a signature or match point.
     // Stagger the cuts inside the existing freeze, eyes before palm.
-    const eyes = this.eyes = PANEL.eyes(this.c,L?.c || (p.team ? '#7246db' : '#f64220'));
+    const cue=SIGNATURE[p.key];
+    this.rake=cue?.rake ?? .68;
+    const eyes=this.eyes=PANEL.eyes(this.c,LOOK[p.key]?.c || (p.team ? '#7246db' : '#f64220'),this.rake);
     panel.strike = eyes.strike = true;
     const wide=fx.W>fx.H, last=this.g.m?.matchPoint?.()===p.team && p.team!=null;
     this.intensity=last ? 1 : o.big || o.art ? .85 : .58;
@@ -99,11 +101,14 @@ export class Smash {
     const span=wide ? Math.min(.74,1.45*fx.H/fx.W) : 1.015;
     const height=key ? (wide ? .225 : Math.min(.154,.316*fx.W/fx.H)) :
                        (wide ? .146 : Math.min(.109,.207*fx.W/fx.H));
-    const xy=(x,y)=>[.5+(x-.5)*span,.893-(1-y)*height-(1-x)*.045];
-    const palm=[xy(.617,1),xy(1,1),xy(1,0),xy(.465,0)];
-    const gaze=[xy(0,1),xy(.608,1),xy(.456,0),xy(0,0)];
-    fx.panel(0,palm,this.T,panel,{from:'right',quick:.052,delay:Math.min(.045,this.T*.12)});
-    fx.panel(1,gaze,this.T,eyes,{from:'left',quick:.067});
+    const left=p.d.lefty, lead=cue?.beat ?? .045;
+    const split=.617+.065*(this.rake-.68), slant=.08+.106*Math.abs(this.rake);
+    const xy=(x,y)=>[.5+(left?.5-x:x-.5)*span,.871-(1-y)*height+(x-.5)*this.rake*.066];
+    const palm=[xy(split,1),xy(1,1),xy(1,0),xy(split-slant,0)];
+    const gaze=[xy(0,1),xy(split-.009,1),xy(split-slant-.009,0),xy(0,0)];
+    if (left) { palm.reverse(); gaze.reverse(); }
+    fx.panel(0,palm,this.T,panel,{from:left?'left':'right',quick:.034+lead*.4,delay:Math.min(lead,this.T*.16)});
+    fx.panel(1,gaze,this.T,eyes,{from:left?'right':'left',quick:.035+lead*.7});
   }
   // where it comes down: the lens lies on the floor beside the spot, the ball goes flat, the boards answer
   land(q, side, o = {}) { this.fl = { t: 0, T: o.T || .34, x: q.x, z: q.z, a: (side < 0 ? 1 : -1) * .55, s: Math.sign(q.z) || 1 }; }
@@ -132,9 +137,66 @@ export class Smash {
     this.g.ballV.compress(b.normal||this.normal,load*this.force);
   }
 
+  // A compact reaction on a confirmed support play. Never claim a
+  // slot in front of a decision, or carry an insert into the next one.
+  reply() {
+    const {m,fx,ch,ring}=this.g;
+    if (!m) return;
+    const p=m.lastTouch, pending=m.beat && !m.beat.done;
+    const busy=this.on || pending || ring.visible || m.over || m.state==='point' || this.g.demo;
+    if (busy && this.glance && fx.panels[1]?.camFn===this.glance) fx.dropPanel(1,0);
+    if (this.touch===p) return;
+    this.touch=p;
+    if (!p || busy || m.human!==0 || this.g.dr || this.lastCut!=null && m.rt-this.lastCut<1.6) return;
+    const cue=SIGNATURE[p.key], e=this.g.inkMeet;
+    if (!cue || cue.play==='hit' || fx.panels.some(x=>x?.l>0)) return;
+    const live=e?.p===p && Math.abs(m.t-e.time)<.08;
+    const key=cue.play==='recv' ? live && e.type==='recv' && (e.dive || e.speed>=19) :
+      cue.play==='set' ? live && e.type==='set' && (e.zero || e.mix || e.grade==='p' && e.T>.65) :
+      cue.play==='blk' ? p.act.k==='blk' && m.offBlock && m.attackInfo?.spd>14 :
+      m.attackInfo?.p===p && m.attackInfo.serve;
+    const c=ch.get(p);
+    if (!key || !c?.court) return;
+    this.lastCut=m.rt;
+    const {rake,beat}=cue, side=rake>0?1:-1;
+    const eyes=this.glance=PANEL.eyes(c,LOOK[p.key]?.c || ({i:'#ad650e',b:'#6543ad',c:'#aa2745'})[p.key[0]] || '#b02c20',rake);
+    eyes.strike=eyes.glance=true;
+    const x=.5+.158*side, w=fx.W>fx.H?.184:.303, y=.808;
+    const point=(a,b)=>[x+a*w,y+.035*a*rake+.05*b];
+    const shape=[point(-1,1),point(1,1),point(.91,-1),point(-.94,-1)];
+    fx.panel(1,shape,.145+beat*1.5,eyes,{from:side>0?'right':'left',quick:.031+beat*.5});
+  }
+
+  // On a low-angle shot the hitter's palm can occupy the upper strip.
+  // Use the displayed ball (it may be frozen behind the simulation) to
+  // choose a free corner once. Yield rather than sliding across the play.
+  frameGlance(cam) {
+    const {fx,m,display,ring}=this.g, panel=fx.panels[1];
+    if (!panel?.camFn.glance || panel.l<=0) return;
+    if (m.beat && !m.beat.done || ring.visible) return fx.dropPanel(1,0);
+    const pos=V().copy(display || m.ball).project(cam);
+    const x=.5+.5*pos.x, y=.5+.5*pos.y;
+    const margin=BALL_R/Math.max(.2,cam.position.distanceTo(display || m.ball))/
+      Math.tan(cam.fov*Math.PI/360)*.65;
+    if (y+margin<.65 || pos.z>1) return;
+    const left=Math.min(...panel.shape.map(p=>p[0])), right=Math.max(...panel.shape.map(p=>p[0]));
+    if (x+margin/cam.aspect<left || x-margin/cam.aspect>right) return;
+    if (panel.pinned || panel.l<panel.L-.055) return fx.dropPanel(1,0);
+    const side=x<.5?1:-1;
+    const span=Math.min(.4,.46/cam.aspect,.475-margin/cam.aspect);
+    if (span<.195) return fx.dropPanel(1,0);
+    const edge=.5+side*(.486-span/2);
+    const tip=(u,v)=>[edge+u*span*.5,.759+.019*u*side+v*.046];
+    panel.shape=[tip(-1,1),tip(1,1),tip(.92,-1),tip(-.92,-1)];
+    panel.from=side>0?'right':'left';
+    panel.pinned=true;
+  }
+
   // Use the original line of sight. Push in quickly on the actual contact,
   // hold for a few frames and ease back to the wide shot before release.
   frame(cam) {
+    this.reply();
+    this.frameGlance(cam);
     if (!this.on) return;
     const u=this.t/this.T;
     const a=(1-Math.pow(1-Math.min(1,u/.31),3))*(1-ss(.48,.99,u));
@@ -142,7 +204,7 @@ export class Smash {
     // frozen pose. The camera returns before the outgoing ball is live.
     const snap=ss(.07,.24,u)*(1-ss(.24,.51,u))*this.intensity;
     cam.position.lerp(this.C,a*.235*this.intensity).addScaledVector(this.normal,-.061*snap);
-    cam.rotateZ(this.sd*.021*snap);
+    cam.rotateZ(this.sd*.031*this.rake*snap);
     cam.updateMatrixWorld();
   }
 
@@ -155,8 +217,8 @@ export class Smash {
     const hand=c.wp[sd>0?9:16];
     const focus=this.C.clone().lerp(hand,.32-.13*push);
     cam.position.copy(focus).addScaledVector(front,.86).addScaledVector(side,-sd*(1.42-.17*push));
-    cam.position.y+=.10;
-    cam.up.set(-.26*sd,1,0);
+    cam.position.y+=.10+.17*(this.rake-.68);
+    cam.up.set(-.38*this.rake*sd,1,0);
     cam.lookAt(focus);
     cam.aspect=W/H;
     cam.fov=2*Math.atan((.218-.035*push)/cam.position.distanceTo(focus))*180/Math.PI;

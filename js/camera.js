@@ -2,6 +2,7 @@
 // always looking from our side toward the net, so "left" on the stick is always left on screen, and it keeps whatever matters next (the ring, the landing
 // spot, a face) at the same place in the picture: the eye can rest while everything around it rushes by. Power comes from being low and close with a wide
 // lens, from pushing in, and from time itself; not from switching. Only a story on the far side of the net gets its own view, faded in softly.
+import { SIGNATURE, LOOK as MOVE } from './arts.js';
 import * as THREE from './vendor/three.module.min.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -181,14 +182,21 @@ export class Director {
       else {
         shot.age+=dt;
         const after=following?Math.max(0,m.t-info.t):0;
-        const drive=ss(0,fast?.295:.425,shot.age)*(1-ss(.045,.215,after));
+        const cue=SIGNATURE[p.key];
+        const rake=cue?.rake ?? .68;
+        const tempo=(cue?.beat ?? .045)-.045;
+        const drive=ss(0,(fast?.295:.425)+tempo*2,shot.age)*(1-ss(.045,.215,after));
         const peak=ss(-.31,-.085,m.t-hit.th);
-        const open=fast?.90:heavy?.93:.65;
+        const open=fast?.90:heavy?.93:.74;
         const C=hit.pc;
         const at=v1.set(lerp(p.x,C.x,.34),lerp(p.y+1.26,C.y,.26),lerp(p.z,C.z,.36));
         // Hold the setter and the quick together until the pass leaves.
         if (h===hit) at.x+=.41*(m.ball.x-C.x);
-        const eye=v2.set(p.x+side*(1.86+.42*peak),.75+p.y*.45,p.z+2.78-.50*peak);
+        // Arc across the guiding shoulder for a cut shot. On a long draw
+        // stay lower and let the athlete rise above the horizon.
+        const arc=rake-.68;
+        const eye=v2.set(p.x+side*(1.86+(.42+.60*arc)*peak),
+          .75+p.y*.45-8*tempo,p.z+2.78-(.50-.24*arc)*peak);
         const strength=open*drive;
         // Interpolate the gaze point with the eye. Interpolating two
         // rotations instead swings the ring out to the edge mid-travel.
@@ -198,7 +206,7 @@ export class Director {
         const up=v2.copy(UP).applyQuaternion(cam.quaternion).lerp(UP,strength);
         m4.lookAt(cam.position,look,up);
         cam.quaternion.setFromRotationMatrix(m4);
-        cam.rotateZ(side*(.026+.042*peak)*strength);
+        cam.rotateZ(side*(.026+.042*peak)*strength*rake/.68);
         cam.fov=lerp(cam.fov,lerp(38,54,tall)-peak*4,strength);
         // Before the quick crosses the ball, allow for the shoulder and
         // the heels behind it. The timing marker alone is too far forward.
@@ -237,8 +245,8 @@ export class Director {
       // another panel and never let a portrait outlive the dig.
       const c=this.ch.get(p);
       if (c && d.spd>=19 && tc-m.t>.24 && !fx.panels.some(x=>x?.l>0)) {
-        const eyes=PANEL.eyes(c,'#c6831e');
-        eyes.strike=true;
+        const eyes=PANEL.eyes(c,MOVE[p.key]?.c || '#c6831e',SIGNATURE[p.key]?.rake);
+        eyes.strike=eyes.glance=true;
         const x=.5+.165*side, w=lerp(.20,.318,tall), y=.726;
         const glance=[[x-w,y+.045],[x+w,y+.092],[x+w-.055,y-.022],[x-w,y-.058]];
         fx.panel(1,glance,.185,eyes,{from:side>0?'left':'right',quick:.052});
@@ -263,7 +271,9 @@ export class Director {
     const root=this.ch.get(p).wp[0];
     // Lead the sliding hand, then let the rebounding ball lift the eye.
     const lead=t<0 ? Math.max(0,b.z-spot.z-.10) : 0;
-    cam.position.set(spot.x+side*(2.44-.15*lead),.43+.39*lead+1.53*up,Math.min(-.55,spot.z+1.28+1.52*lead+1.8*up));
+    const cue=SIGNATURE[p.key];
+    const chase=cue?.play==='recv' ? cue.rake*(1-up) : 0;
+    cam.position.set(spot.x+side*(2.44-.15*lead+.36*chase),.43+.39*lead+1.53*up-.14*chase,Math.min(-.55,spot.z+1.28+1.52*lead+1.8*up));
     const aim=v1.copy(spot).lerp(root,.58).lerp(b,.51-.425*u+.50*up);
     aim.y=Math.max(.54,aim.y+.15);
     m4.lookAt(cam.position,aim,UP);
@@ -328,7 +338,7 @@ const aim = (c, cam, k = .16, hd = 1) => { F3.set(0, 0, 1).applyQuaternion(c.wq[
 const hold = (cam, c) => { if (!c.signs) return; cam.updateMatrixWorld(); const tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect; let need = 1; for (const b of [10, 17]) { v3.copy(c.wp[b]).applyMatrix4(cam.matrixWorldInverse); const z = -v3.z; if (z < .3 || v3.y / z < -tv * .90) continue; need = Math.max(need, (Math.abs(v3.x) + .075) / z / th, (v3.y + .10) / z / tv); } need = Math.min(need, 1.34); cam.hk = cam.hk === undefined ? need : cam.hk + (need - cam.hk) * (need > cam.hk ? .11 : .03); if (cam.hk > 1.002) { const a = Math.atan(tv * cam.hk); cam.fov = a * 114.592; cam.rotateX(a - Math.atan(tv)); } };
 const only = (c, col, mode, fn, look) => { fn.only = c; fn.col = col; fn.mode = mode; fn.look = look; return fn; };
 export const PANEL = {
-  eyes: (c, col) => only(c, col, 0, (cam) => { const h = c.wp[5], q = c.wq[5], f = V(0, 0, 1).applyQuaternion(q), s = V(1, 0, 0).applyQuaternion(q), e = c.m.h.eye || [.04, 1.56, .1], y = (e[1] - c.bind[5].y) * c.scale * c.headFit, u = V(0, 1, 0).applyQuaternion(q); const o = h.clone().addScaledVector(u, y - .004); cam.position.copy(o).addScaledVector(f, .80).addScaledVector(s, .07).addScaledVector(u, -.035); cam.up.set(.05, 1, 0); cam.lookAt(o); cam.fov = clamp(2 * Math.atan(.108 * c.headFit / Math.max(.6, cam.aspect) / .72) * 57.3, 6, 24); }),
+  eyes: (c, col, rake=.68) => only(c, col, 0, (cam) => { const h = c.wp[5], q = c.wq[5], f = V(0, 0, 1).applyQuaternion(q), s = V(1, 0, 0).applyQuaternion(q), e = c.m.h.eye || [.04, 1.56, .1], y = (e[1] - c.bind[5].y) * c.scale * c.headFit, u = V(0, 1, 0).applyQuaternion(q); const o = h.clone().addScaledVector(u, y - .004); cam.position.copy(o).addScaledVector(f, .80).addScaledVector(s, .105*rake).addScaledVector(u, -.035); cam.up.copy(u).addScaledVector(s,.075*rake); cam.lookAt(o); cam.fov = clamp(2 * Math.atan(.108 * c.headFit / Math.max(.6, cam.aspect) / .72) * 57.3, 6, 24); }),
   // head and shoulders, turned toward the middle of the screen (sd -1: she looks right, 1: left). The lens looks for
   // the angle nearest to the wanted one from which no arm hides the face.
   bust: (c, sd, col, o = {}) => only(c, col, 1, (cam, k, t) => {
