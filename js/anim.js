@@ -797,8 +797,12 @@ export class Animator {
     }
     const receiving = this.court || p.act.k === 'recv' || p.act.k === 'set';
     c.clearGrip(dt, receiving);
-    if (c.clearChest()) c.clearGrip(dt, receiving, true);
-    if (this.court) this.finishWrists(dt,receiving);
+    // Once fitted, clearPlatform moves the two arms off the jersey
+    // together. An independent elbow correction can undo the clasp.
+    const locked = this.court && S.ik?.k === 'plat' && c.joined > .98 &&
+      c.wp[9].distanceTo(c.wp[16]) < .058 * c.scale;
+    if (!locked && c.clearChest()) c.clearGrip(dt, receiving, true);
+    if (this.court) this.finishWrists(dt, receiving, locked);
     // Keep the last fraction of a long reach on the ball after wrist
     // damping. Carry the airborne rig, never scale the striking arm.
     const strike=S.ik;
@@ -1031,12 +1035,15 @@ export class Animator {
   }
   // Track the actual rendered wrist after all the IK, shirt and finger
   // constraints. A contact pause must not advance the velocity history.
-  finishWrists(dt,receiving) {
+  finishWrists(dt, receiving, locked) {
     const c=this.c;
     if(dt>.23) this.finalArms=null;
     const history=this.finalArms??=[7,14].map(j=>({
       position:c.wp[j+2].clone().sub(c.wp[j]), velocity:V(), delta:V(), pole:c.wp[j+1].clone().sub(c.wp[j])
     }));
+    // Capture the fitted grip before braking individual wrists. Their
+    // relative pose must survive the follow-through and hit-stop.
+    const span = locked ? (this.platformSpan ??= V()).subVectors(c.wp[9], c.wp[16]) : null;
     for(let pass=0;pass<8;pass++){
       let moved=false;
       for(const k of [0,1]){
@@ -1072,8 +1079,21 @@ export class Animator {
         moved=true;
       }
       if(!moved)break;
-      if(pass<7)c.clearChest();
-      c.clearGrip(dt,receiving,true);
+      if (!locked) {
+        if(pass<7)c.clearChest();
+        c.clearGrip(dt,receiving,true);
+      }
+    }
+    if (locked) {
+      // Let the shoulders share this last correction. Moving the entire
+      // arm keeps both limb lengths and the recorded wrist velocity.
+      span.sub(c.wp[9]).add(c.wp[16]).multiplyScalar(.5);
+      if (span.lengthSq() > 1e-12) {
+        for (const a of [7,14]) {
+          for (let j=a; j<=a+5; j++) c.wp[j].add(span);
+          span.negate();
+        }
+      }
     }
     // A final grip separation can put the inside elbow back against
     // the shirt. Translate the pair together, preserving both the grip

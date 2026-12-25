@@ -886,7 +886,11 @@ export class Character {
     // other side. Resolve shallow contacts along their own normals first.
     if (this.u.uDraw.value && this.joined>.65) {
       const move = fG.set(0,0,0), normal = fH;
-      for (let iter=0; iter<24; iter++) {
+      // At full closure the index, little finger and thumb can take
+      // turns being the closest pair for over 30 iterations. Finish
+      // those small corrections before trying the wrist-axis fallback.
+      const limit = this.joined > .98 ? 48 : 24;
+      for (let iter=0; iter<limit; iter++) {
         let deepest=0;
         for (let i=0; i<NSEG; i++) {
           const a=fE.copy(left.a[i]).add(move), b=fF.copy(left.b[i]).add(move);
@@ -1000,7 +1004,7 @@ export class Character {
   // The first half of the upper arm shares the shoulder seam with the
   // jersey. Start at 60% of the humerus, where the cuff ends.
   clearPlatform() {
-    for(let pass=0;pass<6;pass++){
+    for(let pass=0;pass<12;pass++){
       let clear=true;
       for(const a of [7,14])for(let i=3;i<=10;i++){
         const j=i<=5?a:a+1, t=i<=5?i/5:(i-5)/5;

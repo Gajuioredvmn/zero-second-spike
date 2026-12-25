@@ -44,10 +44,16 @@ function measure(c, e, visual) {
 }
 
 let worst = Infinity, checked = 0;
-let grips = 0, gripGap = Infinity, reversal = 0;
+let grips = 0, gripGap = Infinity, reversal = 0, maxSpan = 0, platforms = 0;
 const wrists = new WeakMap();
 function checkHands(a, time) {
   const c = a.c;
+  if (c.joined > .999 && a.S.ik?.k === 'plat' && a.S.ik.w > .99) {
+    const span = c.wp[9].distanceTo(c.wp[16]) / c.scale;
+    assert(span < .060, 'loose platform ' + a.p.key + ' at ' + time + 's, span ' + span);
+    maxSpan = Math.max(maxSpan, span);
+    platforms++;
+  }
   if (c.joined > .02) {
     const L = c.handPieces(0), R = c.handPieces(1);
     for (let i = 0; i < L.a.length; i++) for (let j = 0; j < R.a.length; j++) {
@@ -150,6 +156,8 @@ console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
 assert(checked && worst >= 0);
 console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'league wrist reversal mm', reversal * 1000);
 assert(grips && gripGap >= 0);
+console.log('Full platforms', platforms, 'maximum wrist span (mm)', maxSpan * 1000);
+assert(platforms > 0);
 
 console.log('Chest overlap mm', chestMax*1000, 'samples >3mm', chestFrames);
 assert(reversal < .0001);
