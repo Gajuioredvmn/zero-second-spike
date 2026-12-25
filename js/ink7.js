@@ -189,14 +189,21 @@ export function drawPose(anim, t, S) {
   }
   c.fk();
   if (hit && p.air) {
-    // The incoming clips have different lean and twist. Aim the spine
-    // in court space, keeping the ribcage bend and shoulder rotation.
-    const a = pitch * rad;
-    const src = axis.subVectors(c.wp[3], c.wp[0]).normalize();
-    const dest = goal.set(-.04*mirror, Math.cos(a), Math.sin(a)).normalize().applyQuaternion(c.rootQ);
-    const twist = rotation.setFromUnitVectors(src, dest);
-    const q = c.wq[1].clone().premultiply(twist).premultiply(c.wq[0].clone().invert());
-    c.q[1].slerp(q, w * smooth((d + .32) / .135));
+    // These angles describe the finished pose, not an offset on top of
+    // a second swing. The hips lead the turn and the ribs carry the bow.
+    const mix = w * smooth((d + .335) / .14);
+    const turn = at(2)*mirror*(1.16+elbow);
+    const bank = at(3)*mirror;
+    const hipLead = 10*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
+    const prev = new Quaternion(), next = new Quaternion();
+    for (let j=0; j<=3; j++) {
+      const u=j/3;
+      next.setFromEuler(angles.set(pitch*rad*(.38+.68*u),
+        (turn*(.25+.75*u)+hipLead*(1-u))*rad, bank*rad*(.42+.58*u), 'ZXY'));
+      rotation.copy(prev).invert().multiply(next);
+      c.q[j].slerp(rotation,mix);
+      prev.copy(next);
+    }
     c.fk();
   }
   const line=hit && (WINDUP[p.key] || [elbow*72,arch*2,-heel*.45,heel*.48,0,0]);
@@ -255,8 +262,15 @@ export function finishFlight(anim) {
   // Follow the rising ball with the chin, then let the head trail
   // the turn of the shoulder. The head stays clear of the striking arm.
   const release = smooth((d+.01)/.13);
-  const target = rotation.setFromEuler(angles.set(-.63+.91*release,anim.left?-.09:.09,anim.left?.04:-.04,'YXZ')).premultiply(c.rootQ);
-  c.wq[5].slerp(target,w*.88);
+  const target = rotation.setFromEuler(angles.set(-.65+.93*release,anim.left?.09:-.09,anim.left?.04:-.04,'YXZ')).premultiply(c.rootQ);
+  const chest=c.wq[3], head=c.wq[5].clone().slerp(target,w);
+  const angle=chest.angleTo(head);
+  if (angle>1.02) head.slerp(chest,1-1.02/angle);
+  // Move the base of the skull with the new neck direction. Merely
+  // rotating the face leaves the chin buried behind the clavicle.
+  c.wq[4].slerp(rotation.copy(chest).slerp(head,.62),w);
+  anim.one(5);
+  c.wq[5].copy(head);
   c.fkFrom(28);
 }
 
