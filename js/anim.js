@@ -968,6 +968,9 @@ export class Animator {
     }
     if (dt <= 0) return;
     const state = this.settled || (this.settled = []);
+    // Team contacts and interleaved hands need their authored timing.
+    const solo = k === 'joy' && !this.card?.x && !this.card?.J?.paired;
+    const drag = solo ? Math.exp(-dt * 70) : 0;
     for (const a of [7, 14]) {
       const old = v4.copy(c.wp[a]);
       for (let j = a + 1; j <= a + 2; j++) {
@@ -976,9 +979,15 @@ export class Animator {
         old.copy(point);
         if (!prev) { state[j] = { p: point.clone(), d: V() }; continue; }
         const step = v2.copy(point).sub(prev.p);
-        if (step.dot(prev.d) < 0 && prev.d.lengthSq() > 1e-7 && step.lengthSq() < .0064) {
-          point.addScaledVector(step, -.92);
-        }
+        const turn = step.dot(prev.d);
+        if (turn < 0 && prev.d.lengthSq() > 1e-7 && step.lengthSq() < .0064) {
+          if (solo) {
+            // Brake along the previous direction and keep the tangent
+            // so the forearm rounds the turn in a continuous arc.
+            step.addScaledVector(prev.d, -turn / prev.d.lengthSq());
+            point.copy(prev.p).addScaledVector(step, .48);
+          } else point.addScaledVector(step, -.92);
+        } else if (solo) point.lerp(prev.p, drag);
         const axis = v3.copy(point).sub(c.wp[j - 1]).normalize();
         point.copy(c.wp[j - 1]).addScaledVector(axis, length);
         c.wq[j - 1].premultiply(q1.setFromUnitVectors(segment.normalize(), axis));
