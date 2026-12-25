@@ -46,7 +46,13 @@ export class Focus {
     if (H) { H.t += dt; const t = H.t; want = H.bg; k = 30; const q = clamp(t / .075, 0, 1); u.uB.value = H.big * (1 + 1.9 * (q - 1) ** 3 + .9 * (q - 1) ** 2) * (1 + .07 * Math.sin(t * 58) * Math.exp(-t * 9)); u.uFl.value = Math.max(0, 1 - t / .045) * .95 * H.bg; this.sq = H.sq * (1 - Math.pow(1 - clamp(t / .045, 0, 1), 3)) * (1 + .16 * Math.sin(t * 62) * Math.exp(-t * 11)); u.uM.value = 1; u.uSoft.value = H.soft; if (t >= H.T) { this.hold = null; this.off = .10; u.uB.value = 0; u.uFl.value = 0; this.sq = 0; H.done?.(); } }
     else { u.uB.value = 0; u.uFl.value *= Math.exp(-dt * 20); this.sq = 0; if (this.off > 0 && !(w && w.go)) { this.off -= dt; want = 0; k = 17; if (w && w.who) this.who = w.who; } else if (w) { this.off = 0; want = w.a; k = w.k || (want > this.a ? 24 : 12); if (w.who) this.who = w.who; if (w.tone) this.tone(w.tone); u.uM.value = w.m ?? 1; u.uSoft.value = w.soft || 0; if (w.ang !== undefined) u.uAng.value = w.ang; u.uS.value = w.s ?? 1; } }
     this.a += (want - this.a) * (1 - Math.exp(-dt * k)); if (this.a < .006 && !want) this.a = 0; u.uA.value = this.a; const C = H?.pos || w?.pos; if (C) this.pos = C;
-    if (this.sq > .001) { B.u.uDn.value.set(this.n.x, this.n.y, this.n.z, this.sq); const R = BALL_R * this.sq * .44; B.m.position.addScaledVector(this.n, -R); B.l.position.copy(B.m.position); this.dn = 1; } else if (this.dn) { this.dn = 0; B.u.uDn.value.w = 0; }
+    if(H && H.sq>0) {
+      const phase=clamp(H.t/H.T,0,1), ground=!!H.floor;
+      const press=1-Math.pow(1-Math.min(1,phase/.30),2);
+      const recover=1-Math.pow(Math.max(0,(phase-.30)/.70),1.36);
+      const normal=ground ? this.n : (g.display?.normal || this.n);
+      B.compress(normal,H.sq*press*recover,ground);
+    }
   }
   get full() { return this.a > .985 && this.u.uM.value > .5; }
   // draws over the picture of the court; afterwards she stands in front of it again

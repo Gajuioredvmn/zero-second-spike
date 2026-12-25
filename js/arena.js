@@ -78,16 +78,45 @@ export class Arena {
 // --- ball: 18 panels in three colours, spins and squashes for real ---
 export class BallView {
   constructor(scene) {
-    const g = new THREE.SphereGeometry(BALL_R, 40, 28); this.u = { ...shared, uSq: { value: new THREE.Vector4(0, 1, 0, 0) }, uRot: { value: new THREE.Matrix3() }, uHot: { value: 0 }, uHotC: { value: col('#ff5a1f') }, uFar: { value: 1 }, uDn: { value: new THREE.Vector4(0, 1, 0, 0) } }; const V = `uniform vec4 uSq,uDn; uniform mat3 uRot; uniform float uFar; varying vec3 vL,vN,vW; varying vec4 vD; void main(){ vL=normalize(position); vec3 p=uRot*position*uFar; vec3 n=normalize(p); float s=dot(p,uSq.xyz); p+=uSq.xyz*s*uSq.w-(p-uSq.xyz*s)*uSq.w*.5; vN=n; vD=vec4(0.);
+    const g = new THREE.SphereGeometry(BALL_R, 40, 28); this.u = { ...shared, uSq: { value: new THREE.Vector4(0, 1, 0, 0) }, uRot: { value: new THREE.Matrix3() }, uHot: { value: 0 }, uHotC: { value: col('#ff5a1f') }, uFar: { value: 1 }, uGround: { value: 0 }, uDn: { value: new THREE.Vector4(0, 1, 0, 0) } }; const V = `uniform vec4 uSq,uDn; uniform float uGround; uniform mat3 uRot; uniform float uFar; varying vec3 vL,vN,vW; varying vec4 vD; void main(){ vL=normalize(position); vec3 p=uRot*position*uFar; vec3 n=normalize(p); float s=dot(p,uSq.xyz); p+=uSq.xyz*s*uSq.w-(p-uSq.xyz*s)*uSq.w*.5; vN=n; vD=vec4(0.);
       if(uDn.w>.002){ vec3 d=uDn.xyz; float k=uDn.w, R=.105*uFar, h=dot(p,d); vec3 l=p-d*h; float lr=length(l), e=h/R; vec3 lu=lr>1e-5?l/lr:vec3(1.,0.,0.); vec3 t0=normalize(cross(d,vec3(.31,.17,.93))), t1=cross(d,t0); float an=atan(dot(lu,t1),dot(lu,t0));
-        float cap=smoothstep(.10,1.,e), fold=sin(an*11.+2.3*sin(an*3.+1.))*.5+.5; h=h*(1.-.26*k)-R*k*(.32*cap*cap+.08*(1.-abs(e))); float bul=1.+k*(.30*sqrt(max(0.,1.-e*e))+.10*max(0.,-e)); l*=bul*(1.-.085*k*fold*smoothstep(-.45,.55,e)); p=d*h+l;
-        vD=vec4(k,an,e,fold); n=normalize(mix(n,normalize(lu*(1.+.25*cos(an*11.+2.3*sin(an*3.+1.))*k)+d*(e-.55*cap*k)),.65*k)); vN=n; } OUT vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; END }`;
+        // d points toward the contact plane. Pin the contact pole. At a
+        // palm keep the entire deformed patch inside the collision sphere.
+        float k0=k*mix(.20,.255,uGround);
+        float cap=smoothstep(.46,1.,e);
+        float hh=mix(h,R,k0);
+        hh+=k0*cap*(R-h)*.64;
+        l*=1.+k0*.40;
+        p=d*hh+l;
+        if(uGround<.5) p*=min(1.,R/max(length(p),.00001));
+        vD=vec4(k*.28,an,e,0.);
+        vN=normalize(n+d*(e*k0+.45*cap*k)); } OUT vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; END }`;
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: V.replace('OUT', '').replace('END', ''), fragmentShader: `precision highp float; varying vec3 vL,vN,vW; varying vec4 vD; uniform vec3 uLight,uHotC; uniform float uInk,uHot; void main(){ vec3 p=normalize(vL), a=abs(p); int ax=a.x>a.y?(a.x>a.z?0:2):(a.y>a.z?1:2); float u,v; if(ax==0){u=p.y/a.x;v=p.z/a.x;} else if(ax==1){u=p.z/a.y;v=p.x/a.y;} else {u=p.x/a.z;v=p.y/a.z;} float b=u+.18*sin(v*2.2); float st=(b+1.)*1.5; float k=floor(st); float ln=min(abs(st-1.),abs(st-2.)); float ed=1.-max(abs(u),abs(v)); vec3 A=vec3(1.,.985,.93),B=vec3(1.,.36,.22),D=vec3(.16,.33,.78); vec3 c=k<.5?A:k<1.5?B:D; if(ax==1) c=k<.5?D:k<1.5?A:B; float f=fwidth(st)*.7; float seam=max(1.-smoothstep(.035-f*.5,.035+f,ln),1.-smoothstep(.030-f*.5,.030+f,ed)); float nl=dot(normalize(vN),uLight), lit=smoothstep(-.16,-.08,nl); c=mix(c,c*vec3(.55,.50,.60),seam*.65); c=mix(c*vec3(.80,.80,.92),c,lit); vec3 V=normalize(cameraPosition-vW); vec3 H=normalize(uLight+V); c=mix(c,vec3(1.),smoothstep(.955,.975,dot(normalize(vN),H))*.75); if(vD.x>.03){ // folds run out from the palm, drawn with a pen
         float q=vD.y*1.7507+.37*sin(vD.y*3.+1.), id=floor(q), g=abs(fract(q)-.5), len=.35+.65*fract(sin(id*47.3)*917.), s0=smoothstep(.98,.55,vD.z)*smoothstep(-1.05*len*vD.x,-.55*len*vD.x+.25,vD.z); float wd=fwidth(q)+.02; c=mix(c,c*vec3(.45,.40,.52),smoothstep(.30,.44,g)*s0*vD.x*.75); c=mix(c,vec3(.10,.09,.20),smoothstep(.5-.030-wd,.5-.012,g)*s0*vD.x); }
       float fr=1.-max(dot(normalize(vN),V),0.); c+=uHotC*uHot*(.10+fr*.9); c=mix(c,vec3(1.),uInk); gl_FragColor=vec4(c,1.); }` }));
     this.l = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, vertexShader: V.replace('OUT', 'float dist=length(cameraPosition-(modelMatrix*vec4(0.,0.,0.,1.)).xyz); p+=n*clamp(dist*.0014,.003,.03);').replace('END', ''), fragmentShader: 'precision mediump float; varying vec3 vL,vN,vW; uniform float uHot; uniform vec3 uHotC; void main(){ gl_FragColor=vec4(mix(vec3(.20,.13,.22),uHotC*.9,min(1.,uHot)),1.); }' })); for (const m of [this.m, this.l]) { m.frustumCulled = false; m.renderOrder = 5; scene.add(m); }
     this.sh = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x1d4a66, transparent: true, opacity: .4, depthWrite: false })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
   }
+  // Deform only the render meshes. The centre, radius and spin used for
+  // prediction and input never change. The floor is tangent at y=0.
+  compress(normal,amount,ground=false) {
+    const k=Math.max(0,Math.min(amount,1));
+    this.u.uSq.value.w=0;
+    this.u.uFar.value=1;
+    this.u.uGround.value=ground?1:0;
+    this.u.uDn.value.set(-normal.x,-normal.y,-normal.z,k);
+    if(ground){
+      this.m.position.y=this.l.position.y=BALL_R;
+      this.sh.scale.setScalar(BALL_R*(1+.24*k));
+      this.sh.material.opacity=.48+.28*k;
+    }
+  }
   hit(x, y, z, k) { this.ax.set(x, y, z).normalize(); this.sq = -Math.min(.15, k * .45); this.sqv = 0; }
-  update(b, dt, camD) { const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z); const s = BALL_R * (1 + b.y * .16); this.sh.position.set(b.x + b.y * .02, .012, b.z + b.y * .02); this.sh.scale.set(s, s, 1); this.sh.material.opacity = .42 / (1 + b.y * .35); }
+  update(b, dt, camD) {
+    this.u.uDn.value.w=0;
+    this.u.uGround.value=0;
+    const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z); const s = BALL_R * (1 + b.y * .16); this.sh.position.set(b.x + b.y * .02, .012, b.z + b.y * .02); this.sh.scale.set(s, s, 1); this.sh.material.opacity = .42 / (1 + b.y * .35);
+    if(b.contact && b.normal) this.compress(b.normal,b.impact==='attack' ? .52 : b.impact==='set' ? .09 : .22);
+    else if(b.y<=BALL_R+.0001 && b.vy>0 && !b.held) this.compress({x:0,y:1,z:0},Math.min(.66,b.vy*.072),true);
+  }
 }
