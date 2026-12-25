@@ -99,7 +99,10 @@ export class BallView {
   }
   // Deform only the render meshes. The centre, radius and spin used for
   // prediction and input never change. The floor is tangent at y=0.
-  compress(normal,amount,ground=false) {
+  compress(normal,amount,ground=false,animated=true) {
+    // The same touch can remain frozen as an insert closes. Leave the
+    // rebound intact until the ball actually separates from the player.
+    if(animated && !ground) this.pressHandled=true;
     const k=Math.max(0,Math.min(amount,1));
     this.u.uSq.value.w=0;
     this.u.uFar.value=1;
@@ -116,7 +119,10 @@ export class BallView {
     this.u.uDn.value.w=0;
     this.u.uGround.value=0;
     const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z); const s = BALL_R * (1 + b.y * .16); this.sh.position.set(b.x + b.y * .02, .012, b.z + b.y * .02); this.sh.scale.set(s, s, 1); this.sh.material.opacity = .42 / (1 + b.y * .35);
-    if(b.contact && b.normal) this.compress(b.normal,b.impact==='attack' ? .52 : b.impact==='set' ? .09 : .22);
+    if(!b.contact || !b.normal)this.pressHandled=false;
+    if(b.contact && b.normal){
+      if(!this.pressHandled)this.compress(b.normal,b.impact==='attack' ? .52 : b.impact==='set' ? .09 : .22,false,false);
+    }
     else if(b.y<=BALL_R+.0001 && b.vy>0 && !b.held) this.compress({x:0,y:1,z:0},Math.min(.66,b.vy*.072),true);
   }
 }

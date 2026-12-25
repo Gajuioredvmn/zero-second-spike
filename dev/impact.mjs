@@ -35,6 +35,11 @@ for(const [w,h] of [[360,800],[412,824],[768,1024],[844,390],[1280,720]]){
   }
   assert(peak>.5 && ballV.u.uDn.value.w<.01);
   smash.end();
+  ballV.update(b,0,10);
+  assert.equal(ballV.u.uDn.value.w,0,'one compression per touch');
+  ballV.update({...b,contact:false},.016,10);
+  ballV.update(b,0,10);
+  assert(ballV.u.uDn.value.w>0);
   assert(fx.panels.every(x=>!x));
 }
 assert.equal(JSON.stringify(b),before);
