@@ -277,6 +277,27 @@ assert(c.support.distanceTo(new THREE.Vector2(.003,-.002))<1e-7);
 assert(Math.abs(c.u.uDrift.value-.003)<1e-7);
 assert(ball.contact);
 assert.equal(ball.x, far.x);
+// Brake, turn the head, then jump and land. Long bangs lag behind
+// the short ones and both return to rest, even across a camera reset.
+for (const fps of [20,30,60,120]) {
+  const rig=new Character(model,look,kit);
+  const b=rig.u.uBangs.value;
+  const maxima=[0,0,0,0];
+  for(let i=0;i<=3*fps;i++) {
+    const t=i/fps, jump=Math.max(0,t-1);
+    rig.wp[5].set(3*Math.min(t,.35),1.5+Math.max(0,5*jump*(.8-jump)),0);
+    rig.wq[5].setFromAxisAngle(new THREE.Vector3(0,1,0),Math.min(1,Math.max(0,(t-.65)*6)));
+    rig.fringeSway(1/fps);
+    assert(Math.hypot(b.x,b.y)<=.018001 && Math.hypot(b.z,b.w)<=.029001);
+    const phase=t<.65?0:t<1?1:t<1.8?2:3;
+    if (t>.35) maxima[phase]=Math.max(maxima[phase],Math.hypot(b.x-b.z,b.y-b.w));
+  }
+  assert(maxima.every(m=>m>.001),[fps,...maxima]);
+  assert(b.length()<.00001);
+  rig.wp[5].x+=2;
+  rig.fringeSway(1/fps);
+  assert.equal(b.lengthSq(),0);
+}
 // Sample both wrists at game and high-refresh rates. Closed fists stay
 // still when idle animation, mirrored signs and clip curls are present.
 for (const start of ['five', 'open']) for (const fps of [20, 30, 60, 120]) {
