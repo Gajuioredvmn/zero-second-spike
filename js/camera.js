@@ -40,7 +40,20 @@ export class Director {
     const m = this.m, b = m.ball, tall = clamp((1.45 - this.cam.aspect) / .95, 0, 1); this.bx += (b.x - this.bx) * Math.min(1, dt * 4); this.bz += (b.z - this.bz) * Math.min(1, dt * 3.4); this.sx = (this.sx || 0) + ((m.stick?.x || 0) - (this.sx || 0)) * Math.min(1, dt * 7); this.wr = 0; this.k = 3; this.wf = 44; this.wx = 0; this.wy = 0; this.fit = 0; this.run = null; let turn = 1.35; const P = this.wp, L = this.wl, o = this.o, t = this.t;
     const S = {
       rally: () => { const near = ss(3, -5, this.bz); P.set(this.bx * lerp(.30, .46, tall) + 2.05 * (1 - .82 * tall), lerp(2.95, 3.9, near) + tall * 1.35, lerp(11.2, 12.0, near) + tall * .3); L.set(this.bx * lerp(.42, .56, tall), 1.35 + clamp(b.y, 0, 5) * .12, -1.6 + this.bz * .10); this.wy = tall * .26; this.k = 2.7; this.wf = 45; },
-      serveUs: () => { const p = o.p, up = p.y; this.wy = tall * .14; P.set(p.x + 1.15 - tall * .5, 1.75 + up * .60 + tall * .7, p.z + 3.4 + tall * .5); L.set(p.x * .55, 2.05 + Math.max(0, b.y - 2.6) * .22 * (p.air ? .2 : 1), p.z - 6); this.wf = 47; this.k = o.go ? 4.2 : 2.5; }, // she walks into the picture from behind us
+      serveUs: () => {
+        const p=o.p, up=p.y, hand=p.d?.lefty ? 1 : -1;
+        // Anticipate the last steps to the baseline. Look over the tossing
+        // shoulder so the held ball clears both the body and bottom HUD.
+        const hold=!o.go && (m.state==='preServe' || m.state==='serveWait');
+        const lead=hold ? clamp((p.goal?.z ?? p.z)-p.z,0,1.25) : 0;
+        this.wx=hand*tall*(hold ? .46 : .28);
+        this.wy=tall*(hold ? .22 : .14);
+        P.set(p.x+hand*(1.27-tall*.18),1.75+up*.60+tall*(hold ? .26 : .70),
+          p.z+lead+3.4+tall*.5);
+        L.set(p.x*.72,hold ? 1.57 : 2.05+Math.max(0,b.y-2.6)*.22*(p.air ? .2 : 1),p.z-6);
+        this.wf=47;
+        this.k=hold ? 5.6 : 4.2;
+      },
       // The rivals' balls come straight at us. From the moment the ball leaves their setter's hands the camera stands where it will be needed: behind the one who will
       // take it, on the line from the hitting hand to her arms. Through a long lens the wall fills the picture; when the ball is hit the lens opens, and nothing has to turn.
       serveThem: () => { const u = ss(0, 2.2, t), F = o.go ? this.fire(0) : null; if (F) { const d = F.D + 3.4 + tall * .6; P.set(clamp(F.C.x + F.x * d, -6.2, 6.2), 2.15 + tall * .75, Math.min(13.2, F.C.z + F.z * d)); L.set(F.C.x, 2.3, F.C.z); this.wy = lerp(.24, .44, tall); this.wf = lerp(34, 29, tall); this.k = 3.4; } else { P.set(this.bx * .15 + lerp(-1.5, .6, u), lerp(1.6, 2.5, u) + tall * 1.0, lerp(9.6, 10.0, u) + tall * .7); this.wy = lerp(.10, .36, tall); L.set(this.bx * .55, 2.0, -7); this.wf = lerp(42, 38, u); this.k = 2.4; } },

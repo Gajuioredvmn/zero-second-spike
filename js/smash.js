@@ -81,7 +81,7 @@ export class Smash {
     this.sd = p.d.lefty ? 1 : -1;
     this.C = V().copy(pos);
     this.normal=V(vel.x,vel.y,vel.z).normalize();
-    this.force=clamp(Math.hypot(vel.x,vel.y,vel.z)/34,.55,.87);
+    this.force=clamp(Math.hypot(vel.x,vel.y,vel.z)/29,.66,.98);
     this.g.ring.visible = false;
     const L = (o.big || o.art) && LOOK[p.key];
     this.tone(L?.ink || (o.big ? 'gold' : p.team ? this.g.away : 'gale'), o.art ? L?.page : 0);
@@ -133,8 +133,10 @@ export class Smash {
     this.u.uT.value += dt;
     const b=this.g.display || this.g.m.ball;
     this.C.copy(b);
-    const phase=this.t/this.T;
-    const load=ss(0,.23,phase)*(1-ss(.24,.84,phase));
+    // Tie compression to the hand, even on a longer comic insert.
+    // Reach full load in one or two frames, then release just once.
+    const phase=this.t/Math.min(.22,this.T);
+    const load=ss(0,.14,phase)*(1-ss(.24,.92,phase));
     this.g.ballV.compress(b.normal||this.normal,load*this.force);
   }
 

@@ -11,15 +11,20 @@ export class Ghosts {
   constructor(scene) {
     this.prev=new WeakMap();
     this.L=Array.from({length:4},()=>{
-      const u={ uB:{value:new Float32Array(NB*12)},uA:{value:0} };
+      const u={ uArm:{value:0},uB:{value:new Float32Array(NB*12)},uA:{value:0} };
       const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
         uniforms:u, transparent:true, depthWrite:false,
         vertexShader:`${SKIN}
+          uniform float uArm;
           varying float vMask;
           void main(){
-            float x=abs(position.x);
-            vMask=smoothstep(.87,1.18,position.y)*(1.-smoothstep(1.40,1.46,position.y));
-            vMask*=1.-smoothstep(.38,.49,x);
+            // Only the swinging upper arm and forearm leave a trace.
+            // Sample skin weights instead of a band across the whole chest.
+            vMask=0.;
+            for(int i=0;i<4;i++){
+              float j=aJ[i]-uArm;
+              if(j>-.5 && j<1.5) vMask+=aW[i];
+            }
             gl_Position=projectionMatrix*viewMatrix*vec4(skinP(position),1.);
           }`,
         fragmentShader:`precision highp float; varying float vMask; uniform float uA;
@@ -36,18 +41,21 @@ export class Ghosts {
       this.prev.delete(c);
       return;
     }
-    if(prev && Math.abs(sw.d)>.017){
+    if(prev && prev.sd===sw.sd && Math.abs(sw.d)>.018){
       const j=sw.sd>0?8:15;
-      const speed=prev.elbow.distanceTo(c.wp[j])/dt;
-      const power=clamp((speed-2)/7,0,1);
+      const speed=Math.max(prev.elbow.distanceTo(c.wp[j]),.63*prev.wrist.distanceTo(c.wp[j+1]))/dt;
+      const fade=clamp((sw.d<0 ? .16+sw.d : .116-sw.d)/.055,0,1);
+      const power=clamp((speed-1.8)/6,0,1)*fade;
       if(power>.04)for(let i=0;i<this.L.length;i++){
-        const {u,m}=this.L[i], a=(i+1)/this.L.length*Math.min(.92,.017/dt);
+        const {u,m}=this.L[i], a=(i+1)/this.L.length*Math.min(.95,.026/dt);
         for(let n=0;n<c.B.length;n++)u.uB.value[n]=c.B[n]+(prev.B[n]-c.B[n])*a;
-        u.uA.value=(.17-.034*i)*power;
+        u.uArm.value=j-1;
+        u.uA.value=(.24-.057*i)*power;
         m.geometry=c.gL; m.visible=true;
       }
     }
-    const snap=prev||{B:new Float32Array(c.B.length),elbow:new THREE.Vector3()};
+    const snap=prev||{B:new Float32Array(c.B.length),elbow:new THREE.Vector3(),wrist:new THREE.Vector3()};
+    snap.sd=sw.sd; snap.wrist.copy(c.wp[sw.sd>0?9:16]);
     snap.B.set(c.B); snap.elbow.copy(c.wp[sw.sd>0?8:15]);
     this.prev.set(c,snap);
   }

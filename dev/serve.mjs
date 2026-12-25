@@ -11,6 +11,7 @@ THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
 import { BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
+import { Director } from '../js/camera.js';
 import { Match } from '../js/sim.js';
 import { touchBall } from '../js/ink7.js';
 
@@ -39,6 +40,12 @@ for(const [turn,button,fps,wait,ritual,expected,opponent] of [
   const p=m.server, look=lookOf(p.key), side=Number(!!p.d.lefty);
   const rig=new Character(await loadModel(look.style),look,kit,{height:p.d.h});
   const a=new Animator(rig,p), dt=1/fps;
+  const views=button ? [[360,640],[390,844],[844,390]].map(([w,h])=>{
+    const cam=new THREE.PerspectiveCamera(44,w/h,.05,70);
+    const d=new Director(cam,m,{shake:0},new Map([[p,rig]]));
+    d.shot('serveUs',{p},true);
+    return d;
+  }) : [];
   a.seed=.3;
   a.placeFeet();
   let bounces=0, hit=false, hands=0, maxGap=0, maxStep=0, last=null;
@@ -67,6 +74,17 @@ for(const [turn,button,fps,wait,ritual,expected,opponent] of [
     }
     if(b.held || m.t<b.path?.t0) assert(a.serveBall);
     const q=a.serveBall;
+    if(b.held) for(const d of views){
+      d.update(dt,m.t-start);
+      if(m.state!=='serveWait' || a.S.dribW) continue;
+      const v=q.clone().project(d.cam);
+      const palm=rig.wp[side?16:9].clone().project(d.cam);
+      // NDC, including a margin for the radius of the volleyball.
+      for(const {x,y} of [v,palm]){
+        assert(Math.abs(x)<.85 && y>-.46 && y<.60,
+          [p.key,d.cam.aspect,x,y].join(' '));
+      }
+    }
     if(q){
       assert(q.y>=BALL_R && Number.isFinite(q.x+q.y+q.z));
       if(last) maxStep=Math.max(maxStep,last.distanceTo(q)*fps);

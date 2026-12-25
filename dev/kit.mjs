@@ -85,14 +85,17 @@ c.upload();
 if(c.court){
   const depth=c.fit.x, rest=c.restFit, y=c.wp[2].y;
   assert.equal(depth,courtDepth(look));
-  const lineup=Object.keys(PLAYERS).map(key=>lookOf(key)).sort((a,b)=>a.chestDepth-b.chestDepth);
+  const larger=new Set(['ace','han','i_cannon','b_cannon','b_wall','c_queen','c_spark']);
+  const lineup=Object.keys(PLAYERS).sort((a,b)=>lookOf(a).chestDepth-lookOf(b).chestDepth);
   let prev=0;
-  for (const player of lineup) {
-    const d=courtDepth(player);
-    assert(d>=.051 && d<.070 && d>=prev);
+  for (const key of lineup) {
+    const player=lookOf(key), d=courtDepth(player), base=.051+.365*player.chestDepth;
+    if (larger.delete(key)) assert(d>=base+.019 && d<=base+.032001,key);
+    else assert.equal(d,base,key);
+    assert(d>=.051 && d<.101 && d>=prev);
     prev=d;
   }
-  assert(courtDepth(lookOf('quick'))>.025);
+  assert.equal(larger.size,0);
   assert.equal(courtDepth({}),0);
   assert.equal(c.jerseyDepth(rest),depth);
   assert.equal(c.jerseyDepth(1.43),0);
@@ -103,11 +106,11 @@ if(c.court){
     c.updateFit(1/60);
     const delta=c.fit.y-rest;
     assert.equal(c.fit.x,depth);
-    assert(Math.abs(delta)<=.020001);
+    assert(Math.abs(delta)<=.028401);
     high=Math.max(high,delta);
     low=Math.min(low,delta);
   }
-  assert(high>.019 && low<-.019, JSON.stringify({high,low}));
+  assert(high>.027 && low<-.027, JSON.stringify({high,low}));
   assert(Math.abs(c.fit.y-rest)<.00001);
 }
 // Probe the actual tessellated front rather than just the displacement.
@@ -145,6 +148,23 @@ for(const key of Object.keys(PLAYERS)){
     key+' missing close-up refinement');
   const rest=rig.restFit;
   const peak=rig.jerseyFront(.076,rest);
+  // Run the same landing through every kit size. An unchanged cut
+  // retains the old excursion. Large sizes must also settle completely.
+  const base=.051+.365*player.chestDepth;
+  const limit=.020+.014*(rig.depth-base)/.032;
+  assert(Math.abs(rest-(1.282-.18*base))<1e-8,key+' support height');
+  const y0=rig.wp[2].y;
+  for(const fps of [20,60,120]){
+    rig.updateFit(.25);
+    let travel=0;
+    for(let i=0;i<fps*2;i++){
+      rig.wp[2].y=y0+rig.scale*Math.max(0,.72-3.6*i/fps);
+      rig.updateFit(1/fps);
+      travel=Math.max(travel,Math.abs(rig.fit.y-rest));
+    }
+    assert(travel>limit*.94 && travel<=limit+1e-8,key+' landing at '+fps);
+    assert(rig.support.length()<.00001,key+' return at '+fps);
+  }
   for (const x of [0,.022,.050,.076,.095,.134,.16]) {
     for (const y of [rest-.110,rest-.055,rest,rest+.065,rest+.135]) {
       const d=rig.jerseyFront(x,y);
@@ -173,11 +193,11 @@ for (const fps of [20,30,60,120]) {
     c.wq[2].setFromAxisAngle(axis,Math.min(1,i*dt/.15)*.67);
     c.updateFit(dt);
     const {x,y}=c.support;
-    assert(Math.max(Math.abs(x),Math.abs(y))<=.020001);
+    assert(Math.max(Math.abs(x),Math.abs(y))<=.028401);
     assert(Math.abs(x+y)<.0001);
     maxSplit=Math.max(maxSplit,Math.abs(x-y));
   }
-  assert(maxSplit>.004 && maxSplit<.018);
+  assert(maxSplit>.005 && maxSplit<.025);
   assert(c.support.length()<.00001);
   c.wq[2].copy(q0);
   c.updateFit(.25);
@@ -192,7 +212,7 @@ for(const fps of [20,30,60,120]){
     c.wp[2].x=x0+Math.min(i*dt,.25)*1.4*c.scale;
     c.updateFit(dt);
     const shift=c.u.uDrift.value;
-    assert(Math.abs(shift)<=.011);
+    assert(Math.abs(shift)<=.013401);
     if(i*dt<.20)lag=Math.min(lag,shift);
     if(i*dt>.25)follow=Math.max(follow,shift);
   }

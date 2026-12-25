@@ -117,6 +117,11 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
 // One material-space profile for the surface, its normals, and ink.
 // Round the seam at the sternum so opposite gradients meet smoothly.
 const PROFILE = /* glsl */`
+// Give deeper sizes more fabric across each curve, so they transition
+// gently into the centre and side seams. Shared by lighting and shape.
+float panelGrade(float d) {
+  return smoothstep(.053,.070,d)+smoothstep(.070,.101,d);
+}
 vec2 panelUV(vec2 xy, float grade, float rest) {
   vec2 span=vec2(.093+.003*grade,xy.y<rest ? .118 : .131);
   return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(.076+.004*grade,rest))/span;
@@ -196,7 +201,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
   if(uRest>0.) {
     // Use the bind height throughout. The two supports above have already
     // moved these vertices. Moving the peak again used to double the lift.
-    float grade=smoothstep(.053,.070,uFit.x);
+    float grade=panelGrade(uFit.x);
     vec2 uv=panelUV(position.xy,grade,uRest);
     float t=dot(uv,uv), a=max(0.,1.-t);
     // A round cap with a continuous tangent into the underlying jersey.
@@ -344,7 +349,7 @@ void main(){
         // hard horizontal band across the chest and printed letters.
         float panel=smoothstep(.020,.077,vBind.z)*(1.-smoothstep(.133,.165,ax));
         float pull=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
-        float volume=smoothstep(.053,.070,uFit.x);
+        float volume=panelGrade(uFit.x);
         float rise=y-uRest;
         float aa=clamp(px,.001,.014);
         float field=smoothstep(-.136,-.083,rise)*(1.-smoothstep(.059,.124,rise));
@@ -728,11 +733,14 @@ const TRUNK = [[.80, .176, .134, -.005, 2], [.862, .1745, .1330, -.005, 2.2], [.
 const trunkAt = (y, k) => { let i = 1; while (i < TRUNK.length - 1 && y > TRUNK[i][0]) i++; const a = TRUNK[i - 1], b = TRUNK[i], u = clampN((y - a[0]) / (b[0] - a[0]), 0, 1); return a[k] + (b[k] - a[k]) * u; };
 const NEAR = [[1, .02, .040], [1, .11, .034], [1, .20, .028], [2, .05, .020], [4, .03, .014]]; // elbow, forearm, wrist, palm, fingers
 export const detail = { hi: 355, lo: 310 }; // from this height on the screen every single lock is drawn; a slow phone starts later
-// The match jersey already includes the support layer in its base mesh.
-// Grade only the front panel. The upper bound remains inside the 70 mm
-// hand clearance envelope.
+// Extra projection and compliance share one grade. Keep the base seam
+// height, armholes and waist fixed across the two cuts of the jersey.
+function fullness(look) {
+  const d = look.chestDepth || 0;
+  return d < .036 ? 0 : .60 + .40 * clampN((d-.036)/.013,0,1);
+}
 export function courtDepth(look) {
-  return look.chestDepth ? .051 + .365 * look.chestDepth : 0;
+  return look.chestDepth ? .051 + .365 * look.chestDepth + .032 * fullness(look) : 0;
 }
 export function supportedDepth(look) {
   // The outer jersey spans the supported bust. Grade its projection by
@@ -759,8 +767,9 @@ export class Character {
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
     this.depth = this.wide ? 0 : this.court ? courtDepth(look) : supportedDepth(look);
+    this.fullness = this.court && this.depth ? fullness(look) : 0;
     // Bind-space centre of the contour. Only the weighted front moves.
-    this.fit = new THREE.Vector2(this.depth, this.court ? 1.282 - .18 * this.depth : 1.26 - .37 * this.depth);
+    this.fit = new THREE.Vector2(this.depth, this.court ? 1.282 - .18 * (this.depth - .032 * this.fullness) : 1.26 - .37 * this.depth);
     this.restFit = this.court ? this.fit.y : 0;
     this.support = new THREE.Vector2();
     this.bank = this.bankSpeed = this.bankOffset = this.bankRate = 0;
@@ -1089,7 +1098,7 @@ export class Character {
       const u=x/.156;
       return this.jerseyDepth(y)*Math.max(0,1-u*u)**2*(.81+3.95*u*u);
     }
-    const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070);
+    const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070)+THREE.MathUtils.smoothstep(this.fit.x,.070,.101);
     const u=(Math.sqrt(x*x+.018**2)-.076-.004*grade)/(.093+.003*grade);
     const v=(y-this.restFit)/(y<this.restFit ? .118 : .131);
     const t=u*u+v*v;
@@ -1137,8 +1146,9 @@ export class Character {
       this.bankSpeed = tiltSpeed;
       this.fitSpeed = speed;
       const steps = Math.ceil(dt * 120), h = dt / steps;
+      const damping = this.restFit ? 18 - 4 * this.fullness : 30;
       for (let i = 0; i < steps; i++) {
-        this.fitRate += ((target - this.fitOffset) * 550 - (this.restFit ? 18 : 30) * this.fitRate) * h;
+        this.fitRate += ((target - this.fitOffset) * 550 - damping * this.fitRate) * h;
         this.fitOffset += this.fitRate * h;
         // The fabric resists shear more strongly than vertical loading.
         this.bankRate += ((tilt - this.bankOffset) * 720 - 34 * this.bankRate) * h;
@@ -1152,13 +1162,14 @@ export class Character {
     this.fitY = y;
     this.bank = bank;
     if (this.restFit) {
-      // The rig's full 20 mm excursion. Saturate smoothly at landing,
-      // damp the return, and retain the exact fitted depth at rest.
-      this.u.uDrift.value = .011 * Math.tanh(this.drift);
+      // Limit displacement independently of frame rate. A fast landing
+      // has more travel than a shoulder turn. Neither adds idle motion.
+      const lift = up * (.020 + .014 * this.fullness);
+      this.u.uDrift.value = (.011 + .004 * this.fullness) * Math.tanh(this.drift);
       const shift = this.fitOffset * 1.60;
       const split = .46 * Math.tanh(this.bankOffset * 1.15);
-      const l = up * .020 * Math.tanh(shift + split);
-      const r = up * .020 * Math.tanh(shift - split);
+      const l = lift * Math.tanh(shift + split);
+      const r = lift * Math.tanh(shift - split);
       this.support.set(l, r);
       this.fit.set(this.depth, this.restFit + (l + r) * .5);
       return;

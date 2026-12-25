@@ -204,7 +204,10 @@ export class Animator {
   // toss, a new setter or a change of lane never goes through a rest T-pose.
   courtRead(S, W, calm, blocking) {
     const m=this.m, p=this.p, b=m.ball, own=p.team===m.serving;
-    const front=p.z*p.s<2.85, toss=m.state==='toss' && !m.dig;
+    // A front-row outside hitter can be pulled deep into serve receive.
+    // Read her actual lane there. Keep the row stable while teams rotate.
+    const lane=(calm ? p.goal?.z ?? p.z : p.z)*p.s;
+    const front=lane<2.85, toss=m.state==='toss' && !m.dig;
     const wait=calm || toss;
     const net=front && own && (wait || (m.dig?.def!==p.team && p.act.k==='idle'));
     const libero=p.role==='L', setter=p.role==='S';
@@ -225,8 +228,15 @@ export class Animator {
     else if(front) mode=p.role==='MB'?'short':'seam';
     else if((p.d.no+turn)%3===0) mode='seam';
     const form=READY[mode], bias=style[3]/20;
+    // Net players rise onto the balls of their feet and track with a
+    // leading hand. Passers shift lower, hands forward, before the toss.
+    const row=blocking || setter ? 0 : front ? 1 : -1;
+    const shift=lean*(1-.66*load);
+    S.drop+=row<0 ? .028+.012*shift : -.010*row;
+    S.wpi+=row<0 ? 4+1.6*shift : -2*row;
+    S.wro+=side*shift*(front ? 1.1 : 2.2);
     const push=side*(.55+.33*lean);
-    S.guard={mode,form,read,push,load,bias,settle,wide:style[0]==='open'||W.f===1};
+    S.guard={mode,form,row,shift,read,push,load,bias,settle,wide:style[0]==='open'||W.f===1};
     S.drop+=form.drop+clamp(style[1]*.35,-.01,.036)+.005*settle+.023*load;
     S.wpi+=form.pitch+.40*style[2]+1.02*settle+3*load;
     S.wro+=1.5*lean+1.3*bias+read*3;
@@ -243,7 +253,7 @@ export class Animator {
   readyArms(S,dt) {
     const cue=S.guard, c=this.c;
     if (!cue || S.ik || S.solo || S.hold || this.p.air) { this.guardPose=null; return; }
-    const p=this.p, {form,read,push,load,bias,settle,wide}=cue;
+    const p=this.p, {form,row,shift,read,push,load,bias,settle,wide}=cue;
     const state=this.guardPose??={weight:0, arms:[]};
     state.weight=Math.min(1,state.weight+dt*4.6);
     const weight=ss(0,1,state.weight);
@@ -256,12 +266,15 @@ export class Animator {
       const [out,y,z,up,open]=form.hand;
       // Wings hold the inside arm where the middle can see it.
       const cueHand=sd*p.x*p.s>0 && form.signal ? form.signal*(1-load) : 0;
+      const high=row>0 ? .056+.026*lead+.012*shift : 0;
+      const low=row<0 ? .034+.012*shift : 0;
       const target=V(out+cueHand*.18+.026*wide+.012*bias+.022*lead+sd*.040*read-.018*load,
-        y+cueHand*.14+.034*lead+.008*settle+form.lift*load, z+.016*lead+.018*load);
+        y+high-low+cueHand*.14+.034*lead+.008*settle+form.lift*load,
+        z+.016*lead+.018*load+low*.74+high*.22);
       const r=state.arms[j]??={pos:target.clone(),up,open};
       const k=1-Math.exp(-dt*13);
       r.pos.lerp(target,k);
-      r.up=lerp(r.up,up+.16*lead+load*.12,k);
+      r.up=lerp(r.up,up+.16*lead+load*.12+high*3.8,k);
       r.open=lerp(r.open,open+.12*lead,k);
       const hand=c.wp[j].clone().addScaledVector(side,sd*reach*r.pos.x)
         .addScaledVector(forward,r.pos.z*reach).addScaledVector(Y,r.pos.y*reach);

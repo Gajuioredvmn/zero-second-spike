@@ -6,16 +6,51 @@ import { BallView } from '../js/arena.js';
 import { Focus } from '../js/focus.js';
 import { Smash } from '../js/smash.js';
 import { Director } from '../js/camera.js';
+import { Ghosts } from '../js/drama.js';
 import { SIGNATURE } from '../js/arts.js';
 import { FORM } from '../js/ink7.js';
 import { MOODS } from '../js/mimic.js';
 import { PLAYERS } from '../js/config.js';
 
 const V=(...v)=>new THREE.Vector3(...v);
+// Keep a moving elbow and wrist readable, and remove every ghost at
+// contact, on a tip or if a frame stall invalidates the velocity sample.
+for(const sd of [-1,1]){
+  const ghosts=new Ghosts(new THREE.Scene()), j=sd>0?8:15;
+  const c={wp:Array.from({length:17},()=>V()),B:new Float32Array(24)};
+  const sweep=(d,tip=false,dt=1/60)=>{
+    ghosts.clear();
+    c.wp[j+1].x+=.18;
+    ghosts.swing(c,{sd,d,tip},dt);
+    return ghosts.L.some(g=>g.m.visible);
+  };
+  assert(!sweep(-.13));
+  assert(sweep(-.07));
+  assert(ghosts.L.every(({u})=>u.uArm.value===j-1));
+  assert(!sweep(0));
+  assert(sweep(.05));
+  assert(!sweep(.06,true));
+  assert(!sweep(.07));
+  assert(!sweep(.10,false,.12));
+}
 const ballV=new BallView(new THREE.Scene());
 const p={key:'quick', d:{}};
 const b={x:.8,y:2.85,z:0,vx:0,vy:0,vz:0,spin:V(),contact:true,normal:V(.6,0,.8),impact:'attack'};
 const before=JSON.stringify(b);
+// A held contact should spring back once even if the game clock is frozen.
+for (const fps of [20,30,60,120]) {
+  ballV.update({...b,contact:false},0,10);
+  let last=1;
+  for(let i=0;i<=fps*.25;i++){
+    ballV.update(b,0,10,1/fps);
+    const load=ballV.u.uDn.value.w;
+    if(i===0) assert(load>=.75);
+    assert(load<=last);
+    last=load;
+  }
+  assert.equal(last,0);
+}
+ballV.update({...b,contact:false},0,10);
 const fx={
   panels:[],
   panel(i,shape,T,camFn,opts){ this.panels[i]={shape,T,camFn,opts}; },
