@@ -39,12 +39,27 @@ uniform vec4 uTousle;
 uniform vec4 uPalm;
 attribute float aFringe;
 uniform vec2 uFringe;
+uniform vec4 uBangs;
 // Head-space combing. Roots stay attached. Neighbouring guides part as
 // groups, with different bends at their tips. Never move pins or the cap.
 vec3 tuft(vec3 raw) {
   bool split=aT.w<0.;
   if (split && uTousle.x<=0.) return vec3(0.,1.63,0.);
   vec3 p=swayTuft(raw);
+  if (aFringe!=0.) {
+    // The two spring responses are blended by length, then by distance
+    // from the root. Keep all vertices of a cross-section together.
+    float end=smoothstep(.09,.95,uv.y);
+    float len=1.-smoothstep(1.54,1.65,raw.y);
+    vec2 offset=mix(uBangs.xy,uBangs.zw,.12+.65*len+.21*fract(aX.y*.618034));
+    offset*=end*(1.-.85*uRuffle.z);
+    vec3 center=vec3(0.,1.628,-.010);
+    vec3 r=p-center;
+    float radius=el_(r);
+    r.xy+=offset;
+    r.z+=.65*abs(offset.y)+.28*abs(offset.x);
+    p=center+r*max(1.,radius/max(.01,el_(r)));
+  }
   if (uRuffle.w<=0. || aX.x!=7. || aX.w==6. || aJ.x!=5.) return p;
   vec3 rest=p;
   float side=uTousle.y, lag=uTousle.z, spring=uTousle.w, loose=uTousle.x;
@@ -901,7 +916,7 @@ export class Character {
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.tug = new THREE.Vector2();
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = { uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
@@ -1194,6 +1209,37 @@ export class Character {
 
   // Fringe, side locks and loose hair: each bundle is a damped spring around the place where the head carries it. It is late when she starts, swings on when she stops,
   // flies up when she falls and drops when she lands. Hair cannot get shorter, so what would push it together lifts it off the head instead.
+  // Sample a point on the forehead so a turn, even with stationary
+  // feet, carries momentum. Work in metres relative to the moving head.
+  fringeSway(dt) {
+    const b=this.fringeMotion ??= { last:V(), v:V(), short:V(), long:V(), vs:V(), vl:V(), ready:false };
+    const out=this.u.uBangs.value, q=this.wq[5];
+    const x=t1.set(0,1.608,.116).sub(this.bind[5]).multiplyScalar(this.scale*this.headFit)
+      .applyQuaternion(q).add(this.wp[5]);
+    if (!b.ready || dt>.10 || x.distanceToSquared(b.last)>.25) {
+      b.ready=true; b.last.copy(x);
+      for (const v of [b.v,b.short,b.long,b.vs,b.vl]) v.set(0,0,0);
+      out.set(0,0,0,0);
+      return;
+    }
+    const v=t2.subVectors(x,b.last).divideScalar(dt*this.scale).clampLength(0,10);
+    const impulse=t3.subVectors(b.v,v).applyQuaternion(qd.copy(q).invert()).clampLength(0,6);
+    b.v.copy(v); b.last.copy(x);
+    // A straight stop also lifts the fringe away from the forehead.
+    impulse.y+=.36*impulse.z;
+    impulse.z=0;
+    const steps=Math.ceil(dt*144), h=dt/steps;
+    for (let i=0;i<2;i++) {
+      const d=i?b.long:b.short, w=i?b.vl:b.vs, freq=i?20:32;
+      w.addScaledVector(impulse,i?.19:.13);
+      for(let n=0;n<steps;n++) {
+        w.addScaledVector(d,-freq*freq*h).multiplyScalar(Math.exp(-1.12*freq*h));
+        d.addScaledVector(w,h);
+      }
+      d.clampLength(0,i?.029:.018);
+    }
+    out.set(b.short.x,b.short.y*.72,b.long.x,b.long.y*.72);
+  }
   tuftSway(st, gx, gy, gz) {
     const s = this.scale, Q5 = this.wq[5], P5 = this.wp[5], iq = qd.copy(Q5).invert(), n = Math.ceil(st / .009), h = st / n, out = this.u.uSw.value;
     for (const T of this.tufts) {
@@ -1338,7 +1384,7 @@ export class Character {
       }
       for (let k = 0; k < c.b.length; k++) { const b = c.b[k], a = k ? c.p[k - 1] : base, par = this.wq[this.par[b]], d = t1.copy(c.p[k]).sub(a).normalize(), r = t2.copy(c.dir[k]).applyQuaternion(par); qa.setFromUnitVectors(r, d); this.wq[b].copy(qa).multiply(par); this.wp[b].copy(a); }
     }
-    if (n) this.tuftSway(st, gx, gy, gz);
+    if (n) { this.tuftSway(st, gx, gy, gz); this.fringeSway(dt); }
     for (const o of this.hem) { const b = o.b, piv = this.wp[b], rest = t1.set(0, -.16 * s, 0).applyQuaternion(this.wq[0]).add(piv); if (!o.init) { o.p.copy(rest); o.v.set(0, 0, 0); o.init = true; } for (let it = 0; it < n; it++) { o.v.x += ((rest.x - o.p.x) * 210 - o.v.x * 11) * h; o.v.y += ((rest.y - o.p.y) * 210 - o.v.y * 11) * h; o.v.z += ((rest.z - o.p.z) * 210 - o.v.z * 11) * h; o.p.addScaledVector(o.v, h); } const lim = .034 * s; { const ou = t2.copy(this.bind[b]).sub(this.bind[0]); ou.y = 0; ou.normalize().applyQuaternion(this.wq[0]); const c = (o.p.x - rest.x) * ou.x + (o.p.y - rest.y) * ou.y + (o.p.z - rest.z) * ou.z; if (c < -.003 * s) o.p.addScaledVector(ou, -.003 * s - c); } const dx = o.p.x - rest.x, dy = o.p.y - rest.y, dz = o.p.z - rest.z, d = Math.hypot(dx, dy, dz); if (d > lim) { const m = lim / d; o.p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } qa.setFromUnitVectors(t2.copy(rest).sub(piv).normalize(), t4.copy(o.p).sub(piv).normalize()); this.wq[b].copy(qa).multiply(this.wq[0]); }
   }
 
