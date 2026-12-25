@@ -38,6 +38,28 @@ for (const px of [1000, 110, 900]) {
     }
   }
   if(c.court){
+    // Turning the head must never pull the jersey up over the chin.
+    // A triangle spanning arm and chest used to tear on overhead strokes.
+    const {aJ,aW,position}=shirt.attributes;
+    let caps=0;
+    for (const g of [body,shirt]) for(let i=0;i<g.index.count;i+=3){
+      let arm=false, chest=false;
+      for(let k=0;k<3;k++){
+        const v=g.index.getX(i+k), tag=aX.getX(v);
+        if(position.getY(v)<1.23) continue;
+        for(let j=0;j<4;j++){
+          if(!aW.array[4*v+j]) continue;
+          const bone=aJ.array[4*v+j];
+          if(tag>=28&&tag<=30) assert(bone<=3,'collar must follow ribs');
+          if(tag!==20)continue;
+          if(bone===7||bone===14)arm=true;
+          if(bone<=5)chest=true;
+        }
+      }
+      assert(!(arm&&chest),'triangle stretched across shoulder');
+      if(arm)caps++;
+    }
+    assert(caps>0);
     assert(neckline.has(30) && hems.has(30),'separate neckline and flexible hem');
     for(const part of [21,25,28,30,31,32])assert(tags.has(part),'kit panel '+part);
   }else{

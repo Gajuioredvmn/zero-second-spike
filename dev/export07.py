@@ -50,15 +50,27 @@ def coords(v,group):
   p[2]*=1-.11*taper
  elif z>.805:
   waist=smooth(.835,1.036,z)*smooth(1.315,1.06,z)
-  p[0]*=1-.152*waist
-  p[2]*=1-.147*waist
+  p[0]*=1-.076*waist
+  p[2]*=1-.089*waist
   if not skin and not o.name.startswith('03'):
-   roll=smooth(1.08,.855,z)
-   p[1]+=(.042+.012*math.cos(X*20+1.4)+.024*smooth(.07,.148,x))*roll
-   # Cut on the bias. Folds run up toward the underarm and bunch at the hip.
-   ripple=math.sin(82*z+27*x+X*8+2*math.sin(25*X))
-   p[2]+=(.006+.008*ripple)*roll*np.sign(p[2])
-   p[0]+=.0075*roll*ripple*smooth(.069,.13,x)
+   # The jersey slides across the ribs. Pin the binding to the thorax,
+   # independently of neck rotation. Grade the shoulder down to the deltoid.
+   # Continuous weights through the ribs and waist.
+   for j,(a,b) in enumerate([(.95,1.095),(1.095,1.222),(1.222,1.352)]):
+    if h<=b or j==2:
+     q=smooth(a,b,h)
+     W={j:1-q,j+1:q}
+     break
+   p[1]-=smooth(1.34,1.466,h)*(.016+.023*smooth(.053,.15,x))
+   p[2]*=1-.12*smooth(1.33,1.44,h)*smooth(-.03,.06,p[2])
+   # Long shallow tension folds. Keep several rows between the tucked
+   # waist and the hanging hem so the fabric cannot turn back on itself.
+   roll=smooth(1.12,.85,z)
+   side=smooth(.07,.15,x)
+   p[1]+=(.025+.005*math.cos(X*20+1.4)+.008*side)*roll
+   ripple=math.sin(41*z+16*x+X*7+math.sin(19*X))
+   p[2]+=(.004+.004*ripple)*roll*np.sign(p[2])
+   p[0]+=(.003*ripple-.008)*roll*side
  elif z<.63:
   f=smooth(.60,.48,z)*smooth(.04,.21,z)
   p[0]=.109+(p[0]-.109)*(1-.129*f)
@@ -97,7 +109,7 @@ for o in list(S.objects):
   if skin:
    if x>.205 and z<.825:continue
    if x<.205 and (z<.085 or .715<z<1.30 and (x<.145 or z<1.17)):continue
-   if z>1.528:continue
+   if z>1.0:continue
    if z<1.115 and x>.215 and z>.887:continue
   tag=colors[mesh.materials[t.material_index].name]
   if o.name.startswith("03"):tag=21
@@ -117,6 +129,45 @@ for o in list(S.objects):
   if not o.name.startswith(('Lace','Heel accent','Gale')):fast.append(ids)
  cnt[o.name]=len(used)
  obj.to_mesh_clear()
+# Work directly in bind space at the socket. The A-pose mapping above
+# is singular where a triangle straddles the armpit. Give the arm an
+# overlapping rounded cap that rotates with the humerus, and the torso
+# its own clavicular shelf. The distal end tucks under the elbow cuff.
+def loft(rows,n,point,flip=False):
+ first=len(verts)
+ for i,row in enumerate(rows):
+  for k in range(n):
+   a=k*math.tau/n
+   pos,j,b,w=point(*row,math.sin(a),math.cos(a))
+   f=round(w*255)
+   verts.append((np.array(pos),[j,b,0,0],[255-f,f,0,0],20))
+   if not i:continue
+   v=first+(i-1)*n+k;u=first+(i-1)*n+(k+1)%n
+   for tri in [[v,u,u+n],[v,u+n,v+n]]:
+    if flip:tri.reverse()
+    faces.append(tri);fast.append(tri)
+# Base of the neck stays within the V. Only the top follows the jaw.
+def torso(y,rx,rz,z,s,c):
+ if y<1.355:j,b,q=2,3,smooth(1.23,1.37,y)
+ elif y<1.49:j,b,q=3,4,smooth(1.399,1.49,y)
+ else:j,b,q=4,5,smooth(1.49,1.559,y)
+ return (rx*s,y,z+rz*c),j,b,q
+loft([(1.238,.112,.077,.001),(1.295,.139,.086,.003),
+      (1.328,.15,.088,.002),(1.361,.164,.082,-.001),
+      (1.383,.17,.077,-.006),(1.40,.16,.069,-.009),
+      (1.416,.132,.061,-.011),(1.428,.098,.056,-.012),
+      (1.439,.068,.052,-.012),(1.454,.053,.049,-.011),
+      (1.474,.048,.048,-.009),(1.496,.048,.049,-.005),
+      (1.522,.05,.053,-.002),(1.55,.047,.05,0),
+      (1.568,.032,.035,0)],48,torso)
+for side,j in [(1,7),(-1,14)]:
+ def upper(x,ry,rz,s,c):
+  return (side*x,1.382+ry*s,-.009+rz*c),j,j+1,smooth(.313,.394,x)
+ loft([(.11,.004,.004),(.116,.026,.026),(.132,.044,.044),
+       (.15,.051,.051),(.167,.052,.052),(.187,.049,.049),
+       (.208,.043,.045),(.231,.039,.042),(.252,.038,.041),
+       (.272,.036,.039),(.294,.034,.036),(.308,.031,.033),
+       (.318,.028,.03),(.333,.024,.025),(.343,.018,.019)],28,upper,side>0)
 v=np.array([q[0] for q in verts])
 tri=np.array(faces);a,b,c=v[tri].transpose(1,0,2)
 N=np.zeros_like(v)

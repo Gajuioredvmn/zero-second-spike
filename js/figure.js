@@ -139,6 +139,19 @@ void fitJersey(inout vec3 p,inout vec3 n){
   float pull=aDrape.w==1.?uCloth.x:aDrape.w==2.?uCloth.y:uCloth.z;
   p+=aDrape.xyz*pull;
   // Tension travels down the side seam under the raised arm.
+  if(aX.x>=28. && aX.x<=30. && position.y<1.26){
+    float side=smoothstep(-.13,.13,position.x);
+    float lift=1.-mix(uCloth.y,uCloth.x,side);
+    float loose=1.-smoothstep(.98,1.26,position.y);
+    float seam=smoothstep(.018,.142,abs(position.x));
+    p.y+=lift*loose*(.047+.062*seam);
+    // Bias folds travel with the arm. Use the derivative of the fold
+    // for the cel shadow so adjacent pattern pieces meet at the welt.
+    float phase=position.y*63.+position.x*(13.+26.*(uCloth.x-uCloth.y))-lift*4.;
+    float fold=.0036*seam*loose*smoothstep(.91,1.01,position.y);
+    p.xz+=position.xz*(fold*6.*sin(phase));
+    n=normalize(n-vec3(0.,fold*53.*cos(phase),0.));
+  }
   if(aDrape.w==3.) {
     float raised=1.-mix(uCloth.y,uCloth.x,smoothstep(-.14,.14,position.x));
     p.y+=raised*.105*(1.-smoothstep(.89,1.19,position.y));
@@ -165,6 +178,7 @@ void main(){ vec3 n0=aN.xyz/127.; vN0=n0; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=
 const FRAG = /* glsl */`
 precision highp float;
 uniform float uDraw;
+uniform vec3 uCloth;
 uniform vec2 uFit;
 uniform vec3 uLight, uRim, uInkCol, uGlowCol, uUp, uFwd; uniform float uInk, uDim, uGlow, uFlash, uLit, uFade; uniform vec4 uHead;
 varying vec3 vN, vW, vBind, vN0, vSm, vT; varying vec2 vUv; varying vec4 vX; varying float vDye;
@@ -247,15 +261,17 @@ void main(){
       c=mix(vec3(.884,.538,.430),vec3(1.,.84,.698),light);
       c=mix(c,vec3(.73,.36,.32),.4*(1.-smoothstep(-.81,-.69,nl)));
       c+=vec3(.038,.062,.086)*smoothstep(.84,.90,nl);
-      c-=vec3(.06,.082,.056)*pencil*(1.-light);
+      c-=vec3(.024,.034,.024)*pencil*(1.-light)*smoothstep(.05,.15,ax);
       c*=uSkin/vec3(.985,.85,.753);
-      if(y>1.396 && ax<.07)c*=vec3(.93,.76,.73);
+      float jaw=smoothstep(1.424,1.51,y)*(1.-smoothstep(.047,.081,ax));
+      c*=mix(vec3(1.),vec3(.94,.83,.79),jaw);
     }else{
       vec3 shade=mix(alb*vec3(.64,.52,.66),vec3(.72,.696,.79),step(.86,alb.g));
       c=mix(shade,alb,light);
       if(y>.91 && y<1.394 && ax<.20){
         // Tapered compression folds between the hem and the side seam.
-        vec2 h=vec2(ax,y);
+        float tension=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
+        vec2 h=vec2(ax,y-tension*ax*.67);
         float u=h.y-.96-.31*ax, v=h.y-1.126+.53*ax;
         float m1=abs(u+.012*sin(ax*24.))-.010*max(0.,1.-abs(ax-.094)*13.);
         float m2=abs(v-.014*sin(ax*22.))-.016*max(0.,1.-abs(ax-.12)*11.);
@@ -393,7 +409,7 @@ const fused = {}; function fuse(name, list) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
       if (id>=28 && id<=30) {
         const fabric=clampN((1.23-y)/.25,0,1);
-        drape.setXYZW(i, .025*x*fabric, .005*fabric, .047*z*fabric, 0);
+        drape.setXYZW(i, .014*x*fabric, .003*fabric, .030*z*fabric, 0);
         continue;
       }
       // Carry the neckline facing and its skin bridge with the folded lip.
@@ -501,7 +517,7 @@ export async function loadModel(style,wear='body') {
   }
   const geo=fused[name] || fuse(name,kit?[personalKit(kit,style),handsOnly(body),hair]:hair?[body,hair]:[body]);
   return {...geo,vol:hair?volume(hair):null,tufts:hair?hair.sway:null,F,ink,hs,
-    h:{court:!!kit,fit:kit?{...body.fit,head:.764,neck:.026,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
+    h:{court:!!kit,fit:kit?{...body.fit,head:.764,neck:.013,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
 }
 
 // points of an arm that must stay outside of the head: bone counted from the upper arm, along it, across it, how thick she is there
