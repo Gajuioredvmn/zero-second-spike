@@ -3,6 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { TEAMS, SP_COL, LINES, FITS } from './config.js';
 import { PANEL } from './camera.js';
 import { CAM, PAGES, SHOTS, TEAM, Deck } from './joy.js';
+import { photoBeat } from './encore.js';
 import { cardOf, MINE, PAIRS, LOSS, FAULT } from './own.js';
 import { SCENES, mirror } from './team.js';
 
@@ -133,17 +134,41 @@ export class Film {
   deal() { this.solo = {}; this.photos = new Set(); this.mates = {}; this.sads = {}; this.shots = new Deck(SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
   // what the last match has shown comes later in this one
   fresh(k) { return this.old.has(k) ? .22 : 1; } note(k) { this.memo.joy.push(k); return k; }
-  // What she plays comes out of her own deck: nobody else has these cards. When she has shown them all, two halves of them make a new one.
+  // Keep the featured player's rotation across matches. Only a confirmed
+  // point consumes a performance. No timers, input or match RNG are involved.
   card(p, big) {
-    const D = this.solo[p.key] ??= new Deck(MINE[p.key].filter(id => id.includes(':')));
-    if (!D.left.length) return this.half(p);
-    const personal=p.key+':'+SIGNATURE[p.key];
-    if(big && D.left.includes(personal))return this.note(D.draw(id=>id===personal?1:0));
-    const shots = D.left.filter(id => cardOf(id).portrait);
-    const fresh = shots.filter(id => !this.photos.has(cardOf(id).portrait));
-    const pool = fresh.length ? fresh : shots.length ? shots : D.left;
-    const id = D.draw(c => pool.includes(c) ? this.fresh(c) * (big && cardOf(c).fr === 'f' ? 2.5 : 1) : 0);
-    if (cardOf(id).portrait) this.photos.add(cardOf(id).portrait);
+    const key=p.key, personal=key+':'+SIGNATURE[key];
+    const history=this.memo.encores ??= {};
+    const used=history[key] ??= [];
+    let deck=this.solo[key];
+    if(!deck?.left.length){
+      const all=MINE[key].filter(id=>id.includes(':'));
+      const remaining=all.filter(id=>!used.includes(id));
+      if(!remaining.length) used.splice(0,used.length-1);
+      deck=this.solo[key]=new Deck(remaining.length?remaining:all.filter(id=>!used.includes(id)));
+    }
+    const shots=deck.played.length<4 ? deck.left.filter(id=>id.includes(':photo')||photoBeat(id)) : [];
+    const fresh=shots.filter(id=>!this.photos.has(cardOf(id).portrait));
+    const pool=fresh.length?fresh:shots.length?shots:deck.left;
+    const signature=big && deck.left.includes(personal);
+    const id=deck.draw(c=>{
+      if(signature) return +(c===personal);
+      if(!pool.includes(c)) return 0;
+      // Do not open two consecutive sequences with the same pickup
+      // or hold the same closing pose when another choice is available.
+      if(c.includes(':encore')){
+        const n=Number(c.split(':encore')[1]);
+        const same=used.slice(-3).some(v=>{
+          const old=Number(v.split(':encore')[1]);
+          return Math.floor(n/10)===Math.floor(old/10)||n%10===old%10;
+        });
+        return same ? .001 : 1;
+      }
+      return this.fresh(c)*(big && cardOf(c).fr==='f'?2.5:1);
+    });
+    used.push(id);
+    const portrait=cardOf(id).portrait;
+    if(portrait)this.photos.add(portrait);
     return this.note(id);
   }
   // how we look at it: whatever suits the movement; the biggest points get a whole page

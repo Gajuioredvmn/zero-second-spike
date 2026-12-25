@@ -1,3 +1,4 @@
+import { encore, ENCORE } from './encore.js';
 import { portraits } from './portraits.js';
 // Everybody celebrates in her own way, and nobody else does it like her. The ideas come from what they are called and what they are known for on the court:
 // 陳颯 is a cannon and a gust of wind, 林曜晴 the sun, 方小羽 a feather, 葉知夏 a summer leaf ... Every player goes through her own list, one after the other, never the same twice in a match.
@@ -220,7 +221,7 @@ const W = {
     crowdmic: '0 mo.e.grip hip n-6 @roar | .9 fr.f.grip er.i.cup /.16 p8 t8 @haha | 1.8 fr.f.grip er.i.cup +push.02x2 | 2.4 mo.e.grip up.u.love t0 p0 @yah',
   },
   b_violet: { keep: ['archer', 'listen'], // one purple flash
-    quickdraw: '0 lo.n.gun:82,0,55 hip u-8 @cool | .55 fr.f.gun hip /.07 u0 @glare | .85 fh.p.gun hip /.07 @smirk | 1.4 cn.i.gun hip /.25 n4 @huff | 2.3 lo.n.gun:82,0,55 hip /.3 n-4 @cool',
+    quickdraw: '0 lo.n.gun:111,0,69 hip u-8 @cool | .55 fr.f.gun hip /.07 u0 @glare | .85 fh.p.gun hip /.07 @smirk | 1.4 cn.i.gun hip /.25 n4 @huff | 2.16 fl.f.gun:65,0,0 hip /.29 n0 | 2.61 dn.n.soft hip /.36 n-4 @cool',
     snap: '0 bf.t.snap hip @cool | .4 bf.t.gun hip /.05 @smirk | .9 bf.t.snap hip /.2 | 1.3 bf.t.gun hip /.05 u8 | 1.9 fr.p.gun hip /.14 u0 p5 @bold | 2.7 hip hip @smug',
     static: '0 ct.P.claw:15 ct.P.claw:15 n6 @focus | .4 ct.P.claw:15 ct.P.claw:15 +shakeB.022x5 +flutB14x9 @glare | 1.2 sd.P.claw sd.P.claw /.4 +flutB14x9 @cool | 2.2 hip hip n-3 @smirk',
     choke: '0 fr.D.five hip n-3 @cool | .7 fr.D.fist hip /.35 @glare | 1.4 fr.D.fist hip +shake.008x9 @grit | 2.0 dn.Y.five hip /.1 n4 @bored',
@@ -299,7 +300,7 @@ const W = {
     pen: '0 fl.d.pinch fl.A.flat n14 @focus | .2 fl.d.pinch fl.A.flat +shake.05x2.6 | 1.2 fl.n.pinch fl.A.flat /.1 n10 | 1.6 er.b.pinch hip /.25 n0 @smug | 2.4 er.b.pinch hip t6 @cool',
     autumn: '0 hi.t.pinch hip n-8 @calm | .6 hi.t.pinch hip +wag18x1.6 @smile | 1.4 ct.n.pinch ct.D.flat /.3 n12 | 2.0 ct.i.flat ct.i.flat /.14 n4 @warm | 2.6 ct.i.flat ct.i.flat n0 @smile',
     lens: '0 mo.j.pinch hip n6 @huff | .5 ct.c.pinch:15 ct.c.flat n10 +circ.02x2.4 @calm | 1.4 fh.U.pinch hip n-7 @think | 2.0 ey.v.pinch hip /.2 n-2 @smug',
-    seven7: '0 fc.U.sev hip n6 @focus | .6 bf.u.sev hip /.2 n0 @cool | 1.3 fc.u.sev hip /.16 p5 +nodh12x2 @smile | 2.2 ch.i.sev hip p0 t5 @smirk',
+    seven7: '0 fc.U.sev hip n6 @focus | .6 bf.u.sev hip /.2 n0 @cool | 1.3 fc.u.sev hip /.16 p5 +nodh12x2 @smile | 2.2 ch.i.sev:8,0,46 hip p0 t5 @smirk',
     quote: '0 bf.T.two bf.T.two @cool | .3 bf.T.claw bf.T.claw /.12 | .55 bf.T.two bf.T.two /.12 t5 | .8 bf.T.claw bf.T.claw /.12 @smirk | 1.4 dn.Y.flat dn.Y.flat l.06 t-5 @smug | 2.4 hip hip l0 t0 @cool',
     stamp7: '0 up.f.grip fl.A.flat n6 @focus | .5 fl.d.grip fl.A.flat /.1 p6 @bold | 1.2 fr.U.flat hip /.25 p0 n4 @proud | 2.2 fr.U.flat hip n-3 t5 @smug',
     hourglass: '0 ct.a.cup cu.D.cup n8 @calm | .7 cu.D.cup ct.a.cup /.4 | 1.4 cu.D.cup ct.a.cup +flutB5x3 @cool | 2.1 ch.a.fist hip n12 @bored | 2.7 hip hip n-4 @smug',
@@ -481,11 +482,12 @@ const refit = {
   'ace:launch': 41,
   'ace:photo1': 55,
   'ace:thumbself': 51,
-  'b_violet:hammer': 33,
+  'b_violet:hammer': 60,
   'b_wall:photo0': 30,
   'b_wave:leaves': 31,
   'b_wave:zither': 30,
   'c_giant:photo0': 33,
+  'c_giant:photo1': 39,
   'c_goggle:penspin': 40,
   'c_goggle:photo0': 32,
   'c_libero:key': 32,
@@ -569,9 +571,11 @@ for (const [id,mm] of Object.entries(refit)) {
 // Her first portrait is also her introduction and the team photo pose.
 for (const key in MINE) {
   const J = OWN[key + ':photo0'];
+  // List the new clips in her album in the same order as the original cards.
+  MINE[key].push(...ENCORE[key]);
   SIGN[key] = { o: { ...J.k[0][2], ...J.k[1][2] }, e: J.e[1][1] };
 }
 // Two halves of her gestures make a new one: what she does behind the scorer, and what is left when she has shown all the others in one match.
 for (const w in W) { const L = Object.keys(W[w]).filter(k => k !== 'keep'); PAIRS[w] = L.flatMap(a => L.filter(b => b !== a).map(b => w + ':' + a + '~' + b)); }
 const mix = id => { const [w, q] = id.split(':'), [a, b] = q.split('~'), cut = 1.5, at = s => s.split('|').map(p => { const m = /^\s*([\d.]+)([\s\S]*)$/.exec(p); return [+m[1], m[2]]; }), A = at(W[w][a]).filter(([t]) => t < cut - .15), B = at(W[w][b]).filter(([t]) => t < 2.3), plain = ' p0 n0 r0 w0 t0 u0 d0 h0 s0 f0 l0 k0'; return [...A.map(([t, s]) => t + s), ...B.map(([t, s], i) => (t + cut).toFixed(2) + (i ? s : s.replace(/^\s*(\S+\s+\S+)/, ' $1' + plain)))].join('|') + ' =4.2'; };
-export const cardOf = id => OWN[id] || SOLO[id] || (id.includes('~') ? OWN[id] = sign(mix(id), REST[id.split(':')[0]]) : undefined);
+export const cardOf = id => OWN[id] || SOLO[id] || (/:encore(?:[0-9]|[1-9][0-9])$/.test(id) && ENCORE[id.split(':')[0]] ? encore(id) : undefined) || (id.includes('~') ? OWN[id] = sign(mix(id), REST[id.split(':')[0]]) : undefined);

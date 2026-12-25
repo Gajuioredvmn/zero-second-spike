@@ -23,6 +23,35 @@ Object.assign(globalThis, {
 // The lab scripts use the browser's absolute /game/ URLs and print shirt
 // numbers to a canvas. Neither changes the rig.
 // CARDS=ace:photo0,setter:photo2 limits the same checks to changed cards.
+// ENCORE=all for every new card, or ENCORE=sample for a smaller set
+// covering every player and every ordered transition between arm poses.
+if(process.env.ENCORE){
+  const {MINE,cardOf}=await import('../js/own.js');
+  const {ENCORE}=await import('../js/encore.js');
+  const all=process.env.ENCORE==='all';
+  const pending=new Set(), players=new Set(), candidates=[];
+  for (const key of Object.keys(MINE)) {
+    MINE[key]=all?ENCORE[key]:[];
+    if(all)continue;
+    players.add(key);
+    for(const id of ENCORE[key]) {
+      const poses=cardOf(id).k.map(q=>q[2]);
+      const cuts=poses.slice(1).map((q,i)=>JSON.stringify([poses[i].a,poses[i].b,q.a,q.b]));
+      candidates.push({id,key,cuts});
+      cuts.forEach(c=>pending.add(c));
+    }
+  }
+  while(pending.size||players.size){
+    let best=0,next;
+    for(const q of candidates){
+      const n=q.cuts.filter(c=>pending.has(c)).length+(players.has(q.key)?2:0);
+      if(n>best){best=n;next=q;}
+    }
+    MINE[next.key].push(next.id);
+    players.delete(next.key);
+    next.cuts.forEach(c=>pending.delete(c));
+  }
+}
 const cards = process.env.CARDS?.split(',');
 if (cards) {
   const { MINE } = await import('../js/own.js');

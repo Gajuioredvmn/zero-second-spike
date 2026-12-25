@@ -1,0 +1,106 @@
+// Four beats of a scorer's reaction. Each line gives both hand targets and
+// the body mechanics. Keep the hands in separate lanes as they change shape.
+import { sign } from './signs.js';
+
+// Gather, look to the bench, recover balance or catch breath.
+const take = [
+  'fl.f.fist:38,0,0 fl.f.fist:38,0,0 p9 d.060 n7 w0',
+  'bf.u.five:0,0,42 hang u18 r-6 t5 w12',
+  'dn.Y.soft dn.Y.soft p-4 n-8 l.018 w-8',
+  'fl.D.cup:35,0,0 hang w-18 d.04 p6 n5',
+  'hang bf.i.fist:8,0,36 w11 s.05 n6 t-5',
+  'fc.u.one:62,0,0 fl.f.fist:32,0,0 n3 w-14 p4',
+  'bf.i.fist:8,0,44 bf.i.fist:8,0,44 d.074 n10 p10',
+  'dn.n.soft hang p12 d.048 u-13 w-9',
+  'fl.D.soft:32,0,0 fl.D.soft:32,0,0 p7 n8 l.018',
+  'hang fc.u.thumb:68,0,0 w14 r4 n-5'
+];
+// Open the body on the second beat. The two rows marked with a hop
+// start from bent knees and settle before the next gesture.
+const burst = [
+  'up.u.fist fl.f.fist:45,0,0 ^.115 p-8 w17 r-6',
+  'fh.T.five dn.Y.five w-15 p6 r6',
+  'wd.T.five wd.T.five ^.075 p-7 r3',
+  'sd.Y.five bf.u.one:16,0,42 w14 t7',
+  'fh.u.thumb:55,0,0 fh.u.thumb:55,0,0 p10 w-4',
+  'dn.f.fist hi.u.fist w-17 r8 p-3',
+  'wd.u.rock sd.x.five p-4 w-10 r-7',
+  'fr.f.fist:46,0,0 bf.i.fist:10,0,48 w-18 p8'
+];
+// Acknowledge the setter, bench or spectators.
+const reply = [
+  'fc.u.thumb:60,0,0 dn.n.soft w10 t6 n-4',
+  'bf.u.fheart:0,0,45 fl.D.cup:38,0,0 t-9 r-5 p6',
+  'hi.T.five hang w-9 t6 u11',
+  'bf.i.fist:18,0,38 bf.i.fist:18,0,38 n7 p7 d.046',
+  'sd.x.one fc.u.thumb:56,0,0 u14 w16 n-3',
+  'fh.T.love dn.Y.five r6 t-8 w-10',
+  'bf.u.shaka:16,0,35 hang t9 p-4 w-12',
+  'fl.D.five:20,0,0 fh.u.five w12 r-6 n6'
+];
+// End on a stable silhouette. No looping wrist noise during the hold.
+const end = [
+  'hi.u.fist dn.f.fist r-5 w11 p-6 n-4',
+  'dn.n.soft dn.n.soft p17 n8 d.025',
+  'fc.u.ok:76,0,0 hang r6 t-6 w-13',
+  'bf.T.five:16,0,40 hang t9 u-8 w13',
+  'hang up.u.one r7 n-9 p-4',
+  'bf.u.love:18,0,42 bf.u.love:18,0,42 p7 t8',
+  'sd.Y.five sd.Y.five p-7 n-7 w15',
+  'fr.u.thumb:50,0,0 fl.f.fist:40,0,0 w-15 p8',
+  'dn.Y.soft bf.u.fheart:15,0,49 r-5 t-7 p6',
+  'hi.T.five hi.T.five n-3 r-7 w9'
+];
+
+// Each athlete owns a distinct pair of favoured accents, a tempo, and
+// an eye-line. The timing is in seconds, independent of match time.
+const cast = {
+  ace:[0,0,.52, 8], setter:[4,4,.65,12], quick:[2,6,.45,-9],
+  lefty:[5,7,.58,-12], elegant:[3,1,.69,8], tower:[7,0,.64,-5],
+  libero:[1,2,.48,16], xia:[2,3,.51,10], han:[0,4,.62,-7], tang:[5,1,.54,14],
+  i_goggle:[4,0,.63,-6], i_cannon:[7,3,.56,11], i_wall:[0,3,.68,-11],
+  i_violet:[3,4,.57,-8], i_wave:[1,7,.60,12], i_giant:[5,0,.70,-5], i_libero:[4,2,.46,15],
+  b_shadow:[3,6,.49,-9], b_wave:[1,5,.53,11], b_spark:[6,6,.44,16],
+  b_violet:[7,4,.49,-12], b_cannon:[0,1,.52,6], b_wall:[2,0,.56,-10], b_libero:[6,2,.45,13],
+  c_shadow:[3,2,.65,-7], c_queen:[7,1,.67,11], c_giant:[2,7,.69,-8],
+  c_goggle:[4,3,.62,10], c_violet:[5,5,.61,-10], c_spark:[6,4,.53,12], c_libero:[1,6,.55,-14]
+};
+const eyes = [
+  'focus oh phew think easy bold grit huff relief calm',
+  'roar cheer yah warm grin kiai laugh open',
+  'proud wink smile smug cool tongue smirk shy',
+  'grin warm bold laugh star cheer open easy haha yah'
+].map(row=>row.split(' '));
+const reset='p0 n0 r0 w0 t0 u0 d0 s0 l0';
+
+export const ENCORE = Object.fromEntries(Object.keys(cast).map(key=>[
+  key, Array.from({length:100},(_,i)=>key+':encore'+i)
+]));
+
+// The opening and finish identify the path. For that path the two
+// middle indices are a permutation of the cast, for both face and body.
+// Decode on demand so a phone never needs to build 3100 clips at boot.
+export function photoBeat(id) {
+  const n=Number(id.split(':encore')[1]);
+  return [1,4].includes(Math.floor(n/10)) && [2,3,8].includes(n%10);
+}
+export function encore(id) {
+  const [key,part]=id.split(':');
+  const [a,b,tempo,turn]=cast[key], number=Number(part.slice(6));
+  const i=Math.floor(number/10), j=number%10;
+  const x=(a+3*i+j)%8, y=(b+5*j+i)%8;
+  const face=[i,(a+i+3*j)%8,(b+3*i+j)%8,j];
+  const beats=[take[i],burst[x],reply[y],end[j]];
+  const times=[0,tempo,tempo+1.01,tempo+1.95];
+  const duration=[.25,.32,.39,.42];
+  const text=beats.map((beat,k)=>{
+    const intro=k===1?'u'+turn:k===2?'u'+(-turn*.45):'';
+    return times[k]+' '+reset+' '+intro+' '+beat+' /'+duration[k]+' @'+eyes[k][face[k]];
+  }).join('|');
+  const J=sign(text+' =3.65');
+  if(photoBeat(id)) {
+    J.portrait=key+'-start-'+i+'-'+x;
+    J.finish=key+'-finish-'+y+'-'+j;
+  }
+  return J;
+}
