@@ -38,13 +38,13 @@ export class Replay {
     this.last = t;
     const o = this.pool.pop() || {
       fingers: this.ch.map(c => c.u.uFg.value.map(v => v.clone())),
-      cloth: this.ch.map(c => c.cloth.clone()), fit: this.ch.map(c => c.fit.clone()),
+      tug: this.ch.map(c => c.tug.clone()), cloth: this.ch.map(c => c.cloth.clone()), fit: this.ch.map(c => c.fit.clone()),
       B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V())
     };
     o.contact = !!ball.contact; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz;
     this.ch.forEach((c, i) => {
       c.u.uFg.value.forEach((v, j) => o.fingers[i][j].copy(v));
-      o.cloth[i].copy(c.cloth); o.fit[i].copy(c.fit);
+      o.tug[i].copy(c.tug); o.cloth[i].copy(c.cloth); o.fit[i].copy(c.fit);
       o.B[i].set(c.B); o.p[i].copy(c.wp[3]);
     });
     this.f.push(o);
@@ -59,7 +59,7 @@ export class Replay {
     const [a, b, u] = this.sample(this.t);
     this.ch.forEach((c, i) => {
       c.u.uFg.value.forEach((v, j) => v.lerpVectors(a.fingers[i][j], b.fingers[i][j], u));
-      c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u);
+      c.tug.lerpVectors(a.tug[i], b.tug[i], u); c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u);
       c.fit.lerpVectors(a.fit[i], b.fit[i], u);
       const A = a.B[i], B = b.B[i], o = c.B;
       for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u;
