@@ -738,7 +738,33 @@ export class Animator {
     const yw = S.yaw ?? p.yaw, hy = S.hy || 0; if (S.spin !== undefined) this.yaw = wrap((this.yaw0 ??= this.yaw) + S.spin); else { this.yaw0 = undefined; this.yaw += clamp(wrap(yw - this.yaw) * (1 - Math.exp(-S.yr * dt)), -10 * dt, 10 * dt); this.yaw = wrap(this.yaw); } const tw = S.spin !== undefined ? 0 : clamp(wrap(p.yaw - this.yaw), -1.25, 1.25) * S.tw; this.tw += (tw - this.tw) * (1 - Math.exp(-14 * dt));
     const up_ = p.y > .012 || !!p.air || hy > .012; this.drop += ((up_ ? 0 : S.drop) - this.drop) * (1 - Math.exp(-(up_ ? 16 : S.drr || 9) * dt)); // a crouch opens up through the take-off
     // knees and back take up the landing: deeper after a big jump
-    let sink = 0; if (up_) this.aloft = p.act.k === 'hit' ? .20 + (p.act.fl || 0) * .12 : p.act.k === 'serve' ? .20 : p.act.k === 'blk' ? .13 : hy > 0 ? .11 : .05; else if (this.aloft) { this.land = { u: 0, a: this.aloft }; this.aloft = 0; } const G_ = this.land; if (G_) { G_.u += dt; sink = G_.a * ss(0, .09, G_.u) * (1 - ss(.15, .56, G_.u)); if (G_.u > .58 || p.down > t) this.land = null; sink = Math.min(sink, Math.max(0, T.p[1] - this.drop - .44)); S.pitch += sink * 85; }
+    let sink = 0;
+    if (up_) {
+      this.land = null;
+      const attack = this.airA?.k === 'hit' ? this.airA : p.act;
+      if (this.court && p.air && attack.k === 'hit' && !attack.tip && !attack.decoy)
+        this.attackPeak = Math.max(this.attackPeak || 0, p.y);
+      this.aloft = p.act.k === 'hit' ? .20 + (p.act.fl || 0) * .12 :
+        p.act.k === 'serve' ? .20 : p.act.k === 'blk' ? .13 : hy > 0 ? .11 : .05;
+    } else if (this.aloft) {
+      this.land = { u: 0, a: this.aloft, peak: this.attackPeak };
+      this.aloft = this.attackPeak = 0;
+    }
+    if (this.land) {
+      const G = this.land, u = G.u += dt;
+      const room = Math.max(0, T.p[1] - this.drop - .44);
+      if (G.peak > .12) {
+        // The knees accept the impact first. The ribs finish folding a
+        // beat later, then straighten as the player steps back into play.
+        const depth = Math.min(room, .15 + .115 * Math.min(1, G.peak));
+        sink = depth * ss(0, .108, u) * (1 - ss(.135, .51, u));
+        S.pitch += depth * 94 * ss(.026, .163, u) * (1 - ss(.18, .56, u));
+      } else {
+        sink = Math.min(room, G.a * ss(0, .09, u) * (1 - ss(.15, .56, u)));
+        S.pitch += sink * 85;
+      }
+      if (u > .58 || p.down > t) this.land = null;
+    }
     this.dodge(t, dt, m); // nobody lets the ball fly through her
     // slide the body so the clip's meeting point lands on the real ball
     const W = S.warp; if (W) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), e = W.e; const lead = Math.max(0, -W.d), px = p.x + p.vx * lead, pz = p.z + p.vz * lead; let wx = W.p.x - (px + e.x * cy + e.z * sy), wz = W.p.z - (pz - e.x * sy + e.z * cy); const l = Math.hypot(wx, wz); if (W.d <= 0 || !this.wl) { if (l > W.lim) { wx *= W.lim / l; wz *= W.lim / l; } this.wl = { x: wx, z: wz, y: clamp((W.p.y - (p.y + (this.airA ? p.heightAt?.(t + lead) - p.y || 0 : 0) + e.y)) * W.y, -.24, W.up || .10) }; } this.warp.set(this.wl.x * W.w, this.wl.y * W.w, this.wl.z * W.w); } else { this.wl = null; this.warp.multiplyScalar(Math.exp(-10 * dt)); }

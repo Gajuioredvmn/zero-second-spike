@@ -171,16 +171,19 @@ export function drawPose(anim, t, S) {
   const plant=k==='hit' && a.run && !a.tip && !a.decoy && a.how!=='slide' &&
     Number.isFinite(a.tj) && !a.none ? t-a.tj : null;
   if (plant!=null && plant>-.31 && plant<.1) {
-    const load=smooth((plant+.31)/.18)*smooth(-plant/.13);
+    // The pelvis reverses before the chest. Extend hard in the last
+    // tenth of a second without moving the simulation take-off.
+    const load=smooth((plant+.31)/.186)*smooth(-plant/.103);
+    const fold=smooth((plant+.295)/.20)*smooth(-plant/.085);
     if (!p.air) {
-      c.hip.y-=.049*load*loadFactor;
-      c.hip.z-=.036*load;
+      c.hip.y-=.074*load*loadFactor;
+      c.hip.z-=.048*load;
       // Penultimate step reaches ahead, the opposite foot closes and
       // brakes. The ankle solver still owns sole height and foot locks.
       const close=smooth((plant+.19)/.12);
       S.plant=[-mirror,.028*load,.096*load*(1-close)];
       for (const j of [1,2,3])
-        c.q[j].premultiply(rotation.setFromEuler(angles.set(.052*load,0,0)));
+        c.q[j].premultiply(rotation.setFromEuler(angles.set(.073*fold,0,0)));
       c.fk();
     }
   }
@@ -263,13 +266,16 @@ export function drawPose(anim, t, S) {
     // back for one more drawing, then uncoil into the solved contact.
     const wind=smooth((d+.27)/.105)*smooth((-d-.012)/.066);
     const coil=(whip?.[0] || 0)*wind;
-    const turn=(at(2)*(1.16+elbow)-coil+(whip?.[3] || 0)*exit)*mirror;
+    // Lead with the hips, then drive the elbow while the forearm
+    // still trails. Hand the last 30 ms back to the contact solver.
+    const drive=smooth((d+.196)/.11)*smooth((-.030-d)/.050);
+    const turn=(at(2)*(1.16+elbow)-coil+((whip?.[3] || 0)+4)*exit)*mirror;
     const bank=(at(3)+(whip?.[2] || 0)*(wind-.8*exit))*mirror;
-    const hipLead=(10+(whip?.[4] || 0)*wind)*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
+    const hipLead=8*drive*mirror+(10+(whip?.[4] || 0)*wind)*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
     const prev = new Quaternion(), next = new Quaternion();
     for (let j=0; j<=3; j++) {
       const u=j/3;
-      next.setFromEuler(angles.set((pitch*(.38+.68*u)-coil*u)*rad,
+      next.setFromEuler(angles.set((pitch*(.38+.68*u)-(coil+3.5*drive)*u)*rad,
         (turn*(.25+.75*u)+hipLead*(1-u))*rad, bank*rad*(.42+.58*u), 'ZXY'));
       rotation.copy(prev).invert().multiply(next);
       c.q[j].slerp(rotation,mix);
@@ -298,19 +304,21 @@ export function drawPose(anim, t, S) {
     // The drawing elbow travels behind the ribs. Let the guide reach
     // past the forehead before the individual cut / cross-body motion.
     const guideReach=hit && !draw ? extension*(1-arc) : 0;
-    steer(c,j,along(at(off)+lift,1)+7*guideReach-16*pull,side*along(spread+guide,3),
-      along(1-2.65*pull,4)+.28*guideReach,weight);
+    const leadElbow=draw && p.air ? smooth((d+.15)/.069)*smooth((-.03-d)/.05) : 0;
+    steer(c,j,along(at(off)+lift,1)+7*guideReach-16*pull+10*leadElbow,side*along(spread+guide,3),
+      along(1-2.65*pull+.39*leadElbow,4)+.28*guideReach,weight);
     const lateral=set ? -.29 : draw ? -.16 : -.12+guide*.75;
     steer(c,j+1,along(at(off+1)+lift*(draw?.35:.86),2),
-      side*(lateral*(1-arc)+(arc ? (path[3]-.25)*arc : 0)),along(1-1.5*pull,4),weight);
+      side*(lateral*(1-arc)+(arc ? (path[3]-.25)*arc : 0)),along(1-1.5*pull-.32*leadElbow,4),weight);
   }
   if (plant!=null && plant>-.29 && plant<.115 && d<-.12) {
     const wind=smooth((plant+.29)/.135)*smooth((.115-plant)/.105)*smooth((-.12-d)/.10);
-    const rise=smooth((plant+.135)/.215);
+    const rise=smooth((plant+.134)/.194);
+    const trail=smooth((plant+.112)/.194);
     for (const sd of [-1,1]) {
       const j=sd===1 ? 7 : 14;
-      steer(c,j,-135+159*rise,sd*.23,1,.88*wind);
-      steer(c,j+1,-119+170*rise,sd*.08,1,.86*wind);
+      steer(c,j,-140+169*rise,sd*.23,1,.88*wind);
+      steer(c,j+1,-124+183*trail,sd*.08,1,.86*wind);
     }
   }
   if (hit && p.air) {
