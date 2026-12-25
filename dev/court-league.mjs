@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const b = await launch();
 try {
-  const page = await b.newPage({ viewport:{ width:880, height:550 }, deviceScaleFactor:.8 });
+  const page = await b.newPage(process.env.PHONE ?
+    { viewport:{ width:412, height:824 }, deviceScaleFactor:1, isMobile:true, hasTouch:true } :
+    { viewport:{ width:880, height:550 }, deviceScaleFactor:.8 });
   const errors = [];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.__hold=1;});
@@ -28,12 +30,20 @@ try {
       R.render=(...args)=>{if (capture && film) nativeDraw(...args);};
       await dev.startMatch(away,{quick:1,seed,target:3,level:'normal'});
       const g=dev.g, m=g.m, on=g.on.bind(g), events=[], seen=new Set();
+      let inserts=0;
       g.on=e=>{
+        const live=g.smash.on;
         if(['attack','set','recv','block','point'].includes(e.type)) {
           events.push([tick,e.type,e.p?.key,e.style,m.score.slice()]);
           capture=true;
         }
         on(e);
+        if(!live && g.smash.on){
+          const panel=g.fx.panels[0];
+          if(e.type!=='attack'||e.p!==g.smash.p||!panel?.camFn.paint||panel.cover)
+            throw Error('Expected a framed insert on a confirmed attack');
+          inserts++;
+        }
       };
       window.runRally=()=>{
         const frames=[];
@@ -52,11 +62,15 @@ try {
             capture=true;
           }
           dev.step(.05);
+          if (g.smash.on && (!m.freeze || g.smash.mode!=='hold'))
+            throw Error('Impact insert during live play');
+          if (g.smash.on && g.ring.visible) throw Error('Timing ring over the insert');
+          if (g.smash.on && g.smash.t<.15) capture=true;
           if(capture && film) frames.push([tick,R.domElement.toDataURL('image/jpeg',.96)]);
           tick++;
           if(m.over&&++end>20) break;
         }
-        return {frames,tick,score:m.score,press:m.stats.press,done:end>20,events:events.splice(0)};
+        return {frames,tick,inserts,score:m.score,press:m.stats.press,done:end>20,events:events.splice(0)};
       };
     },{away,seed:+num,film:!!dir});
     let done=false;
