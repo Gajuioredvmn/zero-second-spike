@@ -353,6 +353,22 @@ void main(){
         c=mix(c,shade*.84,panel*min(.94,shadeWeight));
         float hi=(1.-smoothstep(.02,.65,radial))*smoothstep(-.042,.018,rise);
         c+=panel*hi*(alb*.072+vec3(.019,.020,.026));
+        // Tapered pen strokes turn up at the side of the front panel.
+        // Bind them to the cloth so the line, print and drape travel together.
+        // Fade before the two edges would land in the same match pixel.
+        float zoom=1.-smoothstep(.0029,.0068,px);
+        float bend=u*u;
+        float curve=rise+.062+.006*volume-(.032+.017*pull)*bend*(1.+.79*bend);
+        float slope=2.*u*(.032+.017*pull)*(1.+1.58*bend)/(.078+.005*volume);
+        float dist=curve*inversesqrt(1.+slope*slope);
+        float taper=smoothstep(.022,.061,ax)*(1.-smoothstep(.106,.137,ax));
+        float pen=.00165*taper;
+        float feather=max(.00045,.72*aa);
+        float stroke1=1.-smoothstep(max(0.,pen-feather),pen+feather,abs(dist));
+        float flick=1.-smoothstep(.0003,.00105+feather,abs(dist+.008));
+        float ends=smoothstep(.075,.095,ax)*(1.-smoothstep(.097,.119,ax));
+        float ink=stroke1*sqrt(taper)*.76+flick*ends*.45;
+        c=mix(c,c*vec3(.31,.28,.42)+vec3(.022,.017,.035),panel*zoom*ink);
         // Offset oblique tension folds originate near the armhole.
         float seam=rise+.104-(ax-.092)*(.84+.82*pull);
         float pinch=smoothstep(.030,.093,ax)*(1.-smoothstep(.115,.147,ax));
