@@ -1002,6 +1002,16 @@ export class Animator {
   // ---------- eyes on the ball ----------
   look(dt, ball, S, t) {
     const c = this.c, p = this.p, k = p.act.k, cd = (k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined, tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.pray) S.nod = 15 * S.pray; if (S.nod) { hx = S.nod * D2R; w = .8; }
+    // A ball tucked at the hip is not a gaze target. Look down the
+    // running lane, then release the gaze as she stops at the baseline.
+    if (this.m?.state === 'preServe' && this.m.ball?.held === p) {
+      const run = ss(.65, 2.8, Math.hypot(p.vx, p.vz));
+      const up = v1.copy(Y).applyQuaternion(q1.copy(c.wq[3]).invert());
+      const level = clamp(Math.atan2(up.z, up.y) + .04, -.41, .16);
+      hx += (level - hx) * run;
+      hy *= 1 - run;
+      w += (.93 - w) * run;
+    }
     const r = 1 - Math.exp(-13 * dt); this.hx += (hx - this.hx) * r; this.hy += (hy - this.hy) * r; this.hw = (this.hw ?? w) + (w - (this.hw ?? w)) * (1 - Math.exp(-9 * dt)); const W = this.hw; if (W < .01) return;
     q1.setFromEuler(e1.set(this.hx * .42, this.hy * .42, 0, 'YXZ')); c.q[4].slerp(q1, W); q1.setFromEuler(e1.set(this.hx * .58, this.hy * .58, 0, 'YXZ')); c.q[5].slerp(q1, W); for (const b of [4, 5]) this.one(b); c.fkFrom(28);
   }
