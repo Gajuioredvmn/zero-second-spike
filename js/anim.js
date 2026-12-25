@@ -4,7 +4,7 @@ import {drawPose,finishFlight,instep} from './ink7.js'
 // floor while they carry weight, and makes the hands actually meet the ball.
 import { SIGNATURE } from './arts.js';
 import { Mimic } from './mimic.js';
-import { HANDS, CLASP } from './signs.js';
+import { HANDS, CLASP, rollFist } from './signs.js';
 import { SIGN, WAITING, HABIT } from './own.js';
 import { ARM } from './joy.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -214,7 +214,11 @@ export class Animator {
     const c = this.c, u = sd > 0 ? 7 : 14, U = V().copy(c.wp[u + 1]).sub(c.wp[u]).normalize(), W = V().copy(c.wp[u + 2]).sub(c.wp[u + 1]).normalize(), Y_ = V().crossVectors(U, W), l = Y_.length(); if (l < .12) return; Y_.multiplyScalar(-sd / l); const k = w * ss(.12, .30, l), m = this.m6 = this.m6 || new THREE.Matrix4();
     for (const [b, d] of [[u, U], [u + 1, W]]) { d.multiplyScalar(sd); m.makeBasis(d, Y_, V().crossVectors(d, Y_)); c.wq[b].slerp(Q().setFromRotationMatrix(m), k); }
   }
-  setHand(sd, F, P, w, cu) { const c = this.c, h = sd > 0 ? 9 : 16, H = typeof cu === 'string' ? HANDS[cu] : null; if (H) { this.fgt = this.fgt || {}; this.fgt[sd] = [H, w]; cu = 0; } P = V().copy(P).addScaledVector(F, -P.dot(F)).normalize(); const N = V().crossVectors(F, P), m = this.m5 = this.m5 || new THREE.Matrix4(); m.makeBasis(V().copy(F).multiplyScalar(sd), V().copy(P).multiplyScalar(-1), N.multiplyScalar(-sd)); c.wq[h].slerp(Q().setFromRotationMatrix(m), w); for (const [b, a] of [[h + 1, cu], [h + 2, cu * 1.1]]) c.q[b].slerp(q1.setFromAxisAngle(Z, -sd * a), w); { const g = clamp(cu, 0, 1.35); c.q[h + 3].slerp(H ? q1.setFromEuler(e1.set(H.e[0], sd * H.e[1], sd * H.e[2])) : q1.setFromEuler(e1.set(0, sd * g * .16, -sd * g * .40)), w); } for (const b of [h + 1, h + 2, h + 3]) this.one(b); }
+  setHand(sd, F, P, w, cu) {
+    const c = this.c, h = sd > 0 ? 9 : 16;
+    // Legacy pump / yes poses use a numeric curl instead of a hand sign.
+    const H = typeof cu === 'string' ? HANDS[cu] : cu >= 1.3 ? HANDS.fist : null;
+    if (H) { this.fgt = this.fgt || {}; this.fgt[sd] = [H, w]; cu = 0; } P = V().copy(P).addScaledVector(F, -P.dot(F)).normalize(); const N = V().crossVectors(F, P), m = this.m5 = this.m5 || new THREE.Matrix4(); m.makeBasis(V().copy(F).multiplyScalar(sd), V().copy(P).multiplyScalar(-1), N.multiplyScalar(-sd)); c.wq[h].slerp(Q().setFromRotationMatrix(m), w); for (const [b, a] of [[h + 1, cu], [h + 2, cu * 1.1]]) c.q[b].slerp(q1.setFromAxisAngle(Z, -sd * a), w); { const g = clamp(cu, 0, 1.35); c.q[h + 3].slerp(H ? q1.setFromEuler(e1.set(H.e[0], sd * H.e[1], sd * H.e[2])) : q1.setFromEuler(e1.set(0, sd * g * .16, -sd * g * .40)), w); } for (const b of [h + 1, h + 2, h + 3]) this.one(b); }
 
   // ---------- between rallies nobody just stands there ----------
   fidget(act, S, t, dt, v) {
@@ -400,11 +404,33 @@ export class Animator {
     const c = this.c, U = c.fg, G_ = this.fgt, fx = this.S.cp?.fx, fl = this.S.cp?.fl, busy = /^(recv|set|hit|blk|serve|five)$/.test(this.p.act.k) || this.p.act.k === 'pose' && !G_ ? 0 : 1; this.fgl = (this.fgl ?? busy) + (busy - (this.fgl ?? busy)) * (1 - Math.exp(-dt * 7)); const V_ = this.fv = this.fv || new Float32Array(36), life = this.fgl * (this.near === undefined ? 1 : 1); if (!(dt > 0)) dt = 0;
     for (const [sd, o] of [[1, 0], [-1, 5]]) {
       const q = G_ && G_[sd], w = q ? q[1] : 0, H = q && q[0], own = (this.left ? 1 : -1) === sd, h = sd > 0 ? 9 : 16, M = (this.fsh = this.fsh || {})[sd] = (this.fsh || {})[sd] || { now: null, was: null, t: -9 }; if (H !== M.now) { M.was = M.now; M.now = H; M.t = t; M.up = !!H && (!M.was || H.g[3][1] < M.was.g[3][1]); }
+      // Keep both wrists independent. Do not add clip curls, idle noise,
+      // or five differently delayed springs to a closed hand.
+      const closing = H === HANDS.fist, kHand = sd > 0 ? 0 : 1;
+      const fist = (c.fists ??= [null, null])[kHand] ??= { phase: 0, from: HANDS.soft };
+      if (H === HANDS.pwrap || H === HANDS.pfist) fist.phase = 0;
+      if (closing || fist.phase > 0) {
+        if (closing && !fist.phase) fist.from = M.was || HANDS.soft;
+        if (!closing) fist.from = H || HANDS.soft;
+        const step = dt / .16;
+        fist.phase += clamp((closing ? clamp(w, 0, 1) : 0) - fist.phase, -step, step);
+        if (fist.phase > 0) {
+          const thumb = (this.fth ??= {})[sd] ??= [0, 0];
+          rollFist(fist.from, fist.phase, U, o, thumb);
+          V_.fill(0, o*3, o*3+15);
+          c.q[h+1].identity();
+          c.q[h+2].identity();
+          c.q[h+3].setFromEuler(e1.set(0, sd * thumb[0], -sd * thumb[1]));
+          this.one(h+1); this.one(h+2); this.one(h+3);
+          continue;
+        }
+        M.was = null;
+      }
       let add = null; if (H && fx) for (const [fn, a, x, both, mir, u, f] of fx) if (own || both) { add = add || (this.fad = this.fad || [0, 0, 0, 0, 0].map(() => [0, 0, 0])); if (add !== this.fon) { for (const r of add) r[0] = r[1] = r[2] = 0; this.fon = add; } fn(add, x + (mir && !own ? Math.PI : 0), a, mir && !own ? Math.max(0, u - .12) : u, f); } this.fon = null;
       for (let i = 0; i < 5; i++) {
-        const g = U[o + i], late = (M.up ? i : 4 - i) * .020, S_ = t - M.t < late && M.was ? M.was : H, T = S_ ? S_.g[i] : null, A = add && T ? add[i] : null, f = fl && T && i < 4 ? (own ? fl[0] : fl[1]) * D2R * Math.sin(t * fl[2] * TAU - i * 1.15) : 0, ls = life * (T ? .35 : 1), n1 = this.seed * 40 + o * 3 + i * 2.1;
+        const g = U[o + i], late = (M.up ? i : 4 - i) * .020, S_ = t - M.t < late && M.was ? M.was : H, T = S_ ? S_.g[i] : null, A = add && T ? add[i] : null, f = fl && T && i < 4 ? (own ? fl[0] : fl[1]) * D2R * Math.sin(t * fl[2] * TAU - i * 1.15) : 0, ls = T ? 0 : life, n1 = this.seed * 40 + o * 3 + i * 2.1;
         let x = (T ? T[0] * w : 0) + f, y = (T ? T[1] * w : 0) + f * .6, z = T ? (T[2] || 0) * w : 0; if (A && i < 4) { x += A[0] * D2R * w; y += A[1] * D2R * w; z += A[2] * D2R * w; } else if (A) { x += A[2] * 1.1 * D2R * w; y += A[2] * .9 * D2R * w; }
-        if (ls > .01 && i < 4) { x += D2R * ls * ((T ? 0 : [-7, -1, 4, 8][i]) + 4.5 * Math.sin(t * (.9 + i * .17) + n1)); y += D2R * ls * ((T ? 0 : [-9, 0, 5, 8][i]) + 6 * Math.sin(t * (.7 + i * .21) + n1 * 1.7)); z += D2R * ls * 2.2 * Math.sin(t * .6 + n1); } else if (ls > .01) y += D2R * ls * 5 * Math.sin(t * .8 + n1);
+        if (ls > .01 && i < 4) { x += D2R * ls * ([-7, -1, 4, 8][i] + 4.5 * Math.sin(t * (.9 + i * .17) + n1)); y += D2R * ls * ([-9, 0, 5, 8][i] + 6 * Math.sin(t * (.7 + i * .21) + n1 * 1.7)); z += D2R * ls * 2.2 * Math.sin(t * .6 + n1); } else if (ls > .01) y += D2R * ls * 5 * Math.sin(t * .8 + n1);
         // A relaxed hand should keep its full silhouette. Do not stack
         // idle curling on the motion clip or alter a deliberate fist/grip.
         if (!T && ls > .01 && !c.joined && i<4) { x *= .40; y *= .32; z *= .72; }

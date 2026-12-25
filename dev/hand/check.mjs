@@ -1,7 +1,7 @@
 // Check the rounded poses loaded by the game, including contacts within one hand.
 import assert from 'node:assert/strict';
-import { Vector3 } from '../../js/vendor/three.module.min.js';
-import { HANDS, CLASP } from '../../js/signs.js';
+import { Vector3, Vector4 } from '../../js/vendor/three.module.min.js';
+import { HANDS, CLASP, rollFist } from '../../js/signs.js';
 import { shape, test } from './pen.mjs';
 import { between, W0 } from './two.mjs';
 
@@ -33,3 +33,21 @@ for (const [name, hand] of Object.entries(HANDS)) {
 const overlap = between(shape(HANDS.pwrap), wrist(CLASP.L, 1), shape(HANDS.pfist), wrist(CLASP.R, -1));
 console.log(Object.keys(HANDS).length, 'poses, worst self-contact (mm)', worst, 'pass grip (mm)', depth(overlap));
 assert.ok(worst <= .8 && depth(overlap) <= .8);
+
+// Test the moving mesh, including the padding added by the vertex shader.
+// The reverse path opens the fist. Sample intermediate thumb opposition,
+// not just the two poses at either end.
+const joints = Array.from({length: 5}, () => new Vector4());
+const thumb = [0,0];
+let peak = 0;
+for (const [name, start] of Object.entries(HANDS)) {
+  if (name === 'fist') continue;
+  for (let i = 0; i <= 30; i++) {
+    rollFist(start, i/30, joints, 0, thumb);
+    const contacts = test(joints.map(v => v.toArray()), ...thumb, {tol: 0, fill: true});
+    const mm = depth(contacts);
+    assert(mm <= (i === 30 ? 0 : .8), name+' at '+i+'/30 '+JSON.stringify(contacts));
+    peak = Math.max(peak, mm);
+  }
+}
+console.log('Moving hand peak (mm)', peak, 'closed fist (mm) 0');

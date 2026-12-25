@@ -6,7 +6,7 @@ const A = [87, 113, -1], B = [84, 113, 0], C = [82, 112, 1], D = [83, 111, 4]; /
 // Seen from the two forearms: x toward the left hand, y up, z along the arms. d: left wrist minus right wrist; F: where the fingers point, P: where the palm looks.
 export const CLASP = { d: [0.0446, 0.0087, -0.0093], L: { F: [0.588, 0.134, 0.798], P: [-0.758, -0.254, 0.601] }, R: { F: [0.099, 0.075, 0.992], P: [0.948, 0.296, -0.117] } };
 export const HANDS = {
-  fist: { f: [A, B, C, D], t: [10, 42, 58, 31] },
+  fist: { f: [A, [83, 113, 0], C, D], t: [10, 44.5, 58, 31] },
   flat: { f: [[-2, 6, -4], [-2, 6, -1], [-2, 7, 2], [0, 9, 5]], t: [24, 8, 6, 4] },
   five: { f: [[-9, 8, 9], [-6, 8, 1], [-6, 9, -7], [-9, 10, -15]], t: [-16, -4, -6, -10] },
   one: { f: [[-5, 7, 0], B, C, D], t: [28, 48, 40, 57] },
@@ -49,6 +49,28 @@ const D2R = Math.PI / 180; for (const k in HANDS) { const h = HANDS[k]; h.g = [.
 // Fingers that do something by themselves, each one for itself. o: what is added to the shape, for every finger [knuckle, joints, spread] in degrees, o[4] the thumb [round, down, bend];
 // x: how far in the movement (radians), a: how big, u: seconds since it began, f: times a second.
 const TAU = Math.PI * 2, up_ = (x, k = 1) => Math.max(0, Math.sin(x)) ** k, dip = x => .5 - .5 * Math.cos(x), soft_ = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, four = (o, fn) => { for (let i = 0; i < 4; i++) { const [k, j, s] = fn(i); o[i][0] += k; o[i][1] += j; o[i][2] += s || 0; } }, thumb_ = (o, r, d, b) => { o[4][0] += r; o[4][1] += d; o[4][2] += b; };
+// The thumb has to go *around* the index finger. A straight interpolation
+// cuts through it, even if both key poses are clear. Sample the same path
+// backwards when opening and at fractional times during a replay.
+export function rollFist(from, phase, fingers, o, thumb) {
+  const to = HANDS.fist;
+  for (let i = 0; i < 4; i++) {
+    const a = from.g[i], b = to.g[i];
+    const t = soft_(.14 - .021 * i, .80 - .016 * i, phase);
+    // Untangle crossed fingers before the first knuckle bends.
+    const spread = from === HANDS.cross && i < 2 ? soft_(0, .16, phase) : t;
+    fingers[o+i].set(a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1]), a[2]+spread*(b[2]-a[2]), 0);
+  }
+  const clear = soft_(0, .34, phase), close = soft_(.68, 1, phase);
+  const arc = (i, via) => {
+    const a = from.t[i] + clear * (via - from.t[i]);
+    return (a + close * (to.t[i] - a)) * D2R;
+  };
+  thumb[0] = arc(0, -5);
+  thumb[1] = arc(1, 35);
+  fingers[o+4].set(arc(2, 17), arc(3, 12), 0, 0);
+}
+
 export const FX = {
   roll: (o, x, a) => { four(o, i => { const c = up_(x - i * .72) * a; return [60 * c, 80 * c]; }); thumb_(o, 0, 16 * up_(x + .8) * a, 0); }, // one after the other, as on a piano
   wave: (o, x, a) => { four(o, i => { const c = Math.sin(x - i * .85) * a; return [12 * a + 24 * c, 14 * a + 26 * c, 0]; }); thumb_(o, 0, 10 * Math.sin(x + .9) * a, 8 * Math.sin(x + .9) * a); }, // a wave that runs through the open hand

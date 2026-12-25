@@ -342,6 +342,9 @@ export function finishFlight(anim) {
 // the regular foot solver. Aim the instep, then let hip and knee recover.
 export function instep(anim, S) {
   const {c}=anim, kick=S.kick;
+  // Commit the striking surface along with the pose. A closer wrist
+  // must still repel the ball, but cannot replace a closed fist.
+  c.saveHand=S.ik?.fist ? (S.ik.h==='L'?0:1) : null;
   c.kick=null;
   if (!kick) return;
   const {j,d,point}=kick;
@@ -374,6 +377,7 @@ export function touchBall(ball, c, e, radius) {
     n = new Vector3(),
     axis = new Vector3(),
     best = new Vector3();
+  const fist = e.type==='recv' && e.style==='dive' ? c.saveHand : null;
   const platform = e.style === 'plat' || e.p.act.how === 'bump';
   const both = platform || (e.type === 'set' && !e.p.act.dump) || e.style === 'over';
   const distances = [0, 0],
@@ -395,7 +399,7 @@ export function touchBall(ball, c, e, radius) {
       test(c.wp[j], c.wp[j + 1], 0.034 * c.scale);
     } else {
       const h = c.handPieces(k);
-      if (e.style === "dive") {
+      if (e.style === "dive" && fist == null) {
         const j = k ? 15 : 8;
         test(c.wp[j], c.wp[j + 1], .034 * c.scale);
       }
@@ -424,7 +428,7 @@ export function touchBall(ball, c, e, radius) {
       center.add(best.clampLength(0, 0.05));
       if (Math.max(Math.abs(l), Math.abs(r)) < 0.00001) break;
     } else {
-      const k = e.type === 'attack' ? Number(!e.p.d.lefty) : Number(l > r);
+      const k = fist ?? (e.type === 'attack' ? Number(!e.p.d.lefty) : Number(l > r));
       if (distances[k] > 0 && distances[k] < 0.24) center.addScaledVector(normals[k], -distances[k]);
       break;
     }
@@ -438,7 +442,7 @@ export function touchBall(ball, c, e, radius) {
     sample(0); sample(1);
   }
   visible();
-  const k=e.type==='attack'?Number(!e.p.d.lefty):Number(distances[0]>distances[1]);
+  const k=fist ?? (e.type==='attack'?Number(!e.p.d.lefty):Number(distances[0]>distances[1]));
   if (distances[k]>.0015 && distances[k]<.14) {
     const j=k?16:9, distal=new Vector3().subVectors(c.wp[j],c.wp[j-1]).normalize();
     const origin=center.clone(), chosen=center.clone();

@@ -5,6 +5,9 @@ import * as THREE from '../js/vendor/three.module.min.js';
 import { Character, courtDepth, loadModel } from '../js/figure.js';
 import { PLAYERS, lookOf } from '../js/looks.js';
 import { displayBall } from '../js/contact.js';
+import { Animator } from '../js/anim.js';
+import { HANDS, rollFist } from '../js/signs.js';
+import { LAST, root } from '../js/hand.js';
 import { Replay } from '../js/replay.js';
 
 globalThis.fetch = async path => ({
@@ -138,9 +141,29 @@ for(const key of Object.keys(PLAYERS)){
   const player=lookOf(key);
   const rig=new Character(await loadModel(player.style),player,kit);
   const near=frontSection(rig,1000), far=frontSection(rig,110);
-  assert(Math.min(near,far)>.005, key+' front panel lost its two crests');
+  assert(Math.min(near,far)>.012, key+' front panel lost its two crests');
   assert(Math.abs(near-far)<.002, key+' front panel popped across LOD');
   rig.free();
+}
+// A single-shoulder load should separate the panels without displacing
+// the collar or leaving an offset when the player goes still.
+const axis=new THREE.Vector3(0,0,1), q0=c.wq[2].clone();
+for (const fps of [20,30,60,120]) {
+  const dt=1/fps;
+  let maxSplit=0;
+  for (let i=0;i<fps*2;i++){
+    c.wq[2].setFromAxisAngle(axis,Math.min(1,i*dt/.15)*.67);
+    c.updateFit(dt);
+    const {x,y}=c.support;
+    assert(Math.max(Math.abs(x),Math.abs(y))<=.020001);
+    assert(Math.abs(x+y)<.0001);
+    maxSplit=Math.max(maxSplit,Math.abs(x-y));
+  }
+  assert(maxSplit>.004 && maxSplit<.018);
+  assert(c.support.length()<.00001);
+  c.wq[2].copy(q0);
+  c.updateFit(.25);
+  assert.equal(c.support.length(),0);
 }
 const rep = new Replay(new Map([[{ s: 1 }, c]]));
 const clothX = c.cloth.x;
@@ -148,7 +171,9 @@ c.tug.set(.7, 0);
 const finger = c.u.uFg.value[0];
 finger.x = .2;
 const far = { x: 8, y: 2, z: 1 };
+c.support.set(.012,-.008);
 rep.record(0, { ...far, contact: true });
+c.support.set(-.006,.004);
 finger.x = .8;
 c.tug.set(0, -.9);
 c.cloth.set(.7, 1.2, 1.1);
@@ -163,8 +188,54 @@ rep.t = .05;
 const ball = {};
 assert(rep.update(0, new THREE.PerspectiveCamera(), ball));
 assert.equal(finger.x, .5);
+assert(c.support.distanceTo(new THREE.Vector2(.003,-.002))<1e-7);
 assert(ball.contact);
 assert.equal(ball.x, far.x);
+// Sample both wrists at game and high-refresh rates. Closed fists stay
+// still when idle animation, mirrored signs and clip curls are present.
+for (const fps of [20, 30, 60, 120]) {
+  const dt=1/fps, player={key:'ace',d:PLAYERS.ace,act:{k:'joy'},s:1};
+  const rig=new Character(model,look,kit);
+  rig.hip.copy(rig.bind[0]).multiplyScalar(rig.scale);
+  const anim=new Animator(rig,player);
+  anim.S={};
+  const replay=new Replay(new Map([[player,rig]])), joints=rig.u.uFg.value;
+  const expected=Array.from({length:5},()=>new THREE.Vector4());
+  const thumb=[0,0];
+  const check=(side, phase, from)=>{
+    rollFist(from,phase,expected,0,thumb);
+    for(let i=0;i<5;i++) {
+      const joint=expected[i];
+      if(i<4)joint.w=LAST(joint.y);
+      assert(joints[side*5+i].clone().sub(joint).length()<1e-5);
+    }
+    const rot=new THREE.Vector4(...root(...thumb),0);
+    assert(joints[10+side].clone().sub(rot).length()<1e-5);
+  };
+  for(let frame=0;frame<=fps;frame++) {
+    const t=frame*dt;
+    rig.fk();
+    const closed=t>=.25 && t<.65;
+    for(const side of [1,-1]) {
+      const sign=closed?(side===1?'fist':1.35):t<.25?'five':'flat';
+      anim.setHand(side,new THREE.Vector3(side,0,0),new THREE.Vector3(0,-1,0),1,sign);
+    }
+    anim.fingers(dt,t);
+    rig.upload();
+    if (t>.43 && t<.64) for(const side of [0,1])check(side,1,HANDS.five);
+    replay.record(t,far);
+  }
+  assert(replay.start(player,.5,'stuff',1));
+  for(const t of [.315,.719]) {
+    const [a,b,u]=replay.sample(t);
+    const phase=THREE.MathUtils.lerp(a.fists[0][0].phase,b.fists[0][0].phase,u);
+    assert(phase>0 && phase<1);
+    replay.t=t;
+    assert(replay.update(0,new THREE.PerspectiveCamera(),{}));
+    for(const side of [0,1])check(side,phase,t<.5?HANDS.five:HANDS.flat);
+  }
+  rig.free();
+}
 // Interpolating two clear samples can put a ball inside a forearm.
 const middle = c.wp[8].clone().lerp(c.wp[9], .5);
 Object.assign(rep.f[0], middle);

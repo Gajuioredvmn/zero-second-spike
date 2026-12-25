@@ -22,7 +22,7 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
         x-=px*.119*waist;
         z-=pz*.074*waist;
         const panel=(1-smooth((Math.abs(px)-.075)/.079))*smooth((pz-.035)/.066);
-        y+=(c.fit.y-c.restFit)*panel*smooth((py-1.066)/.153)*(1-smooth((py-1.286)/.114));
+        y+=(c.support.y+(c.support.x-c.support.y)*smooth((px+.062)/.124))*panel*smooth((py-1.066)/.153)*(1-smooth((py-1.286)/.114));
       }
       if(c.tug.x&&pz>.01){
         const d=Math.hypot((px-Math.sign(c.tug.x)*.057)/.155,(py-1.384)/.162);

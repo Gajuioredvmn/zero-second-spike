@@ -1,7 +1,8 @@
 // Slow-motion replay: every frame of a rally is remembered (bone matrices and the ball),
 // so the winning hit can be shown again from cameras that were never there.
 import { displayBall } from './contact.js';
-import { feel } from './hand.js';
+import { feel, LAST, root } from './hand.js';
+import { rollFist } from './signs.js';
 import * as THREE from './vendor/three.module.min.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -37,13 +38,21 @@ export class Replay {
     if (this.on || t <= this.last || (!ball.contact && t - this.last < STEP)) return;
     this.last = t;
     const o = this.pool.pop() || {
+      fists: this.ch.map(() => [{}, {}]),
       fingers: this.ch.map(c => c.u.uFg.value.map(v => v.clone())),
+      support: this.ch.map(c => c.support.clone()),
       tug: this.ch.map(c => c.tug.clone()), cloth: this.ch.map(c => c.cloth.clone()), fit: this.ch.map(c => c.fit.clone()),
       B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V())
     };
     o.contact = !!ball.contact; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz;
     this.ch.forEach((c, i) => {
       c.u.uFg.value.forEach((v, j) => o.fingers[i][j].copy(v));
+      for (let k=0; k<2; k++) {
+        const f = c.fists?.[k];
+        o.fists[i][k].phase = f?.phase || 0;
+        o.fists[i][k].from = f?.from;
+      }
+      o.support[i].copy(c.support);
       o.tug[i].copy(c.tug); o.cloth[i].copy(c.cloth); o.fit[i].copy(c.fit);
       o.B[i].set(c.B); o.p[i].copy(c.wp[3]);
     });
@@ -59,7 +68,19 @@ export class Replay {
     const [a, b, u] = this.sample(this.t);
     this.ch.forEach((c, i) => {
       c.u.uFg.value.forEach((v, j) => v.lerpVectors(a.fingers[i][j], b.fingers[i][j], u));
+      for (let k=0; k<2; k++) {
+        const p = a.fists[i][k], q = b.fists[i][k];
+        if (u === 0 || u === 1 || (!p.phase && !q.phase)) continue;
+        const o = k * 5, fingers = c.u.uFg.value, thumb = this.thumb ??= [0,0];
+        // The partially closed sample identifies the open pose on its
+        // side of a fully closed fist (the next gesture can be different).
+        const from = q.phase && (!p.phase || q.phase < p.phase) ? q.from : p.from;
+        rollFist(from, lerp(p.phase, q.phase, u), fingers, o, thumb);
+        for (let j=o; j<o+4; j++) fingers[j].w = LAST(fingers[j].y);
+        fingers[10+k].set(...root(thumb[0], thumb[1]), 0);
+      }
       c.tug.lerpVectors(a.tug[i], b.tug[i], u); c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u);
+      c.support.lerpVectors(a.support[i], b.support[i], u);
       c.fit.lerpVectors(a.fit[i], b.fit[i], u);
       const A = a.B[i], B = b.B[i], o = c.B;
       for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u;
