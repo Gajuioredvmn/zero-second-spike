@@ -89,6 +89,7 @@ export class Smash {
     const panel = () => {};
     panel.paint = (r,w,h) => this.render(r,w,h);
     this.panel = panel;
+    this.framed=false;
     // Save the wider double exposure for a signature or match point.
     // Stagger the cuts inside the existing freeze, eyes before palm.
     const cue=SIGNATURE[p.key];
@@ -192,6 +193,27 @@ export class Smash {
     panel.pinned=true;
   }
 
+  // Fit both halves together once, before either one slides in. Reserve
+  // enough clearance for the camera recoil over the rest of the freeze.
+  fitStrike(cam) {
+    if (this.framed) return;
+    this.framed=true;
+    const [palm,gaze]=this.g.fx.panels;
+    if (!this.panel || palm?.camFn!==this.panel || gaze?.camFn!==this.eyes) return;
+    const centre=this.C.clone().project(cam);
+    const ball=BALL_R/Math.max(.2,cam.position.distanceTo(this.C))/
+      Math.tan(cam.fov*Math.PI/360)*.6;
+    const bottom=.5+.5*centre.y+ball+.036;
+    const points=palm.shape.concat(gaze.shape);
+    const low=Math.min(...points.map(v=>v[1])), high=Math.max(...points.map(v=>v[1]));
+    if (bottom<=low) return;
+    const scale=clamp((.898-bottom)/(high-low),.40,1);
+    for (const v of points) {
+      v[0]=.5+(v[0]-.5)*Math.sqrt(scale);
+      v[1]=.898-(high-v[1])*scale;
+    }
+  }
+
   // Use the original line of sight. Push in quickly on the actual contact,
   // hold for a few frames and ease back to the wide shot before release.
   frame(cam) {
@@ -206,6 +228,7 @@ export class Smash {
     cam.position.lerp(this.C,a*.235*this.intensity).addScaledVector(this.normal,-.061*snap);
     cam.rotateZ(this.sd*.031*this.rake*snap);
     cam.updateMatrixWorld();
+    this.fitStrike(cam);
   }
 
   // Off-axis camera on the seam between palm and ball. The main view

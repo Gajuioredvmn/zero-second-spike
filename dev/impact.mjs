@@ -199,3 +199,21 @@ for (const aspect of [.5,1.9]) {
   assert(!fx.panels[1]);
 }
 console.log('Reaction panel leaves the palm and the ball visible');
+
+for (const aspect of [.5,1.9]) {
+  const cam=new THREE.PerspectiveCamera(60,aspect,.01,60);
+  cam.updateMatrixWorld();
+  fx.W=800*aspect;
+  fx.H=800;
+  const pos=V(0,1.15,-4);
+  smash.hit(p,pos,V(4,-8,14),{T:.7,big:true});
+  smash.frame(cam);
+  const bottom=Math.min(...fx.panels.flatMap(f=>f.shape.map(point=>point[1])));
+  const top=pos.clone().add(V(0,BALL_R,0)).project(cam);
+  assert(bottom>.5+.5*top.y);
+  const held=JSON.stringify(fx.panels);
+  smash.frame(cam);
+  assert.equal(JSON.stringify(fx.panels),held);
+  smash.end();
+}
+console.log('Paired insert clears the contact and stays fixed');
