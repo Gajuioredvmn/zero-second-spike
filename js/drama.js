@@ -1,7 +1,7 @@
-// The signature moments: afterimages of somebody faster than the eye, a wall that grows up in front of the spiker, brush characters,
+// The signature moments: afterimages of somebody faster than the eye, brush characters,
 // a quick change from one picture to the next.
 import * as THREE from './vendor/three.module.min.js';
-import { SKIN, NB, shared } from './figure.js';
+import { SKIN, NB } from './figure.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
@@ -78,32 +78,6 @@ export class Streaks {
     this.m.visible = on; this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true;
   }
   clear() { for (const s of this.L) s.l = 0; this.acc.clear(); }
-}
-
-// ---------- the wall: behind every blocker her own shadow rises, more than twice her size, with burning eyes; it does what she does ----------
-// Where the two of them leave a hole, light falls through.
-export class Wall {
-  constructor(scene) {
-    this.on = 0; this.g = 0; this.v = 0; this.want = 0; this.l = 0; this.br = 0; this.lw = 0; this.max = 1; this.a = 0; this.lit = 0; this.gap = 99; this.G = Array.from({ length: 3 }, (_, k) => {
-      const u = { uB: { value: new Float32Array(NB * 12) }, uPv: { value: new THREE.Vector3() }, uOf: { value: new THREE.Vector3() }, uS: { value: 1 }, uA: { value: 0 }, uBr: { value: 0 }, uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() }, uTime: shared.uTime };
-      const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: true, vertexShader: `${SKIN} uniform vec3 uPv,uOf; uniform float uS,uTime; varying vec3 vN,vP,vV; void main(){ vec3 q=skinP(position), p=uPv+uOf+(q-uPv)*uS; float h=(q.y-uPv.y); p.x+=.035*uS*sin(q.y*9.-uTime*7.)*smoothstep(1.2,.0,h); vN=skinN(aN.xyz/127.); vP=vec3(q.xz-uPv.xz,h); vV=cameraPosition-p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-        fragmentShader: `precision highp float; varying vec3 vN,vP,vV; uniform vec3 uC1,uC2; uniform float uA,uBr,uTime; float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } void main(){ float r=1.-max(dot(normalize(vN),normalize(vV)),0.); vec3 c=mix(uC1,uC1+vec3(.07,.07,.10),step(.62,fract((vP.x*1.3+vP.z)*8.))); c=mix(c,uC2,smoothstep(.60,.74,r)); float a=uA*smoothstep(.55,1.15,vP.z); if(uBr>0.){ vec2 q=vP.xz*vec2(7.,6.); q+=vec2(sin(q.y*2.1),sin(q.x*1.7))*.35; float n=h2(floor(q)); vec2 f=fract(q); if(n<uBr*1.25-.12) discard; c=mix(c,vec3(1.),step(min(min(f.x,1.-f.x),min(f.y,1.-f.y)),.06)); } if(a<.02) discard; gl_FragColor=vec4(c,a); }` })); m.frustumCulled = false; m.visible = false; m.renderOrder = 1.4 + k * .01; scene.add(m);
-      const e = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv-.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec3 uC1,uC2; uniform float uA,uTime,uBr; void main(){ vec2 p=vU*2.; float d=length(p*vec2(1.05,.92)); float a=smoothstep(.98,.90,d); vec3 c=uC1; vec2 q=vec2(abs(p.x)-.34,p.y-.02-abs(p.x)*.30); float e=max(abs(q.y)-.085*(1.-abs(q.x)/.26),abs(q.x)-.26); c=mix(c,vec3(1.,.93,.72),smoothstep(.02,-.02,e)); float gl=exp(-max(e,0.)*9.)*(.75+.25*sin(uTime*11.)); c+=uC2*gl*.75; a=max(a,gl*.5); a*=uA*(1.-uBr); if(a<.02) discard; gl_FragColor=vec4(c,a); }` })); e.visible = false; e.renderOrder = 1.45 + k * .01; scene.add(e); return { m, e, u, c: null }; });
-    // the light in the gap
-    this.lu = { uL: { value: 0 }, uTime: shared.uTime }; this.ray = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.2), new THREE.ShaderMaterial({ uniforms: this.lu, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 vU; void main(){ vU=vec2(uv.x-.5,uv.y); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'precision highp float; varying vec2 vU; uniform float uL,uTime; void main(){ float x=abs(vU.x)*2., w=.10+.10*vU.y+.02*sin(uTime*6.); float b=smoothstep(w+.10,w*.4,x), r=smoothstep(.75,.0,x)*.38*(.85+.15*sin(uTime*9.+vU.x*40.)); float a=max(b*.92,r)*uL*smoothstep(1.,.72,vU.y)*smoothstep(.0,.16,vU.y); if(a<.012) discard; gl_FragColor=vec4(mix(vec3(1.,.86,.45),vec3(1.,.99,.92),b),a); }' })); this.ray.renderOrder = 1.6; this.ray.visible = false; scene.add(this.ray);
-  }
-  // C: the figures who block; o.gap: x of the hole
-  rise(C, o = {}) { this.G.forEach((g, i) => { g.c = C[i] || null; g.u.uC1.value.set(o.dark || '#0e0f12'); g.u.uC2.value.set(o.acc || '#ffc21a'); g.u.uBr.value = 0; if (g.c) g.m.geometry = g.c.gL; }); this.gap = o.gap ?? 99; this.lw = o.gap !== undefined ? 1 : 0; this.lit = 0; this.z = o.z ?? -1.0; this.size = o.size || 2.25; this.on = 1; this.br = 0; this.g = 0; this.v = 0; this.want = 1; this.sec = o.sec || .7; this.l = o.life || 9; this.a = 0; this.max = o.a ?? 1; }
-  slam() { this.want = 1.25; this.v += 4; this.l = Math.min(this.l, .60); }
-  shatter() { if (this.on) { this.br = 1; this.l = Math.min(this.l, .45); } }
-  drop(sec = .3) { if (this.on) this.l = Math.min(this.l, sec); }
-  update(dt, cam) {
-    if (!this.on) return; this.l -= dt; const w = 2.6 / this.sec, d = this.g - this.want, c = this.v + w * d, e = Math.exp(-w * dt); this.g = this.want + (d + c * dt) * e; this.v = (this.v - w * c * dt) * e; this.a += (this.max - this.a) * (1 - Math.exp(-dt * 8)); const A = this.a * clamp(this.l / .28, 0, 1); this.lit += (this.lw - this.lit) * (1 - Math.exp(-dt * 9)); const S = 1 + (this.size - 1) * this.g, on = this.G.filter(g => g.c).sort((a, b) => a.c.wp[0].x - b.c.wp[0].x), mid = on.reduce((s, g) => s + g.c.wp[0].x, 0) / Math.max(1, on.length); // shoulder to shoulder, however close the blockers stand
-    for (const g of this.G) { const f = g.c; if (!f) { g.m.visible = g.e.visible = false; continue; } const p = f.wp[0]; g.u.uB.value.set(f.B); g.u.uPv.value.set(p.x, 0, p.z); const i = on.indexOf(g), X = this.lw && this.gap < 90 ? this.gap + Math.sign(p.x - this.gap) * .60 * S : mid + (i - (on.length - 1) / 2) * .47 * S; g.sx = (g.sx === undefined || this.g < .02) ? X : g.sx + (X - g.sx) * (1 - Math.exp(-dt * 7)); g.u.uOf.value.set((g.sx - p.x) * Math.min(1, this.g), -.10 * S, this.z * (.4 + .6 * this.g)); g.u.uS.value = S; g.u.uA.value = A * .96; if (this.br) g.u.uBr.value = Math.min(1, g.u.uBr.value + dt * 2.6); g.m.visible = true;
-      const h = f.wp[5], F = this.f_ = this.f_ || new THREE.Vector3(); F.set(0, .13, .055).applyQuaternion(f.wq[5]).add(h); g.e.position.set(p.x + g.u.uOf.value.x + (F.x - p.x) * S, g.u.uOf.value.y + F.y * S, p.z + g.u.uOf.value.z + (F.z - p.z) * S); g.e.quaternion.copy(cam.quaternion); g.e.scale.setScalar(.225 * S); g.e.visible = true; }
-    this.lu.uL.value = this.lit * A; this.ray.visible = this.lit > .02; if (this.ray.visible) { this.ray.position.set(this.gap, 4.0, this.z * .5); this.ray.scale.setScalar(.75 + .25 * this.g); }
-    if (this.l <= 0) { this.on = 0; this.ray.visible = false; for (const g of this.G) g.m.visible = g.e.visible = false; }
-  }
 }
 
 // ---------- brush characters on the page ----------
