@@ -693,6 +693,16 @@ export class Animator {
     c.clearGrip(dt, receiving);
     if (c.clearChest()) c.clearGrip(dt, receiving, true);
     if (this.court) this.finishWrists(dt,receiving);
+    // Keep the last fraction of a long reach on the ball after wrist
+    // damping. Carry the airborne rig, never scale the striking arm.
+    const strike=S.ik;
+    if (this.court && strike?.p && W && strike.w>.25) {
+      const range=Math.hypot(strike.p.x-p.x,strike.p.z-p.z);
+      if (strike.k==='hit' && air && range>.59)
+        this.palmContact(strike,ss(.59,.74,range));
+      else if ((strike.k==='dive'||strike.k==='slide') && range>1.15)
+        this.floorContact(strike,false,ss(1.15,1.41,range));
+    }
     // A released fold relaxes quickly, including when the rally starts early.
     if (this.seam) {
       // The side panel moves out as the shorts are straightened. Locate
@@ -740,7 +750,7 @@ export class Animator {
   // restore segment lengths, even when the collision solver has moved the wrist.
   // Use the curled fingers, not a sphere around the wrist. A soft touch
   // compresses the ball a few millimetres. Keep the elbow on its current side.
-  palmContact(K) {
+  palmContact(K, carry = 0) {
     if (!K?.p || K.w < .45 || (K.k !== 'hit' && K.k !== 'slide')) return;
     const c = this.c, k = K.h === 'L' ? 0 : 1, h = k ? 16 : 9;
     const pieces = c.handPieces(k), axis = V(), delta = V(), normal = V();
@@ -751,6 +761,13 @@ export class Animator {
       delta.addScaledVector(axis, clamp(-delta.dot(axis) / (axis.lengthSq() || 1), 0, 1));
       const d = delta.length() - pieces.r[i] - .105;
       if (d < gap) { gap = d; normal.copy(delta); }
+    }
+    if (carry) {
+      if (gap>.0005) {
+        normal.setLength(-Math.min(gap-.0005,.060)*carry*ss(.50,1,K.w));
+        for (const point of c.wp) point.add(normal);
+      }
+      return;
     }
     if (gap >= -.008 && gap <= .006) return;
     const offset = clamp((gap > 0 ? .006 : -.008) - gap, -.26, .055) * ss(.45, 1, K.w);
@@ -787,7 +804,7 @@ export class Animator {
   }
   // A pancake save finishes on the floor. Slide the prone body the last
   // few centimetres with the reaching hand instead of stretching its bones.
-  floorContact(K, refine = true) {
+  floorContact(K, refine = true, precision = 0) {
     if (!K?.p || K.w < .25 || (K.k !== 'slide' && K.k !== 'dive')) return;
     const c = this.c, d = V(), axis = V(), closest = V();
     let gap = Infinity, radius = 0;
@@ -804,8 +821,9 @@ export class Animator {
       for (let i = 0; i < pieces.a.length; i++) probe(pieces.a[i], pieces.b[i], pieces.r[i]);
       probe(c.wp[h - 1], c.wp[h], .034 * c.scale);
     }
-    if (gap > -.012 && gap < .012) return;
-    const r = radius + (gap > 0 ? .012 : -.012);
+    const tolerance = lerp(.012,.0005,precision);
+    if (Math.abs(gap)<tolerance) return;
+    const r = radius + (gap > 0 ? tolerance : -tolerance);
     const distance = Math.sqrt(Math.max(0, r * r - closest.y * closest.y));
     closest.y = 0;
     const l = closest.length();

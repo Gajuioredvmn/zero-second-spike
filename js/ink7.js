@@ -395,6 +395,10 @@ export function touchBall(ball, c, e, radius) {
       test(c.wp[j], c.wp[j + 1], 0.034 * c.scale);
     } else {
       const h = c.handPieces(k);
+      if (e.style === "dive") {
+        const j = k ? 15 : 8;
+        test(c.wp[j], c.wp[j + 1], .034 * c.scale);
+      }
       for (let i = 0; i < h.a.length; i++) test(h.a[i], h.b[i], h.r[i]);
     }
     distances[k] = gap - 0.0005;
