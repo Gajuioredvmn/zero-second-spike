@@ -29,10 +29,8 @@ export class Director {
   side(a, b, q, tall = 0) { const d = Math.atan2(b.x - a.x, b.z - a.z), T = tall > .4; let best = 0, bs = 1e9; for (const an of T ? [d + .42, d - .42, d + Math.PI + .42, d + Math.PI - .42] : [d + Math.PI / 2, d - Math.PI / 2]) { const R = T ? 2.9 : 2.6, cx = q.x + Math.sin(an) * R, cz = q.z + Math.cos(an) * R; let c = Math.abs(cx) > 8.5 ? 2 : 0; if (cz * q.z < 0) c += 1.2; if (Math.abs(cz) < .5) c += 1.5; c += Math.cos(an - (q.z < 0 ? Math.PI : 0)) < 0 ? .8 : 0; if (T && Math.cos(an - d) < 0) c += .5; { let e = an - Math.atan2(this.cam.position.x - q.x, this.cam.position.z - q.z); e = Math.abs(Math.atan2(Math.sin(e), Math.cos(e))); c += e * .35; } for (const p of this.m.players) { if (p === a || p === b) continue; const u = clamp(((p.x - cx) * (q.x - cx) + (p.z - cz) * (q.z - cz)) / (R * R), 0, 1), e = Math.hypot(cx + (q.x - cx) * u - p.x, cz + (q.z - cz) * u - p.z); if (e < .75) c += (1 - e) * (u < .5 ? 2.4 : 1.2); } if (c < bs) { bs = c; best = an; } } return best; }
   // nobody may stand between the lens and the story: bodies (and posts) in the way melt out for that shot
   unblock(dt, cam, star, posts, cut) {
-    const keyframe=this.inkWeight>.38 && this.inkShot
-    if(keyframe)star=keyframe.p
-    const c = cam.position, cine = CINE.has(this.name) || this.free || !!keyframe, T = star ? this.ch.get(star).wp[3] : this.l, tx = T.x - c.x, ty = T.y - c.y, tz = T.z - c.z, L2 = tx * tx + ty * ty + tz * tz + 1e-6; this.seeT = T; this.seeC = cine || STAR.has(this.name);
-    for (const [p, ch] of this.ch) { if (!ch.group.visible) continue; let want = 1; if (p !== star && !(this.name === 'five' && !this.free && (p === this.o.a || p === this.o.b))) { let near = 9, los = 9, fg = false; const cl_ = this.name === 'cel' && !this.free && this.fit < 1.95, w0 = cl_ ? this.fit * this.cam.aspect * .5 : 0; for (const b of BODY) { const q = ch.wp[b], dx = q.x - c.x, dy = q.y - c.y, dz = q.z - c.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < near) near = d; if (star && (cine || STAR.has(this.name))) { const u = (dx * tx + dy * ty + dz * tz) / L2; if (u > .04 && u < .86) { const k = Math.sqrt(Math.max(0, d * d - u * u * L2)); if (k < los) los = k; if (cl_ && u < (ch.gone ? .90 : .82) && k < w0 * u + (ch.gone ? .22 : .10)) fg = true; } } } const was = !cut && ch.gone, lim = keyframe ? .53 : cine ? .25 : .20; const nl = this.name === 'five' || this.name === 'push' ? .45 : this.name === 'cel' ? .50 : 0; ch.gone = near < (was ? 1.06 : .82) + nl || los < (was ? lim + .10 : lim) || fg; /* nobody stands between the lens and a close picture of her */ want = ch.gone ? 0 : 1; if (this.name === 'grp' && !this.free && !this.o.keep) { const l_ = this.o.K.near || .55; ch.gone = near < (was ? l_ + .2 : l_); want = ch.gone ? 0 : 1; } else if (this.o.keep && !this.free) { let n_ = 9; for (const b of [0, 2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .36; want = ch.gone ? 0 : 1; } if ((this.name === 'cel' || this.name === 'grp') && !this.free && star && p.team !== star.team && this.fit && this.fit < 1.95) want = 0; /* a close picture is about her: the other side is not in the background with their backs to us */ } else { let n_ = 9; if (p === star && LIVE.has(this.name)) for (const b of [2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .62; want = ch.gone ? 0 : 1; } ch.fade(want, cut || (keyframe && ch.gone) ? 9 : dt * (LIVE.has(this.name) ? 2.2 : 1)); }
+    const c = cam.position, cine = CINE.has(this.name) || this.free, T = star ? this.ch.get(star).wp[3] : this.l, tx = T.x - c.x, ty = T.y - c.y, tz = T.z - c.z, L2 = tx * tx + ty * ty + tz * tz + 1e-6; this.seeT = T; this.seeC = cine || STAR.has(this.name);
+    for (const [p, ch] of this.ch) { if (!ch.group.visible) continue; let want = 1; if (p !== star && !(this.name === 'five' && !this.free && (p === this.o.a || p === this.o.b))) { let near = 9, los = 9, fg = false; const cl_ = this.name === 'cel' && !this.free && this.fit < 1.95, w0 = cl_ ? this.fit * this.cam.aspect * .5 : 0; for (const b of BODY) { const q = ch.wp[b], dx = q.x - c.x, dy = q.y - c.y, dz = q.z - c.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < near) near = d; if (star && (cine || STAR.has(this.name))) { const u = (dx * tx + dy * ty + dz * tz) / L2; if (u > .04 && u < .86) { const k = Math.sqrt(Math.max(0, d * d - u * u * L2)); if (k < los) los = k; if (cl_ && u < (ch.gone ? .90 : .82) && k < w0 * u + (ch.gone ? .22 : .10)) fg = true; } } } const was = !cut && ch.gone, lim = cine ? .25 : .20; const nl = this.name === 'five' || this.name === 'push' ? .45 : this.name === 'cel' ? .50 : 0; ch.gone = near < (was ? 1.06 : .82) + nl || los < (was ? lim + .10 : lim) || fg; /* nobody stands between the lens and a close picture of her */ want = ch.gone ? 0 : 1; if (this.name === 'grp' && !this.free && !this.o.keep) { const l_ = this.o.K.near || .55; ch.gone = near < (was ? l_ + .2 : l_); want = ch.gone ? 0 : 1; } else if (this.o.keep && !this.free) { let n_ = 9; for (const b of [0, 2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .36; want = ch.gone ? 0 : 1; } if ((this.name === 'cel' || this.name === 'grp') && !this.free && star && p.team !== star.team && this.fit && this.fit < 1.95) want = 0; /* a close picture is about her: the other side is not in the background with their backs to us */ } else { let n_ = 9; if (p === star && LIVE.has(this.name)) for (const b of [2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .62; want = ch.gone ? 0 : 1; } ch.fade(want, cut ? 9 : dt * (LIVE.has(this.name) ? 2.2 : 1)); }
     if (posts) for (const q of posts) { const dx = q.x - c.x, dz = q.z - c.z, u = clamp((dx * tx + dz * tz) / (tx * tx + tz * tz + 1e-6), 0, 1), k = Math.hypot(dx - tx * u, dz - tz * u); q.m.visible = !((cine && u < .95 && k < q.r + .22) || Math.hypot(dx, dz) < 1.25 + q.r); if (q.also) q.also.visible = q.m.visible; }
   }
 
@@ -100,67 +98,6 @@ export class Director {
       line: () => { const u = clamp(t / o.T, 0, 1), n = o.n, q = u * n, i = Math.min(n - 1, Math.floor(q)), f = q - i, x = o.x0 + (i + ss(.62, 1, f) * (i < n - 1 ? 1 : 0)) * o.dx; P.set(x - .55 + f * .10 + tall * .35, 1.42, o.z + 2.25 + tall * .55); L.set(x + (tall ? 0 : -.42), 1.36 - tall * .12, o.z); this.wf = 36; this.k = 5.5; this.wr = -.035; },
       free: () => { if (o.fn) o.fn(P, L, this, t); },
     }; (S[this.name] || S.rally)(); this.ride(tall); { const F = this.fx.panelUp?.(2); this.pw = (this.pw || 0) + ((F && F.tag && tall > .5 && LIVE.has(this.name) ? 1 : 0) - (this.pw || 0)) * (1 - Math.exp(-dt * 7)); if (this.pw > .01) this.wy = lerp(this.wy, Math.min(this.wy, .17), this.pw); }
-    // Track the moving contact independently of the wide camera. Its
-    // springs keep following the next play while the close shot is on.
-    const beat=m.beat, p=beat?.who, kind=beat?.kind
-    if(this.ch.get(p)?.court && !beat.done && m.hit?.opt!=='SV' &&
-       ['recv','set','hit'].includes(kind) && p.act.p && !beat.out){
-      const left=m.realLeft(beat)
-      // On a quick combination the next beat can already be live on
-      // the setter's contact frame. Finish her release before cutting.
-      const hold=this.inkShot && this.inkShot.beat!==beat && m.rt<this.inkShot.release;
-      if(left<.68 && !hold){
-        if(this.inkShot?.beat!==beat) this.inkShot={beat,p,side:p.x>=0?1:-1}
-        const shot=this.inkShot
-        shot.last=m.rt
-        shot.weight=ss(.68,.15,left)
-        shot.point=p.act.p
-        shot.low=p.act.style==='dive'
-      }
-    }
-    const shot=this.inkShot
-    this.inkWeight=0
-    if(shot){
-      const age=m.rt-shot.last
-      const followHit=shot.beat.kind==='hit';
-      if(age>(followHit?.43:.29) || m.state==='point' || m.state==='timeout') this.inkShot=null
-      else {
-        const weight=this.inkWeight=shot.weight*(1-ss(followHit?.225:.055,followHit?.42:.28,age))
-        const sp=shot.p, contact=shot.point, attack=shot.beat.kind==='hit'
-        const actor=this.ch.get(sp), W=actor.wp
-        const root=W[0]
-        const center=shot.low?.27:attack?.14:.33
-        const focus=v1.copy(root).lerp(contact,center)
-        if(shot.low) focus.y=.50
-        else focus.y=Math.max(focus.y,(contact.y+Math.max(0,root.y-.77))*.5+.09)
-        // Keep both the wind-up and the striking palm on the visible
-        // side of the silhouette. Do not orbit with the swinging wrist.
-        if(shot.angle===undefined){
-          const x=contact.x-sp.x,z=contact.z-sp.z
-          const facing=Math.hypot(x,z)>.1?Math.atan2(x,z):sp.yaw
-          shot.angle=attack?(sp.d.lefty?-1.683:1.683):shot.low?facing-1.22:
-            shot.beat.kind==='set'?(Math.sin(sp.yaw)<0?-1.62:1.62):shot.side*1.82
-        }
-        if(shot.low){
-          // Aim across the reach. Approach yaw can still face the blockers
-          // when the receiver begins her turn into a crosscourt save.
-          const dx=contact.x-root.x, dz=contact.z-root.z;
-          const target=Math.atan2(dx,dz)-1.20;
-          const delta=target-shot.angle;
-          if(Math.hypot(dx,dz)>.38 && !shot.planted) {
-            shot.angle+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-24*dt));
-            shot.planted=weight>.95 && W[0].y<.42;
-          }
-        }
-        const back=(shot.low?3.24:attack?3.63:3.28)*Math.max(1,sp.d.h/1.70)
-        const eye=v2.set(Math.sin(shot.angle)*back,shot.low?.43:attack?-.32:.45,
-          Math.cos(shot.angle)*back).add(focus)
-        shot.eye??=eye.clone();shot.target??=focus.clone()
-        shot.eye.copy(eye);shot.target.copy(focus)
-        shot.fov=shot.low?36:attack?44:42
-        if(weight<.34)this.inkWeight=0
-      }
-    }
     // portrait phones get a taller lens so the width of the court still fits
     const need = clamp(1.42 / this.cam.aspect, 1, 1.9), f0 = 2 * Math.atan(Math.tan(this.wf * Math.PI / 360) * lerp(1, need, .62)) * 180 / Math.PI, fv = this.fit ? 2 * Math.atan(this.fit / 2 / Math.max(.8, P.distanceTo(L))) * 57.2958 : f0;
     if (this.join) { this.join = false; if (!this.cutNow) { v1.copy(L).sub(P).normalize(); v2.set(0, 0, -1).applyQuaternion(this.q); const an = v1.angleTo(v2), d = P.distanceTo(this.p); if (an > 1.05 || d > 17) { this.fade = true; this.cutNow = true; this.cuts++; } } } // too far around: fade over instead of flying there
@@ -171,16 +108,6 @@ export class Director {
     v3_.copy(this.l).sub(c.position); if (v3_.lengthSq() < 1e-6) v3_.set(0, 0, -1); m4.lookAt(c.position, this.l, UP); qA.setFromRotationMatrix(m4); const tv = Math.tan(c.fov * Math.PI / 360), th = tv * c.aspect; qA.multiply(qB.setFromAxisAngle(AY, Math.atan(this.ax * th))).multiply(qB.setFromAxisAngle(AX, -Math.atan(this.ay * tv))).multiply(qB.setFromAxisAngle(AZ, this.roll));
     if (this.cutNow) { this.q.copy(qA); this.cutNow = false; } else { const an = this.q.angleTo(qA), mx = turn * Math.max(dt, 1e-4); if (an > mx) this.q.slerp(qA, mx / an); else this.q.copy(qA); } c.quaternion.copy(this.q);
     { const Z = this.zo || 0, on = LIVE.has(this.name) && m.beat && !m.beat.done; v1.copy(this.wl).sub(c.position).applyQuaternion(qB.copy(this.q).invert()); let need = 0; if (on && v1.z < -.5) { const x = Math.abs(v1.x / v1.z) / c.aspect / .82, y = Math.abs(v1.y / v1.z) / .86; need = clamp(Math.atan(Math.max(x, y)) * 114.6 - c.fov, 0, 30); } this.zo = need > Z ? Z + Math.min((need - Z) * (1 - Math.exp(-dt * 13)), 130 * dt) : need + (Z - need) * Math.exp(-4.5 * dt); if (this.zo > .05) c.fov = clamp(c.fov + this.zo, 12, 104); } // whoever has lost sight of the ball opens the lens until it is found
-    if (this.inkWeight>0) {
-      // Match cut on takeoff / first reach. Never traverse the floor or
-      // the net to get to the reverse angle. The new lens pushes in as
-      // the ball approaches, then opens before cutting back to the rally.
-      const lens=shot.fov + 12*(1-this.inkWeight);
-      c.fov=2*Math.atan(Math.tan(lens*Math.PI/360)*lerp(1,need,shot.low?1:.60))*180/Math.PI;
-      c.position.copy(shot.eye);
-      m4.lookAt(c.position,shot.target,UP);
-      c.quaternion.setFromRotationMatrix(m4);
-    }
     c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
   // the line of fire: from the rival's hand (C) toward the spot where her ball will be taken; when = 0 serve in the air or about to be, 1 before the hit, 2 after it
