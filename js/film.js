@@ -16,6 +16,55 @@ const HANDS = { eyes: .02, snap3: .05, above: .03, profile: .03, selfie: .4, plu
 const UNDER = { splash: { a: [-20, -12], r: [3.0, 2.6], y: [1.3, 1.4], f: [1.6, 1.35], b: .52, k: 3 }, strips: { a: [30, 22], r: [3.0, 2.6], y: [1.3, 1.4], f: [1.6, 1.35], b: .52, k: 3 }, twins: { a: [-30, -20], r: [3.1, 2.7], y: [1.3, 1.4], f: [1.6, 1.4], b: .52, k: 3 }, photo: { a: [16, -14], r: [6.4, 5.6], y: [2.4, 2.1], f: [4.8, 4.3], b: 2.5, k: 3 }, diagonal: { a: [-24, 10], r: [7.2, 6.4], y: [2.7, 2.4], f: [5.4, 4.9], b: 2.8, k: 3 }, number: { a: [14, 20], r: [3.0, 2.6], y: [1.3, 1.4], f: [1.6, 1.35], b: .52, k: 3 } };
 const HOT = { gale: '#ff3b1f', iron: '#f09a00', bolt: '#7a45ea', crown: '#c81f42' }, KIND = { L: '強攻', R: '強攻', Q: '快攻', P: '後排攻擊', D: '二次球', SV: '發球' };
 
+// The first big point gets a personal gesture instead of a shared pose.
+// These use the same deck as ordinary celebrations, so they cannot repeat.
+export const SIGNATURE = {
+  ace:'cannon', setter:'sunrise', quick:'bird', lefty:'southpaw', elegant:'moon',
+  tower:'bricks', libero:'swallow', xia:'surf', han:'door', tang:'whichhand',
+  i_goggle:'frame', i_cannon:'reins', i_wall:'shield', i_violet:'umbrella',
+  i_wave:'harvest', i_giant:'pearl', i_libero:'fish',
+  b_shadow:'fox', b_wave:'kite', b_spark:'bolt', b_violet:'quickdraw',
+  b_cannon:'fingerheart', b_wall:'mountain', b_libero:'antlers',
+  c_shadow:'brush', c_queen:'coronation', c_giant:'cloud', c_goggle:'book',
+  c_violet:'fistpalm', c_spark:'twoguns', c_libero:'pinkyswear'
+};
+
+// Text reactions for a point won under pressure and for a rally kept
+// alive by a teammate. Recorded lines keep their original clip indices.
+export const REACTION = {
+  ace: ['追得上。再給我一球！','剛剛那球救得太漂亮了！'],
+  setter: ['別急，跟著我的手。','這一分，從那個一傳就贏了。'],
+  quick: ['再早一點，我也追得到！','妳撈起來的球，我才捨不得丟！'],
+  lefty: ['右邊還空著。','我看見妳補到我身後了。'],
+  elegant: ['先吸口氣，差一點點了。','這個高度，剛剛好。'],
+  tower: ['直線我封。妳們顧斜線。','聽到妳喊，我就敢跳。'],
+  libero: ['後面交給我！','嘿嘿，地板還碰不到它。'],
+  xia: ['手還在抖……好，再來！','妳剛才有看到嗎？我做到了！'],
+  han: ['這次我等她先動。','補得好。換我了。'],
+  tang: ['猜猜下一顆是真是假？','有接到我的暗號耶！'],
+  i_goggle: ['她的攔網慢了半步。','那個落點跟我們練的一樣。'],
+  i_cannon: ['再高一點！我還有力氣！','妳們扛住了，這球算我的！'],
+  i_wall: ['手靠過來，縫給我封死。','剛才那一下，兩個人剛剛好！'],
+  i_violet: ['別怕，我在妳旁邊。','謝謝妳幫我接第二下。'],
+  i_wave: ['來，拍一下，重新開始！','大家都碰到了耶！'],
+  i_giant: ['還差一球。守住。','後場站得好。'],
+  i_libero: ['我、我來接！','還好……手有伸到底。'],
+  b_shadow: ['看我肩膀，別看球。','剛才那個掩護，連我都被騙了。'],
+  b_wave: ['風向要變了。跟上喔。','這一球，傳得好輕。'],
+  b_spark: ['眨眼就追平囉！','我都飛起來了妳才傳！'],
+  b_violet: ['看好，下一次會更快。','這球的節奏，我喜歡。'],
+  b_cannon: ['快快快，手還熱著！','太好了！接力成功！'],
+  b_wall: ['她一轉肩，我就跟！','有妳在後面，我敢往前！'],
+  b_libero: ['短球……這次我會到！','呼，差一根手指！'],
+  c_shadow: ['讓她再猜一次。','妳先跑，我就知道了。'],
+  c_queen: ['比分我知道。球給我。','這一分，先謝後排。'],
+  c_giant: ['上面很安靜，我聽得見。','妳叫我那一聲，好清楚。'],
+  c_goggle: ['她又換重心了。','果然，第三拍就露出空檔。'],
+  c_violet: ['想拿這局，先過我。','那一球都救得起來，服了！'],
+  c_spark: ['等她落地，再出手。','剛才的假跑，漂亮。'],
+  c_libero: ['我記住她那條斜線了。','算對了，果然是這裡。'],
+};
+
 export class Film {
   constructor(g, snd, memo = {}) { this.g = g; this.snd = snd; this.said = {}; this.memo = memo; this.deal(); }
   get tall() { return this.g.fx.W < this.g.fx.H; }
@@ -61,7 +110,23 @@ export class Film {
   }
 
   // ---------- after the point ----------
-  line(p, at, d = 1.5, pos) { const L = LINES[p.key]; if (!L) return; const F = FITS[p.key], w = this.why || 'k', ok = L.map((_, i) => i).filter(i => !F || F[i] === '*' || F[i].includes(w)); if (!ok.length) return; const i = ok.length > 1 ? this.pick(ok, 'ln' + p.key) : ok[0]; this.when(at, () => { this.g.say(L[i], d, pos); this.snd.line?.(p.key, i, p.team); }); }
+  line(p, at, d = 1.5, pos) {
+    const {score}=this.g.m, L=LINES[p.key]||[], F=FITS[p.key];
+    const valid=L.map((_,i)=>i).filter(i=>!F||F[i]==='*'||F[i].includes(this.why));
+    const notes=REACTION[p.key];
+    const behind=score[p.team]<=score[1-p.team];
+    const atRisk=behind || Math.max(...score)>=this.g.m.opt.target-1;
+    const prev=this.lastRemark??={};
+    const text=notes?.[atRisk?0:1];
+    if(text && (!valid.length || (atRisk || this.longRally) && prev[p.key]!==text)){
+      const remark=prev[p.key]=text===prev[p.key]?notes[atRisk?1:0]:text;
+      this.when(at,()=>this.g.say(remark,d,pos));
+    }else if(valid.length){
+      const i=valid.length>1?this.pick(valid,'ln'+p.key):valid[0];
+      prev[p.key]=L[i];
+      this.when(at,()=>{this.g.say(L[i],d,pos);this.snd.line?.(p.key,i,p.team);});
+    }
+  }
   loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L[0]; }
   when(sec, fn) { const g = this.g, m = g.m, r = m.rally; g.later(sec, () => { if (m.state === 'point' && m.rally === r && !m.skip && !g.gone) fn(); }); }
   // ---- the decks: every celebration, every camera move, every page and every team scene comes up once in a match, whoever scores ----
@@ -72,6 +137,8 @@ export class Film {
   card(p, big) {
     const D = this.solo[p.key] ??= new Deck(MINE[p.key].filter(id => id.includes(':')));
     if (!D.left.length) return this.half(p);
+    const personal=p.key+':'+SIGNATURE[p.key];
+    if(big && D.left.includes(personal))return this.note(D.draw(id=>id===personal?1:0));
     const shots = D.left.filter(id => cardOf(id).portrait);
     const fresh = shots.filter(id => !this.photos.has(cardOf(id).portrait));
     const pool = fresh.length ? fresh : shots.length ? shots : D.left;
@@ -93,6 +160,7 @@ export class Film {
   clear() { this.run = null; for (const a of this.g.an.values()) { a.card = null; a.c.signs = false; } }
   // The scorer (or whoever stands for her team) plays her scene; returns how long it takes.
   star(p, at, e) {
+    this.longRally=e.rally>=4;
     this.why = e.why === 'stuff' ? 'b' : e.info?.kind === 'tip' ? 't' : 'k'; const g = this.g, m = g.m, fx = g.fx, s = this.snd, T = this.tall, c = g.ch.get(p), big = e.special || e.over, lead = Math.max(.01, at - .02), card = this.card(p, big), J = cardOf(card), k = (g.book?.saw(p.key, card), this.view(card, big)), pg = PAGES[k], late = J.sign ? LATE[k] || 0 : 0, dur = (pg ? 4.3 : Math.max(3.9, Math.min(4.3, J.T + .35))) + late * .5, sg = p.team ? -1 : 1; this.log.push({ n: m.score[0] + m.score[1], p: p.key, card, shot: k });
     const an = g.an.get(p); an.card = { nm: card, J, t0: 1e9, T: J.T, at: 'cam' }; c.signs = !!J.sign; g.scene_ = k; for (const q of m.players) if (q.on && q.team === p.team && q !== p) { const h = this.half(q); this.play(q, h, cardOf(h), .95 + Math.random() * .35, { T: 99, at: Math.random() < .5 ? c : null }); } m.widen?.(J.run ? 1 : 0);
     this.when(lead, () => {

@@ -3,12 +3,12 @@ import { portraits } from './portraits.js';
 // 陳颯 is a cannon and a gust of wind, 林曜晴 the sun, 方小羽 a feather, 葉知夏 a summer leaf ... Every player goes through her own list, one after the other, never the same twice in a match.
 // (how a line is read: see signs.js)
 import { sign } from './signs.js';
-import { SOLO } from './joy.js';
+import { ARM, SOLO } from './joy.js';
 
 const W = {
   // ---------------- 港灣颶風 ----------------
   ace: { keep: ['sky', 'stomp', 'boxing', 'joy'], // the cannon that breaks walls
-    cannon: '0 lo.f.fist hip d.12 w-20 p8 @grit | .5 fr.d.fist - /.09 w20 d.04 f.1 @kiai | .82 fr.u.five - /.12 +flut14x7 @yah | 1.9 hh.c.fist hip p-4 w0 f0 d0 @bold | 2.8 hh.c.fist hip n-8 @grin',
+    cannon: '0 lo.f.fist hip d.12 w-20 p8 @grit | .5 fr.d.fist - /.09 w20 d.04 f.1 @kiai | .82 fr.u.five - /.20 @yah | 1.9 hh.c.fist:32,0,75 hip p-4 w0 f0 d0 @bold | 2.8 hh.c.fist:32,0,75 hip n-8 @grin',
     first: '0 ch.U.one hip n6 p5 @burn | .5 up.u.one - /.14 p-6 n-10 ^.12 @roar | 1.45 up.u.one - +wag15x1.3 @cheer | 2.45 ch.v.thumb hip p-4 n0 +push.02x2 @bold',
     blast: '0 ct.c.fist ct.c.fist d.1 p12 n10 @focus | .6 wd.T.five wd.T.five /.1 d0 p-8 n-10 ^.18 +flutB14x7 @roar | 1.95 ch.c.fist hip p0 n0 @burn | 2.8 ch.c.fist hip n-6 @grin',
     wall: '0 ch.u.flat ch.u.flat p-4 @grit | .42 fr.u.five fr.u.five /.1 p12 f.12 @kiai | .82 ch.u.flat ch.u.flat /.16 p-3 | 1.18 fr.u.five fr.u.five /.1 p14 @kiai | 1.85 wd.T.fist wd.T.fist p-7 n-8 f0 @roar',
@@ -58,9 +58,10 @@ const W = {
     chiffon: '0 dn.X.soft up.t.soft r8 u-10 @calm | .8 up.t.soft dn.X.soft /.5 r-8 u10 @warm | 1.7 dn.X.soft up.t.soft /.5 r8 u-10 @smile | 2.6 hh.c.flat dn.X.soft r0 u0 n8 @proud',
     fingertip: '0 cn.a.flat:5 hip n-7 t7 u-12 @smug | .9 cn.a.flat:5 cn.a.flat:5 t0 u0 n-3 @cool | 1.7 cn.a.flat:5 cn.a.flat:5 t8 +sway3x.8 @smile | 2.5 fc.n.soft hip p5 @smirk',
   },
-  tower: { keep: ['barbell', 'nodding', 'muscle'], // the silver wall
+  tower: { keep: ['barbell', 'muscle'], // the silver wall
+    nod: '0 hip hang n-4 @calm | .45 hip hang n15 @smile | .83 hip hang n-3 @warm | 1.43 hip hang n12 @proud | 1.88 hip hang n-2 @smile',
     height: '0 lo.a.flat hip n10 @bored | .5 tt.a.flat hip /.4 n-4 @cool | 1.2 up.a.flat hip /.35 n-14 @proud | 2.1 up.a.flat hip +pump.02x2 @smirk | 2.8 hip hip n4 @cool',
-    halt: '0 ch.u.flat hang p-3 @calm | .45 fr.u.flat hang /.1 p6 f.1 @glare | 1.4 fr.u.flat fr.u.flat /.1 @cool | 2.3 crA:0,16,16 crB p-4 f0 @smug',
+    halt: '0 ch.u.flat hang p-3 @calm | .45 fr.u.flat hang /.1 p6 f.1 @glare | 1.4 fr.u.flat fr.u.flat /.1 @cool | 2.3 rb.c.fist hip p-4 f0 @smug',
     bricks: '0 fl.a.flat fl.a.flat n12 @focus | .35 ct.a.flat fl.a.flat /.16 | .7 ct.a.flat cu.a.flat /.16 n6 | 1.05 cu.a.flat hi.a.flat /.16 n-2 | 1.4 up.a.flat hi.a.flat /.16 n-10 @proud | 2.1 fc.u.flat fc.u.flat /.14 n0 p5 @bold',
     frost: '0 fc.t.soft hip n6 @cool | .45 mo.j.soft hip n8 p3 @huff | 1.3 fr.q.five hip /.3 +flut9x4 n-3 @smirk | 2.3 fr.u.fist hip /.1 p4 @glare',
     fence: '0 cu.o.flat cu.o.flat d.06 @calm | .4 up.u.flat up.u.flat /.14 d0 n-8 @grit | 1.1 up.u.flat up.u.flat +shakeM.05x1.4 @glare | 2.0 dn.X.flat dn.X.flat /.2 n5 @cool',
@@ -68,7 +69,8 @@ const W = {
     lid: '0 up.d.flat hip n-6 @cool | .5 lo.d.flat hip /.12 d.06 n12 p8 @kiai | 1.2 lo.d.flat hip +pump.02x2.4 n10 @smug | 2.1 ch.u.flat hip d0 n-4 p0 +wag12x1.4 @tongue',
     yawn: '0 hang hang n-10 p-5 @oh | .9 up.v.fist wd.v.fist /.6 n-14 p-9 @relief | 1.9 nape hip n0 p0 t8 @bored | 2.7 nape hip t4 @smirk',
   },
-  libero: { keep: ['rollup', 'excited', 'cheeks'], // a little bell, a swallow close to the ground
+  libero: { keep: ['rollup', 'cheeks'], // a little bell, a swallow close to the ground
+    ring: '0 hang hang d.12 @smile | .4 hi.u.five hang ^.17 d0 @yah | 1.2 hi.u.five hip +wag12x1.6 @laugh | 2.5 hip hang @warm',
     bell: '0 hi.t.grip hip @smile | .3 hi.t.grip hip +wag28x2.4 t5 @open | 1.4 hi.t.grip hi.t.grip +wagM28x2.8 t-5 @laugh | 2.5 bf.w.grip hip +wag22x3 u14 t8 @star',
     swallow: '0 sh.a.flat hip d.06 @focus | .45 sd.X.flat hip /.5 r-10 u18 @smile | 1.1 sh.a.flat hip /.5 r9 u-14 d.12 @open | 1.8 up.t.flat hip /.35 r0 u0 d0 n-10 ^.12 @cheer | 2.6 hip hip @haha',
     jingle: '0 up.u.five up.u.five @open | .25 up.u.five up.u.five +flutB20x5 +sway6x1.2 @haha | 1.3 fl.d.five fl.d.five /.9 +flutB20x5 n8 @smile | 2.4 bf.o.five bf.o.five /.16 n0 t7 +flutB16x6 @star',
@@ -92,7 +94,7 @@ const W = {
   },
   han: { keep: [], // the cliff; says little
     plank: '0 fc.n.two ch.a.flat n8 ~walk1x2.2 @bored | 1.3 fl.n.two ch.a.flat /.16 n14 @oh | 2.0 yes hip n-3 @smirk',
-    door: '0 sd.i.flat sd.i.flat n-2 @calm | .5 ch.i.flat ch.i.flat /.1 p6 @glare | 1.3 ch.i.flat ch.i.flat +shake.006x9 @grit | 2.0 crA:25,39,36 crB:35,-38,13 p-3 n0 @cool',
+    door: '0 sd.i.flat sd.i.flat n-2 @calm | .5 ch.i.flat:10,0,45 ch.i.flat:10,0,45 /.1 p6 @glare | 1.3 ch.i.flat:10,0,45 ch.i.flat:10,0,45 @grit | 2.0 rb.c.fist:15,0,40 hip:12,0,0 /.36 p-3 n0 @cool',
     boulder: '0 bf.c.fist hip n3 @cool | .5 bf.c.fist hip +shake.01x8 @grit | 1.1 fl.d.fist hip /.1 d.08 p8 @kiai | 1.9 fl.D.five hip /.3 d0 p0 n6 @calm | 2.6 hip hip n0 @proud',
     twofinger: '0 tp.a.duo hip @cool | .6 fr.u.duo hip /.14 t5 @smirk | 1.5 hip hip /.3 t0 n-3 @proud',
     fifteen: '0 ch.U.one ch.U.five n5 @cool | .7 fc.u.one fc.u.five /.2 p4 @glare | 1.5 fc.u.one fc.u.five +pumpB.015x2 | 2.3 hip hip p0 n-3 @proud',
@@ -104,7 +106,7 @@ const W = {
   tang: { keep: [], // sweets and tricks
     cheek: '0 ck.i.fist hip t7 @tongue | .5 ck.i.fist hip +push.012x3 @smile | 1.3 fr.D.five hip /.16 p5 t0 @open | 2.1 mo.e.pinch hip t8 n3 @haha',
     jackbox: '0 ct.h.flat ct.h.flat n10 @grin | .5 ct.h.flat ct.h.flat +shake.02x5 @tongue | 1.1 up.T.five up.T.five /.1 p-6 n-8 ^.14 @haha | 2.2 mo.j.flat:12 mo.j.flat:12 n4 t7 p0 @haha',
-    whichhand: '0 back back n-2 @smirk | .6 fr.D.fist back /.2 @grin | 1.2 back fr.D.fist /.2 @tongue | 1.8 fr.D.five fr.D.five /.16 p6 @haha | 2.6 hip hip t8 p0 @wink',
+    whichhand: '0 lo.D.fist:95,0,50 lo.D.fist:95,0,50 n-2 @smirk | .6 fr.D.fist lo.D.fist:95,0,50 /.28 @grin | 1.2 lo.D.fist:95,0,50 fr.D.fist /.28 @tongue | 1.8 fr.D.five fr.D.five /.16 p6 @haha | 2.6 hip hip t8 p0 @wink',
     looky: '0 fr.f.one hip u0 @open | .5 sd.x.one hip /.12 u24 @tongue | 1.1 sh.c.one hip /.18 u-22 | 1.7 up.u.one hip /.16 u0 n-12 @haha | 2.4 bf.u.two hip t7 n0 @wink',
     tenten: '0 bf.u.fist hip @grin | .5 bf.u.fist hip +wag16x2 @tongue | 1.4 fc.u.one bf.u.ok /.16 p5 @open | 2.3 fc.u.one bf.u.ok t8 @wink',
     ghosty: '0 ch.n.soft ch.n.soft t8 n6 @blank | .7 ch.n.soft ch.n.soft /.4 t-8 +sway5x.9 @tongue | 1.7 up.T.five up.T.five /.1 p8 n-4 t0 @haha | 2.6 hip hip p0 t6 @grin',
@@ -137,7 +139,7 @@ const W = {
     stones: '0 fl.a.fist ct.c.fist n10 @calm | .4 ct.a.fist ct.c.fist /.16 | .8 cu.a.fist ct.c.fist /.16 n4 | 1.2 hi.a.fist cu.c.fist /.2 n-6 @proud | 2.0 yes yes /.12 p8 @burn',
     shutter: '0 up.a.flat up.a.flat n-8 @cool | .5 lo.a.flat lo.a.flat /.35 n10 d.08 @glare | 1.2 lo.a.flat lo.a.flat n-2 @smug | 2.0 fr.a.fist hip /.12 d0 p5 @glare',
     anvil: '0 up.f.grip fl.D.fist @grit | .35 fl.d.grip fl.D.fist /.09 p10 @kiai | .7 up.f.grip fl.D.fist /.2 p-3 | 1.1 fl.d.grip fl.D.fist /.09 p12 @kiai | 1.8 tp.a.flat hip p0 n-4 @phew | 2.6 hip hip @cool',
-    shield: '0 lo.i.fist lo.i.fist @calm | .4 cu.i.fist:10 cu.i.fist:10 /.1 d.1 p6 @glare | 1.0 cu.i.fist:10 cu.i.fist:10 +shakeB.012x7 @grit | 1.7 sd.x.fist sd.x.fist /.1 d0 p-6 @roar | 2.6 hip hip n4 @cool',
+    shield: '0 lo.i.fist lo.i.fist @calm | .4 cu.i.fist:10 cu.i.fist:10 /.1 d.1 p6 @glare | 1.0 cu.i.fist:10 cu.i.fist:10 @grit | 1.7 sd.x.fist sd.x.fist /.1 d0 p-6 @roar | 2.6 hip hip n4 @cool',
     five: '0 fh.u.five hip /.12 p6 @glare | .8 ch.u.five hip | 1.2 ch.u.five fr.u.fist /.12 @bold | 2.0 up.u.five up.u.fist n-6 p-4 @roar',
     beckon: '0 fr.D.four hip p4 @glare | .35 fr.D.four hip +nodh26x1.7 @smirk | 1.6 ch.i.fist hip /.14 p6 @cool | 2.6 hip hip p0 n-5 @smug',
     crack: '0 ct.a.fist ct.A.flat n12 @cool | .4 ct.a.fist ct.A.flat +shakeM.012x6 @smirk | 1.1 ct.A.flat ct.a.fist /.2 t8 | 1.5 ct.A.flat ct.a.fist +shakeM.012x6 t-8 | 2.3 hip hip t0 n-4 @glare',
@@ -161,7 +163,7 @@ const W = {
     sprout: '0 ov.i.flat ov.i.flat d.24 n10 p8 @shy | .7 ov.i.flat ov.i.flat /.6 d0 n-4 p0 | 1.4 ov.T.five ov.T.five /.16 n-8 @star | 2.1 ov.T.five ov.T.five +sway6x.8 @laugh',
     gold: '0 fl.D.cup ct.D.cup n12 @oh | .7 fl.D.cup ct.D.cup +pumpB.03x2 @star | 1.4 up.w.five up.w.five /.14 n-12 ^.1 +flutB12x5 @cheer | 2.4 ck.v.flat ck.v.flat t7 n0 @warm',
     crane17: '0 fl.f.beak bl.c.flat @smile | .5 up.a.beak dn.x.five /.45 n-6 @open | 1.1 up.a.beak dn.x.five +nodh18x1.6 @haha | 2.2 fr.d.beak dn.x.five /.2 p6 n0 @laugh',
-    breeze: '0 sd.a.flat fr.a.flat u10 r4 @calm | .5 fr.a.flat sd.a.flat /.6 u-10 r-4 @warm | 1.2 sd.a.flat fr.a.flat /.6 u10 r4 +flutB6x2 | 2.0 hh.c.soft hh.c.soft u0 r0 n6 @smile',
+    breeze: '0 sd.a.flat fr.a.flat u10 r4 @calm | .5 fr.a.flat sd.a.flat /.6 u-10 r-4 @warm | 1.2 sd.a.flat fr.a.flat /.6 u10 r4 +flutB6x2 | 2.0 ch.c.soft:60,0,40 ch.c.soft:60,0,40 u0 r0 n6 @smile',
     basket: '0 rb.c.soft hip u12 @smile | .5 fr.D.cup hip /.25 p8 u0 @warm | 1.2 fr.D.cup fr.D.cup /.15 +pumpB.02x2 @open | 2.2 tp.i.flat hip p0 +wag10x1.6 @laugh',
   },
   i_giant: { keep: ['hipslaugh', 'rally'], // 玥: a pearl between big fingers
@@ -188,7 +190,7 @@ const W = {
   b_shadow: { keep: ['dust', 'shrug'], // snow, and shadows on a wall
     fox: '0 fc.o.fox hip @cool | .5 fc.o.fox hip +wag12x2 t6 @smirk | 1.3 bf.o.fox bf.o.fox /.2 t-6 @wink | 2.2 fr.f.fox hip /.1 p6 t0 @tongue',
     snow: '0 up.m.five hip n-12 @calm | .5 fl.m.five hip /1.4 +flut15x3.4 n4 | 2.0 fc.D.five hip /.2 n10 @oh | 2.6 cl.c.soft hip /.2 n4 @shy',
-    shiver: '0 cl.c.flat cl.c.flat n6 @teary | .5 cl.c.flat cl.c.flat +shakeM.010x9 @shy | 1.2 mo.h.cup mo.h.cup n8 @huff | 2.0 hip hip n-4 t5 @cool',
+    shiver: '0 ch.c.flat:45,0,80 ch.c.flat:45,0,80 n6 @teary | .5 ch.c.flat:45,0,80 ch.c.flat:45,0,80 +shakeM.010x9 @shy | 1.2 mo.h.cup:24,0,25 mo.h.cup:24,0,25 n8 @huff | 2.0 hip hip n-4 t5 @cool',
     crow: '0 cu.v.five:30 cu.v.five:30 n6 @cool | .3 cu.v.five:30 cu.v.five:30 +flutB24x3 @smirk | 1.4 hi.v.five hi.v.five /.6 +flutB24x3.4 n-8 @calm | 2.4 hip hip n5 @cool',
     vanish: '0 mo.c.five mo.c.five n4 @calm | .5 ey.v.five ey.v.five /.2 n12 @focus | 1.2 sd.Y.five sd.Y.five /.1 n-3 @cool | 2.1 hip hip t5 @smirk',
     snowball: '0 ct.D.cup cu.d.cup n10 @calm | .3 ct.D.cup cu.d.cup +circB.02x2.6 | 1.1 hi.o.grip hip /.25 r-4 u-8 n0 @smirk | 1.5 fr.d.five hip /.14 p8 u8 r0 @yah | 2.3 hip hip p0 u0 n4 @cool',
@@ -206,7 +208,8 @@ const W = {
     fourteen: '0 ck.i.one ck.i.four t5 @smile | .7 ck.i.one ck.i.four t-5 | 1.4 fh.u.one fh.u.four /.25 t0 n-3 @open | 2.2 fh.u.one fh.u.four +swayB5x.8 @warm',
     sails: '0 dn.x.flat up.t.flat r8 @calm | .6 sd.x.flat ov.t.flat /.5 r-4 @cool | 1.2 up.t.flat dn.x.flat /.5 r-8 | 2.0 hip hip r0 n-4 @proud',
   },
-  b_spark: { keep: ['groove', 'cheerC'], // thunder and rock
+  b_spark: { keep: ['groove'], // thunder and rock
+    rockout: '0 rb.c.fist hip d.1 @focus | .42 up.u.fist hip ^.14 d0 @roar | .94 hi.u.fist hip +pump.04x2 @cheer | 2.2 sd.Y.five hip @grin',
     horns: '0 ch.u.rock ch.u.rock p8 n8 @burn | .45 up.u.rock up.u.rock /.1 p-6 n-8 ^.16 @roar | 1.0 up.u.rock up.u.rock +pumpB.05x2.6 +nods16x2.6 @tongue | 2.4 fc.u.rock hip t8 @wink',
     guitar: '0 bl.c.pinch sd.w.claw r-7 p-4 @bold | .25 bl.c.pinch sd.w.claw +pump.07x3 +flutB16x4 @roar | 1.5 up.t.pinch sd.w.claw /.1 n-10 p-8 @yah | 1.95 bl.c.pinch sd.w.claw /.1 p8 n8 @tongue | 2.7 fc.u.rock hip r0 p0 @grin',
     bolt: '0 up.u.rock hip n-10 @focus | .5 fl.p.rock hip /.12 p12 d.1 @kiai | .85 sh.p.rock hip /.12 | 1.15 dn.p.rock hip /.12 @roar | 1.8 up.u.fist dn.X.five /.16 d0 p-5 ^.14 @yah',
@@ -217,7 +220,7 @@ const W = {
     crowdmic: '0 mo.e.grip hip n-6 @roar | .9 fr.f.grip er.i.cup /.16 p8 t8 @haha | 1.8 fr.f.grip er.i.cup +push.02x2 | 2.4 mo.e.grip up.u.love t0 p0 @yah',
   },
   b_violet: { keep: ['archer', 'listen'], // one purple flash
-    quickdraw: '0 lo.n.gun hip u-8 @cool | .55 fr.f.gun hip /.07 u0 @glare | .85 fh.p.gun hip /.07 @smirk | 1.4 cn.i.gun hip /.25 n4 @huff | 2.3 lo.n.gun hip /.3 n-4 @cool',
+    quickdraw: '0 lo.n.gun:82,0,55 hip u-8 @cool | .55 fr.f.gun hip /.07 u0 @glare | .85 fh.p.gun hip /.07 @smirk | 1.4 cn.i.gun hip /.25 n4 @huff | 2.3 lo.n.gun:82,0,55 hip /.3 n-4 @cool',
     snap: '0 bf.t.snap hip @cool | .4 bf.t.gun hip /.05 @smirk | .9 bf.t.snap hip /.2 | 1.3 bf.t.gun hip /.05 u8 | 1.9 fr.p.gun hip /.14 u0 p5 @bold | 2.7 hip hip @smug',
     static: '0 ct.P.claw:15 ct.P.claw:15 n6 @focus | .4 ct.P.claw:15 ct.P.claw:15 +shakeB.022x5 +flutB14x9 @glare | 1.2 sd.P.claw sd.P.claw /.4 +flutB14x9 @cool | 2.2 hip hip n-3 @smirk',
     choke: '0 fr.D.five hip n-3 @cool | .7 fr.D.fist hip /.35 @glare | 1.4 fr.D.fist hip +shake.008x9 @grit | 2.0 dn.Y.five hip /.1 n4 @bored',
@@ -254,11 +257,11 @@ const W = {
     nibble: '0 nb.a.pinch nb.a.pinch n8 @smile | .2 nb.a.pinch nb.a.pinch +pushB.012x5 @tongue | 1.2 ck.w.flat ck.w.flat t8 @relief | 2.0 fc.D.cup fc.D.cup n-2 t0 @star',
     scooter: '0 fl.d.grip fl.d.grip d.08 @open | .3 fl.d.grip fl.d.grip r10 u-10 +shakeB.006x8 @haha | 1.0 fl.d.grip fl.d.grip r-10 u10 | 1.7 fl.d.grip up.u.flat /.12 r0 u0 @cheer | 2.6 hip hip d0 @wink',
     fivehigh: '0 up.T.five hip d.0 ^.2 @yah | .7 up.T.five hip ^.24 | 1.4 fc.u.five hip /.16 t7 @grin | 2.1 fc.u.five hip +wag18x2.4 @laugh',
-    hug: '0 wd.Y.soft wd.Y.soft n-4 @open | .6 cl.c.five cl.c.five /.2 n8 d.05 @warm | 1.2 cl.c.five cl.c.five +sway7x1 @shy | 2.3 wd.Y.soft wd.Y.soft /.15 d0 @laugh',
+    hug: '0 wd.Y.soft wd.Y.soft n-4 @open | .6 ch.c.five:48,0,75 ch.c.five:48,0,75 /.2 n8 d.05 @warm | 1.2 ch.c.five:48,0,75 ch.c.five:48,0,75 +sway7x1 @shy | 2.3 wd.Y.soft wd.Y.soft /.15 d0 @laugh',
   },
   // ---------------- 王座電機 ----------------
   c_shadow: { keep: ['hattip'], // ink, and a trick you do not see
-    brush: '0 ch.n.pinch hip u-8 @focus | .4 sd.n.pinch hip /.3 u8 @calm | .9 fh.n.pinch hip /.16 | 1.2 fl.n.pinch hip /.4 n6 | 1.8 dn.n.pinch hip /.12 n8 @cool | 2.4 hip hip n0 @smug',
+    brush: '0 ch.n.pinch:20,0,45 hip u-8 @focus | .4 sd.n.pinch:0,0,50 hip /.38 u8 @calm | .9 fh.n.pinch hip /.16 | 1.2 fl.n.pinch hip /.4 n6 | 1.8 dn.n.pinch hip /.12 n8 @cool | 2.4 hip hip n0 @smug',
     trick: '0 ct.c.fist ct.a.flat n10 @cool | .5 ct.c.fist ct.a.flat +circB.025x1.8 @smirk | 1.2 fr.D.five ct.a.flat /.12 n0 @bold | 1.9 fr.D.five fr.D.five /.14 t5 @smug',
     card: '0 bf.i.pinch hip u12 @bored | .5 fr.t.pinch hip /.12 u0 @smirk | 1.1 fr.w.pinch hip /.12 | 1.6 tp.i.pinch hip /.2 t6 @wink | 2.4 fr.t.pinch hip /.12 t0 @cool',
     inkdrop: '0 up.n.pinch fl.D.flat n-6 @calm | .8 up.n.five fl.D.flat /.08 n8 | 1.1 fl.d.five fl.D.flat /.25 +flut10x3 @cool | 2.0 sd.d.flat sd.d.flat /.3 n-3 @proud',
@@ -324,7 +327,7 @@ const W = {
     bowtie: '0 cu.c.pinch cu.c.pinch n-5 @smug | .5 cu.c.pinch cu.c.pinch +twist7x2 @cocky | 1.4 dn.Y.five dn.Y.five /.18 p-3 @grin | 2.3 lo.n.gun lo.n.gun p0 t-5 @wink',
   },
   c_libero: { keep: ['bowdeep', 'strike', 'louder'], // 一諾: a promise is a promise
-    pinkyswear: '0 bf.w.pinky hip t6 @smile | .6 fr.t.pinky hip /.2 p5 @warm | 1.2 fr.t.pinky hip +pump.03x2 t-6 @laugh | 2.2 cu.c.pinky hip p0 t0 n6 @proud',
+    pinkyswear: '0 bf.w.pinky hip:18,0,0 t6 @smile | .6 fr.t.pinky hip:18,0,0 /.2 p5 @warm | 1.2 fr.t.pinky hip:18,0,0 +pump.03x2 t-6 @laugh | 2.2 cu.c.pinky hip:18,0,0 p0 t0 n6 @proud',
     oath: '0 bf.u.three hh.c.flat @calm | .8 bf.u.three hh.c.flat n5 @proud | 1.6 up.u.three hh.c.flat /.25 n-4 @bold | 2.4 fc.u.three hip t6 @wink',
     ribbon: '0 ct.c.pinch ct.c.pinch n12 @focus | .3 ct.c.pinch ct.c.pinch +circM.035x1.8 | 1.1 sd.a.pinch sd.a.pinch /.2 n0 @smile | 1.8 ck.w.five ck.w.five /.2 t7 @star | 2.6 ck.w.five ck.w.five t-7 @laugh',
     letter: '0 fl.D.flat fl.d.pinch n12 @focus | .3 fl.D.flat fl.d.pinch +shakeB.03x2.4 | 1.1 mo.a.flat hip n0 @warm | 1.6 fh.A.flat hip /.2 p6 n-4 @huff | 2.4 hi.o.flat hip p0 +wag14x1.8 @laugh',
@@ -467,6 +470,101 @@ for (const w in MINE) portraits(w).forEach((J, i) => {
   OWN[id] = J;
   MINE[w].push(id);
 });
+// The original close poses were measured on a thinner jersey. Re-key the
+// approach AND the release in local coordinates, without reactive IK offsets.
+// The amount of extra space at the wrist varies with the individual gesture.
+const refit = {
+  'ace:blast': 49,
+  'ace:first': 50,
+  'ace:four': 48,
+  'ace:knuckleroll': 40,
+  'ace:launch': 41,
+  'ace:photo1': 35,
+  'ace:thumbself': 51,
+  'b_violet:hammer': 33,
+  'b_wall:photo0': 30,
+  'b_wave:leaves': 31,
+  'b_wave:zither': 30,
+  'c_giant:photo0': 33,
+  'c_goggle:penspin': 40,
+  'c_goggle:photo0': 32,
+  'c_libero:key': 32,
+  'c_libero:promise5': 32,
+  'c_queen:phoenix': 48,
+  'c_queen:photo0': 32,
+  'c_queen:photo1': 30,
+  'c_violet:burnpaper': 32,
+  'c_violet:incense': 32,
+  'c_violet:mudra': 48,
+  'c_violet:onehand': 38,
+  'c_violet:photo1': 30,
+  'c_violet:seals': 40,
+  'c_violet:twinblades': 31,
+  'crest': 40,
+  'dust': 32,
+  'elegant:arc': 32,
+  'elegant:eleven': 31,
+  'elegant:fingertip': 42,
+  'han:boulder': 35,
+  'han:counter': 35,
+  'han:mist': 41,
+  'han:pebble': 35,
+  'han:plank': 40,
+  'han:shove2': 35,
+  'han:twofinger': 35,
+  'han:watching': 35,
+  'i_cannon:chop': 48,
+  'i_cannon:knuckles': 50,
+  'i_cannon:photo1': 34,
+  'i_cannon:photo3': 30,
+  'i_giant:polish': 36,
+  'i_goggle:chalk': 31,
+  'i_libero:photo0': 34,
+  'i_violet:lotus': 45,
+  'i_wall:beckon': 43,
+  'i_wall:come5': 43,
+  'i_wall:photo0': 35,
+  'i_wall:photo1': 31,
+  'i_wave:give': 33,
+  'itsme': 36,
+  'lefty:photo3': 31,
+  'rollup': 38,
+  'setter:baton': 33,
+  'spin': 34,
+  'tang:ghosty': 43,
+  'tang:wrapper': 35,
+  'thinker': 30,
+  'xia:breeze': 30,
+  'xia:fishing': 42,
+};
+for (const [id,mm] of Object.entries(refit)) {
+  const source = OWN[id] || SOLO[id];
+  OWN[id] = { ...source, k: source.k.map(([t,d,pose]) => {
+    const p = { ...pose };
+    for (const side of ['a','b']) {
+      const q = p[side];
+      if (!Array.isArray(q)) continue;
+      const [part,x,y,z] = q;
+      if (part === 'hips' && (id.startsWith('han:') || id === 'i_giant:polish' || id === 'i_cannon:photo1')) {
+        p[side] = ARM.hang;
+      } else if (part === 'chest' && z > .06 && z < .33 || part === 'head' && z > .05 && y < 0) {
+        p[side] = q.slice();
+        p[side][3] += mm / 1000;
+        if (id === 'c_violet:mudra') p[side][1] += .048;
+        if (id.includes(':photo') && y < -.13) p[side][1] += id === 'i_cannon:photo1' ? .105 : .054;
+        if (id === 'i_cannon:photo1' && part === 'head') p[side][1] += .055;
+      } else if (part === 'hips' && z < -.12 && id !== 'elegant:fingertip') {
+        p[side] = [...q];
+        p[side][1] = .19;
+        p[side][3] = -.162;
+      } else if (part === 'hips' && z >= -.04) {
+        p[side] = q.slice();
+        p[side][1] += mm * .00068 + (id === 'i_wall:photo1' ? .021 : 0);
+      }
+    }
+    return [t,d,p];
+  }) };
+}
 // Her first portrait is also her introduction and the team photo pose.
 for (const key in MINE) {
   const J = OWN[key + ':photo0'];
