@@ -242,7 +242,7 @@ assert(ball.contact);
 assert.equal(ball.x, far.x);
 // Sample both wrists at game and high-refresh rates. Closed fists stay
 // still when idle animation, mirrored signs and clip curls are present.
-for (const fps of [20, 30, 60, 120]) {
+for (const start of ['five', 'open']) for (const fps of [20, 30, 60, 120]) {
   const dt=1/fps, player={key:'ace',d:PLAYERS.ace,act:{k:'joy'},s:1};
   const rig=new Character(model,look,kit);
   rig.hip.copy(rig.bind[0]).multiplyScalar(rig.scale);
@@ -266,12 +266,12 @@ for (const fps of [20, 30, 60, 120]) {
     rig.fk();
     const closed=t>=.25 && t<.65;
     for(const side of [1,-1]) {
-      const sign=closed?(side===1?'fist':1.35):t<.25?'five':'flat';
+      const sign=closed?(side===1?'fist':1.35):t<.25?start:'flat';
       anim.setHand(side,new THREE.Vector3(side,0,0),new THREE.Vector3(0,-1,0),1,sign);
     }
     anim.fingers(dt,t);
     rig.upload();
-    if (t>.43 && t<.64) for(const side of [0,1])check(side,1,HANDS.five);
+    if (t>(start==='five' ? .43 : .56) && t<.64) for(const side of [0,1])check(side,1,HANDS[start]);
     replay.record(t,far);
   }
   assert(replay.start(player,.5,'stuff',1));
@@ -281,7 +281,7 @@ for (const fps of [20, 30, 60, 120]) {
     assert(phase>0 && phase<1);
     replay.t=t;
     assert(replay.update(0,new THREE.PerspectiveCamera(),{}));
-    for(const side of [0,1])check(side,phase,t<.5?HANDS.five:HANDS.flat);
+    for(const side of [0,1])check(side,phase,t<.5?HANDS[start]:HANDS.flat);
   }
   rig.free();
 }

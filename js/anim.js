@@ -5,6 +5,7 @@ import {drawPose,finishFlight,instep} from './ink7.js'
 import { SIGNATURE } from './arts.js';
 import { Mimic } from './mimic.js';
 import { HANDS, CLASP, rollFist } from './signs.js';
+import { TH } from './hand.js';
 import { SIGN, WAITING, HABIT } from './own.js';
 import { ARM } from './joy.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -489,7 +490,9 @@ export class Animator {
       if (closing || fist.phase > 0) {
         if (closing && !fist.phase) fist.from = M.was || HANDS.soft;
         if (!closing) fist.from = H || HANDS.soft;
-        const step = dt / .16;
+        // Give an expressive open hand time to curl. Keep fast saves on their contact timing.
+        const greeting = fist.from === HANDS.open && this.p.act.k === 'joy';
+        const step = dt / (greeting && !this.S.ik?.fist ? .30 : .16);
         fist.phase += clamp((closing ? clamp(w, 0, 1) : 0) - fist.phase, -step, step);
         if (fist.phase > 0) {
           const thumb = (this.fth ??= {})[sd] ??= [0, 0];
@@ -511,7 +514,7 @@ export class Animator {
         // A relaxed hand should keep its full silhouette. Do not stack
         // idle curling on the motion clip or alter a deliberate fist/grip.
         if (!T && ls > .01 && !c.joined && i<4) { x *= .40; y *= .32; z *= .72; }
-        if (T || A) { x = clamp(x, -.26, i < 4 ? 1.62 : 1.12); y = clamp(y, i < 4 ? -.05 : -.42, i < 4 ? 2.0 : 1.42); }
+        if (T || A) { x = clamp(x, -.26, i < 4 ? 1.62 : TH.mcpMax); y = clamp(y, i < 4 ? -.05 : TH.ipMin, i < 4 ? 2.0 : 1.42); }
         const W = c.joined > .02 ? 64 : 38 - i * 2.2, Z_ = .74, k = (o + i) * 3; let d = dt; while (d > 1e-5) { const e = Math.min(d, 1 / 90); d -= e; for (const [ax, tg, m] of [['x', x, 0], ['y', y, 1], ['z', z, 2]]) { V_[k + m] += (W * W * (tg - g[ax]) - 2 * Z_ * W * V_[k + m]) * e; g[ax] += V_[k + m] * e; } } if (Math.abs(g.x) + Math.abs(g.y) + Math.abs(g.z) < .0015 && !T && ls < .01) g.set(0, 0, 0, 0);
       }
       // the thumb turns at its root. It lays itself over the fingers when they are down, and lifts before they open
@@ -1355,7 +1358,7 @@ export class Animator {
           this.setHand(sd,line,V(0,-1,0),K.j,'fist');
         } else this.setHand(sd, fw, V(0,-1,0), K.j, 'flat');
       }
-      if (K && K.k === 'five' && K.w > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) this.setHand(sd, V(0, 1, 0).addScaledVector(fw, .25).normalize(), fw, K.w, 'five');
+      if (K && K.k === 'five' && K.w > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) this.setHand(sd, V(0, 1, 0).addScaledVector(fw, .25).normalize(), fw, K.w, 'open');
     }
     // Lead with the free hand, then pull the elbow back as the hitting shoulder comes through.
     if (this.sw && p.act.k === 'hit' && !this.sw.tip && !p.act.decoy) {

@@ -5,33 +5,33 @@ const D = Math.PI / 180, hyp = Math.hypot, clamp = (v, a, b) => v < a ? a : v > 
 const norm = v => { const l = hyp(...v) || 1; return v.map(q => q / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 // index, middle, ring, little finger. k: the knuckle; a: which way it points; L: first joint, second joint, tip, counted from the knuckle; r: how thick it is at these four places
 export const FI = [
-  { k: [.6245, 1.3842, .0233], a: 4.4 * D, L: [.0498, .0796, .1062], r: [.0076, .0069, .0062, .0056] },
-  { k: [.6268, 1.3852, .0076], a: 1.3 * D, L: [.0544, .0874, .1162], r: [.0078, .0071, .0064, .0058] },
-  { k: [.6235, 1.3843, -.0082], a: -2.0 * D, L: [.0514, .0824, .1100], r: [.0074, .0067, .0060, .0054] },
-  { k: [.6162, 1.3822, -.0226], a: -5.2 * D, L: [.0390, .0614, .0838], r: [.0064, .0057, .0051, .0046] }];
+  { k: [.6245, 1.3842, .0260], a: 4.4 * D, L: [.0516, .0830, .1102], r: [.00845, .00755, .00670, .00595] },
+  { k: [.6268, 1.3852, .0084], a: 1.3 * D, L: [.0544, .0874, .1162], r: [.00865, .00775, .00690, .00620] },
+  { k: [.6235, 1.3843, -.0092], a: -2.0 * D, L: [.0514, .0824, .1100], r: [.00830, .00740, .00645, .00580] },
+  { k: [.6162, 1.3822, -.0255], a: -5.2 * D, L: [.0458, .0708, .0950], r: [.00725, .00655, .00570, .00505] }];
 // the thumb: its root, the way it points, which way the nail looks, joints and tip
 const TD = norm([.705, -.090, .700]), TR = 48 * D, TU = norm(sub([0, 1, 0], TD.map(q => q * TD[1]))), TO = norm([-TD[2], 0, TD[0]]), TN = norm(add(TU.map(q => q * Math.cos(TR)), TO, Math.sin(TR))), TB = cross(TD, TN);
-export const TH = { c: [.5590, 1.3738, .0142], d: TD, n: TN, b: TB, L: [.0466, .0802, .1092] };
+export const TH = { c: [.5590, 1.3738, .0142], d: TD, n: TN, b: TB, L: [.0466, .0802, .1092], mcpMax: 72 * D, ipMin: -24 * D };
 // smooth curve through given points that never overshoots
 const curve = (X, Y) => { const n = X.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d[i] = (Y[i + 1] - Y[i]) / (X[i + 1] - X[i]); m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]); return x => { if (x <= X[0]) return Y[0]; if (x >= X[n - 1]) return Y[n - 1]; let i = 0; while (x > X[i + 1]) i++; const h = X[i + 1] - X[i], t = (x - X[i]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * Y[i] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * Y[i + 1] + (t3 - t2) * h * m[i + 1]; }; };
 
 // ---------- shapes: half width, how far up (nail side) and how far down (pad side) at a place along the finger ----------
-const CAP = .0068, SH = FI.map(({ L: [p, q, t], r: [a, b, c, e] }) => { const X = [0, .30 * p, .68 * p, p, p + .48 * (q - p), q, q + .46 * (t - q), t - CAP], W = [a * 1.03, a * .99, mix(a, b, .6) * .965, b * 1.01, mix(b, c, .5) * .965, c, c * .99, e], u = [.98, .95, .93, .99, .91, .94, .86, .76], d = [1.04, 1.07, 1.04, .95, 1.05, .96, 1.07, 1.0]; return { w: curve(X, W), u: curve(X, W.map((v, i) => v * u[i])), d: curve(X, W.map((v, i) => v * d[i])), r0: a, t, cap: CAP }; });
-{ const X = [0, .012, .024, .036, .0466, .061, .0725, .0802, .0925, .1012]; SH.push({ w: curve(X, [.0118, .0138, .0132, .0112, .0096, .0083, .0080, .0082, .0084, .0074]), u: curve(X, [.0106, .0108, .0101, .0092, .0088, .0077, .0073, .0076, .0066, .0056]), d: curve(X, [.0120, .0146, .0143, .0117, .0093, .0086, .0083, .0078, .0084, .0072]), r0: .0110, t: TH.L[2], cap: .0080 }); }
+const CAP = .0068, SH = FI.map(({ L: [p, q, t], r: [a, b, c, e] }) => { const X = [0, .30 * p, .68 * p, p, p + .48 * (q - p), q, q + .46 * (t - q), t - CAP], W = [a * 1.03, a * .99, mix(a, b, .6) * .975, b * 1.015, mix(b, c, .5) * .97, c, c * 1.035, e], u = [.98, .95, .93, .99, .91, .94, .86, .76], d = [1.04, 1.07, 1.04, .95, 1.05, .96, 1.07, 1.0]; return { w: curve(X, W), u: curve(X, W.map((v, i) => v * u[i])), d: curve(X, W.map((v, i) => v * d[i])), r0: a, t, cap: CAP }; });
+{ const X = [0, .012, .024, .036, .0466, .061, .0725, .0802, .0925, .1012]; SH.push({ w: curve(X, [.0118, .0138, .0132, .0112, .0096, .0083, .0080, .0081, .0080, .0070]), u: curve(X, [.0106, .0108, .0101, .0092, .0088, .0077, .0073, .0076, .0066, .0056]), d: curve(X, [.0120, .0146, .0143, .0117, .0093, .0086, .0083, .0078, .0084, .0072]), r0: .0110, t: TH.L[2], cap: .0080 }); }
 const FR = [...FI.map(({ k, a }) => ({ o: k, x: [Math.cos(a), 0, Math.sin(a)], y: [0, 1, 0], z: [-Math.sin(a), 0, Math.cos(a)] })), { o: TH.c, x: TD, y: TN, z: TB }];
 const inF = (f, p) => { const q = sub(p, f.o); return [dot(q, f.x), dot(q, f.y), dot(q, f.z)]; }, outF = (f, q) => add(add(add(f.o, f.x, q[0]), f.y, q[1]), f.z, q[2]);
 const size = (s, u) => { const v = clamp(u, 0, s.t - s.cap), k = u < 0 ? Math.sqrt(Math.max(0, 1 - (u / s.r0) ** 2)) : u > s.t - s.cap ? Math.sqrt(Math.max(0, 1 - ((u - s.t + s.cap) / s.cap) ** 2)) : 1; return [s.w(v) * k, s.u(v) * k, s.d(v) * k]; };
 
 // the palm: from the wrist to the webs between the fingers
-const PX = [.5345, .540, .550, .562, .576, .592, .608, .622, .632], pc = Y => curve(PX, Y), PM = { b: pc([.0232, .0235, .0226, .0236, .0268, .0297, .0313, .0318, .0315]), z: pc([-.0008, -.0008, -.0005, .0002, .0008, .0008, .0005, .0002, .0002]), y: pc([1.3830, 1.3830, 1.3830, 1.3832, 1.3836, 1.3840, 1.3843, 1.3843, 1.3842]), u: pc([.0163, .0165, .0155, .0145, .0136, .0128, .0121, .0114, .0107]), d: pc([.0163, .0165, .0159, .0163, .0162, .0150, .0136, .0126, .0119]), n: pc([2, 2, 2, 2.1, 2.3, 2.45, 2.55, 2.55, 2.5]) };
-const LIP = .625, EDGE = .6375, XE = curve([-.034, -.0229, -.0156, -.0083, 0, .0077, .0156, .0236, .0340], [.6195, .6285, .6318, .6360, .6385, .6402, .6394, .6372, .6300]), shift = (x, z) => (XE(z) - EDGE) * ss(.576, .625, x), bump = (a, b, c, x) => ss(a, b, x) * (1 - ss(b, c, x));
+const PX = [.5345, .540, .550, .562, .576, .592, .608, .622, .632], pc = Y => curve(PX, Y), PM = { b: pc([.0232, .0235, .0247, .0269, .0307, .0329, .0346, .0354, .0358]), z: pc([-.0008, -.0008, -.0005, .0002, .0008, .0008, .0005, .0002, .0002]), y: pc([1.3830, 1.3830, 1.3830, 1.3832, 1.3836, 1.3840, 1.3843, 1.3843, 1.3842]), u: pc([.0163, .0165, .0155, .0145, .0136, .0128, .0121, .0114, .0107]), d: pc([.0163, .0165, .0159, .0163, .0162, .0150, .0136, .0126, .0119]), n: pc([2, 2, 2, 2.1, 2.3, 2.45, 2.55, 2.55, 2.5]) };
+const LIP = .625, EDGE = .6375, XE = curve([-.037, -.0255, -.0175, -.0092, 0, .0084, .017, .0260, .0370], [.6195, .6285, .6318, .6360, .6385, .6402, .6394, .6372, .6300]), shift = (x, z) => (XE(z) - EDGE) * ss(.576, .625, x), bump = (a, b, c, x) => ss(a, b, x) * (1 - ss(b, c, x));
 const under = (x, z) => .0024 * bump(.556, .582, .618, x) * Math.exp(-(((z + .0185) / .0100) ** 2)) - .0021 * bump(.570, .600, .626, x) * Math.exp(-(((z - .001) / .0085) ** 2)) + .0008 * bump(.605, .624, .642, x), arch = (x, z) => -2.0 * z * z * ss(.566, .612, x);
 // how far a place is from the surface of each part (negative inside); near the surface this is a true distance
 const slope = (f, p) => { const e = 2e-4, g = [0, 1, 2].map(i => { const a = p.slice(), b = p.slice(); a[i] += e; b[i] -= e; return (f(a) - f(b)) / (2 * e); }); return g; }, dist = (f, p) => { const g = slope(f, p); return (f(p) - 1) / (hyp(...g) || 1); };
 const rTube = i => p => { const s = SH[i], [x, y, z] = inF(FR[i], p), u = clamp(x, 0, s.t - s.cap), [w, a, b] = size(s, u), e = x < 0 ? x / s.r0 : x > u ? (x - u) / s.cap : 0; return hyp(y / (y > 0 ? a : b), z / w, e); };
 const rPalm = p => { const x = p[0] - shift(p[0], p[2]), X = Math.min(x, LIP), z = p[2] - PM.z(X), y = p[1] - PM.y(X) - arch(X, p[2]), h = y > 0 ? PM.u(X) : PM.d(X) + under(X, p[2]), n = PM.n(X), e = x > LIP ? (x - LIP) / (EDGE - LIP) : 0; return (Math.abs(z / PM.b(X)) ** n + hyp(y / h, e) ** n) ** (1 / n); };
 // the skin between thumb and palm: a thin sheet with a hollow edge; every strip of it follows the thumb a little more than the one before
-const WS = [0, .17, .34, .5, .66, .83, 1], WA = [14 * D, 45 * D], WR = curve([0, .25, .5, .75, 1], [.0610, .0535, .0486, .0474, .0500]), WY = s => mix(1.3832, 1.3705, s), WW = .0125, WH = .0076, rWeb = p => { const x = p[0] - TH.c[0], z = p[2] - TH.c[2], s = (Math.atan2(z, x) - WA[0]) / (WA[1] - WA[0]), k = clamp(s, 0, 1), o = Math.max(0, -s, s - 1) * 3, e = Math.max(0, hyp(x, z) - WR(k) + WW) / WW; return hyp((p[1] - WY(k)) / WH, e, o); };
+const WS = [0, .17, .34, .5, .66, .83, 1], WA = [14 * D, 45 * D], WR = curve([0, .25, .5, .75, 1], [.0680, .0625, .0570, .0545, .0550]), WY = s => mix(1.3821, 1.3705, s), WW = .0125, WH = .0076, rWeb = p => { const x = p[0] - TH.c[0], z = p[2] - TH.c[2], s = (Math.atan2(z, x) - WA[0]) / (WA[1] - WA[0]), k = clamp(s, 0, 1), o = Math.max(0, -s, s - 1) * 3, e = Math.max(0, hyp(x, z) - WR(k) + WW) / WW; return hyp((p[1] - WY(k)) / WH, e, o); };
 const PART = [rTube(0), rTube(1), rTube(2), rTube(3), rTube(4), rWeb, rPalm], NEXT = [[[6, .0062], [5, .005]], [[6, .0062]], [[6, .0062]], [[6, .0062]], [[6, .010], [5, .010]], [[6, .010], [4, .010], [0, .005]], [[0, .0062], [1, .0062], [2, .0062], [3, .0062], [4, .010], [5, .010]]];
 
 // ---------- the mesh of one hand ----------
@@ -44,7 +44,10 @@ function build(ring) {
   for (let i = 0; i < 5; i++) { const s = SH[i], L = i < 4 ? FI[i].L : TH.L, r0 = s.r0, e = s.t - s.cap, u = i < 4 ? [-.96 * r0, -.70 * r0, -.25 * r0, .20 * L[0], .45 * L[0], .70 * L[0], L[0] - .0068, L[0] - .0036, L[0] - .0008, L[0] + .0020, L[0] + .0050, mix(L[0], L[1], .58), L[1] - .0050, L[1] - .0022, L[1] + .0006, L[1] + .0034, mix(L[1], e, .55), e, e + s.cap * .45, e + s.cap * .76, e + s.cap * .94, s.t] : [-.98 * r0, -.72 * r0, -.25 * r0, .008, .016, .025, .034, .0405, .0440, .0475, .0510, .0580, .0675, .0745, .0777, .0808, .0842, .0905, e, e + s.cap * .45, e + s.cap * .76, e + s.cap * .94, s.t], n = i < 4 ? SEG : 14;
     const rows = u.map(x => { const [w, a, b] = size(s, x), dy = x > e ? -.0010 * ((x - e) / s.cap) ** 2 : 0; return Array.from({ length: n }, (_, j) => { const f = j / n * 2 * Math.PI, c = Math.cos(f), q = Math.sin(f); return outF(FR[i], [x, (q > 0 ? a : b) * q + dy, w * c]); }); }); tube(rows, i + 1, i, k => [clamp(u[k], 0, .159) / .16, (i + 2.5) / 16], i < 4 ? [2, 5, 7, 10, 12, 15, 17, 19, 21] : [2, 4, 7, 10, 13, 16, 18, 20, 22]); }
   { const n = 28, rows = []; const at = (x, k, e) => Array.from({ length: n }, (_, j) => { const f = j / n * 2 * Math.PI, c = Math.cos(f), q = Math.sin(f), X0 = Math.min(x, LIP), ne = PM.n(X0), m = (Math.abs(c) ** ne + Math.abs(q) ** ne) ** (-1 / ne); let z = PM.z(X0) + PM.b(X0) * c * m * mix(1, .965, e), h = q > 0 ? PM.u(X0) : PM.d(X0) + under(X0, z), y = PM.y(X0) + arch(X0, z) + h * q * m * k; if (ring && x < .5565) { const r = ring(f)[0], w = 1 - ss(.541, .5565, x), k_ = x < .5395 ? .975 : 1; z = mix(z, -.0008 + r * k_ * c, w); y = mix(y, 1.3830 + r * k_ * q, w); } return [x + e * (EDGE - LIP) + shift(x, z), y, z]; });
-    for (const x of [.5345, .540, .5465, .554, .562, .571, .581, .592, .602, .611, .619, LIP]) rows.push(at(x, 1, 0)); for (const a of [22, 42, 60, 76, 90]) rows.push(at(LIP, Math.cos(a * D), Math.sin(a * D))); wrist = tube(rows, 0, 6, () => [0, 1.5 / 16], [0, 1, 3, 5, 7, 9, 11, 13, 16]); }
+    for (const x of [.5345, .540, .5465, .554, .562, .571, .581, .592, .602, .611, .619, LIP]) rows.push(at(x, 1, 0)); for (const a of [22, 42, 60, 76, 90]) rows.push(at(LIP, Math.cos(a * D), Math.sin(a * D)));
+    // Palm u is the fraction from the midline to the ulnar edge.
+    // This lets the outer side move as one curve.
+    wrist = tube(rows, 0, 6, (i, j) => [clamp(rows[i][j][2] / rows[i][n/2][2], 0, 1), 1.5 / 16], [0, 1, 3, 5, 7, 9, 11, 13, 16]); }
   { const at = (k, e, y) => { const f = mix(WA[0], WA[1], k), r = WR(k) + e; return [TH.c[0] + Math.cos(f) * r, WY(k) + y, TH.c[2] + Math.sin(f) * r]; }; tube(WS.map(k => [[-.028, WH * .9], [-.018, WH], ...[72, 45, 20, -20, -45, -72].map(a => [WW * (Math.cos(a * D) - 1), WH * Math.sin(a * D)]), [-.018, -WH], [-.028, -WH * .9]].map(([e, y]) => at(k, e, y))), 6, 5, k => [WS[k], 7.5 / 16], [0, 2, 3, 4, 6]); }
   // where parts meet they flow into each other: the skin rises a little and turns the same way on both sides
   const nf = I.length, G = P.map(() => [0, 0, 0]); const face = () => { for (const g of G) g[0] = g[1] = g[2] = 0; for (let t = 0; t < nf; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]], n = cross(sub(P[b], P[a]), sub(P[c], P[a])); for (const i of [a, b, c]) { G[i][0] += n[0]; G[i][1] += n[1]; G[i][2] += n[2]; } } }; face(); const S0 = P.map((p, i) => hyp(...G[i]) > 1e-12 ? norm(G[i]) : norm(slope(PART[S[i]], p)));
@@ -52,7 +55,7 @@ function build(ring) {
   P.forEach((p, i) => { let n = hyp(...G[i]) > 1e-12 ? norm(G[i]) : S0[i]; for (const [j, k] of near[i]) { const d = dist(PART[j], p); if (d > k) continue; const w = d > 0 ? .5 - .5 * d / k : .5 * Math.max(0, 1 + d / (k * .8)), o = norm(slope(PART[j], p)); n = norm([0, 1, 2].map(a => n[a] * (1 - w) + o[a] * w)); } N.push(n); });
   if (ring) for (const [k, w] of [[0, 1], [1, 1], [2, .62], [3, .25]]) for (let j = 0; j < 28; j++) { const i = wrist + k * 28 + j, o = ring(j / 28 * 2 * Math.PI)[1]; N[i] = norm([0, 1, 2].map(a => mix(N[i][a], o[a], w))); } // the light runs on from the forearm without a step
   // nails: thin shells on the back of the last joint, a little longer than the finger
-  for (let i = 0; i < 5; i++) { const s = SH[i], th = i > 3, r = th ? .0085 : FI[i].r[2], u0 = s.t - (th ? .0150 : .0118) * (i === 3 ? .88 : 1), u1 = s.t + (th ? .0008 : .0011), A = [0, .10, .32, .58, .82, .94, 1], B = [1, .80, .42, 0, -.42, -.80, -1], hw = s.w(u0) * (th ? .80 : .76), y0 = s.u(u0), pt = (a, b) => { const x = mix(u0, u1, a), g = a < .10 ? mix(.72, .96, a / .10) : a > .58 ? Math.sqrt(Math.max(0, 1 - ((a - .58) / .47) ** 2 * .80)) : 1, z = hw * b * g, y = y0 + .0004 - r * .12 * a - r * .30 * a * a * a - (Math.abs(b * g) ** 2.1) * hw * .44; return outF(FR[i], [x - (1 - g) * 0 - (a < .05 ? 0 : 0) - .0009 * b * b * (a > .5 ? (a - .5) * 2 : 0), y, z]); };
+  for (let i = 0; i < 5; i++) { const s = SH[i], th = i > 3, r = th ? .0081 : FI[i].r[2], u0 = s.t - (th ? .0150 : .0118) * (i === 3 ? .88 : 1), u1 = s.t + (th ? .0006 : .00075), A = [0, .10, .32, .58, .82, .94, 1], B = [1, .80, .42, 0, -.42, -.80, -1], hw = s.w(u0) * (th ? .78 : .74), y0 = s.u(u0), pt = (a, b) => { const x = mix(u0, u1, a), g = a < .10 ? mix(.72, .96, a / .10) : a > .58 ? Math.sqrt(Math.max(0, 1 - ((a - .58) / .47) ** 2 * .80)) : 1, z = hw * b * g, y = y0 + .0004 - r * .12 * a - r * .30 * a * a * a - (Math.abs(b * g) ** 2.1) * hw * .44; return outF(FR[i], [x - (1 - g) * 0 - (a < .05 ? 0 : 0) - .0009 * b * b * (a > .5 ? (a - .5) * 2 : 0), y, z]); };
     const rows = A.map(a => B.map(b => pt(a, b))), b0 = tube(rows, i + 1, i, (k, j) => [A[k], (B[j] + 1) / 2], null, nail, false); A.forEach((a, k) => B.forEach((b, j) => { const e = 1e-3, a1 = pt(Math.min(1, a + e), b), a0 = pt(Math.max(0, a - e), b), c1 = pt(a, Math.min(1, b + e)), c0 = pt(a, Math.max(-1, b - e)); let n = cross(sub(c1, c0), sub(a1, a0)); n = hyp(...n) > 1e-14 ? norm(n) : FR[i].y; if (dot(n, FR[i].y) < 0) n = n.map(q => -q); N[b0 + k * B.length + j] = n; })); }
   return built = { P, N, T, U, X, I, LO };
 }
@@ -79,35 +82,81 @@ export const GLSL = /* glsl */`
 uniform vec4 uFg[12]; const vec4 FJ[4]=vec4[4](${FI.map(f => `vec4(${[...f.k, f.a].map(f5).join(',')})`).join(',')}); const vec2 FL[4]=vec2[4](${FI.map(f => `vec2(${f5(f.L[0])},${f5(f.L[1])})`).join(',')});
 void fold_(inout vec3 p,inout vec3 n,float cx,float cy,float a){ float s=sin(a),k=cos(a),x=p.x-cx,y=p.y-cy; p.x=cx+k*x+s*y; p.y=cy-s*x+k*y; x=n.x; n.x=k*x+s*n.y; n.y=-s*x+k*n.y; }
 void turn_(inout vec3 p,inout vec3 n,vec3 c,vec3 r){ float a=length(r); if(a<1e-4) return; vec3 u=r/a, q=p-c; float s=sin(a),k=cos(a); p=c+q*k+cross(u,q)*s+u*dot(u,q)*(1.-k); n=n*k+cross(u,n)*s+u*dot(u,n)*(1.-k); }
+// Shared silhouette from wrist to little finger. Round the transition
+// into the outgoing finger direction over the last part of the palm.
+float ulnarWidth(float x,float angle){
+  float u=x-.562, a=max(0.,1.-u/.052);
+  float t=clamp((u-.018)/.070,0.,1.);
+  float run=.035*t*t+max(u-.088,0.);
+  return .0332-.0065*a*a-tan(angle)*run;
+}
 void fing(inout vec3 p,inout vec3 n){ int f=int(aT.w+.5)-1; if(f<0||f>6||aN.w>.5) return; float sd=p.x<0.?-1.:1.; int h=sd<0.?5:0; p.x*=sd; n.x*=sd;
   // The palm runs a little way up the proximal phalanges when open.
   // Blend between neighbouring knuckles. Withdraw this skin into the
   // palm when one curls, e.g. between the middle and ring fingers in V.
   if(f==6){
-    float i=clamp((.0233-p.z)/.0155,0.,3.);
+    float i=clamp((.026-p.z)/.0174,0.,3.);
     int j=min(2,int(i));
     float a=uFg[h+j].x,b=uFg[h+j+1].x;
     float t=i-float(j), flex=mix(a,b,t);
     float reach=(1.-smoothstep(.18,.71,abs(flex)+abs(a-b)*t*(1.-t)));
-    float pad=reach*smoothstep(.576,.625,p.x);
-    float lip=pad*smoothstep(.610,.638,p.x)*(1.-smoothstep(.021,.032,abs(p.z)));
-    p.x+=.010*lip;
-    p.y-=.016*flex*lip;
-    p.z*=1.+.092*pad;
+    // Let the web span more of the fingers when extended. Keep
+    // the crease close to the knuckle as the palm cups the ball.
+    float pad=reach*smoothstep(.563,.613,p.x);
+    float edge=smoothstep(.589,.626,p.x);
+    float spread=mix(FJ[j].w+uFg[h+j].z,FJ[j+1].w+uFg[h+j+1].z,t);
+    float fan=smoothstep(.015,.38,abs(spread));
+    float lip=pad*smoothstep(.608,.638,p.x)*(1.-smoothstep(.023,.037,abs(p.z)));
+    p.x+=.021*lip;
+    p.y-=.029*flex*lip;
+    p.z*=1.+(.088+edge*(.181*fan-.060))*pad;
+    if(uv.x>.35){
+      vec4 little=uFg[h+3];
+      float openSide=1.-smoothstep(.50,.98,abs(little.x));
+      float width=ulnarWidth(p.x,FJ[3].w+little.z);
+      p.z=mix(p.z,-width*uv.x,openSide*smoothstep(.35,.84,uv.x));
+    }
   }
-  else if(f<4){ vec4 g=uFg[f+h], J=FJ[f]; vec2 L=FL[f]; float s=sin(J.w),c=cos(J.w); p-=J.xyz; p.xz=vec2(c*p.x+s*p.z,c*p.z-s*p.x); n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x); float x=p.x, cl=smoothstep(1.30,1.85,g.y)*smoothstep(.75,1.25,g.x); if(cl>0.&&p.y<0.) p.y-=cl*(smoothstep(.12,.45,x/L.x)*smoothstep(1.02,.80,x/L.x)*${f5(FILL)}+smoothstep(L.x*1.06,L.x*1.22,x)*smoothstep(L.y*1.02,L.y*.94,x)*.0075)*smoothstep(0.,.0045,-p.y);
+  else if(f<4){ vec4 g=uFg[f+h], J=FJ[f]; vec2 L=FL[f]; float s=sin(J.w),c=cos(J.w); p-=J.xyz; p.xz=vec2(c*p.x+s*p.z,c*p.z-s*p.x); n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x); float x=p.x;
+    // Widen only the inside of a V. Fade the soft tissue away before
+    // the first joint and before either knuckle folds.
+    int nb=clamp(f+(p.z>0.?-1:1),0,3);
+    vec4 other=uFg[h+nb];
+    float angle=(J.w+g.z-FJ[nb].w-other.z)*float(nb-f);
+    float web=smoothstep(.02,.31,angle)*(1.-smoothstep(.20,.60,max(abs(g.x),abs(other.x))));
+    float base=(1.-smoothstep(.15,.78,x/L.x))*(1.-smoothstep(.20,.60,abs(g.x)));
+    if(f==3 && p.z<0.){
+      float a=J.w+g.z, edgeX=J.x+x*cos(a)+.0072*sin(a);
+      float extent=(ulnarWidth(edgeX,a)+J.z+x*sin(a))/max(.72,cos(a));
+      float radius=mix(.00748,.00653,smoothstep(0.,L.x,x));
+      float w=(1.-smoothstep(.010,.042,x))*(1.-smoothstep(.50,.98,abs(g.x)));
+      p.z*=mix(1.,extent/radius,w);
+    }
+    if(f==0 && p.z>0.) p.z*=1.+.24*base;
+    p.z*=1.+.52*web*smoothstep(.0,.43,x/L.x)*(1.-smoothstep(.50,.87,x/L.x));
+    float cl=smoothstep(1.30,1.85,g.y)*smoothstep(.75,1.25,g.x); if(cl>0.&&p.y<0.) p.y-=cl*(smoothstep(.12,.45,x/L.x)*smoothstep(1.02,.80,x/L.x)*${f5(FILL)}+smoothstep(L.x*1.06,L.x*1.22,x)*smoothstep(L.y*1.02,L.y*.94,x)*.0075)*smoothstep(0.,.0045,-p.y);
     fold_(p,n,L.y,-.0012,g.w*smoothstep(L.y-.0042,L.y+.0042,x)); fold_(p,n,L.x,-.0014,g.y*smoothstep(L.x-.0056,L.x+.0056,x)); fold_(p,n,0.,0.,g.x); float a=J.w+g.z; s=sin(a); c=cos(a); p.xz=vec2(c*p.x-s*p.z,s*p.x+c*p.z); n.xz=vec2(c*n.x-s*n.z,s*n.x+c*n.z); p+=J.xyz; }
   else { const vec3 C=${v3(TH.c)}, X=${v3(TD)}, Y=${v3(TN)}, Z=${v3(TB)}; vec4 g=uFg[4+h]; vec3 r=uFg[10+(h>0?1:0)].xyz; if(f>4){ p=mix(p,vec3(.5860,1.3780,.0180),smoothstep(.50,.85,g.x)*.80); turn_(p,n,C,r*uv.x); }
-    else { vec3 q=p-C; q=vec3(dot(q,X),dot(q,Y),dot(q,Z)); vec3 m=vec3(dot(n,X),dot(n,Y),dot(n,Z)); float x=q.x; fold_(q,m,${f5(TH.L[1])},-.0012,g.y*smoothstep(${f5(TH.L[1] - .0058)},${f5(TH.L[1] + .0058)},x)); fold_(q,m,${f5(TH.L[0])},-.0010,g.x*smoothstep(${f5(TH.L[0] - .0085)},${f5(TH.L[0] + .0085)},x)); p=C+X*q.x+Y*q.y+Z*q.z; n=X*m.x+Y*m.y+Z*m.z; turn_(p,n,C,r); } }
+    else { vec3 q=p-C; q=vec3(dot(q,X),dot(q,Y),dot(q,Z)); vec3 m=vec3(dot(n,X),dot(n,Y),dot(n,Z)); float x=q.x;
+      // Thenar pad tapers into the thumb. It flattens in opposition.
+      float fullness=smoothstep(0.,.023,x)*(1.-smoothstep(.025,.046,x))*(1.-smoothstep(.20,.60,max(abs(uFg[h].x),length(r))));
+      q.yz*=1.+.26*fullness; fold_(q,m,${f5(TH.L[1])},-.0012,g.y*smoothstep(${f5(TH.L[1] - .0058)},${f5(TH.L[1] + .0058)},x)); fold_(q,m,${f5(TH.L[0])},-.0010,g.x*smoothstep(${f5(TH.L[0] - .0085)},${f5(TH.L[0] + .0085)},x)); p=C+X*q.x+Y*q.y+Z*q.z; n=X*m.x+Y*m.y+Z*m.z; turn_(p,n,C,r); } }
   p.x*=sd; n.x*=sd; }
 `;
 // lines and warmth of the skin, and the nails (part 12). uv: along the finger, and which part of the hand it is; on a nail along and across it
 export const TINT = /* glsl */`
 vec3 hand_(vec3 c,vec3 p,vec3 n,vec2 uv,float px){ int k=int(uv.y*16.); float u=uv.x*.16, dn=smoothstep(.15,.55,-n.y); vec3 ink=c*vec3(.86,.60,.57);
-  if(k>=2&&k<=5){ vec3 L=k==2?${v3(FI[0].L)}:k==3?${v3(FI[1].L)}:k==4?${v3(FI[2].L)}:${v3(FI[3].L)}; c*=mix(vec3(1.),vec3(1.,.905,.880),smoothstep(L.z-.024,L.z-.002,u)*.75+.45*exp(-pow(abs(u-L.x)/.0055,2.))*(1.-dn)); float d=min(abs(u-L.x-.0004),abs(u-L.y-.0002)); c=mix(c,ink,on(d-.00030,px)*dn*.75); }
+  if(k>=2&&k<=5){ vec3 L=k==2?${v3(FI[0].L)}:k==3?${v3(FI[1].L)}:k==4?${v3(FI[2].L)}:${v3(FI[3].L)}; c*=mix(vec3(1.),vec3(1.,.905,.880),smoothstep(L.z-.024,L.z-.002,u)*.75+.45*exp(-pow(abs(u-L.x)/.0055,2.))*(1.-dn)); float d=min(abs(u-L.x-.0004),abs(u-L.y-.0002));
+    // Short turning creases, soft pads and a little warmth at the tips.
+    float pad=smoothstep(L.y,L.z-.006,u), base=1.-smoothstep(.0,.014,abs(u-.031));
+    c*=1.-vec3(.0,.067,.065)*dn*(.74*pad+.62*base+.5*(1.-smoothstep(.0,.003,d)));
+    c=mix(c,ink,on(d-.00028,px)*dn*.68); }
   else if(k==6){ c*=mix(vec3(1.),vec3(1.,.905,.880),smoothstep(.086,.107,u)*.75); float s=smoothstep(.2,.6,-dot(vec3(abs(p.x)<.1?0.:n.x*sign(p.x),n.yz),${v3(TN)})); c=mix(c,ink,on(abs(u-.0804)-.00030,px)*s*.75); }
   else if(k==1&&n.y<-.25){ float x=abs(p.x), z=p.z, w=1.-smoothstep(-.55,-.25,n.y); // three lines of the palm
-    float a=abs(length(vec2(x-.5790,(z-.0330)*1.02))-.0335), b=abs(x-(.6005+.42*(z+.004)-6.*(z-.006)*(z-.006))), e=abs(x-(.6125+.10*z+17.*(z+.010)*(z+.010)*step(-.010,z))); float s=min(max(a-.00028,max(.5650-x,x-.6120)),min(max(b-.00026,max(-.0180-z,z-.0230)),max(e-.00026,max(-.0270-z,z-.0060)))); c=mix(c,ink,on(s,px)*w*.62); }
+    vec2 heel=vec2(x-.588,z-.026)*vec2(32.,51.);
+    float warmth=max(1.-smoothstep(.48,1.1,length(heel)),smoothstep(.614,.639,x));
+    c*=1.-vec3(.0,.087,.092)*warmth*w;
+    float a=abs(length(vec2(x-.5780,(z-.0380)*1.02))-.0380), b=abs(x-(.604+.30*(z+.008)-6.*(z-.006)*(z-.006))), e=abs(x-(.622+.15*z+9.*(z+.008)*(z+.008))); float s=min(max(a-.00028,max(.5650-x,x-.6120)),min(max(b-.00026,max(-.0180-z,z-.0230)),max(e-.00026,max(-.0320-z,z-.0080)))); c=mix(c,ink,on(s,px)*w*.43); }
   return c; }
 vec3 nail_(vec3 s,vec2 uv,float px){ float a=uv.x, b=abs(uv.y*2.-1.); vec3 c=mix(s*vec3(1.02,.84,.83),vec3(1.,.86,.86),.55); c=mix(c,vec3(1.,.95,.94),smoothstep(.16,.10,a)*.0+smoothstep(.84,.90,a)*.75); c=mix(c,vec3(1.),smoothstep(.10,.05,abs(uv.y-.34))*smoothstep(.14,.24,a)*smoothstep(.80,.66,a)*.75); c=mix(c,s*vec3(.84,.58,.56),max(smoothstep(.86,.95,b),smoothstep(.05,.015,a))*.85); return c; }
 `;
