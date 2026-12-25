@@ -34,6 +34,7 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
     const [head,arm]=x.c;
     let low=1, travel=0, released=false;
     let left=Infinity, right=-Infinity, turns=0, last=0;
+    let front=-Infinity, back=Infinity, lag=0;
     const j=side===1?14:7;
     for(let frame=0;frame<110;frame++) {
       m.t=frame/30;
@@ -50,6 +51,13 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
           .sub(head.wp[5]).applyQuaternion(head.wq[5].clone().invert())
           .divideScalar(head.scale*head.headFit).add(head.bind[5]);
         assert(Math.abs(palm.y-head.crown)<.012 && Math.abs(palm.x)<.075 && Math.abs(palm.z)<.04);
+        // Compression must follow the solved hand on either side, not a fixed
+        // spot on the head. The fringe should trail each change of direction.
+        const patch=head.u.uPalm.value;
+        assert(Math.hypot(palm.x-patch.x,palm.y-patch.y,palm.z-patch.z)<1e-6);
+        front=Math.max(front,palm.z);
+        back=Math.min(back,palm.z);
+        if (v.x*head.u.uTousle.value.z<0) lag++;
         left=Math.min(left,palm.x);
         right=Math.max(right,palm.x);
         if (Math.abs(v.x)>.012 && Math.sign(v.x)!==last) {
@@ -61,7 +69,9 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
       if(m.t>3.4) released=v.z===0 && Math.hypot(v.x,v.y)<.001;
     }
     assert(turns>=9 && right-left>.084, [scorer,partner,side,turns,right-left]);
+    assert(front-back>.022 && lag>6, [scorer,partner,side,front-back,lag]);
     assert(head.u.uTousle.value.x>.9);
+    assert(Math.abs(head.u.uTousle.value.z)<.001);
     assert(low>.95 && travel>.018 && released, [scorer,partner,side]);
     if (side<0) continue;
     const a=pair[0];

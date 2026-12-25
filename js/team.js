@@ -18,24 +18,36 @@ const onShoulder = (an, sd, c, sh, lift = 0) => { const s = c.scale, a = c.wp[sh
 const onBack = (an, sd, c) => { const s = c.scale, q = c.wq[2], at = V(0, .02, -.155).applyQuaternion(q).multiplyScalar(s).add(c.wp[2]), F = flat(mine(an, sd), at); at.addScaledVector(F, -.06 * s); return spot(at, F, V(0, 0, 1).applyQuaternion(q), out(an, sd, -1.1, -.35), .16); };
 // Contact is measured in the recipient's head space. Let the elbow keep the
 // bend of the incoming pose, then resolve the wrist once both heads are current.
-// Five full rubs, accelerating through the middle and braking at both
-// ends. Absolute time keeps the palm and the crown in phase at any fps.
+// Pairs of strokes: a firm push, a shorter return, then one last rake.
+// Sample at the same absolute times for the wrist, the roots and the tips.
+const passes = [[.57,.85],[.76,-1],[.91,.71],[1.04,-.78],[1.20,1],
+  [1.40,-.95],[1.54,.62],[1.67,-.74],[1.81,.83],[1.98,-.90],[2.16,.96]];
 function rub(u) {
-  const t=clamp((u-.60)/1.56,0,1);
-  return Math.cos(TAU*(5*t-.10*Math.sin(TAU*t)));
+  for (let i=1; i<passes.length; ++i) {
+    const [end,b]=passes[i];
+    if (u<=end) {
+      const [start,a]=passes[i-1];
+      return a+(b-a)*ss(start,end,u);
+    }
+  }
+  return passes[passes.length-1][1];
 }
 function stroke(an, { c, side, u, sd }) {
-  const press = ss(.50, .70, u) * (1 - ss(2.13, 2.34, u));
+  const press = ss(.48,.61,u)*(1-ss(2.16,2.35,u));
   const sweep = rub(u);
-  const edge = 1 - ss(.36, .62, u) + ss(2.24, 2.58, u);
-  const q = c.wq[5], x = .025 + .047 * sweep + .026 * edge;
-  // Keep fingertips above the fringe while the teammate finishes her step.
-  const F = V(-side, .052 + .095 * sweep + .30 * edge, .09).normalize().applyQuaternion(q);
-  const at = V(side * x, c.crown - c.bind[5].y + .014 - .013 * press, .004 + .007 * S1(u, 1.20))
-    .multiplyScalar(c.scale * c.headFit).applyQuaternion(q).add(c.wp[5])
-    .addScaledVector(F, -.065 * an.c.scale);
-  at.y += .054 * edge;
-  return spot(at, F, V(0, -1, 0).applyQuaternion(q), out(an, sd, -.55), .13);
+  const edge = 1-ss(.34,.56,u)+ss(2.20,2.54,u);
+  const q = c.wq[5], x = .020+.049*sweep+.026*edge;
+  // Roll around the crown. The fingertips comb a slightly different
+  // track on the return, with the thumb on the other side of the part.
+  const roll=.166+.295*sweep+.13*edge;
+  const rake=.24+.095*S1(u,1.25)+.058*rub(u-.071);
+  const F=V(-side,roll,rake).normalize().applyQuaternion(q);
+  const z=.007+.011*S1(u,1.25,-.24)+.009*rub(u-.084);
+  const y=c.crown-c.bind[5].y+.016-(.008+1.84*x*x)*press;
+  const at=V(side*x,y,z).multiplyScalar(c.scale*c.headFit).applyQuaternion(q).add(c.wp[5])
+    .addScaledVector(F,-.065*an.c.scale);
+  at.y+=.054*edge;
+  return spot(at,F,V(0,-1,-.065).applyQuaternion(q),out(an,sd,-.55),'rake');
 }
 
 export function finishPat(an, pat) {
@@ -48,22 +60,24 @@ export function finishPat(an, pat) {
     an.c.upload();
     pat.touch = 1 - ss(.005, .025, H.at.distanceTo(an.c.wp[j+2]));
   }
-  const t = Math.max(0, u - 2.16);
-  const decay = Math.exp(-5*t);
-  const comb = side * rub(u-.017) * decay;
-  const ends = side * rub(u-.055) * decay;
-  if (u <= 2.16) an.lastPatTouch = pat.touch || 0;
-  // Each pass leaves more hair out of place. After release the short
-  // strands rebound faster than the persistent parting in the fringe.
-  const amount=(an.lastPatTouch || 0) * (.44*ss(.56,.94,u)+.32*ss(1,1.47,u)+.24*ss(1.55,2,u))
-    * (1-ss(3.52,4.38,u));
-  c.u.uTousle.value.set(amount, side, ends,
-    t>0 ? Math.sin(15*t)*Math.exp(-3*t) : .32*S1(u,2.4)*(1-ss(2.03,2.16,u)));
-  if (u > 4.38) return;
-  const drag = ss(.50,.65,u) * (an.lastPatTouch || 0);
-  const pressure = (pat.touch || 0) * ss(.50,.64,u) * (1-ss(2.18,2.47,u));
-  c.u.uRuffle.value.set( .028 * comb * drag,
-    .006 * S1(u, 1.20) * drag * decay, pressure, c.crown);
+  if (u<=2.16) an.lastPatTouch=pat.touch || 0;
+  if (u>4.38 || !an.lastPatTouch) return;
+  const t=Math.max(0,u-2.16);
+  const release=ss(2.16,2.35,u);
+  const drag=ss(.49,.64,u)*an.lastPatTouch;
+  const pressure=(pat.touch || 0)*ss(.47,.59,u)*(1-release);
+  // Measure contact after IK, in the same space as the hair guides.
+  const palm=V(sd*.065*an.c.scale,0,0).applyQuaternion(an.c.wq[j+2]).add(an.c.wp[j+2])
+    .sub(c.wp[5]).applyQuaternion(c.wq[5].clone().invert())
+    .divideScalar(c.scale*c.headFit).add(c.bind[5]);
+  c.u.uPalm.value.set(palm.x,palm.y,palm.z,.166+.295*rub(u));
+  const comb=side*rub(u-.013)*Math.exp(-9*t);
+  const ends=side*rub(u-.084)*Math.exp(-7*t);
+  const loose=(.46*ss(.54,.88,u)+.31*ss(.95,1.44,u)+.23*ss(1.48,2.13,u))
+    * (1-ss(3.55,4.38,u))*an.lastPatTouch;
+  const spring=release*Math.cos(16*(t-.16))*Math.exp(-5*Math.max(0,t-.16));
+  c.u.uTousle.value.set(loose,side,ends,spring);
+  c.u.uRuffle.value.set(.026*comb*drag,.43*palm.z*drag*(1-release),pressure,c.crown);
 }
 // a palm against another palm at a place in the air; dir: from me to her
 const palm = (at, dir, an, sd) => spot(V().copy(at).addScaledVector(dir, -.040).add(V(0, -.095, 0)), V(0, 1, 0).addScaledVector(dir, .10), V().copy(dir), out(an, sd, -.7), .06);
@@ -114,8 +128,9 @@ export const SCENES = {
       e: [[0,'oh'], [.48,'shy'], [1.13,'laugh'], [2.44,'warm']],
       f: (u,P) => {
         const w = ss(.41,.64,u) * (1-ss(2.17,2.49,u));
-        P.tilt = (P.tilt || 0) + x.m * w * (2.5 + 1.3*rub(u-.062));
-        P.nod += w * (5 + 1.5*S1(u,1.3));
+        P.tilt = (P.tilt || 0) + x.m*w*(2.5-3.7*rub(u-.067));
+        P.turn = (P.turn || 0)+x.m*w*(3.2*rub(u-.086)-4);
+        P.nod += w * (6+2.8*S1(u,1.25,-.18));
         P.drop += w * (.019 + .005*S1(u,1.9));
       }
     }) : x.slot[i] === 1 ? ({
@@ -127,8 +142,8 @@ export const SCENES = {
         put(P,-sd,A.hip,A.hip,1);
         P.pitch = 7;
         const lean = ss(0,.33,u) * (1-ss(2.40,2.86,u));
-        P.ahead = .069 * lean;
-        P.shift = sd * .051 * lean;
+        P.ahead = .092 * lean;
+        P.shift = sd * .063 * lean;
       }
     })
       : x.slot[i] === 2 ? ({ e: [[0, 'laugh'], [1.7, 'haha']], f: (u, P, an) => { const c = x.c[0], sd = near(an, c); put(P, sd, A.pump, onShoulder(an, sd, c, -x.m, .03 * Math.abs(S1(u, 1.7))), ss(.05, .4, u)); put(P, -sd, A.hang, A.pump, ss(.3, .6, u)); } }) : ({ e: faces(i, [0, 'haha', 'laugh', 'star'], [1.8, 'laugh', 'warm', 'grin']), f: (u, P) => { P.mixa = P.mixb = [A.clapo, A.clapf, Math.pow(Math.abs(Math.cos(u * Math.PI * 2.2 + i)), 6)]; } }) },

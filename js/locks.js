@@ -32,6 +32,7 @@ export function grow(file) {
     if (o.cap) for (let k = 1; k < m - 1; k++) o.to.push(b0, b0 + k + 1, b0 + k); if (rows[n - 1].w > .0009) for (let k = 1; k < m - 1; k++) o.to.push(b0 + (n - 1) * m, b0 + (n - 1) * m + k, b0 + (n - 1) * m + k + 1);
   };
   const G_ = Array.from({ length: GROUPS }, () => ({ w: 0, L: 0, r: [0, 0, 0], t: [0, 0, 0] }));
+  const splits = [];
   for (let g = 0; g < h.ng; g++) {
     const K = [], U = [], W_ = [], H_ = []; for (let i = 0; i < NG; i++) { const k = (g * NG + i) * 4, w = gq[k + 3] / 65535 * .08; K.push([h.lo[0] + gq[k] * h.s, h.lo[1] + gq[k + 1] * h.s, h.lo[2] + gq[k + 2] * h.s]); U.push([go[k], go[k + 1], go[k + 2]]); W_.push(w); H_.push(w * Math.max(0, go[k + 3]) / 60); }
     const [shade, jit, st, part, ch, va, vb, kids, sway, dye] = gp.subarray(g * 12, g * 12 + 12); let L = 0, wm = 0; const cum = [0]; for (let i = 1; i < NG; i++) { L += Math.hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1], K[i][2] - K[i - 1][2]); cum.push(L); wm = Math.max(wm, W_[i]); }
@@ -41,35 +42,36 @@ export function grow(file) {
     if (sw > .05) { const q = G_[gi], k = wm * L; q.w += k; q.L += L * k; for (let c = 0; c < 3; c++) { q.r[c] += K[0][c] * k; q.t[c] += tp[c] * k; } }
     const main = (nr, sec, to) => { const rows = []; for (let i = 0; i <= nr; i++) { const t = i / nr, q = at(t); rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t), m: bend(q.a) }); } sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp }); };
     main(cl(Math.round(L / .0165), L < .045 ? 3 : 6, 22), wm > .010 ? BROAD : FINE, HI); main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
+    // Pick a few shorter wisps from the actual guides at the crown.
+    // Their part, direction and colour follow this haircut, including short cuts.
+    if (hair && ch<0 && L>.074 && wm>.005) {
+      const start=K.findIndex(([x,y,z])=>y>1.732 && Math.hypot(x,z)<.092);
+      if (start>=0 && start<6) {
+        const a=start/16, b=Math.min(1,a+(.080+.018*jit)/L);
+        const mid=at((a+b)*.5).p;
+        if (mid[1]>1.716 && mid[2]>-.078)
+          splits.push({at,a,b,jit,mid,shade,wm});
+      }
+    }
     for (let j = 0; j < kids; j++) { // finer locks that leave the edge of the big one
       const sd = kids === 1 ? (R() < .5 ? -1 : 1) : j % 2 ? 1 : -1, c0 = sd * (.35 + .45 * R()), cw = wm * (.16 + .20 * R()), t0 = .22 + .30 * R(), t1 = .84 + .26 * R(), out = sd * wm * (.25 + .70 * R()), up = .0012 + .0035 * R(), nr = cl(Math.round(L * (t1 - t0) / .02), 5, 12), rows = [], ji = cl(jit * .5 + R() * .5, 0, 1); for (let i = 0; i <= nr - (cw < .0022 ? 1 : 0); i++) { const u = i / nr, t = mix(t0, t1, u), q = at(t), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < .4 ? .15 + .85 * sm(0, .4, u) : Math.pow(1 - Math.pow((u - .4) / .6, 1.4), .85)), lift = q.h * .55 + up * sm(0, .4, u); rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, .0007), h: Math.max(w, .0007) * .5, v: mix(va, vb, Math.min(1, t)), m: bend(q.a) * (1 + .25 * R()) }); } sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
     }
   }
-  // Short crown locks fold under the outer layer at rest. A negative
-  // group marks them separately from the twelve passive swing groups.
-  // Sweep broad curves and satellite tips together, on both detail levels.
-  const crown = [
-    [-.024,-.036,-.072,.034,.014], [.008,-.009,-.068,.069,.017],
-    [-.037,.020,.058,.042,.018], [.028,.012,.067,.048,.017],
-    [.056,-.026,.061,.016,.011], [.024,.055,-.051,.033,.015],
-    [-.051,.038,-.057,.018,.012], [-.006,-.043,.058,.054,.010],
-    [-.058,-.010,.020,.039,.012], [.044,.044,-.023,.026,.017]
-  ];
-  for (const [index,[x,z,dx,lift,width]] of crown.entries()) {
-    for (let fine=0; fine<2; fine++) {
-      const rows=[], phase=index*2.4+h.seed*.83;
-      for (let i=0;i<=8;i++) {
-        const u=i/8, arch=Math.sin(u*Math.PI);
-        const px=x+dx*(u*u+.11*arch)+fine*.012*arch+.013*Math.cos(phase)*u;
-        const py=1.657+.046*u+lift*(.72*arch+.72*u)-fine*.014*u+.006*Math.sin(phase)*u;
-        const pz=z+.017*u*Math.sin(phase)+fine*.007;
-        const w=width*(.46+.55*arch)*(1-u**3)*(fine?.34:1)+.00015;
-        rows.push({p:[px,py,pz],o:[0,.55,1],w,h:w*.43,v:u,m:0});
-      }
-      const start=HI.length;
-      sweep(fine?FINE:BROAD,rows,{shade:.25,part:7,jit:(.23+index*.31)%1,st:1,ch:-1,to:HI,cap:true,grp:-1});
-      if (!fine) for (let j=start;j<HI.length;j++) LO.push(HI[j]);
+  // A lifted wisp comes out of the middle of its parent, not the scalp.
+  // Use the same path and random seed at both detail levels.
+  const selected=[];
+  for (const {at,a,b,jit,mid,shade,wm} of splits.sort((x,y)=>y.mid[1]-x.mid[1])) {
+    if (selected.some(p=>Math.hypot(p[0]-mid[0],p[2]-mid[2])<.037)) continue;
+    selected.push(mid);
+    const rows=[], start=HI.length;
+    for (let i=0;i<=8;++i) {
+      const u=i/8, q=at(mix(a,b,u));
+      const w=Math.min(.007,wm*.58)*(.68+.35*Math.sin(u*Math.PI))*(1-u*u)+.0001;
+      rows.push({p:q.p,o:q.o,w,h:w*.48,v:u,m:0});
     }
+    sweep(FINE,rows,{shade,part:7,jit,st:1,ch:-1,to:HI,cap:true,grp:-1});
+    for (let j=start;j<HI.length;j++) LO.push(HI[j]);
+    if (selected.length>=11) break;
   }
   // hair under other hair is darker: how far a point lies below the outermost hair in its direction
   const nv = count(), NA = 64, NE = 32, M = new Float32Array(NA * NE), cx = 0, cy = 1.628, cz = -.010, bin = i => { const x = P[i * 3] - cx, y = P[i * 3 + 1] - cy, z = P[i * 3 + 2] - cz, r = Math.hypot(x, y, z) || 1e-6; return [(Math.atan2(x, z) / Math.PI * .5 + .5) * NA, (Math.asin(cl(y / r, -1, 1)) / Math.PI + .5) * NE, r]; };

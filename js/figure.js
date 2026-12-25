@@ -36,62 +36,62 @@ float el_(vec3 q){ return length(q/vec3(.108,q.y>0.?.1195:.145,q.z>0.?.1245:.125
 vec3 swayTuft(vec3 p){ if(aN.w<1.) return p; float a_=(mod(aT.w+.5,64.)-.5)*.2; int i=int(a_+.001); vec3 c=p-vec3(0.,1.628,-.010), q=c+mix(uSw[i%12],uSw[(i+1)%12],a_-float(i))*(aN.w/63.5); float a=el_(c), b=el_(q); if(b<a) q*=a/max(b,1e-5); return q+vec3(0.,1.628,-.010); }
 uniform vec4 uRuffle;
 uniform vec4 uTousle;
-// aX.y is constant along each guide, including its cross sections. Part
-// the fringe by guide, never by vertex, so tips separate without tearing.
-vec3 tousle(vec3 p,vec3 raw) {
-  if (uTousle.x<=0. || aX.x!=7. || aX.w==6. || aJ.x!=5.) return p;
+uniform vec4 uPalm;
+// Head-space combing. Roots stay attached. Neighbouring guides part as
+// groups, with different bends at their tips. Never move pins or the cap.
+vec3 tuft(vec3 raw) {
+  bool split=aT.w<0.;
+  if (split && uTousle.x<=0.) return vec3(0.,1.63,0.);
+  vec3 p=swayTuft(raw);
+  if (uRuffle.w<=0. || aX.x!=7. || aX.w==6. || aJ.x!=5.) return p;
+  float side=uTousle.y, lag=uTousle.z, spring=uTousle.w, loose=uTousle.x;
   float pick=fract(aX.y*.618034);
   float wave=sin(6.283185*pick);
-  float front=smoothstep(.036,.108,raw.z);
-  float flank=smoothstep(.048,.108,abs(raw.x));
-  float tip=smoothstep(.10,.88,max(aN.w/127.,uv.y));
-  float loose=smoothstep(.40,.88,pick);
-  float fly=tip*tip*(.22+.78*loose);
-  float spring=uTousle.w*(.62+.38*wave);
-  float side=sign(raw.x);
-  float swipe=uTousle.y+.50*uTousle.z;
-  vec3 d=vec3(0.);
-  // Swept bangs and turned-out ends. The head cap, glasses and ties stay put.
-  // Carry the part across the forehead. Ends lag behind the roots on
-  // reversals; a few shorter locks fold back against the final sweep.
-  float bang=front*tip*(1.-.6*flank);
-  float drag=mix(uRuffle.x*.62,uTousle.z*(.017+.010*loose),tip)-.004*spring;
-  d.x=bang*(drag+.025*uTousle.y+.023*wave);
-  d.y=bang*(.016*wave+.013*loose+.007*spring-.004);
-  d.z=bang*(.012+.016*loose+.24*abs(drag));
-  d.x+=side*flank*fly*(.021+.008*spring+.008*side*swipe);
-  d.y+=fly*(.018+.010*spring+.006*wave)+front*tip*.006;
-  d.z+=flank*fly*.015*wave;
-  // Let a few short locks stand proud after the palm lifts.
-  float crest=smoothstep(1.652,1.734,raw.y)*smoothstep(.59,.92,pick);
-  d+=crest*vec3(.009*swipe+.007*wave,.012+.006*spring,.011*wave);
-  return p+d*uTousle.x;
-}
-vec3 tuft(vec3 raw) {
-  if (aT.w<0.) {
-    // Let successive strokes rake the tips in opposite directions. The
-    // roots never leave the scalp, and the palm still flattens the centre.
-    if (uTousle.x<=0.) return vec3(0.,1.63,0.);
-    vec3 p=raw;
-    float spring=uTousle.w*(.6+.4*sin(aX.y));
-    float loose=smoothstep(.0,.82,uTousle.x);
-    p.y+=loose*(uRuffle.w-1.700+uv.y*.014*spring)-.045*(1.-loose);
-    p.x+=loose*uv.y*uv.y*(.023*uTousle.y+.034*uTousle.z+.011*spring);
-    p.z+=loose*uv.y*.009*cos(aX.y);
-    float beside=smoothstep(.039,.091,abs(p.x-1.4*uRuffle.x));
-    p.y-=uRuffle.z*max(0.,p.y-uRuffle.w+.014)*(1.-.42*beside)*(1.-smoothstep(.052,.098,abs(p.z)));
-    return p;
+  float guide=split ? uv.y*.38 : uv.y;
+  float tip=smoothstep(.06,.96,max(aN.w/127.,guide));
+  float crown=smoothstep(uRuffle.w-.127,uRuffle.w-.014,raw.y);
+  float front=smoothstep(.042,.112,raw.z);
+  float edge=smoothstep(.057,.113,abs(raw.x));
+  float section=sin(52.*raw.x+29.*raw.z+1.3*side);
+  float arch=smoothstep(.02,.43,tip)*(1.-.4*tip);
+  float fly=smoothstep(.24,.94,pick);
+  float grip=crown*smoothstep(.0,.17,guide+.24*tip);
+  // Roots are dragged with the palm, ends continue through each reversal.
+  p.xz+=grip*(.75+.21*wave)*uRuffle.xy;
+  float bang=front*tip*(1.-.48*edge);
+  p.x+=loose*bang*(.014*side+.016*section+.012*wave+.024*lag);
+  p.y+=loose*bang*(.010*section+.009*wave+.001+.008*spring);
+  p.z+=loose*bang*(.014+.010*fly+.008*spring);
+  // Lift sections of the existing hair, pulling the sides outward too.
+  float lift=loose*(.44*arch+.79*grip)*(.35+.65*fly);
+  float volume=lift*(.026+.014*section+.019*wave+.012*spring);
+  p.y+=volume*crown;
+  p.x+=lift*crown*(.018*section+.025*wave+.012*side+.014*lag);
+  p.xz+=vec2(raw.x,raw.z)*volume*4.8;
+  p.x+=loose*edge*tip*sign(raw.x)*(.010+.021*fly+.009*spring);
+  p.y+=loose*edge*tip*(.009+.015*wave+.009*spring);
+  if (split) {
+    float s=uv.y, liftOff=smoothstep(.02,.85,loose);
+    float bend=sin(2.48*s)*s;
+    float free=liftOff*(1.-.79*uRuffle.z);
+    p.y+=free*((.015+.023*pick+.010*spring)*bend-.008*s*s)-.026*(1.-free);
+    p.x+=free*s*s*(.021*wave+.012*lag+.015*side);
+    p.z+=free*.014*bend*cos(6.28*pick);
   }
-  vec3 p = swayTuft(raw);
-  if (uRuffle.w > 0.) {
-    p = tousle(p,raw);
-    float top = smoothstep(1.595,1.718,raw.y);
-    float lock = sin(72.*raw.x+41.*raw.z);
-    p.xz += top * (1.+.37*lock) * uRuffle.xy;
-    p.y += top * lock * length(uRuffle.xy) * .29;
-    float zone = 1.-smoothstep(.05,.113,abs(p.z));
-    p.y -= zone * uRuffle.z * max(0.,p.y-uRuffle.w+.013);
-  }
+  // Compress only under the moving contact patch. Outside the fingers
+  // the bunched hair is free to rise, including during the return pass.
+  vec2 d=p.xz-uPalm.xz;
+  float along=-d.x*side;
+  float across=d.y-.24*along;
+  float mask=(1.-smoothstep(.049,.079,abs(across)))*
+             (1.-smoothstep(.070,.109,abs(along-.019)));
+  float finger=max(0.,along-.010);
+  float ceiling=uPalm.y-.013+along*uPalm.w-.065*across-4.6*finger*finger;
+  // The thumb rests lower, in front of the rest of the hand.
+  float thumb=1.-smoothstep(.016,.044,length(d-vec2(.017*side,.061)));
+  ceiling-=.026*thumb;
+  mask=max(mask,thumb);
+  p.y-=mask*uRuffle.z*max(0.,p.y-ceiling);
   return p;
 }
 
@@ -882,7 +882,7 @@ export class Character {
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.tug = new THREE.Vector2();
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = { uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
