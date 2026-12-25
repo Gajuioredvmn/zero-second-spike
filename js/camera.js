@@ -170,7 +170,96 @@ export class Director {
     if (this.cutNow) { this.q.copy(qA); this.cutNow = false; } else { const an = this.q.angleTo(qA), mx = turn * Math.max(dt, 1e-4); if (an > mx) this.q.slerp(qA, mx / an); else this.q.copy(qA); } c.quaternion.copy(this.q);
     { const Z = this.zo || 0, on = LIVE.has(this.name) && m.beat && !m.beat.done; v1.copy(this.wl).sub(c.position).applyQuaternion(qB.copy(this.q).invert()); let need = 0; if (on && v1.z < -.5) { const x = Math.abs(v1.x / v1.z) / c.aspect / .82, y = Math.abs(v1.y / v1.z) / .86; need = clamp(Math.atan(Math.max(x, y)) * 114.6 - c.fov, 0, 30); } this.zo = need > Z ? Z + Math.min((need - Z) * (1 - Math.exp(-dt * 13)), 130 * dt) : need + (Z - need) * Math.exp(-4.5 * dt); if (this.zo > .05) c.fov = clamp(c.fov + this.zo, 12, 104); } // whoever has lost sight of the ball opens the lens until it is found
     this.attackFrame(dt,tall,displayBall);
+    this.readNet(dt,tall,displayBall || b);
+    if (this.rise && m.hit===this.rise.hit) this.rise.lens=c.fov;
     c.updateProjectionMatrix(); c.updateMatrixWorld();
+  }
+  // Use the incoming set as the establishing shot. Stay on the defender's
+  // side of the tape and only get close once the blocking decision is made.
+  readNet(dt,tall,ball) {
+    const {m,cam,name}=this, h=m.hit, beat=m.beat;
+    if (m.human!==0 || this.free || (this.only && this.only!=='square') || !LIVE.has(name) || m.over || m.state==='point') {
+      this.duel=null;
+      return;
+    }
+    const active=beat && !beat.done;
+    const incoming=h?.p.team===1 && h.opt!=='SV' && h.opt!=='D';
+    if (incoming && (name==='theirs' || name==='square')) {
+      if (this.duel?.hit!==h) this.duel={hit:h,side:h.pc.x>0?-1:1,weight:0};
+      const shot=this.duel;
+      const jumping=m.blk?.list?.some(p=>p.team===0 && p.air && p.act.k==='blk');
+      const close=jumping && !active;
+      const build=ss(-.83,-.26,m.t-h.th);
+      const goal=close ? 1 : name==='square' ? .22 : .38;
+      shot.weight+=(build*goal-shot.weight)*(1-Math.exp(-dt*(close?12:6)));
+    }
+    const shot=this.duel;
+    if (shot) {
+      const released=!incoming && m.attackInfo?.p===shot.hit.p &&
+        m.attackInfo.t>=shot.hit.th-.13 && !m.attackInfo.soft;
+      if (incoming ? shot.hit!==h || !['theirs','square'].includes(name) :
+          !released || (active && beat.kind!=='recv') || !['stuff','theirs','square','dig','digLow'].includes(name)) {
+        this.duel=null;
+      } else {
+        const C=shot.hit.pc, side=shot.side;
+        const age=released ? Math.max(0,m.t-m.attackInfo.t) : 0;
+        const fade=ss(0,name==='stuff' ? .31 : .15,age);
+        const w=shot.weight*(1-fade);
+        const hero=v1.set(C.x+side*1.38,1.10,C.z+4.82);
+        const aim=v2.set(C.x,Math.max(1.78,C.y-.64),C.z+.38);
+        if (released) aim.lerp(ball,.58*fade);
+        const target=v3_.set(0,0,-cam.position.distanceTo(aim)).applyQuaternion(cam.quaternion)
+          .add(cam.position).lerp(aim,w);
+        cam.position.lerp(hero,w);
+        m4.lookAt(cam.position,target,UP);
+        cam.quaternion.slerp(qA.setFromRotationMatrix(m4),Math.min(1,3*w));
+        cam.rotateZ(-side*.039*w);
+        cam.fov=lerp(cam.fov,lerp(42,56,tall),w);
+        if (fade>=1) this.duel=null;
+      }
+    }
+    // Only the displayed ball and current, already public contact matter.
+    // Never reveal an opponent's intended target ahead of the play.
+    let mark=null;
+    if (active) {
+      if (beat.kind==='block' || beat.kind==='gamble') mark=h?.pc;
+      else if (beat.kind==='recv') mark=beat.who?.act.p;
+      else if (beat.kind==='set') mark=m.setPlan?.tgt;
+      else if (beat.kind==='jump') mark=v1.set(beat.who.x,1.22,beat.who.z);
+    }
+    if (incoming || this.duel || mark || name==='dig' || name==='digLow') {
+      this.fitRally(ball,mark || (incoming ? h.pc : null));
+    }
+  }
+
+  // In a portrait frame a cross-court set can leave one edge while the
+  // timing ring enters at the other. Pan by the smallest necessary angle,
+  // widening only if the ball and marker cannot fit at once.
+  fitRally(ball,mark) {
+    const cam=this.cam;
+    for (let axis=0;axis<2;axis++) {
+      const inv=qB.copy(cam.quaternion).invert();
+      const b=v2.copy(ball).sub(cam.position).applyQuaternion(inv);
+      if (b.z>=-.15) return;
+      const r=mark ? v3_.copy(mark).sub(cam.position).applyQuaternion(inv) : null;
+      const dual=r && r.z<-.15;
+      const scale=axis ? 1 : cam.aspect;
+      const t=Math.tan(cam.fov*Math.PI/360)*scale;
+      const a=Math.atan2(axis?b.y:b.x,-b.z);
+      const y=dual ? Math.atan2(axis?r.y:r.x,-r.z) : a;
+      const ma=axis ? (a>0?.54:.62) : .79;
+      const mr=dual ? (axis ? (y>0?.39:.43) : .55) : ma;
+      const l=Math.atan(ma*t), k=Math.atan(mr*t);
+      const lo=Math.max(a-l,y-k), hi=Math.min(a+l,y+k);
+      let delta=clamp(0,lo,hi);
+      if (lo>hi) {
+        delta=lerp(a,y,l/(l+k));
+        const need=Math.max(Math.tan(Math.abs(a-delta))/ma,Math.tan(Math.abs(y-delta))/mr);
+        cam.fov=Math.max(cam.fov,Math.min(104,Math.atan(need/scale)*360/Math.PI));
+      }
+      if (axis) cam.rotateX(delta);
+      else cam.rotateY(-delta);
+    }
   }
   // The input camera keeps running underneath. Follow a committed approach
   // from the hitting side, and leave the timing target inside the safe frame.
@@ -181,10 +270,10 @@ export class Director {
       this.rise=this.chase=null;
       return;
     }
-    if (h && h.p.team===0 && h.opt!=='SV' && h.opt!=='D' && !h.tip && h.th-m.t<.48) {
+    if (h && h.p.team===0 && h.opt!=='SV' && h.opt!=='D' && !h.tip && h.th-m.t<.68) {
       if (this.rise?.hit!==h) {
         const p=h.p, fast=h.opt==='Q', heavy=p.key==='ace';
-        this.rise={hit:h,p,fast,heavy,age:0,side:p.x>1.4?-1:1};
+        this.rise={hit:h,p,fast,heavy,age:0,side:p.d?.lefty?-1:1};
       }
     }
     const shot=this.rise;
@@ -209,20 +298,30 @@ export class Director {
         const cue=SIGNATURE[p.key];
         const rake=cue?.rake ?? .68;
         const tempo=(cue?.beat ?? .045)-.045;
-        const lift=ss(fast?-.21:-.34,-.07,m.t-hit.th);
-        const snap=ss(fast?-.115:-.16,-.008,m.t-hit.th);
+        const lift=ss(fast?-.30:-.45,-.11,m.t-hit.th);
+        const snap=ss(fast?-.068:-.081,-.005,m.t-hit.th);
         // Start low, let the hitter climb out of the wide frame, then
         // accelerate past the guiding shoulder in the last part of the swing.
-        const drive=ss(0,(fast?.27:.40)+tempo*2,shot.age)*(1-ss(.033,.216,after));
-        const open=fast?.91:heavy?.95:.83;
+        const drive=ss(0,(fast?.36:.60)+tempo*2,shot.age)*(1-ss(.033,.216,after));
+        const open=fast?.88:heavy?.96:.93;
         const C=hit.pc;
         const at=v1.set(lerp(p.x,C.x,.34),lerp(p.y+1.26,C.y,.23+.17*snap),lerp(p.z,C.z,.36));
         if (h===hit) at.x+=.41*(m.ball.x-C.x);
         const arc=rake-.68;
         const chase=ss(.022,.148,after);
         if (following) at.lerp(ball,.83*chase);
-        const eye=v2.set(p.x+side*(1.57+(.50+.60*arc)*lift+.36*snap),
-          .46+p.y*.29+.44*snap-8*tempo,p.z+3.02-.26*lift-(.82-.24*arc)*snap-.38*chase);
+        const eye=v2.set(p.x+side*(2.46+(1.13+.48*arc)*lift-.72*snap),
+          1.11+p.y*.17+.39*snap-6*tempo,p.z+3.65-3.41*lift+(.20+.14*arc)*snap-.38*chase);
+        // On a first-tempo quick the setter still owns the base camera
+        // through set stop. Carry that framing across the handoff, rather
+        // than moving the timing ring from one side of the net to the other.
+        if (hit.zero && !following) {
+          const start=shot.start ??= {eye:cam.position.clone(),q:cam.quaternion.clone(),fov:cam.fov};
+          cam.position.copy(start.eye);
+          cam.quaternion.copy(start.q);
+          cam.fov=start.fov;
+          eye.z+=.72*lift;
+        }
         const strength=open*drive;
         // Interpolate the gaze point with the eye. Interpolating two
         // rotations instead swings the ring out to the edge mid-travel.
@@ -233,17 +332,13 @@ export class Director {
         m4.lookAt(cam.position,look,up);
         cam.quaternion.setFromRotationMatrix(m4);
         cam.rotateZ(side*(.018+.072*lift+.028*snap)*strength*rake/.68*(1-chase));
-        cam.fov=lerp(cam.fov,lerp(42,58,tall)-lift*3-snap*8+chase*9,strength);
-        // Before the quick crosses the ball, allow for the shoulder and
-        // the heels behind it. The timing marker alone is too far forward.
-        if (h===hit && fast) this.keepFlight(m.ball,this.ch.get(p)?.wp[2] || v1.set(p.x,p.y+1.22,p.z),.66);
-        // The player's aim and the live ball may separate on a bad set.
-        // Widen around both, including the whole ring, before the button.
-        if (h===hit) for (const point of [C,m.ball]) {
-          v3_.copy(point).sub(cam.position).applyQuaternion(qB.copy(cam.quaternion).invert());
-          if (v3_.z>=-.1) continue;
-          const half=Math.max(Math.abs(v3_.x)/(.77*cam.aspect),Math.abs(v3_.y)/.68);
-          cam.fov=Math.max(cam.fov,Math.min(104,114.592*Math.atan(half/-v3_.z)));
+        cam.fov=lerp(cam.fov,lerp(45,60,tall)-lift*6-snap*4+chase*9,strength);
+        // Reframe both the ball and contact through the jump-to-hit
+        // handoff. Ease the zoom in real time, even during slow motion.
+        if (h===hit) {
+          this.fitRally(ball,C);
+          if (shot.lens!=null) cam.fov=Math.max(cam.fov,shot.lens-dt*(fast?60:40));
+          this.keepFlight(ball,this.ch.get(p)?.wp[2] || v1.set(p.x,p.y+1.22,p.z),.61);
         }
         if (!following) {
           const pose=shot.contact ??= { eye: V(), q: new THREE.Quaternion() };
