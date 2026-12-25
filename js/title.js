@@ -1,7 +1,9 @@
 // The title picture is alive: a real rally is played behind the scenes, and its best moments are shown
 // one after another with the clock almost stopped and the camera gliding past.
 import * as THREE from './vendor/three.module.min.js';
-import { TEAMS } from './config.js';
+import { TEAMS, BALL_R } from './config.js';
+import { touchBall } from './ink7.js';
+import { displayBall } from './contact.js';
 import { Match } from './sim.js';
 import { Animator } from './anim.js';
 import { clearScene } from './props.js';
@@ -32,14 +34,31 @@ export class Title {
   sim(dt) { const m = this.m; m.update(dt); for (const p of m.teams[0].all) if (p.on !== false) this.an.get(p).update(m.t, dt, dt, m, m.ball); }
   frame(dt) {
     if (!this.ready) return; const m = this.m, S = this.now, d = m.t - S.t, T = 5.6; this.u += dt; const u = this.u; let k = u < .32 ? lerp(.55, .045, ss(0, .32, u)) : u < T - .75 ? .022 : lerp(.022, 1, ss(T - .75, T - .15, u)); if (d > .16 && u < T - .75) k = .010; const sdt = dt * k; this.sim(sdt);
-    for (const e of m.ev.splice(0)) if (e.p === this.star && (e.type === 'attack' || e.type === 'recv' || e.type === 'set')) { this.ballV.hit(0, 0, 1, .4); if (e.type === 'attack') { const q = m.ball.path?.v0; this.fx.ring(e.pos.x, e.pos.y, e.pos.z, 1.1, .5, '#ffffff', { n: V(q?.x || 0, q?.y || 0, q?.z || -1), jag: 1 }); this.fx.bits.sparks(e.pos.x, e.pos.y, e.pos.z, 10, .7, '#ffd23e'); } else this.fx.bits.sparks(e.pos.x, e.pos.y, e.pos.z, 7, .5, '#ffffff'); }
+    let meet;
+    for (const e of m.ev.splice(0)) if (e.p === this.star && (e.type === 'attack' || e.type === 'recv' || e.type === 'set')) { meet=e; this.ballV.hit(0, 0, 1, .4); if (e.type === 'attack') { const q = m.ball.path?.v0; this.fx.ring(e.pos.x, e.pos.y, e.pos.z, .52, .22, '#ffffff', { n: V(q?.x || 0, q?.y || 0, q?.z || -1), jag: 0 }); } }
     if (u > T) { this.next(); return; }
     const p = this.star, c = this.ch.get(p), h = c.wp[3], sd = this.sd, a = u / T, P = this.cam.position, tall = this.W < this.H, R = tall ? 1.06 : 1; let L = V(), f = 40;
     if (S.w === 'dive') { P.set(h.x + sd * (1.35 + a * .5) * R, .42 + a * .16, h.z - (1.75 - a * .25) * R); L.set(h.x, .46, h.z); f = 44; }
     else if (S.w === 'set') { P.set(h.x - (1.45 - a * .45) * R, 1.25 + a * .25, h.z + (1.75 + a * .2) * R); L.set(h.x + sd * 0, h.y + .40, h.z); f = 50; }
-    else { const y = Math.max(2.86, h.y + .30); P.set(h.x + sd * (1.10 - a * .80) * R, y + a * .16, Math.min(-.62, h.z - 1.95 * R)); L.set(h.x, h.y + .07, h.z); f = 42; }
+    else {
+      // Keep a three-quarter view through the draw. Mirror the arc for
+      // a left-handed striker and leave space for the approach of the ball.
+      const side = p.d.lefty ? -1 : 1, az = side * (-.38+.59*a);
+      const view = V(Math.sin(az),0,Math.cos(az)).applyQuaternion(c.rootQ);
+      const D = (2.67-.40*a)*R;
+      P.copy(h).addScaledVector(view,D);
+      P.y = Math.max(2.90,h.y+.27+a*.12);
+      L.set(h.x,h.y+.06,h.z);
+      if(tall) {
+        const lateral = V().crossVectors(THREE.Object3D.DEFAULT_UP,view);
+        const toward = V().copy(m.ball).sub(h).dot(lateral);
+        L.addScaledVector(lateral, clamp(toward*.44,-.40,.40)*(1-ss(-.065,0,d)));
+      }
+      f=41;
+    }
     this.cam.up.set(sd * .05, 1, 0); this.cam.fov = f * (tall ? 1.08 : 1); this.cam.lookAt(L); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.dir.unblock(dt, this.cam, p, this.arena.posts, this.cut); if (this.cut) { this.fx.cut = true; this.cut = false; }
-    const b = m.ball; this.arena.update(sdt + dt * .25); this.ballV.update(b, sdt, P.distanceTo(V(b.x, b.y, b.z))); this.fx.trail.set(S.w === 'hit' && d > 0 ? .9 : 0, 1, .10, .16); this.fx.update(dt, sdt + dt * .15, this.cam, b, m.t);
+    const b = displayBall(meet ? touchBall(m.ball,c,meet,BALL_R) : m.ball, this.ch.values());
+    this.arena.update(sdt + dt * .25); this.ballV.update(b, sdt, P.distanceTo(V(b.x, b.y, b.z))); this.fx.trail.set(S.w === 'hit' && d > 0 ? .9 : 0, 1, .10, .16); this.fx.update(dt, sdt + dt * .15, this.cam, b, m.t);
     const r = this.r; r.info.reset(); r.setRenderTarget(null); r.render(this.scene, this.cam); this.fx.drawOverlay();
   }
   dispose() { this.cam.clearViewOffset(); clearScene(this.scene); this.fx.free(); for (const c of this.body.values()) c.free(); this.ready = false; }
