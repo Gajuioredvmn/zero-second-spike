@@ -535,7 +535,7 @@ export async function loadModel(style,wear='body') {
   const name=wear+'|'+style;
   const geo=fused[name] || fuse(name,kit?[personalKit(kit,style),handsOnly(body),hair]:hair?[body,hair]:[body]);
   return {...geo,vol:hair?volume(hair):null,tufts:hair?hair.sway:null,F,ink,hs,
-    h:{court:!!kit,fit:kit?{...body.fit,head:.764,neck:.013,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
+    h:{court:!!kit,fit:kit?{...body.fit,head:.805,neck:-.005,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
 }
 
 // points of an arm that must stay outside of the head: bone counted from the upper arm, along it, across it, how thick she is there
@@ -929,10 +929,39 @@ export class Character {
   }
 
 
+  // Skin the shoulder girdle in the rib frame. The socket follows the
+  // clavicle and reaches forward with the arm, without winding the binding
+  // around the humerus. Only add the lift missing from the source pose.
+  shoulderSkin() {
+    const B = this.B, s = this.scale, ribs = this.wq[3];
+    const up = t1.set(0, 1, 0).applyQuaternion(ribs);
+    for (const a of [7, 14]) {
+      const joint = this.wp[a], bind = this.bind[a];
+      const delta = t2.subVectors(bind, this.bind[3]).applyQuaternion(ribs)
+        .multiplyScalar(-s).add(joint).sub(this.wp[3]);
+      const height = t3.subVectors(this.wp[a+1], joint).normalize().dot(up);
+      const lift = clampN((.025 + .031 * height) * s - delta.dot(up), -.012*s, .022*s);
+      delta.addScaledVector(up, lift);
+      const bridge = a === 7 ? 40 : 41;
+      // Taper the extra movement to zero at the elbow. Do not change
+      // the IK chain or the contact target of the wrist.
+      const span = this.bind[a+1].x - bind.x;
+      for (let row = 0; row < 3; row++) {
+        const i = a*12 + row*4, j = bridge*12 + row*4, k = 36 + row*4;
+        const dy = up.getComponent(row) * lift / span;
+        B[i] -= dy;
+        B[i+3] += dy * this.bind[a+1].x;
+        B[j] = B[k]; B[j+1] = B[k+1]; B[j+2] = B[k+2];
+        B[j+3] = B[k+3] + delta.getComponent(row);
+      }
+    }
+  }
+
   upload() {
     const B = this.B, s = this.scale; for (let i = 0; i < 8; i++) { const [a, b] = HALF[i], q = this.wq[40 + i]; q.copy(this.wq[a]).slerp(this.wq[b], .5); this.wp[40 + i].copy(this.wp[b]); this.bind[40 + i].copy(this.bind[b]); }
     for (let i = 0; i < 2; i++) { const f = i ? 15 : 8, h = f + 1; qa.copy(this.wq[f]).invert().multiply(this.wq[h]); const L = this.twl = this.twl || [0, 0]; let a = Math.atan2(qa.x, qa.w) * 2; if (a > Math.PI) a -= TAU2; else if (a < -Math.PI) a += TAU2; if (a - L[i] > Math.PI && a - TAU2 > -3.6) a -= TAU2; else if (L[i] - a > Math.PI && a + TAU2 < 3.6) a += TAU2; L[i] = a; qb.set(Math.sin(a * .25), 0, 0, Math.cos(a * .25)); this.wq[48 + i].copy(this.wq[f]).multiply(qb); if (Math.abs(a) > .9) { const e = (Math.abs(a) - .9) * Math.sign(a) * .12; qb.set(Math.sin(e), 0, 0, Math.cos(e)); (this.fk0 = this.fk0 || [Q(), Q()])[i].copy(this.wq[f]); this.wq[f].multiply(qb); this.fkB = (this.fkB || 0) | 1 << i; } this.wp[48 + i].copy(this.wp[f]); this.bind[48 + i].copy(this.bind[f]); } // the forearm turns along with the hand
     for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const radial = (i === 5 || (i >= 28 && i < 36)) ? s * this.headFit : s; const sx = radial * armScale(i, this.m.h.fit), a = (1 - yy - zz) * sx, bb = (xy - wz) * radial, c = (xz + wy) * radial, d = (xy + wz) * sx, e = (1 - xx - zz) * radial, f = (yz - wx) * radial, g = (xz - wy) * sx, h = (yz + wx) * radial, k = (1 - xx - yy) * radial; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
+    if (this.court) this.shoulderSkin();
     if (this.fkB) { for (let i = 0; i < 2; i++) if (this.fkB >> i & 1) this.wq[i ? 15 : 8].copy(this.fk0[i]); this.fkB = 0; } // only the drawing sees the turned forearm
     this.u.uFwd.value.set(0, 0, 1).applyQuaternion(this.wq[5]); this.u.uUp.value.set(0, 1, 0).applyQuaternion(this.wq[5]); this.curl();
   }

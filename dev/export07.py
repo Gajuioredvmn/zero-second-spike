@@ -14,6 +14,10 @@ colors={'Warm porcelain':20,'Midnight':21,'Indigo':22,'Vermilion':23,'Porcelain 
 verts=[];faces=[];fast=[];cnt={}
 def smooth(a,b,x):
  t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)
+# Bones 40/41 carry the translation of the shoulder socket in the rib
+# frame. Neither the cloth nor the armpit should inherit humeral twist.
+def socket(x,y):
+ return smooth(.067,.155,abs(x))*smooth(1.273,1.397,y)
 def coords(v,group):
  X,y,z=v.co;s=1 if X>=0 else -1;x=abs(X)
  W={}
@@ -63,6 +67,21 @@ def coords(v,group):
      break
    p[1]-=smooth(1.34,1.466,h)*(.016+.023*smooth(.053,.15,x))
    p[2]*=1-.12*smooth(1.33,1.44,h)*smooth(-.03,.06,p[2])
+   # Round the binding over the acromion. Both sides of the facing
+   # need the same ease and weights as the top of the armhole.
+   u=smooth(.070,.148,p[0])*smooth(1.316,1.407,p[1])
+   p[0]-=.015*u
+   p[1]+=.010*u
+   # Scoop the lower armhole toward the crease instead of leaving
+   # a straight band running all the way to the side seam.
+   arc=smooth(.104,.153,p[0])*math.exp(-((p[1]-1.282)/.041)**2)
+   p[0]-=.008*arc
+   p[1]+=.022*arc
+   p[2]+=.014*u*math.tanh((p[2]+.009)/.022)
+   w=socket(p[0],p[1])
+   if w:
+    W={b:v*(1-w) for b,v in W.items()}
+    W[40 if s>0 else 41]=w
    # Long shallow tension folds. Keep several rows between the tucked
    # waist and the hanging hem so the fabric cannot turn back on itself.
    roll=smooth(1.12,.85,z)
@@ -148,24 +167,33 @@ def loft(rows,n,point,flip=False):
     faces.append(tri);fast.append(tri)
 # Base of the neck stays within the V. Only the top follows the jaw.
 def torso(y,rx,rz,z,s,c):
- if y<1.355:j,b,q=2,3,smooth(1.23,1.37,y)
+ if abs(rx*s)>.067 and y>1.273:
+  j,b,q=3,40 if s>0 else 41,socket(rx*s,y)
+ elif y<1.355:j,b,q=2,3,smooth(1.23,1.37,y)
  elif y<1.49:j,b,q=3,4,smooth(1.399,1.49,y)
  else:j,b,q=4,5,smooth(1.49,1.559,y)
  return (rx*s,y,z+rz*c),j,b,q
 loft([(1.238,.112,.077,.001),(1.295,.139,.086,.003),
-      (1.328,.15,.088,.002),(1.361,.164,.082,-.001),
-      (1.383,.17,.077,-.006),(1.40,.16,.069,-.009),
-      (1.416,.132,.061,-.011),(1.428,.098,.056,-.012),
-      (1.439,.068,.052,-.012),(1.454,.053,.049,-.011),
-      (1.474,.048,.048,-.009),(1.496,.048,.049,-.005),
+      (1.311,.147,.088,.003),(1.326,.154,.087,.001),
+      (1.340,.163,.085,-.001),(1.351,.174,.081,-.003),
+      (1.362,.185,.075,-.005),(1.374,.192,.070,-.007),
+      (1.384,.193,.066,-.008),(1.394,.188,.063,-.009),
+      (1.405,.179,.060,-.010),(1.416,.166,.054,-.011),
+      (1.424,.149,.050,-.012),(1.429,.125,.049,-.012),
+      (1.434,.102,.048,-.012),(1.441,.080,.047,-.012),
+      (1.450,.061,.046,-.011),(1.462,.050,.045,-.010),
+      (1.478,.045,.044,-.008),(1.497,.045,.046,-.005),
       (1.522,.05,.053,-.002),(1.55,.047,.05,0),
       (1.568,.032,.035,0)],48,torso)
 for side,j in [(1,7),(-1,14)]:
  def upper(x,ry,rz,s,c):
   return (side*x,1.382+ry*s,-.009+rz*c),j,j+1,smooth(.313,.394,x)
- loft([(.11,.004,.004),(.116,.026,.026),(.132,.044,.044),
-       (.15,.051,.051),(.167,.052,.052),(.187,.049,.049),
-       (.208,.043,.045),(.231,.039,.042),(.252,.038,.041),
+ # Allow for the longitudinal arm scale in the shader. The medial
+ # end stays tucked inside the axilla throughout the overhead arc.
+ loft([(.120,.003,.003),(.122,.016,.017),(.127,.026,.028),
+       (.134,.035,.037),(.142,.041,.043),(.151,.045,.046),
+       (.160,.046,.048),(.170,.046,.048),(.181,.045,.047),
+       (.194,.044,.046),(.209,.041,.044),(.227,.039,.042),(.252,.037,.040),
        (.272,.036,.039),(.294,.034,.036),(.308,.031,.033),
        (.318,.028,.03),(.333,.024,.025),(.343,.018,.019)],28,upper,side>0)
 v=np.array([q[0] for q in verts])

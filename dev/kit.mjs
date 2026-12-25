@@ -50,7 +50,11 @@ for (const px of [1000, 110, 900]) {
         for(let j=0;j<4;j++){
           if(!aW.array[4*v+j]) continue;
           const bone=aJ.array[4*v+j];
-          if(tag>=28&&tag<=30) assert(bone<=3,'collar must follow ribs');
+          if(tag>=28&&tag<=30) {
+            const x=position.getX(v);
+            const shelf=Math.abs(x)>.066 && (bone===(x>0?40:41));
+            assert(bone<=3||shelf,'binding must follow ribs or same-side shoulder shelf');
+          }
           if(tag!==20)continue;
           if(bone===7||bone===14)arm=true;
           if(bone<=5)chest=true;
