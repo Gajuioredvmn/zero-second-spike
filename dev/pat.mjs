@@ -30,6 +30,7 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
       x.c.push(c);
       pair.push(a);
     }
+    x.L=pair.map(a=>a.p); x.sg=1;
     for(const [i,a] of pair.entries()) a.card={J:scene.J(i,x),T:scene.T,t0:0,at:i?x.c[0]:null,x};
     const [head,arm]=x.c;
     if (scorer==='quick' && side===1) {
@@ -58,6 +59,12 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
       const a=pair[1],pat=a.S.cp.pat;
       const length=arm.wp[j].distanceTo(arm.wp[j+1])+arm.wp[j+1].distanceTo(arm.wp[j+2]);
       finishPat(a,pat);
+      if (scorer==="ace" && m.t>=2.58 && m.t<=2.88) {
+        const center=(rig,sd)=>new THREE.Vector3(sd*.065*rig.scale,0,0)
+          .applyQuaternion(rig.wq[sd>0?9:16]).add(rig.wp[sd>0?9:16]);
+        const gap=center(arm,-side).distanceTo(center(head,side));
+        assert(Math.abs(gap-.026)<.004,[side,m.t,gap]);
+      }
       assert(Math.abs(arm.wp[j].distanceTo(arm.wp[j+1])+arm.wp[j+1].distanceTo(arm.wp[j+2])-length)<1e-6);
       const v=head.u.uRuffle.value;
       if(m.t>.65 && m.t<2.17) {

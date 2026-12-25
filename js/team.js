@@ -50,6 +50,97 @@ function stroke(an, { c, side, u, sd }) {
   return spot(at,F,V(0,-1,-.065).applyQuaternion(q),out(an,sd,-.55),'rake');
 }
 
+// Each scorer answers the same teammate differently. Use the same arm
+// on the court and in a mirrored celebration.
+const answers={
+  brush:['quick','elegant','i_violet','i_libero','b_wave','b_libero','c_giant'],
+  push:['ace','i_cannon','i_wall','b_wall','c_violet'],
+  tease:['libero','xia','tang','i_wave','b_spark','b_cannon'],
+  salute:['setter','i_goggle','c_goggle','c_libero'],
+  pose:['lefty','han','b_shadow','b_violet','c_queen','c_spark']
+};
+const reply=Object.fromEntries(Object.entries(answers).flatMap(([style,keys])=>keys.map(k=>[k,style])));
+function brush(x,u) {
+  const c=x.c[0], sd=-x.m, q=c.wq[5];
+  const sweep=ss(2.66,3.06,u), lift=ss(3.05,3.29,u);
+  const tip=V(sd*(.018+.083*sweep+.035*lift),1.636+.021*Math.sin(Math.PI*sweep)-.029*sweep,
+    .149-.045*sweep*sweep+.024*lift).sub(c.bind[5]).multiplyScalar(c.scale*c.headFit).applyQuaternion(q).add(c.wp[5]);
+  const F=V(-sd*(.55-.40*sweep),1,-.15).normalize().applyQuaternion(q);
+  return spot(tip.addScaledVector(F,-.143*c.scale),F,V(-sd*.34,0,-1).applyQuaternion(q),V(sd,-1,0),'flat');
+}
+// Meet palm to palm beside the temple and move together before parting.
+// Height comes from both players, so a short teammate need not overreach.
+function parry(x,u,giver) {
+  const [a,b]=x.c, dir=x.m*(x.sg||1), sign=giver?-1:1, c=giver?b:a;
+  const shove=ss(2.57,2.88,u), apart=ss(2.88,3.15,u);
+  const at=a.wp[5].clone().lerp(b.wp[5],.39+.21*shove);
+  at.z+=(x.sg||1)*(.13+.052*shove);
+  at.y=Math.min(a.wp[5].y,b.wp[5].y)+.107-.105*shove-.048*apart;
+  at.x-=sign*dir*(.013+.034*apart);
+  const F=V(-sign*dir*(.046+.19*apart),1,.05*(x.sg||1)).normalize();
+  return spot(at.addScaledVector(F,-.065*c.scale),F,V(sign*dir,0,0),V(-sign*dir,-1,0),'flat');
+}
+function solve(an,sd,H,w) {
+  if(w<=0) return;
+  const j=sd>0?7:14;
+  an.bend(j,j+1,j+2,H.at,null,w);
+  an.setHand(sd,H.F,H.N,w,H.cu);
+  an.c.upload();
+}
+function reaction(x) {
+  const key=x.L?.[0].key, style=reply[key]||'shrug';
+  const [arm,face,end]={
+    brush:[A.ear,'shy','warm'], push:[A.pump,'haha','grin'],
+    tease:[A.cheek,'tongue','wink'], salute:[A.salute,'wink','cheer'],
+    pose:[A.hip,'smirk','proud'], shrug:[A.nape,'oh','smile']
+  }[style];
+  return {
+    k:[[0,.32,{a:A.hang,b:A.hang,nod:8,drop:.085+clamp((x.c[0].scale-x.c[1].scale)*1.6,0,.20)}],
+      [2.34,.40,{nod:-3,drop:.03,a:arm}]],
+    e:[[0,'oh'],[.48,'shy'],[1.13,'laugh'],[2.34,face],[3.12,end]],
+    f:(u,P,an)=>{
+      const w=ss(.41,.64,u)*(1-ss(2.17,2.49,u)), side=x.m;
+      P.tilt=(P.tilt||0)+side*w*(2.5-3.7*rub(u-.067));
+      P.turn=(P.turn||0)+side*w*(3.2*rub(u-.086)-4);
+      P.nod+=w*(6+2.8*S1(u,1.25,-.18));
+      P.drop+=w*(.019+.005*S1(u,1.9));
+      const react=ss(2.15,2.54,u), look=react*(1-ss(3.02,3.55,u));
+      if(style==='brush') {
+        const reach=ss(2.30,2.68,u)*(1-ss(3.13,3.56,u));
+        put(P,-side,u<2.68?A.hang:A.ear,brush(x,u),reach);
+        put(P,side,A.hang,A.hip,.64*react);
+        P.tilt+=side*10*look;
+        P.nod+=12*look;
+        P.turn+=side*9*ss(3.06,3.42,u);
+      } else if(style==='push') {
+        const reach=ss(2.15,2.54,u)*(1-ss(2.99,3.38,u));
+        put(P,side,u<2.54?A.hang:A.pump,parry(x,u,false),reach);
+        put(P,-side,A.hang,A.hip,react);
+        P.turn+=side*23*look;
+        P.tilt+=side*11*look;
+        P.pitch=-6*look;
+      } else if(style==='tease') {
+        put(P,side,A.hang,A.cheek,react);
+        put(P,-side,A.hang,A.cheek,react);
+        P.tilt+=side*react*(10+5*S1(u,1.6));
+        P.drop+=.038*look;
+      } else if(style==='salute') {
+        P.turn+=side*16*look;
+        P.nod+=8*bump(u,2.69,3.05);
+        P.wave=[9*S1(u,2.5)*look,0];
+      } else if(style==='pose') {
+        P.tw=-side*14*react;
+        P.turn+=side*24*look;
+        P.nod-=8*react;
+      } else {
+        P.tilt+=side*8*react;
+        P.turn+=side*14*look;
+      }
+      x.receiver=an;
+    }
+  };
+}
+
 export function finishPat(an, pat) {
   const { c, side, u, sd } = pat, weight = ss(.13, .40, u) * (1 - ss(2.32, 2.64, u));
   const j = sd > 0 ? 7 : 14;
@@ -59,6 +150,15 @@ export function finishPat(an, pat) {
     an.setHand(sd, H.F, H.N, weight, H.cu);
     an.c.upload();
     pat.touch = 1 - ss(.005, .025, H.at.distanceTo(an.c.wp[j+2]));
+  }
+  const x=pat.x;
+  if (x?.receiver && u>2.14) {
+    if (x.answer==='push') {
+      solve(an,sd,parry(x,u,true),ss(2.25,2.54,u)*(1-ss(2.99,3.38,u)));
+      solve(x.receiver,side,parry(x,u,false),ss(2.15,2.54,u)*(1-ss(2.99,3.38,u)));
+    } else if (x.answer==='brush') {
+      solve(x.receiver,-side,brush(x,u),ss(2.30,2.68,u)*(1-ss(3.13,3.56,u)));
+    }
   }
   if (u<=2.16) an.lastPatTouch=pat.touch || 0;
   if (u>4.38 || !an.lastPatTouch) return;
@@ -79,7 +179,8 @@ export function finishPat(an, pat) {
   // Short and long bangs settle at different times, independently of
   // the tousled crown. A small overshoot disappears before the cut.
   const settle = v => (1-ss(.07,.47,v))-.09*(ss(.07,.47,v)-ss(.47,.78,v));
-  c.u.uFringe.value.set(settle(t),settle(t-.19));
+  const tidy=x?.answer==="brush" ? .19*ss(2.57,2.72,u)*(1-ss(2.72,3.05,u)) : 0;
+  c.u.uFringe.value.set(settle(t),settle(t-.19)+tidy);
   c.u.uTousle.value.set(loose,side,ends,spring);
   c.u.uRuffle.value.set(.026*comb*drag,.43*palm.z*drag*(1-release),pressure,c.crown);
 }
@@ -126,23 +227,18 @@ export const SCENES = {
     J: i => i ? ({ e: faces(i, [0, 'haha', 'laugh', 'open'], [1.6, 'cheer', 'haha', 'star']), f: (u, P) => { P.mixa = [A.pump, A.up, .5 + .5 * S1(u, 1.5, i * .2)]; P.mixb = [A.pump, A.up, .5 - .5 * S1(u, 1.5, i * .2)]; } }) : ({ k: [[0, .3, { a: A.vee, b: A.vee, pitch: -8, nod: -14 }], [2.5, .2, { a: A.wide, b: A.wide, nod: -4 }]], e: [[0, 'oh'], [.6, 'haha'], [2.0, 'laugh']], f: (u, P) => { P.tw = 26 * Math.sin(u * 2.4); P.turn = 22 * Math.sin(u * 2.4); } }) },
   // well done: a hand in her hair, and she does not know where to look
   pat: { T: 3.7, lead: 1.0, tight: .46, pos: [[0, 0, 0], [.475, -.03, -52], [-.62, -.16, 40], [-.78, -.98, 14], [.80, -.95, -14], [.06, -1.05, 0]], K: { a: [-15, -22, -28], r: [2.5, 2.0], y: [1.57, 2.27, 1.92], l: [1.50, 1.55], f: [1.28, .86], k: 2.8 },
-    J: (i, x) => x.slot[i] === 0 ? ({
-      k: [[0, .32, { a: A.hang, b: A.hang, nod: 8, drop: .085 + clamp((x.c[0].scale - x.c[1].scale) * 1.6, 0, .20) }],
-        [2.36, .36, { nod: -3, drop: .03, a: A.cheek }]],
-      e: [[0,'oh'], [.48,'shy'], [1.13,'laugh'], [2.44,'warm']],
-      f: (u,P) => {
-        const w = ss(.41,.64,u) * (1-ss(2.17,2.49,u));
-        P.tilt = (P.tilt || 0) + x.m*w*(2.5-3.7*rub(u-.067));
-        P.turn = (P.turn || 0)+x.m*w*(3.2*rub(u-.086)-4);
-        P.nod += w * (6+2.8*S1(u,1.25,-.18));
-        P.drop += w * (.019 + .005*S1(u,1.9));
-      }
-    }) : x.slot[i] === 1 ? ({
-      e: [[0,'haha'], [1.4,'grin'], [2.4,'wink']],
+    J: (i, x) => x.slot[i] === 0 ? reaction(x) : x.slot[i] === 1 ? ({
+      e: [[0,'haha'], [1.4,'grin'], [2.4,reply[x.L?.[0].key]==='push'?'oh':'wink'],[3.05,'laugh']],
       f: (u,P,an) => {
         const sd = -x.m;
-        P.pat = { c: x.c[0], side: x.m, sd, u };
+        x.answer=reply[x.L?.[0].key];
+        P.pat = { c: x.c[0], side: x.m, sd, u, x };
         put(P,sd,A.lifth,stroke(an,P.pat),ss(.02,.4,u)*(1-ss(2.35,2.78,u)));
+        if (x.answer==='push' && u>2.25) {
+          const reach=ss(2.25,2.54,u)*(1-ss(2.99,3.38,u));
+          put(P,sd,u<2.54?stroke(an,P.pat):A.lifth,parry(x,u,true),reach);
+          P.tilt=x.m*9*bump(u,2.67,3.4);
+        }
         put(P,-sd,A.hip,A.hip,1);
         P.pitch = 7;
         const lean = ss(0,.33,u) * (1-ss(2.40,2.86,u));
