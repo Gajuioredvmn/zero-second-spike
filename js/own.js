@@ -475,6 +475,7 @@ for (const w in MINE) portraits(w).forEach((J, i) => {
 // approach AND the release in local coordinates, without reactive IK offsets.
 // The amount of extra space at the wrist varies with the individual gesture.
 const refit = {
+  'ace:cannon': 29,
   'ace:blast': 49,
   'ace:first': 50,
   'ace:four': 48,
@@ -486,12 +487,18 @@ const refit = {
   'b_violet:hammer': 60,
   'b_violet:quickdraw': 60,
   'b_wall:photo0': 30,
+  'b_wave:jade': 31,
+  'b_wave:bowknot': 29,
   'b_wave:leaves': 31,
   'b_wave:zither': 30,
   'c_giant:photo0': 33,
   'c_giant:photo1': 39,
+  'c_goggle:hourglass': 26,
   'c_goggle:penspin': 40,
   'c_goggle:photo0': 32,
+  'c_libero:candle': 28,
+  'c_libero:oath': 28,
+  'c_libero:three3': 28,
   'c_libero:key': 32,
   'c_libero:promise5': 32,
   'c_queen:phoenix': 48,
@@ -502,9 +509,10 @@ const refit = {
   'c_violet:mudra': 48,
   'c_violet:onehand': 38,
   'c_violet:photo1': 30,
+  'c_violet:palmwave': 28,
   'c_violet:seals': 40,
   'c_violet:twinblades': 31,
-  'crest': 40,
+  'crest': 66,
   'dust': 32,
   'elegant:arc': 32,
   'elegant:eleven': 31,
@@ -517,7 +525,7 @@ const refit = {
   'han:shove2': 35,
   'han:twofinger': 35,
   'han:watching': 35,
-  'i_cannon:chop': 48,
+  'i_cannon:chop': 74,
   'i_cannon:knuckles': 50,
   'i_cannon:photo0': 36,
   'i_cannon:photo1': 34,
@@ -527,9 +535,10 @@ const refit = {
   'i_giant:polish': 36,
   'i_goggle:chalk': 31,
   'i_libero:photo0': 34,
+  'i_violet:wash': 32,
   'i_violet:lotus': 45,
-  'i_wall:beckon': 43,
-  'i_wall:come5': 43,
+  'i_wall:beckon': 69,
+  'i_wall:come5': 69,
   'i_wall:photo0': 35,
   'i_wall:photo1': 31,
   'i_wave:give': 33,
@@ -539,11 +548,11 @@ const refit = {
   'setter:baton': 33,
   'spin': 34,
   'tang:cheek': 18,
-  'tang:ghosty': 43,
+  'tang:ghosty': 69,
   'tang:wrapper': 35,
   'thinker': 30,
   'xia:breeze': 30,
-  'xia:fishing': 42,
+  'xia:fishing': 68,
 };
 for (const [id,mm] of Object.entries(refit)) {
   const source = OWN[id] || SOLO[id];
@@ -559,6 +568,7 @@ for (const [id,mm] of Object.entries(refit)) {
         p[side] = q.slice();
         p[side][3] += mm / 1000;
         if (id === 'c_violet:mudra') p[side][1] += .048;
+        if (id === 'c_libero:candle' && side === 'b') p[side][1] += .078;
         if (id.includes(':photo') && y < -.13) p[side][1] += id === 'i_cannon:photo1' ? .105 : .054;
         if (id === 'i_cannon:photo1' && part === 'head') p[side][1] += .055;
       } else if (part === 'hips' && z < -.12 && id !== 'elegant:fingertip') {

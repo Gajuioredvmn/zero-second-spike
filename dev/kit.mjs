@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from '../js/vendor/three.module.min.js';
-import { Character, loadModel } from '../js/figure.js';
-import { lookOf } from '../js/looks.js';
+import { Character, courtDepth, loadModel } from '../js/figure.js';
+import { PLAYERS, lookOf } from '../js/looks.js';
 import { displayBall } from '../js/contact.js';
 import { Replay } from '../js/replay.js';
 
@@ -81,6 +81,19 @@ c.upload();
 // changing fitted depth, drifting, or ringing while the player is at rest.
 if(c.court){
   const depth=c.fit.x, rest=c.restFit, y=c.wp[2].y;
+  assert.equal(depth,courtDepth(look));
+  const lineup=Object.keys(PLAYERS).map(key=>lookOf(key)).sort((a,b)=>a.chestDepth-b.chestDepth);
+  let prev=0;
+  for (const player of lineup) {
+    const d=courtDepth(player);
+    assert(d>.02 && d<.055 && d>=prev);
+    prev=d;
+  }
+  assert(courtDepth(lookOf('quick'))>.025);
+  assert.equal(courtDepth({}),0);
+  assert.equal(c.jerseyDepth(rest),depth);
+  assert.equal(c.jerseyDepth(1.43),0);
+  assert.equal(c.jerseyDepth(1.03),0);
   let high=0, low=0;
   for(let i=0;i<140;i++){
     c.wp[2].y=y+c.scale*(i<12 ? i*.07 : i<24 ? (24-i)*.07 : 0);

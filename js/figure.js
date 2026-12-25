@@ -292,8 +292,9 @@ void main(){
         // A single curved shadow beneath tensioned jersey fabric. The
         // drawing follows the player's own fit without adding volume.
         float panel=smoothstep(.04,.112,vBind.z)*(1.-smoothstep(.098,.15,ax));
-        float arc=y-uRest+.071-.032*pow(ax/.13,2.);
-        float crease=1.-smoothstep(.006,.026,abs(arc));
+        float pull=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
+        float arc=y-uRest+.075-(.031+.016*pull)*pow(ax/.13,2.);
+        float crease=1.-smoothstep(.005,.024+uFit.x*.18,abs(arc));
         float lightEdge=1.-smoothstep(.003,.014,abs(arc-.026));
         c=mix(c,shade*.87,panel*crease*.84);
         c+=vec3(.068,.062,.048)*panel*lightEdge;
@@ -548,6 +549,12 @@ const TRUNK = [[.80, .176, .134, -.005, 2], [.862, .1745, .1330, -.005, 2.2], [.
 const trunkAt = (y, k) => { let i = 1; while (i < TRUNK.length - 1 && y > TRUNK[i][0]) i++; const a = TRUNK[i - 1], b = TRUNK[i], u = clampN((y - a[0]) / (b[0] - a[0]), 0, 1); return a[k] + (b[k] - a[k]) * u; };
 const NEAR = [[1, .02, .040], [1, .11, .034], [1, .20, .028], [2, .05, .020], [4, .03, .014]]; // elbow, forearm, wrist, palm, fingers
 export const detail = { hi: 355, lo: 310 }; // from this height on the screen every single lock is drawn; a slow phone starts later
+// The match jersey already includes the support layer in its base mesh.
+// Grade the front panel separately from the legacy mannequin. Even the
+// lightest build needs some ease over that layer. All values in metres.
+export function courtDepth(look) {
+  return look.chestDepth ? .022 + .64 * look.chestDepth : 0;
+}
 export function supportedDepth(look) {
   // The outer jersey spans the supported bust. Grade its projection by
   // player while leaving the collar, armholes and garment waist fixed.
@@ -572,7 +579,7 @@ export class Character {
     }
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
-    this.depth = this.wide ? 0 : this.court ? Math.max(0,((look.chestDepth||0)-.009)*.62) : supportedDepth(look);
+    this.depth = this.wide ? 0 : this.court ? courtDepth(look) : supportedDepth(look);
     this.fit = new THREE.Vector2(this.depth, 1.26 - .37 * this.depth);
     this.restFit = this.court ? this.fit.y : 0;
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
