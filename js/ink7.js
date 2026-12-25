@@ -9,10 +9,11 @@ const poses = {
   hit: [
     [-0.49, 6, 0, 0, -73, -56, -88, -84],
     [-0.34, 12, -6, 0, -29, -18, -52, -46],
-    [-0.24, -4, -15, -4, 39, 52, -10, 27],
-    [-0.165, -21, -28, -8, 53, 66, 7, 64],
-    [-0.083, -26, -32, -10, 62, 72, 17, 71],
-    [-0.048, -21, -22, -7, 46, 33, 39, 86],
+    [-0.24, -8, -17, -4, 44, 56, -6, 36],
+    [-0.165, -25, -30, -7, 57, 69, 8, 66],
+    [-0.098, -30, -33, -9, 65, 76, 14, 72],
+    [-0.069, -29, -31, -9, 62, 70, 21, 78],
+    [-0.048, -21, -22, -7, 45, 36, 42, 85],
     [-0.021, -5, -2, 0, -23, -46, 74, 87],
     [0, 6, 4, 4, -69, -108, 76, 81],
     [0.045, 23, 20, 9, -105, -119, 45, 12],
@@ -165,6 +166,24 @@ export function drawPose(anim, t, S) {
   const [lead,arch,elbow,heel,loadFactor,finish]=FORM[p.key] || FORM.quick;
   const a = anim.airA?.k === 'hit' && p.air ? anim.airA : p.act;
   const k = a.k === 'recv' ? a.style : a.k;
+  // The floor work is timed to the plant, independently of the length of
+  // the set. A slide takes off from one foot and keeps its own approach.
+  const plant=k==='hit' && a.run && !a.tip && !a.decoy && a.how!=='slide' &&
+    Number.isFinite(a.tj) && !a.none ? t-a.tj : null;
+  if (plant!=null && plant>-.31 && plant<.1) {
+    const load=smooth((plant+.31)/.18)*smooth(-plant/.13);
+    if (!p.air) {
+      c.hip.y-=.049*load*loadFactor;
+      c.hip.z-=.036*load;
+      // Penultimate step reaches ahead, the opposite foot closes and
+      // brakes. The ankle solver still owns sole height and foot locks.
+      const close=smooth((plant+.19)/.12);
+      S.plant=[-mirror,.028*load,.096*load*(1-close)];
+      for (const j of [1,2,3])
+        c.q[j].premultiply(rotation.setFromEuler(angles.set(.052*load,0,0)));
+      c.fk();
+    }
+  }
   const seq = poses[k],
     atBall = k === 'hit' && p.air && anim.sw ? anim.sw.d : t - a.tc;
   const d=atBall/(1+((atBall<0?lead:finish)-1)*smooth((Math.abs(atBall)-.025)/.105));
@@ -222,7 +241,7 @@ export function drawPose(anim, t, S) {
   // knee, hip and finally elbow. Stay off the planted dive arm.
   if (!p.air && (set || k === 'plat' || hit)) {
     const down = set ? 0.089 : k === 'plat' ? 0.116 : p.key==='quick' ? .087 : .064;
-    const load = hit ? smooth((-0.19 - d) / 0.14) : smooth((d + 0.415) / 0.23) * smooth((0.12 - d) / 0.17);
+    const load = hit ? (plant==null ? smooth((-0.19 - d) / 0.14) : smooth(-plant/.11)) : smooth((d + 0.415) / 0.23) * smooth((0.12 - d) / 0.17);
     const sit = w * load * Math.min(down * loadFactor, Math.max(0, c.wp[0].y - 0.47 * c.scale));
     c.hip.y -= sit;
     c.hip.z -= sit * (set ? 0.44 : 0.65);
@@ -276,10 +295,23 @@ export function drawPose(anim, t, S) {
     const path=hit && !draw && p.air && GUIDE[p.key];
     const arc=path ? smooth((d-path[0])/.095)*smooth((-.018-d)/.066) : 0;
     const along=(value,index)=>arc ? value+(path[index]-value)*arc : value;
-    steer(c,j,along(at(off)+lift,1),side*along(spread+guide,3),along(1-2*pull,4),weight);
+    // The drawing elbow travels behind the ribs. Let the guide reach
+    // past the forehead before the individual cut / cross-body motion.
+    const guideReach=hit && !draw ? extension*(1-arc) : 0;
+    steer(c,j,along(at(off)+lift,1)+7*guideReach-16*pull,side*along(spread+guide,3),
+      along(1-2.65*pull,4)+.28*guideReach,weight);
     const lateral=set ? -.29 : draw ? -.16 : -.12+guide*.75;
     steer(c,j+1,along(at(off+1)+lift*(draw?.35:.86),2),
       side*(lateral*(1-arc)+(arc ? (path[3]-.25)*arc : 0)),along(1-1.5*pull,4),weight);
+  }
+  if (plant!=null && plant>-.29 && plant<.115 && d<-.12) {
+    const wind=smooth((plant+.29)/.135)*smooth((.115-plant)/.105)*smooth((-.12-d)/.10);
+    const rise=smooth((plant+.135)/.215);
+    for (const sd of [-1,1]) {
+      const j=sd===1 ? 7 : 14;
+      steer(c,j,-135+159*rise,sd*.23,1,.88*wind);
+      steer(c,j+1,-119+170*rise,sd*.08,1,.86*wind);
+    }
   }
   if (hit && p.air) {
     const bow = smooth((d + .32) / .16) * smooth((.024 - d) / .114);
