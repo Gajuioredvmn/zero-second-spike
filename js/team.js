@@ -89,6 +89,12 @@ function solve(an,sd,H,w) {
 }
 function reaction(x) {
   const key=x.L?.[0].key, style=reply[key]||'shrug';
+  // Pan toward the teammate as the palms meet. Account for the
+  // opposite end of the court as well as the mirrored lineup.
+  if (style==='push') {
+    const sign=x.sg || 1;
+    x.camera={...SCENES.pat.K, sx:[0,0,.202*sign,.202*sign], f:[1.28,1.04,1.12,1.09], t:[0,.57,.84,1]};
+  }
   const [arm,face,end]={
     brush:[A.ear,'shy','warm'], push:[A.pump,'haha','grin'],
     tease:[A.cheek,'tongue','wink'], salute:[A.salute,'wink','cheer'],
