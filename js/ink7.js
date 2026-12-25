@@ -378,6 +378,7 @@ export function touchBall(ball, c, e, radius) {
     axis = new Vector3(),
     best = new Vector3();
   const fist = e.type==='recv' && e.style==='dive' ? c.saveHand : null;
+  const contactHand = e.type==='attack' || e.type==='serve' ? Number(!e.p.d.lefty) : fist;
   const platform = e.style === 'plat' || e.p.act.how === 'bump';
   const both = platform || (e.type === 'set' && !e.p.act.dump) || e.style === 'over';
   const distances = [0, 0],
@@ -428,7 +429,7 @@ export function touchBall(ball, c, e, radius) {
       center.add(best.clampLength(0, 0.05));
       if (Math.max(Math.abs(l), Math.abs(r)) < 0.00001) break;
     } else {
-      const k = fist ?? (e.type === 'attack' ? Number(!e.p.d.lefty) : Number(l > r));
+      const k = contactHand ?? Number(l > r);
       if (distances[k] > 0 && distances[k] < 0.24) center.addScaledVector(normals[k], -distances[k]);
       break;
     }
@@ -442,7 +443,7 @@ export function touchBall(ball, c, e, radius) {
     sample(0); sample(1);
   }
   visible();
-  const k=fist ?? (e.type==='attack'?Number(!e.p.d.lefty):Number(distances[0]>distances[1]));
+  const k=contactHand ?? Number(distances[0]>distances[1]);
   if (distances[k]>.0015 && distances[k]<.14) {
     const j=k?16:9, distal=new Vector3().subVectors(c.wp[j],c.wp[j-1]).normalize();
     const origin=center.clone(), chosen=center.clone();

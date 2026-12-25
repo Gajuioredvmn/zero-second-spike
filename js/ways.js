@@ -2,6 +2,20 @@
 // net, how she walks back, how she hangs in the air on a block. Poses are given as places on her own body, so they fit every build and keep touching.
 // A pose: per arm [part, x, y, z,  fingers x y z,  palm x y z,  elbow x y z,  curl]; x is outward, y up, z forward, in metres on a body of 1.76 m.
 const KN = 'knee', HP = 'hips', CH = 'chest', HD = 'head';
+// Shoulder-relative wrist (out, height, forward), finger pitch, palm turn.
+// Attack preparation and contact have their own clips and hand targets.
+export const READY = {
+  middle: {hand:[ .025,-.235,.262, .17,.19],drop:.071,pitch: 9,lift:.103,sign:'read'},
+  short:  {hand:[ .086,-.297,.277,-.58,.46],drop:-.043,pitch: 6,lift:.046,sign:'soft'},
+  seam:   {hand:[ .078,-.287,.269,-.48,.35],drop:-.021,pitch: 7,lift:.032,sign:'read',signal:.50},
+  wing:   {hand:[ .047,-.348,.163,-.67,.05],drop:.011,pitch: 2,lift:.124,sign:'soft',signal:.81},
+  line:   {hand:[ .016,-.307,.213,-.18,.12],drop:.031,pitch: 5,lift:.106,sign:'soft',signal:.49},
+  block:  {hand:[ .013,-.093,.265,1.47,-.18],drop:.035,pitch: 3,lift:.052,sign:'read'},
+  set:    {hand:[-.037,-.194,.262, .63,.32],drop:-.033,pitch: 3,lift:.050,sign:'cradle'},
+  cover:  {hand:[ .032,-.338,.213,-.42,.15],drop:.038,pitch: 7,lift:.040,sign:'soft'},
+  pass:   {hand:[ .034,-.274,.284,-.39,.73],drop:.012,pitch: 8,lift:.020,sign:'read'},
+  dig:    {hand:[ .063,-.238,.339,-.24,.92],drop:.038,pitch:10,lift:.013,sign:'read'},
+};
 export const POSE = {
   hips:   { a: [HP, .176, .105, -.012, -.30, -.38, .87, -.88, -.10, -.34, 1, -.05, -.62, .34] },
   hips1:  { a: [HP, .176, .105, -.012, -.30, -.38, .87, -.88, -.10, -.34, 1, -.05, -.62, .34], b: [HP, .235, -.055, .030, .05, -1, .10, -1, 0, .1, .5, .2, -1, .45], roll: 3.5 },

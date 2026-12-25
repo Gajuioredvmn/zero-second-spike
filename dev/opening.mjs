@@ -45,3 +45,43 @@ for (const fps of [30,60,120]) for (const serving of [0,1]) {
   assert(turn < .5, "opening joint speed (rad/s)");
   console.log(fps,serving,peak,turn);
 }
+
+// The 0–0 serve is a live read on both sides. Keep the front row's hands
+// below the face, away from the chest and reacting to the real toss.
+for (const seed of [1,79]) {
+  const m = new Match({ human:0, seed, away:'iron', level:'normal', turn:1, target:3 });
+  const lineup = m.players.filter(p=>p.on && p!==m.server);
+  const modes = [new Set(),new Set()];
+  const players = await Promise.all(lineup.map(async p=>{
+    const look=lookOf(p.key);
+    const c=new Character(await loadModel(look.style),look,kit,{height:p.d.h});
+    const a=new Animator(c,p);
+    a.seed=.25;
+    a.placeFeet();
+    return a;
+  }));
+  let read=false;
+  for(let frame=0;frame<180;frame++){
+    if(m.state==='serveWait' && m.serving===0) m.press('tip');
+    const time=m.t;
+    m.update(1/30);
+    for(const a of players) {
+      const {c,p}=a;
+      a.update(m.t,m.t-time,1/30,m,m.ball);
+      if(frame===23) {
+        assert(a.S.guard,p.key+' did not settle');
+        modes[p.team].add(a.S.guard.mode);
+        for (const j of [9,16]){
+          assert(c.wp[j].y<c.wp[5].y-.09,p.key+' hands held by ears');
+          assert(c.wp[j].distanceTo(c.wp[j-1])<.30*c.scale);
+        }
+      }
+      if(m.state==='toss' && a.S.guard?.load>.55 && p.team!==m.serving) read=true;
+    }
+    if(read) break;
+  }
+  for(const group of modes) assert(group.size>=3,[...group].join(','));
+  assert(read);
+  for(const a of players) a.c.free();
+  console.log('Opening lineups',seed,modes.map(group=>[...group].join(' ')));
+}

@@ -1,0 +1,85 @@
+// Run the real player rig without a GPU. Only texture loading is stubbed.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import * as THREE from '../js/vendor/three.module.min.js';
+import { Character, loadModel } from '../js/figure.js';
+import { lookOf } from '../js/looks.js';
+import { loadMotion } from '../js/motion.js';
+import { Animator } from '../js/anim.js';
+globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))) });
+THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
+await loadMotion();
+import { BALL_R } from '../js/config.js';
+import { displayBall } from '../js/contact.js';
+import { Match } from '../js/sim.js';
+import { touchBall } from '../js/ink7.js';
+
+// Exercise both hands and both types of serve through the real input path.
+// Measure against the posed fingers, including zero-length wrist capsules.
+const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
+const axis=new THREE.Vector3(), v=new THREE.Vector3();
+function gap(rig,k,ball){
+  const {a,b,r}=rig.handPieces(k);
+  let min=Infinity;
+  for(let i=0;i<a.length;i++){
+    v.subVectors(ball,a[i]);
+    axis.subVectors(b[i],a[i]);
+    const t=THREE.MathUtils.clamp(v.dot(axis)/(axis.lengthSq()||1),0,1);
+    min=Math.min(min,v.addScaledVector(axis,-t).length()-r[i]-BALL_R);
+  }
+  return min;
+}
+for(const [turn,button,fps,wait,ritual,expected,opponent] of [
+  [1,'hit',60,2.52,.01,2], [3,'tip',30,2.28,.01,2],
+  [3,'hit',60,1.45,.99,0], [1,'tip',60,1.26,.01,1],
+  [2,'hit',30,1.67,.01,2], [0,'tip',60,2.58,.99,0],
+  [1,null,30,0,.99,0,'iron'], [1,null,30,0,.99,0,'bolt'], [1,null,30,0,.99,0,'crown']
+]){
+  const m=new Match({human:0,seed:opponent?1:79,level:'normal',away:opponent||'iron',turn,target:3});
+  const p=m.server, look=lookOf(p.key), side=Number(!!p.d.lefty);
+  const rig=new Character(await loadModel(look.style),look,kit,{height:p.d.h});
+  const a=new Animator(rig,p), dt=1/fps;
+  a.seed=.3;
+  a.placeFeet();
+  let bounces=0, hit=false, hands=0, maxGap=0, maxStep=0, last=null;
+  a.onBall=q=>{assert.equal(q.y,BALL_R); bounces++;};
+  for(let i=0;i<fps*6;i++){
+    if(button && i===Math.round(wait*fps)) m.press(button);
+    if(m.beat&&!m.beat.done&&m.realLeft(m.beat)<=0)m.press(m.colour(m.beat)==='b'?'tip':'hit');
+    const start=m.t;
+    m.update(dt);
+    const b=m.ball, raw=[b.x,b.y,b.z];
+    a.update(m.t,m.t-start,dt,m,b);
+    a.rit=ritual;
+    assert.deepEqual([b.x,b.y,b.z],raw);
+    const e=m.ev.find(e=>e.type==='serve');
+    if(e){
+      const impact=displayBall(touchBall(b,rig,e,BALL_R),[rig]);
+      const miss=gap(rig,1-side,impact);
+      assert(Math.abs(miss)<.002, p.key+' serve missed striking palm');
+      assert.equal(bounces,expected);
+      assert(maxGap<.003, p.key+' lost the ball while waiting');
+      assert(maxStep<9, p.key+' discontinuous toss');
+      console.log(p.key,button||m.serveStyle,fps,'bounces',bounces,'hold / strike gap mm',
+        (maxGap*1000).toFixed(2),(miss*1000).toFixed(2));
+      hit=true;
+      break;
+    }
+    if(b.held || m.t<b.path?.t0) assert(a.serveBall);
+    const q=a.serveBall;
+    if(q){
+      assert(q.y>=BALL_R && Number.isFinite(q.x+q.y+q.z));
+      if(last) maxStep=Math.max(maxStep,last.distanceTo(q)*fps);
+      last=q.clone();
+      if(b.held && !a.S.dribW){
+        // From the baseline the original midpoint was hidden by the spine.
+        assert((q.x-p.x)*p.s*(side?1:-1)>.22*rig.scale);
+        maxGap=Math.max(maxGap,Math.abs(gap(rig,side,q)));
+        hands++;
+      }
+    }
+    m.ev.length=0;
+  }
+  assert(hit && hands>0);
+  rig.free();
+}

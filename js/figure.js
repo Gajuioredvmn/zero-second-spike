@@ -118,8 +118,8 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
 // Round the seam at the sternum so opposite gradients meet smoothly.
 const PROFILE = /* glsl */`
 vec2 panelUV(vec2 xy, float grade, float rest) {
-  vec2 span=vec2(.093+.003*grade,xy.y<rest ? .108 : .130);
-  return (vec2(length(vec2(xy.x,.011)),xy.y)-vec2(.076+.004*grade,rest))/span;
+  vec2 span=vec2(.093+.003*grade,xy.y<rest ? .118 : .131);
+  return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(.076+.004*grade,rest))/span;
 }
 `;
 const FIT = /* glsl */`
@@ -200,13 +200,13 @@ void fitJersey(inout vec3 p,inout vec3 n){
     vec2 uv=panelUV(position.xy,grade,uRest);
     float t=dot(uv,uv), a=max(0.,1.-t);
     // A round cap with a continuous tangent into the underlying jersey.
-    p.z+=d*a*a*(1.+.56*t);
-    float h=position.y<uRest ? .108 : .130;
-    vec2 gradient=2.*d*a*(1.44+1.68*t)*uv/vec2(.093+.003*grade,h);
-    gradient.x*=position.x/length(vec2(position.x,.011));
+    p.z+=d*a*a*(1.+.68*t);
+    float h=position.y<uRest ? .118 : .131;
+    vec2 gradient=2.*d*a*(1.32+2.04*t)*uv/vec2(.093+.003*grade,h);
+    gradient.x*=position.x/length(vec2(position.x,.018));
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
-    float expand=.220*smoothstep(.026,.085,position.z);
+    float expand=.162*smoothstep(.026,.085,position.z);
     p.x+=position.x*expand*b*b;
     n.x/=1.+expand*b*b;
     n.y+=n.x*position.x*expand*4.*uv.y*b/h;
@@ -342,39 +342,39 @@ void main(){
         float rise=y-uRest;
         float aa=clamp(px,.001,.014);
         float field=smoothstep(-.136,-.083,rise)*(1.-smoothstep(.059,.124,rise));
-        float diffuse=.37+.57*smoothstep(-.97,.62,nl);
+        float diffuse=.43+.53*smoothstep(-.96,.80,nl);
         c=mix(c,mix(shade,alb,diffuse),panel*field);
 
         // Roll the light across each cap. Cast shade stays close to the
         // underside with a soft exit into the looser fabric over the waist.
         vec2 uv=panelUV(vBind.xy,volume,uRest);
         float u=uv.x, v=uv.y;
-        float arc=length(vec2((u+.073)*1.43,(v-.043)*1.36));
+        float arc=length(vec2((u+.031)*1.48,(v-.018)*1.39));
         float lower=1.-smoothstep(-.35,.06,v);
-        float span=smoothstep(.002,.020,ax)*(1.-smoothstep(.127,.158,ax));
+        float span=smoothstep(.004,.039,ax)*(1.-smoothstep(.127,.158,ax));
         float fold=1.-smoothstep(.055,.39+aa*4.,abs(arc-1.));
         float occlusion=lower*span*fold;
         float valley=(1.-smoothstep(.000,.05,ax))*(1.-smoothstep(.016,.093,abs(rise-.011)));
         float edge=smoothstep(.58,.91,arc)*(1.-smoothstep(.95,1.22,arc));
         float turn=edge*smoothstep(-.23,.79,.32*abs(u)-v)*span;
-        c=mix(c,shade*.80,panel*min(.90,.56*occlusion+.55*valley+.29*turn));
-        vec2 spot=vec2((u+.055)*1.31,(v-.14)*1.91);
+        c=mix(c,shade*.80,panel*min(.70,.39*occlusion+.32*valley+.21*turn));
+        vec2 spot=vec2((u+.125)*1.42,(v-.095)*1.46);
         float hi=1.-smoothstep(.02,.68,dot(spot,spot));
-        c+=panel*hi*(alb*.17+vec3(.026,.026,.040));
+        c+=panel*hi*(alb*.089+vec3(.015,.015,.022));
 
         // Short tapering ink accents follow the turn, never a continuous
         // baseline. Hide them before they alias in a full court view.
         float zoom=1.-smoothstep(.0029,.0068,px);
-        float taper=smoothstep(-.72,-.31,u)*(1.-smoothstep(.39,.65,u));
+        float taper=smoothstep(-.44,.045,u)*(1.-smoothstep(.32,.65,u));
         float dist=(arc-.974)*.078;
         float feather=max(.0005,.71*aa);
         float ink=(1.-smoothstep(.0002,.00175*taper+feather,abs(dist)))*taper;
-        c=mix(c,c*vec3(.32,.28,.44)+vec3(.022,.017,.035),panel*lower*zoom*ink*.68);
+        c=mix(c,c*vec3(.32,.28,.44)+vec3(.022,.017,.035),panel*lower*zoom*ink*.48);
         // Offset oblique tension folds originate near the armhole.
         float seam=rise+.104-(ax-.092)*(.84+.82*pull);
         float pinch=smoothstep(.030,.093,ax)*(1.-smoothstep(.115,.147,ax));
         float crease=1.-smoothstep(.0005,.009+aa,abs(seam));
-        c=mix(c,shade*.89,panel*pinch*crease*.66);
+        c=mix(c,shade*.89,panel*pinch*crease*.47);
         c+=panel*pinch*.066*(1.-smoothstep(.001,.008+aa,abs(seam+.011)));
         float drag=uCloth.x-uCloth.y;
         float line=rise+.137-drag*vBind.x+.009*cos(vBind.x*27.);
@@ -1044,8 +1044,8 @@ export class Character {
     // The collision envelope spans both moving sides and the pinned edges.
     const lo=this.restFit+Math.min(0,this.support.x,this.support.y);
     const hi=this.restFit+Math.max(0,this.support.x,this.support.y);
-    const h=y<lo ? (y-lo)/.108 : y>hi ? (y-hi)/.130 : 0;
-    return this.fit.x*Math.max(0,1-h*h)**2*(1+.56*h*h);
+    const h=y<lo ? (y-lo)/.118 : y>hi ? (y-hi)/.131 : 0;
+    return this.fit.x*Math.max(0,1-h*h)**2*(1+.68*h*h);
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -1055,10 +1055,10 @@ export class Character {
       return this.jerseyDepth(y)*Math.max(0,1-u*u)**2*(.81+3.95*u*u);
     }
     const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070);
-    const u=(Math.sqrt(x*x+.011**2)-.076-.004*grade)/(.093+.003*grade);
-    const v=(y-this.restFit)/(y<this.restFit ? .108 : .130);
+    const u=(Math.sqrt(x*x+.018**2)-.076-.004*grade)/(.093+.003*grade);
+    const v=(y-this.restFit)/(y<this.restFit ? .118 : .131);
     const t=u*u+v*v;
-    return t>=1 ? 0 : this.fit.x*(1-t)**2*(1+.56*t);
+    return t>=1 ? 0 : this.fit.x*(1-t)**2*(1+.68*t);
   }
   waistTaper(y) {
     return this.restFit ? Math.max(0,1-((y-1.063)/.178)**2)**2 : 0;
@@ -1066,8 +1066,8 @@ export class Character {
   jerseyStretch(y,z) {
     if (!this.restFit || !this.fit.x || z<=.026) return 1;
     const t=clampN((z-.026)/.059,0,1);
-    const v=(y-this.restFit)/(y<this.restFit ? .108 : .130);
-    return 1+.220*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
+    const v=(y-this.restFit)/(y<this.restFit ? .118 : .131);
+    return 1+.162*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
   }
   updateFit(dt) {
     if (!this.depth && !this.restFit) return;
