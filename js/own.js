@@ -519,6 +519,7 @@ const refit = {
   'elegant:fingertip': 42,
   'han:boulder': 35,
   'han:counter': 35,
+  'han:fifteen': 36,
   'han:mist': 41,
   'han:pebble': 35,
   'han:plank': 40,
@@ -529,6 +530,7 @@ const refit = {
   'i_cannon:knuckles': 50,
   'i_cannon:photo0': 36,
   'i_cannon:photo1': 34,
+  'i_cannon:photo2': 22,
   'i_cannon:photo3': 30,
   'i_giant:photo0': 26,
   'i_giant:photo3': 34,
@@ -564,7 +566,7 @@ for (const [id,mm] of Object.entries(refit)) {
       const [part,x,y,z] = q;
       if (part === 'hips' && (id.startsWith('han:') || id === 'i_giant:polish' || id === 'i_cannon:photo1')) {
         p[side] = ARM.hang;
-      } else if (part === 'chest' && z > .06 && z < .33 || part === 'head' && z > .05 && y < 0) {
+      } else if (part === 'chest' && z > .06 && (z < .33 || id === 'han:fifteen') || part === 'head' && z > .05 && y < 0) {
         p[side] = q.slice();
         p[side][3] += mm / 1000;
         if (id === 'c_violet:mudra') p[side][1] += .048;

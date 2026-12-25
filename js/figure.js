@@ -173,8 +173,8 @@ void fitJersey(inout vec3 p,inout vec3 n){
   float a=max(0.,1.-x*x), b=max(0.,1.-y*y);
   float d=uFit.x*smoothstep(.015,.065,position.z);
   // Continuous crosswise tension over the two sides of the fitted panel.
-  float crossFit=.90+3.3*x*x, panel=a*a*crossFit;
-  float slope=(4.*x*a*crossFit-6.6*x*a*a)/.156;
+  float crossFit=.81+3.95*x*x, panel=a*a*crossFit;
+  float slope=(4.*x*a*crossFit-7.9*x*a*a)/.156;
   p.z+=d*panel*b*b;
   n=normalize(n+n.z*d*vec3(slope*b*b,4.*y*b*panel/span,0.));
 }
@@ -289,15 +289,32 @@ void main(){
       vec3 shade=mix(alb*vec3(.64,.52,.66),vec3(.72,.696,.79),step(.86,alb.g));
       c=mix(shade,alb,light);
       if(uRest>0. && part>=28. && part<=30.) {
-        // A single curved shadow beneath tensioned jersey fabric. The
-        // drawing follows the player's own fit without adding volume.
-        float panel=smoothstep(.04,.112,vBind.z)*(1.-smoothstep(.098,.15,ax));
+        // The fabric bridges the centre and rounds over each side.
+        // Use the same bind-space curves for the number, trim and cloth.
+        float panel=smoothstep(.026,.098,vBind.z)*(1.-smoothstep(.111,.158,ax));
         float pull=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
-        float arc=y-uRest+.075-(.031+.016*pull)*pow(ax/.13,2.);
-        float crease=1.-smoothstep(.005,.024+uFit.x*.18,abs(arc));
-        float lightEdge=1.-smoothstep(.003,.014,abs(arc-.026));
-        c=mix(c,shade*.87,panel*crease*.84);
-        c+=vec3(.068,.062,.048)*panel*lightEdge;
+        float volume=smoothstep(.016,.058,uFit.x);
+        float outer=smoothstep(.06,.137,ax);
+        float across=(sqrt(ax*ax+.00010)-.058)/.074;
+        float rise=y-uRest-.018*pull*outer;
+        float arc=rise+.069+.007*volume-(.040+.017*pull)*across*across;
+        float aa=clamp(px,.001,.014);
+        float hem=smoothstep(-.046-aa,-.010,arc)*(1.-smoothstep(.004,.016+aa,arc));
+        float side=outer*smoothstep(-.091,-.034,rise)*(1.-smoothstep(.006,.074,rise));
+        float fold=(1.-smoothstep(.001,.005+aa,abs(arc+.003)))*smoothstep(.018,.061,ax);
+        float occlusion=max(.79*hem,.58*side);
+        float bridge=.45+.55*smoothstep(.002,.039,ax);
+        c=mix(c,shade*.80,panel*bridge*occlusion);
+        c*=1.-panel*fold*.24;
+        // A broken lit edge, widening where the jersey stretches.
+        float edge=(1.-smoothstep(.003,.012+aa,abs(arc-.020)))*bridge;
+        c+=panel*edge*vec3(.080,.072,.054);
+        // Oblique tension from the raised arm fades into the free waist.
+        float drag=uBrace*.22+clamp(uCloth.y-uCloth.x,-1.,1.)*.12;
+        float line=rise+.112-drag*vBind.x+.009*cos(vBind.x*27.);
+        float draw=panel*smoothstep(.025,.23,abs(drag))*smoothstep(.012,.09,ax);
+        c=mix(c,shade,draw*(1.-smoothstep(.002,.010+aa,abs(line)))*.81);
+        c+=.079*draw*(1.-smoothstep(.001,.009+aa,abs(line-.013)));
       }
       if(y>.91 && y<1.394 && ax<.20){
         // Tapered compression folds between the hem and the side seam.
