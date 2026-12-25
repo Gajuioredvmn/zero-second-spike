@@ -109,6 +109,9 @@ for name in support_names:
     b['damping']=18.
     b['shear_stiffness']=720.
     b['shear_damping']=34.
+    b['lateral_travel_m']=.011
+    b['lateral_stiffness']=610.
+    b['lateral_damping']=24.
 arm.display_type='STICK'
 colors=[(.95,.61,.46,1),(.94,.96,1,1),(.03,.04,.13,1),(.018,.018,.04,1),(.92,.93,.96,1),(.94,.17,.07,1),(.06,.1,.23,1),(.26,.11,.04,1)]
 def build(name,g,points,faces,col):

@@ -89,7 +89,7 @@ if(c.court){
   let prev=0;
   for (const player of lineup) {
     const d=courtDepth(player);
-    assert(d>.02 && d<.055 && d>=prev);
+    assert(d>=.051 && d<.070 && d>=prev);
     prev=d;
   }
   assert(courtDepth(lookOf('quick'))>.025);
@@ -141,6 +141,24 @@ for(const key of Object.keys(PLAYERS)){
   const player=lookOf(key);
   const rig=new Character(await loadModel(player.style),player,kit);
   const near=frontSection(rig,1000), far=frontSection(rig,110);
+  assert(rig.layers[1][1].index.count > rig.layers[0][1].index.count,
+    key+' missing close-up refinement');
+  const rest=rig.restFit;
+  const peak=rig.jerseyFront(.076,rest);
+  for (const x of [0,.022,.050,.076,.095,.134,.16]) {
+    for (const y of [rest-.110,rest-.055,rest,rest+.065,rest+.135]) {
+      const d=rig.jerseyFront(x,y);
+      assert(d>=0 && d<=rig.jerseyDepth(y)+1e-9);
+      assert.equal(d,rig.jerseyFront(-x,y));
+    }
+  }
+  // A moving support must translate the cap once, without moving the
+  // print across its surface or changing the bind-space profile.
+  rig.support.set(.018,-.002);
+  rig.fit.y=rest+.008;
+  assert.equal(rig.jerseyFront(.076,rest),peak);
+  assert(rig.jerseyDepth(rest+.018)>=peak);
+  assert.equal(rig.jerseyFront(.076,1.41),0);
   assert(Math.min(near,far)>.012, key+' front panel lost its two crests');
   assert(Math.abs(near-far)<.002, key+' front panel popped across LOD');
   rig.free();
@@ -165,6 +183,34 @@ for (const fps of [20,30,60,120]) {
   c.updateFit(.25);
   assert.equal(c.support.length(),0);
 }
+// A quick lateral step, a stop, a turn, and a camera cut.
+const x0=c.wp[2].x, yaw=new THREE.Vector3(0,1,0);
+for(const fps of [20,30,60,120]){
+  let lag=0, follow=0, turn=0;
+  const dt=1/fps;
+  for(let i=1;i<=fps*2;i++){
+    c.wp[2].x=x0+Math.min(i*dt,.25)*1.4*c.scale;
+    c.updateFit(dt);
+    const shift=c.u.uDrift.value;
+    assert(Math.abs(shift)<=.011);
+    if(i*dt<.20)lag=Math.min(lag,shift);
+    if(i*dt>.25)follow=Math.max(follow,shift);
+  }
+  assert(lag<-.002 && follow>.002);
+  assert(Math.abs(c.u.uDrift.value)<1e-6);
+  for(let i=0;i<fps;i++){
+    c.wq[2].setFromAxisAngle(yaw,.68*Math.min(i*dt/.14,1));
+    c.updateFit(dt);
+    turn=Math.max(turn,Math.abs(c.u.uDrift.value));
+  }
+  assert(turn>.001);
+  c.wp[2].x=x0+2*c.scale;
+  c.updateFit(dt);
+  assert.equal(c.u.uDrift.value,0);
+  c.wp[2].x=x0;
+  c.wq[2].copy(q0);
+  c.updateFit(.25);
+}
 const rep = new Replay(new Map([[{ s: 1 }, c]]));
 const clothX = c.cloth.x;
 c.tug.set(.7, 0);
@@ -172,8 +218,10 @@ const finger = c.u.uFg.value[0];
 finger.x = .2;
 const far = { x: 8, y: 2, z: 1 };
 c.support.set(.012,-.008);
+c.u.uDrift.value=.008;
 rep.record(0, { ...far, contact: true });
 c.support.set(-.006,.004);
+c.u.uDrift.value=-.002;
 finger.x = .8;
 c.tug.set(0, -.9);
 c.cloth.set(.7, 1.2, 1.1);
@@ -189,6 +237,7 @@ const ball = {};
 assert(rep.update(0, new THREE.PerspectiveCamera(), ball));
 assert.equal(finger.x, .5);
 assert(c.support.distanceTo(new THREE.Vector2(.003,-.002))<1e-7);
+assert(Math.abs(c.u.uDrift.value-.003)<1e-7);
 assert(ball.contact);
 assert.equal(ball.x, far.x);
 // Sample both wrists at game and high-refresh rates. Closed fists stay
