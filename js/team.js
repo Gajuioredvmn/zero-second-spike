@@ -16,7 +16,40 @@ const mine = (an, sd) => an.c.wp[sd > 0 ? 7 : 14], out = (an, sd, y = -.6, z = -
 const onShoulder = (an, sd, c, sh, lift = 0) => { const s = c.scale, a = c.wp[sh > 0 ? 7 : 14], at = V().copy(a).lerp(c.wp[4], .26), F = flat(mine(an, sd), at); at.y += .092 * s + lift; at.addScaledVector(F, -.085 * s); F.y = -.22; return spot(at, F, V(0, -1, 0).addScaledVector(flat(mine(an, sd), a), .25), out(an, sd, .20, -.7), .32); };
 // a hand on her back, low enough to pass under the arm of the next one
 const onBack = (an, sd, c) => { const s = c.scale, q = c.wq[2], at = V(0, .02, -.155).applyQuaternion(q).multiplyScalar(s).add(c.wp[2]), F = flat(mine(an, sd), at); at.addScaledVector(F, -.06 * s); return spot(at, F, V(0, 0, 1).applyQuaternion(q), out(an, sd, -1.1, -.35), .16); };
-const top = c => V(0, .292, .02).applyQuaternion(c.wq[5]).multiplyScalar(c.scale).add(c.wp[5]);
+// Contact is measured in the recipient's head space. Let the elbow keep the
+// bend of the incoming pose, then resolve the wrist once both heads are current.
+function stroke(an, { c, side, u, sd }) {
+  const press = ss(.50, .70, u) * (1 - ss(2.13, 2.34, u));
+  const sweep = S1(u, 1.28) * .023 + S1(u, 2.1, .2) * .006;
+  const edge = 1 - ss(.36, .62, u) + ss(2.24, 2.58, u);
+  const q = c.wq[5], x = .040 + sweep * press + .058 * edge;
+  // Keep fingertips above the fringe while the teammate finishes her step.
+  const F = V(-side, x * 2 + .28 * edge, .12).normalize().applyQuaternion(q);
+  const at = V(side * x, c.crown - c.bind[5].y + .014 - .013 * press, .004 + .023 * S1(u, .94))
+    .multiplyScalar(c.scale * c.headFit).applyQuaternion(q).add(c.wp[5])
+    .addScaledVector(F, -.065 * an.c.scale);
+  at.y += .054 * edge;
+  return spot(at, F, V(0, -1, 0).applyQuaternion(q), out(an, sd, -.55), .18);
+}
+
+export function finishPat(an, pat) {
+  const { c, side, u, sd } = pat, weight = ss(.13, .40, u) * (1 - ss(2.32, 2.64, u));
+  const j = sd > 0 ? 7 : 14;
+  if (weight > 0) {
+    const H = stroke(an, pat);
+    an.bend(j, j+1, j+2, H.at, null, weight);
+    an.setHand(sd, H.F, H.N, weight, H.cu);
+    an.c.upload();
+    pat.touch = 1 - ss(.005, .025, H.at.distanceTo(an.c.wp[j+2]));
+  }
+  const t = Math.max(0, u - 2.16), ease = Math.exp(-4*t) * Math.cos(10*t);
+  if (u <= 2.16) an.lastPatTouch = pat.touch || 0;
+  if (u > 3.32) return;
+  const drag = ss(.50,.70,u) * ease * (an.lastPatTouch || 0);
+  const pressure = (pat.touch || 0) * ss(.50,.70,u) * (1-ss(2.12,2.35,u));
+  c.u.uRuffle.value.set(side * .021 * S1(u, 1.28, .12) * drag,
+    .013 * S1(u, .94, .1) * drag, pressure, c.crown);
+}
 // a palm against another palm at a place in the air; dir: from me to her
 const palm = (at, dir, an, sd) => spot(V().copy(at).addScaledVector(dir, -.040).add(V(0, -.095, 0)), V(0, 1, 0).addScaledVector(dir, .10), V().copy(dir), out(an, sd, -.7), .06);
 const fist = (at, dir, an, sd) => spot(V().copy(at).addScaledVector(dir, -.118), V().copy(dir), V(0, -1, 0), out(an, sd, -.8), 1.42);
@@ -59,8 +92,30 @@ export const SCENES = {
   carousel: { T: 3.8, tight: .7, pos: [[0, 0, 0], ...ring(1.15, 36, 5).map(q => [q[0], q[1], 'go'])], K: { a: [-26, 30], r: [3.0, 2.8], y: [3.0, 2.3], l: [1.02, 1.12], f: [3.3, 2.9], k: 3.2, turn: 2.2 }, go: (u, i, x) => { if (!i || u > 3.0) return i ? null : undefined; const a = (36 + (i - 1) * 72) * D2R + 2.2 * u + .62; return [Math.sin(a) * 1.22, Math.cos(a) * 1.22, 3.4]; },
     J: i => i ? ({ e: faces(i, [0, 'haha', 'laugh', 'open'], [1.6, 'cheer', 'haha', 'star']), f: (u, P) => { P.mixa = [A.pump, A.up, .5 + .5 * S1(u, 1.5, i * .2)]; P.mixb = [A.pump, A.up, .5 - .5 * S1(u, 1.5, i * .2)]; } }) : ({ k: [[0, .3, { a: A.vee, b: A.vee, pitch: -8, nod: -14 }], [2.5, .2, { a: A.wide, b: A.wide, nod: -4 }]], e: [[0, 'oh'], [.6, 'haha'], [2.0, 'laugh']], f: (u, P) => { P.tw = 26 * Math.sin(u * 2.4); P.turn = 22 * Math.sin(u * 2.4); } }) },
   // well done: a hand in her hair, and she does not know where to look
-  pat: { T: 3.7, lead: 1.0, tight: .52, pos: [[0, 0, 0], [.55, -.06, -48], [-.62, -.16, 40], [-.78, -.98, 14], [.80, -.95, -14], [.06, -1.05, 0]], K: { a: [-16, -6], r: [2.5, 2.0], y: [1.46, 1.50], l: [1.55, 1.53], f: [1.32, 1.08], k: 2.8 },
-    J: (i, x) => x.slot[i] === 0 ? ({ k: [[0, .3, { a: A.hang, b: A.hang, nod: 13, drop: .10 + clamp((x.c[0].scale - x.c[1].scale) * 1.6, 0, .20), tilt: -4 }], [2.35, .25, { nod: -3, drop: .03, a: A.cheek }]], e: [[0, 'oh'], [.5, 'shy'], [1.6, 'laugh'], [2.4, 'warm']], f: (u, P) => { P.tilt = (P.tilt || 0) + 5 * S1(u, 1.5) * (u < 2.2 ? 1 : .2); } }) : x.slot[i] === 1 ? ({ e: [[0, 'haha'], [1.4, 'grin'], [2.4, 'wink']], f: (u, P, an) => { const c = x.c[0], sd = near(an, c), t = top(c), F = flat(mine(an, sd), t), w = u * TAU * 1.5; t.addScaledVector(F, -.085 + .022 * Math.cos(w)); t.y += .012 + .012 * Math.sin(w * 2); t.x += .022 * Math.sin(w); const H = spot(t, V().copy(F).setY(-.10), V(0, -1, 0), out(an, sd, -.5), .22); P[sd > 0 ? 'armL' : 'armR'] = u < 2.3 ? [A.lifth, H, ss(.02, .32, u)] : [H, A.lifth, ss(2.3, 2.6, u)]; put(P, -sd, A.hip, A.hip, 1); P.pitch = 4; } })
+  pat: { T: 3.7, lead: 1.0, tight: .46, pos: [[0, 0, 0], [.475, -.03, -52], [-.62, -.16, 40], [-.78, -.98, 14], [.80, -.95, -14], [.06, -1.05, 0]], K: { a: [-16, -6], r: [2.5, 2.0], y: [1.46, 1.50], l: [1.55, 1.53], f: [1.32, 1.08], k: 2.8 },
+    J: (i, x) => x.slot[i] === 0 ? ({
+      k: [[0, .32, { a: A.hang, b: A.hang, nod: 8, drop: .085 + clamp((x.c[0].scale - x.c[1].scale) * 1.6, 0, .20) }],
+        [2.36, .36, { nod: -3, drop: .03, a: A.cheek }]],
+      e: [[0,'oh'], [.48,'shy'], [1.13,'laugh'], [2.44,'warm']],
+      f: (u,P) => {
+        const w = ss(.41,.64,u) * (1-ss(2.17,2.49,u));
+        P.tilt = (P.tilt || 0) + x.m * w * (3 + 4*S1(u,1.28,-.09));
+        P.nod += w * (5 + 2*S1(u,1.9));
+        P.drop += w * (.019 + .005*S1(u,1.9));
+      }
+    }) : x.slot[i] === 1 ? ({
+      e: [[0,'haha'], [1.4,'grin'], [2.4,'wink']],
+      f: (u,P,an) => {
+        const sd = -x.m;
+        P.pat = { c: x.c[0], side: x.m, sd, u };
+        put(P,sd,A.lifth,stroke(an,P.pat),ss(.02,.4,u)*(1-ss(2.35,2.78,u)));
+        put(P,-sd,A.hip,A.hip,1);
+        P.pitch = 7;
+        const lean = ss(0,.33,u) * (1-ss(2.40,2.86,u));
+        P.ahead = .045 * lean;
+        P.shift = sd * .033 * lean;
+      }
+    })
       : x.slot[i] === 2 ? ({ e: [[0, 'laugh'], [1.7, 'haha']], f: (u, P, an) => { const c = x.c[0], sd = near(an, c); put(P, sd, A.pump, onShoulder(an, sd, c, -x.m, .03 * Math.abs(S1(u, 1.7))), ss(.05, .4, u)); put(P, -sd, A.hang, A.pump, ss(.3, .6, u)); } }) : ({ e: faces(i, [0, 'haha', 'laugh', 'star'], [1.8, 'laugh', 'warm', 'grin']), f: (u, P) => { P.mixa = P.mixb = [A.clapo, A.clapf, Math.pow(Math.abs(Math.cos(u * Math.PI * 2.2 + i)), 6)]; } }) },
   // up they go, shoulder against shoulder
   bump: { T: 3.5, tight: .46, pos: [[-.50, .10, 26], [.50, .10, -26], [-.80, -.98, 12], [.80, -.98, -12], [-.04, -1.20, 0], [.30, -2.0, 0]], K: { a: [10, -6], r: [3.6, 3.2], y: [1.15, 1.40], l: [1.32, 1.24], f: [2.75, 2.5], k: 3 }, beat: [.78],

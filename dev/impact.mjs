@@ -140,7 +140,20 @@ for (const aspect of [9/20, .5, .75, 16/9]) {
   Object.assign(m,{beat:null,hit:null,freeze:.10,t:1.04,ball:V(-.4,1.5,-4.82),
     attackInfo:{p:quick,t:1},dig:{def:1,spd:22,b:{p:defender,P,tc:1.34}}});
   const snapshot=JSON.stringify(m);
+  const locked=cam.clone();
+  cam.position.x+=.5;
+  cam.fov+=7;
+  cam.rotateX(.5);
   dir.attackFrame(.05,1);
+  for (const freeze of [.03,-.001]) {
+    m.freeze=freeze;
+    cam.position.z+=.3;
+    dir.attackFrame(.05,1);
+    assert(cam.position.distanceTo(locked.position)<1e-6);
+    assert(cam.quaternion.angleTo(locked.quaternion)<1e-6);
+    assert.equal(cam.fov,locked.fov);
+  }
+  m.freeze=.10;
   assert(!dir.chase.tracking);
   assert.equal(JSON.stringify(m),snapshot);
   m.freeze=-.012;

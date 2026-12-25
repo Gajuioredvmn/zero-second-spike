@@ -1,0 +1,76 @@
+// Run the real player rig without a GPU. Only texture loading is stubbed.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { SOLO } from '../js/joy.js';
+import * as THREE from '../js/vendor/three.module.min.js';
+import { Character, loadModel } from '../js/figure.js';
+import { lookOf } from '../js/looks.js';
+import { loadMotion } from '../js/motion.js';
+import { Animator } from '../js/anim.js';
+globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))) });
+THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
+await loadMotion();
+import { Match } from '../js/sim.js';
+const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
+import { SCENES, finishPat } from '../js/team.js';
+const scene=SCENES.pat;
+for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','ace'],['setter','quick']]) {
+  for (const side of [-1,1]) {
+    const m=new Match({human:0, seed:5, away:'iron', level:'normal', target:3});
+    m.state='point';
+    const x={slot:[0,1],m:side,c:[]}, pair=[];
+    for (const [i,key] of [scorer,partner].entries()) {
+      const p=m.players.find(q=>q.key===key), look=lookOf(key);
+      const c=new Character(await loadModel(look.style),look,kit,{height:p.d.h});
+      const [dx,z,angle]=scene.pos[i];
+      Object.assign(p,{on:true,act:{k:'joy'},x:dx*side,z:4+z,yaw:side*angle*Math.PI/180,vx:0,vz:0});
+      const a=new Animator(c,p);
+      a.seed=.3;
+      a.placeFeet();
+      x.c.push(c);
+      pair.push(a);
+    }
+    for(const [i,a] of pair.entries()) a.card={J:scene.J(i,x),T:scene.T,t0:0,at:i?x.c[0]:null,x};
+    const [head,arm]=x.c;
+    let low=1, travel=0, released=false;
+    const j=side===1?14:7;
+    for(let frame=0;frame<110;frame++) {
+      m.t=frame/30;
+      for (const a of pair) a.update(m.t,1/30,1/30,m,m.ball);
+      const a=pair[1],pat=a.S.cp.pat;
+      const length=arm.wp[j].distanceTo(arm.wp[j+1])+arm.wp[j+1].distanceTo(arm.wp[j+2]);
+      finishPat(a,pat);
+      assert(Math.abs(arm.wp[j].distanceTo(arm.wp[j+1])+arm.wp[j+1].distanceTo(arm.wp[j+2])-length)<1e-6);
+      const v=head.u.uRuffle.value;
+      if(m.t>.74 && m.t<2.1) {
+        low=Math.min(low,v.z);
+        const palm=new THREE.Vector3(-side*.065*arm.scale,0,0)
+          .applyQuaternion(arm.wq[j+2]).add(arm.wp[j+2])
+          .sub(head.wp[5]).applyQuaternion(head.wq[5].clone().invert())
+          .divideScalar(head.scale*head.headFit).add(head.bind[5]);
+        assert(Math.abs(palm.y-head.crown)<.012 && Math.abs(palm.x)<.075 && Math.abs(palm.z)<.04);
+        travel=Math.max(travel,Math.abs(v.x));
+      }
+      if(m.t>3.4) released=v.z===0 && Math.hypot(v.x,v.y)<.001;
+    }
+    assert(low>.95 && travel>.018 && released, [scorer,partner,side]);
+    if (side<0) continue;
+    const a=pair[0];
+    a.card={J:SOLO.cheeks,T:3.6,t0:4,at:null};
+    for(let i=0;i<65;i++) {
+      m.t=4+i/30;
+      a.update(m.t,1/30,1/30,m,m.ball);
+      if (i<15) continue;
+      assert.equal(head.u.uRuffle.value.w,0);
+      for (const sd of [-1,1]) {
+        const h=sd>0?9:16;
+        const contact=new THREE.Vector3(sd*.076*head.scale,0,0)
+          .applyQuaternion(head.wq[h]).add(head.wp[h])
+          .sub(head.wp[5]).applyQuaternion(head.wq[5].clone().invert())
+          .divideScalar(head.scale*head.headFit);
+        assert(Math.abs(contact.x*sd-.084)<.008 && Math.abs(contact.y-.01)<.014 && Math.abs(contact.z-.085)<.008);
+      }
+    }
+  }
+}
+console.log('Mirrored crown contact, arm lengths, release and cheek tracking OK');

@@ -313,6 +313,26 @@ export class Animator {
     const H = typeof cu === 'string' ? HANDS[cu] : cu >= 1.3 ? HANDS.fist : null;
     if (H) { this.fgt = this.fgt || {}; this.fgt[sd] = [H, w]; cu = 0; } P = V().copy(P).addScaledVector(F, -P.dot(F)).normalize(); const N = V().crossVectors(F, P), m = this.m5 = this.m5 || new THREE.Matrix4(); m.makeBasis(V().copy(F).multiplyScalar(sd), V().copy(P).multiplyScalar(-1), N.multiplyScalar(-sd)); c.wq[h].slerp(Q().setFromRotationMatrix(m), w); for (const [b, a] of [[h + 1, cu], [h + 2, cu * 1.1]]) c.q[b].slerp(q1.setFromAxisAngle(Z, -sd * a), w); { const g = clamp(cu, 0, 1.35); c.q[h + 3].slerp(H ? q1.setFromEuler(e1.set(H.e[0], sd * H.e[1], sd * H.e[2])) : q1.setFromEuler(e1.set(0, sd * g * .16, -sd * g * .40)), w); } for (const b of [h + 1, h + 2, h + 3]) this.one(b); }
 
+  // Follow the cheek through nods and turns, with a small upstroke along the jaw.
+  cheekContact(S, t) {
+    if (!S.solo || S.ik || S.hold) return;
+    const c = this.c, waiting = this.fid?.J && this.fidL === 'cheeks';
+    const u = waiting ? this.fid.u : t - (this.card?.t0 ?? 0);
+    for (const sd of [1,-1]) {
+      const a = S.solo[sd];
+      if (!a) continue;
+      const mix = (a.q0 === ARM.cheek ? 1-a.e : 0) + (a.q1 === ARM.cheek ? a.e : 0);
+      const w = ss(.06,.33,u) * (waiting ? 1-ss(1.1,1.35,u) : mix);
+      if (!(w > 0)) continue;
+      const j = sd > 0 ? 7 : 14, q = c.wq[5], dy = .010*Math.sin(u*8.5 + sd*.3);
+      const F = V(sd*.59,.92,-.18).normalize().applyQuaternion(q);
+      const N = V(-sd*.83,.18,-.58).normalize().applyQuaternion(q);
+      const at = V(sd*.073,.012+dy,.077).multiplyScalar(c.scale*c.headFit)
+        .applyQuaternion(q).add(c.wp[5]).addScaledVector(N,-.011*c.scale).addScaledVector(F,-.076*c.scale);
+      this.bend(j,j+1,j+2,at,null,w);
+      this.setHand(sd,F,N,w,.14);
+    }
+  }
   // ---------- between rallies nobody just stands there ----------
   fidget(act, S, t, dt, v) {
     const m = this.m, p = this.p, st = m && m.state, F = this.fid; if (!m || !p.on || m.over || (st !== 'preServe' && st !== 'serveWait') || p === m.server || v > .5) { this.fid = null; return false; }
@@ -849,6 +869,8 @@ export class Animator {
     const fabric = c.tug, relax = dt > .16 ? 0 : Math.exp(-dt*26);
     fabric.x = this.pull && this.atNeck ? this.pull : fabric.x*relax;
     fabric.y = this.pull && !this.atNeck ? this.pull : fabric.y*relax;
+    c.u.uRuffle.value.set(0,0,0,0);
+    this.cheekContact(this.S, t);
     this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; } c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 

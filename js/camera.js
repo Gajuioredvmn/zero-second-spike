@@ -35,7 +35,7 @@ export class Director {
     if (posts) for (const q of posts) { const dx = q.x - c.x, dz = q.z - c.z, u = clamp((dx * tx + dz * tz) / (tx * tx + tz * tz + 1e-6), 0, 1), k = Math.hypot(dx - tx * u, dz - tz * u); q.m.visible = !((cine && u < .95 && k < q.r + .22) || Math.hypot(dx, dz) < 1.25 + q.r); if (q.also) q.also.visible = q.m.visible; }
   }
 
-  update(dt, sdt) {
+  update(dt, sdt, displayBall) {
     this.t += dt; if (this.hold > 0) this.hold -= dt; if (this.o.dur && this.t > this.o.dur) { this.o.dur = 0; if (this.queue.length) this.next(); }
     const m = this.m, b = m.ball, tall = clamp((1.45 - this.cam.aspect) / .95, 0, 1); this.bx += (b.x - this.bx) * Math.min(1, dt * 4); this.bz += (b.z - this.bz) * Math.min(1, dt * 3.4); this.sx = (this.sx || 0) + ((m.stick?.x || 0) - (this.sx || 0)) * Math.min(1, dt * 7); this.wr = 0; this.k = 3; this.wf = 44; this.wx = 0; this.wy = 0; this.fit = 0; this.run = null; let turn = 1.35; const P = this.wp, L = this.wl, o = this.o, t = this.t;
     const S = {
@@ -169,12 +169,12 @@ export class Director {
     v3_.copy(this.l).sub(c.position); if (v3_.lengthSq() < 1e-6) v3_.set(0, 0, -1); m4.lookAt(c.position, this.l, UP); qA.setFromRotationMatrix(m4); const tv = Math.tan(c.fov * Math.PI / 360), th = tv * c.aspect; qA.multiply(qB.setFromAxisAngle(AY, Math.atan(this.ax * th))).multiply(qB.setFromAxisAngle(AX, -Math.atan(this.ay * tv))).multiply(qB.setFromAxisAngle(AZ, this.roll));
     if (this.cutNow) { this.q.copy(qA); this.cutNow = false; } else { const an = this.q.angleTo(qA), mx = turn * Math.max(dt, 1e-4); if (an > mx) this.q.slerp(qA, mx / an); else this.q.copy(qA); } c.quaternion.copy(this.q);
     { const Z = this.zo || 0, on = LIVE.has(this.name) && m.beat && !m.beat.done; v1.copy(this.wl).sub(c.position).applyQuaternion(qB.copy(this.q).invert()); let need = 0; if (on && v1.z < -.5) { const x = Math.abs(v1.x / v1.z) / c.aspect / .82, y = Math.abs(v1.y / v1.z) / .86; need = clamp(Math.atan(Math.max(x, y)) * 114.6 - c.fov, 0, 30); } this.zo = need > Z ? Z + Math.min((need - Z) * (1 - Math.exp(-dt * 13)), 130 * dt) : need + (Z - need) * Math.exp(-4.5 * dt); if (this.zo > .05) c.fov = clamp(c.fov + this.zo, 12, 104); } // whoever has lost sight of the ball opens the lens until it is found
-    this.attackFrame(dt,tall);
+    this.attackFrame(dt,tall,displayBall);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
   // The input camera keeps running underneath. Follow a committed approach
   // from the hitting side, and leave the timing target inside the safe frame.
-  attackFrame(dt,tall) {
+  attackFrame(dt,tall,ball=this.m.ball) {
     const {m,cam}=this, h=m.hit, info=m.attackInfo;
     const live=LIVE.has(this.name) && m.human===0 && !this.only && !this.free;
     if (!live || m.state==='point' || m.over) {
@@ -193,23 +193,36 @@ export class Director {
       const following=info?.p===p && info.t>=hit.th-.13 && !info.serve && !info.soft;
       if (hit!==h && (!following || (m.beat && !m.beat.done))) this.rise=null;
       else {
+        // Hold the last *displayed* approach frame during hit stop. The sim
+        // may already know the rebound. Never lock across an input window.
+        if (following && m.freeze>0) shot.heldAt=m.t;
+        const hold=following && shot.heldAt===m.t && shot.contact;
+        if (hold) {
+          cam.position.copy(hold.eye);
+          cam.quaternion.copy(hold.q);
+          cam.fov=hold.fov;
+          if (m.freeze>0) this.followSave(tall);
+          return;
+        }
         shot.age+=dt;
         const after=following?Math.max(0,m.t-info.t):0;
         const cue=SIGNATURE[p.key];
         const rake=cue?.rake ?? .68;
         const tempo=(cue?.beat ?? .045)-.045;
-        const drive=ss(0,(fast?.295:.425)+tempo*2,shot.age)*(1-ss(.045,.215,after));
-        const peak=ss(-.31,-.085,m.t-hit.th);
-        const open=fast?.90:heavy?.93:.74;
+        const lift=ss(fast?-.21:-.34,-.07,m.t-hit.th);
+        const snap=ss(fast?-.115:-.16,-.008,m.t-hit.th);
+        // Start low, let the hitter climb out of the wide frame, then
+        // accelerate past the guiding shoulder in the last part of the swing.
+        const drive=ss(0,(fast?.27:.40)+tempo*2,shot.age)*(1-ss(.033,.216,after));
+        const open=fast?.91:heavy?.95:.83;
         const C=hit.pc;
-        const at=v1.set(lerp(p.x,C.x,.34),lerp(p.y+1.26,C.y,.26),lerp(p.z,C.z,.36));
-        // Hold the setter and the quick together until the pass leaves.
+        const at=v1.set(lerp(p.x,C.x,.34),lerp(p.y+1.26,C.y,.23+.17*snap),lerp(p.z,C.z,.36));
         if (h===hit) at.x+=.41*(m.ball.x-C.x);
-        // Arc across the guiding shoulder for a cut shot. On a long draw
-        // stay lower and let the athlete rise above the horizon.
         const arc=rake-.68;
-        const eye=v2.set(p.x+side*(1.86+(.42+.60*arc)*peak),
-          .75+p.y*.45-8*tempo,p.z+2.78-(.50-.24*arc)*peak);
+        const chase=ss(.022,.148,after);
+        if (following) at.lerp(ball,.83*chase);
+        const eye=v2.set(p.x+side*(1.57+(.50+.60*arc)*lift+.36*snap),
+          .46+p.y*.29+.44*snap-8*tempo,p.z+3.02-.26*lift-(.82-.24*arc)*snap-.38*chase);
         const strength=open*drive;
         // Interpolate the gaze point with the eye. Interpolating two
         // rotations instead swings the ring out to the edge mid-travel.
@@ -219,8 +232,8 @@ export class Director {
         const up=v2.copy(UP).applyQuaternion(cam.quaternion).lerp(UP,strength);
         m4.lookAt(cam.position,look,up);
         cam.quaternion.setFromRotationMatrix(m4);
-        cam.rotateZ(side*(.026+.042*peak)*strength*rake/.68);
-        cam.fov=lerp(cam.fov,lerp(38,54,tall)-peak*4,strength);
+        cam.rotateZ(side*(.018+.072*lift+.028*snap)*strength*rake/.68*(1-chase));
+        cam.fov=lerp(cam.fov,lerp(42,58,tall)-lift*3-snap*8+chase*9,strength);
         // Before the quick crosses the ball, allow for the shoulder and
         // the heels behind it. The timing marker alone is too far forward.
         if (h===hit && fast) this.keepFlight(m.ball,this.ch.get(p)?.wp[2] || v1.set(p.x,p.y+1.22,p.z),.66);
@@ -232,7 +245,23 @@ export class Director {
           const half=Math.max(Math.abs(v3_.x)/(.77*cam.aspect),Math.abs(v3_.y)/.68);
           cam.fov=Math.max(cam.fov,Math.min(104,114.592*Math.atan(half/-v3_.z)));
         }
-        if (after>=.215) this.rise=null;
+        if (!following) {
+          const pose=shot.contact ??= { eye: V(), q: new THREE.Quaternion() };
+          pose.eye.copy(cam.position);
+          pose.q.copy(cam.quaternion);
+          pose.fov=cam.fov;
+        } else if (!(m.freeze>0)) {
+          // The base camera already moved toward the defence under the
+          // insert. Ease out of the held framing before it takes over.
+          if (shot.contact && shot.heldAt != null) {
+            const back=1-ss(0,.102,m.t-shot.heldAt);
+            cam.position.lerp(shot.contact.eye,back);
+            cam.quaternion.slerp(shot.contact.q,back);
+            cam.fov=lerp(cam.fov,shot.contact.fov,back);
+          }
+          this.keepFlight(ball);
+        }
+        if (after>=.216) this.rise=null;
       }
     }
     this.followSave(tall);
