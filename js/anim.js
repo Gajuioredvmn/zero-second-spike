@@ -170,8 +170,10 @@ export class Animator {
         if (this.sA == null) { this.sA = this.t; this.rit = Math.random(); } act('sserve', .10 + .08 * Math.sin(this.t * 1.7), { half: .14, look: .6, stand: true }); S.hold = 1; S.u.m = S.l.m = m; const q = this.t - this.sA - .45, n = Math.floor(q / 3.6), w = q - n * 3.6; if (q < 0) return;
         if ((this.rit + n * .37) % 1 < .58) { if (w < 1.66) { S.drib = w<.20 ? 0 : w>=1.44 ? 1 : ((w-.20) % .62) / .62; S.dribW = ss(0, .20, w) * ss(1.66, 1.44, w); } } else if (w < 2.2) { S.pray = ss(.05, .45, w) * ss(2.15, 1.75, w); this.exE = w > .35 && w < 1.85 ? 1 : 0; S.look = .6 * (1 - S.pray); } return; } // two bounces, or a quiet moment with the ball by her shoulder
     }
-    // the arms finish a pass even when the player already has her next job
-    if (a.k === 'recv' && (a.style === 'plat' || a.style === 'over') && t >= a.tc - .03) this.tail = a; else if (!up && this.tail && a.k !== 'recv' && !p.air) { const d = held(t - this.tail.tc); if (d > 0 && d < .36 && !(a.k === 'set' && a.tc - t < .5)) { const T = this.tail, over = T.style === 'over', C = CLIP[over ? (T.how === 'over2' ? 'over2' : 'set') : T.how === 'stepin' ? 'stepin' : 'pass']; up = { c: C, t: C.m.hit + d, m: C === CLIP.pass && this.seed > .5 }; S.look = .6;
+    // Save the incoming pass before the simulation assigns her next job.
+    // A 50 ms frame can jump right over the old 30 ms capture window.
+    // Only play the follow-through once the original contact is due.
+    if (a.k === 'recv' && (a.style === 'plat' || a.style === 'over') && t >= a.tc - .08) this.tail = a; else if (!up && this.tail && a.k !== 'recv' && !p.air) { const d = held(t - this.tail.tc); if (d >= 0 && d < .36 && !(a.k === 'set' && a.tc - t < .5)) { const T = this.tail, over = T.style === 'over', C = CLIP[over ? (T.how === 'over2' ? 'over2' : 'set') : T.how === 'stepin' ? 'stepin' : 'pass']; up = { c: C, t: C.m.hit + d, m: C === CLIP.pass && this.seed > .5 }; S.look = .6;
       if (over) {
         // Keep the finger cradle while the simulation assigns the next attack.
         S.ik = { h: 'LR', w: 1 - ss(.02, .10, d), f: 1 - ss(0, .08, d), k: 'set', p: T.p };

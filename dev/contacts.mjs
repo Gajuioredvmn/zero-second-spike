@@ -133,7 +133,14 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       checkHands(a, m.t);
       checkChest(a.c);
       players.push(a.c);
-      for (const e of events) if (e.p === q) {measure(a.c,e,false);measure(a.c,e,true);}
+      for (const e of events) if (e.p === q) {
+        if (e.type === 'recv' && e.style === 'plat') {
+          assert.equal(a.S.ik?.k, 'plat', q.key + ' lost platform at ' + m.t);
+          assert(a.c.joined > .95, q.key + ' opened grip at ' + m.t);
+        }
+        measure(a.c,e,false);
+        measure(a.c,e,true);
+      }
     }
     if (!m.ball.held) {
       const e=events.at(-1);
