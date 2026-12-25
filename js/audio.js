@@ -13,7 +13,7 @@ export class Sound {
   start() { // must be called from a tap
     if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume?.(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} const c = this.ctx = new C({ latencyHint: 'interactive' }); c.resume?.();
     const G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; lim.connect(G(.90, c.destination)); // the compressor adds loudness of its own; this keeps the tips of the hits whole
-    this.master = G(this.on ? 1 : 0, lim); this.sfx = G(1.16, this.master); this.vox = G(.74, this.master); this.stand = G(.66, this.master); this.bedG = G(1, this.master); this.bedF = c.createBiquadFilter(); this.bedF.type = 'lowpass'; this.bedF.frequency.value = 19000; this.bedF.Q.value = .5; this.bedF.connect(this.bedG); this.crowd = G(.50, this.bedF); this.mus = G(this.music ? .47 : 0, this.bedF); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 19000; this.lp.Q.value = .4; this.duckG = G(1, this.lp); this.lp.connect(this.mus); this.load(); for (const n in this.raw) this.decode(n);
+    this.master = G(this.on ? 1 : 0, lim); this.sfx = G(1.16, this.master); this.vox = G(.74, this.master); this.hall = G(1, this.master); this.stand = G(.66, this.hall); this.bedG = G(1, this.hall); this.bedF = c.createBiquadFilter(); this.bedF.type = 'lowpass'; this.bedF.frequency.value = 19000; this.bedF.Q.value = .5; this.bedF.connect(this.bedG); this.crowd = G(.50, this.bedF); this.mus = G(this.music ? .47 : 0, this.bedF); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 19000; this.lp.Q.value = .4; this.duckG = G(1, this.lp); this.lp.connect(this.mus); this.load(); for (const n in this.raw) this.decode(n);
   }
   decode(n) { const b = this.raw[n]; if (!b || !this.ctx || this.buf[n]) return; this.raw[n] = null; const ok = q => { this.buf[n] = q; if (n[0] !== 'm') { const d = q.getChannelData(0), m = Math.min(d.length, q.sampleRate * .3 | 0); let i = 0; while (i < m && Math.abs(d[i]) < .35) i++; this.off[n] = i < m ? i / q.sampleRate - CLICK : 0; } this.loopsOn(n); }; let c = this.ctx; if (n === 'voice' || n === 'bench' || n === 'stand') try { c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, n === 'stand' ? 32000 : 24000); } catch (e) {} /* half the memory, same sound */ const copy = c === this.ctx ? null : b.slice(0), p = c.decodeAudioData(b, ok, () => { if (copy) this.ctx.decodeAudioData(copy, ok, () => {}); }); p?.catch?.(() => {}); }
   setOn(v) { this.on = v; if (this.ctx) this.master.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .03); }
@@ -26,6 +26,18 @@ export class Sound {
   }
   any(f, base, n, v, o) { let i = Math.random() * n | 0; if (n > 1 && i === this.last[base]) i = (i + 1) % n; this.last[base] = i; return this.play(f, base + i, v, o); }
   s(k, v, o) { return this.play('sfx', k, v, o); }
+  // Leave court sounds, calls and timing cues on their own buses. A short
+  // automatic release also covers missed swings, skipping and pause.
+  beforeStrike(h, t, speed) {
+    if (!this.ok() || !h || h===this.gathered || h.opt==='SV' || h.opt==='D' || h.tip) return;
+    const left=(h.th-t)/clamp(speed,.2,1.4);
+    if (!(left>0 && left<=.16)) return;
+    this.gathered=h;
+    const g=this.hall.gain, now=this.ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(h.opt==='Q'?.28:.15,now,.026);
+    g.setTargetAtTime(1,now+left+.024,.07);
+  }
   duck(a, hold = .12, rel = .22) { if (!this.ok()) return; const g = this.bedG.gain, t = this.ctx.currentTime, back = this.deep(this.brD || 0); g.cancelScheduledValues(t); g.setTargetAtTime(Math.min(back, 1 - a), t, .007); g.setTargetAtTime(back, t + hold, rel); }
   // The hall holds its breath: from the moment she leaves the floor until somebody's hand meets the ball, music and stands sink away behind a closing door. d: how deep, 0..1
   deep(d) { return Math.pow(10, -1.15 * d); }

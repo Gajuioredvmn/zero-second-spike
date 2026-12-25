@@ -272,6 +272,7 @@ class Game {
   listen(m, bt) { // calls and noises that come from watching the players rather than from match events
     for (const p of m.players) { const up = !!p.air; if (p._up && !up) { const q = this.pan(p); snd.land(clamp(.45 + Math.random() * .3, 0, 1), q); if (Math.random() < .35) snd.squeak(.7, q); } p._up = up; }
     if (bt && bt !== this.btL) { this.btL = bt; if (bt.kind === 'recv' && !bt.cover && bt.who) { const far = bt.who.act?.style === 'dive' || bt.who.act?.how === 'lunge', left = m.realLeft(bt); snd.speak(far ? 'reach' : 'mine', bt.who, { p: far ? .85 : .75, pan: this.pan(bt.who), at: clamp(left - (far ? .60 : .72), 0, .8) }); } if (bt.kind === 'recv' && !this.demo) { const n = bt.col === 'b' ? 'digLow' : 'dig', D = this.dir; if ((D.name !== n || D.o.p !== bt.who) && D.name !== 'theirs' && !this.focus.sw) D.shot(n, { p: bt.who, force: true }); if (!bt.cover && (bt.hard || bt.col === 'b')) this.an.get(bt.who).mi.set(bt.col === 'b' ? 'hurry' : 'grit',1.3,8); } this.pre = false; }
+    if (!this.repB && !this.lu && m.freeze<=0) snd.beforeStrike(m.hit,m.t,m.ts);
     if (bt && bt.kind === 'hit' && !bt.done && !this.pre && m.realLeft(bt) < .40) { this.pre = true; snd.slowEnd(); }
   }
   draw(dt, sdt) {
