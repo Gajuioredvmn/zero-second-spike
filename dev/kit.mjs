@@ -20,8 +20,19 @@ const c = new Character(model, look, kit);
 for (const px of [1000, 110, 900]) {
   c.view(px, true);
   const [body, shirt] = [c.body.geometry, c.uniform.geometry];
-  const original = c.hi ? model.torso : model.low;
-  assert.equal(body.index.count + shirt.index.count, original.index.count);
+  const original = c.hi ? model.geo : model.low;
+  const hair=c.hair.geometry;
+  assert(c.hair.visible && c.lineHair.visible);
+  assert.equal(body.index.count + shirt.index.count + hair.index.count, original.index.count);
+  for (const g of [body,shirt,hair,c.lineB.geometry,c.lineHair.geometry]) {
+    const hairPass=g===hair || g===c.lineHair.geometry;
+    for (const v of g.index.array) {
+      const part=g.attributes.aX.getX(v);
+      assert.equal(part===7 || part===8,hairPass);
+      if (g===c.lineB.geometry) assert(g.attributes.aX.getY(v)>0);
+      if (g===c.lineHair.geometry && part===7) assert(g.attributes.aX.getW(v)>0);
+    }
+  }
   assert.equal(body.attributes.position, shirt.attributes.position);
   const { aX, aDrape } = shirt.attributes;
   const zones = new Set(), neckline = new Set();

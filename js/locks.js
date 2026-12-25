@@ -45,12 +45,38 @@ export function grow(file) {
       const sd = kids === 1 ? (R() < .5 ? -1 : 1) : j % 2 ? 1 : -1, c0 = sd * (.35 + .45 * R()), cw = wm * (.16 + .20 * R()), t0 = .22 + .30 * R(), t1 = .84 + .26 * R(), out = sd * wm * (.25 + .70 * R()), up = .0012 + .0035 * R(), nr = cl(Math.round(L * (t1 - t0) / .02), 5, 12), rows = [], ji = cl(jit * .5 + R() * .5, 0, 1); for (let i = 0; i <= nr - (cw < .0022 ? 1 : 0); i++) { const u = i / nr, t = mix(t0, t1, u), q = at(t), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < .4 ? .15 + .85 * sm(0, .4, u) : Math.pow(1 - Math.pow((u - .4) / .6, 1.4), .85)), lift = q.h * .55 + up * sm(0, .4, u); rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, .0007), h: Math.max(w, .0007) * .5, v: mix(va, vb, Math.min(1, t)), m: bend(q.a) * (1 + .25 * R()) }); } sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
     }
   }
+  // Short crown locks fold under the outer layer at rest. A negative
+  // group marks them separately from the twelve passive swing groups.
+  // Sweep broad curves and satellite tips together, on both detail levels.
+  const crown = [
+    [-.024,-.036,-.072,.034,.014], [.008,-.009,-.068,.069,.017],
+    [-.037,.020,.058,.042,.018], [.028,.012,.067,.048,.017],
+    [.056,-.026,.061,.016,.011], [.024,.055,-.051,.033,.015],
+    [-.051,.038,-.057,.018,.012], [-.006,-.043,.058,.054,.010],
+    [-.058,-.010,.020,.039,.012], [.044,.044,-.023,.026,.017]
+  ];
+  for (const [index,[x,z,dx,lift,width]] of crown.entries()) {
+    for (let fine=0; fine<2; fine++) {
+      const rows=[], phase=index*2.4+h.seed*.83;
+      for (let i=0;i<=8;i++) {
+        const u=i/8, arch=Math.sin(u*Math.PI);
+        const px=x+dx*(u*u+.11*arch)+fine*.012*arch+.013*Math.cos(phase)*u;
+        const py=1.657+.046*u+lift*(.72*arch+.72*u)-fine*.014*u+.006*Math.sin(phase)*u;
+        const pz=z+.017*u*Math.sin(phase)+fine*.007;
+        const w=width*(.46+.55*arch)*(1-u**3)*(fine?.34:1)+.00015;
+        rows.push({p:[px,py,pz],o:[0,.55,1],w,h:w*.43,v:u,m:0});
+      }
+      const start=HI.length;
+      sweep(fine?FINE:BROAD,rows,{shade:.25,part:7,jit:(.23+index*.31)%1,st:1,ch:-1,to:HI,cap:true,grp:-1});
+      if (!fine) for (let j=start;j<HI.length;j++) LO.push(HI[j]);
+    }
+  }
   // hair under other hair is darker: how far a point lies below the outermost hair in its direction
   const nv = count(), NA = 64, NE = 32, M = new Float32Array(NA * NE), cx = 0, cy = 1.628, cz = -.010, bin = i => { const x = P[i * 3] - cx, y = P[i * 3 + 1] - cy, z = P[i * 3 + 2] - cz, r = Math.hypot(x, y, z) || 1e-6; return [(Math.atan2(x, z) / Math.PI * .5 + .5) * NA, (Math.asin(cl(y / r, -1, 1)) / Math.PI + .5) * NE, r]; };
-  for (let i = 0; i < nv; i++) if (X[i * 4] === 7) { const [a, e, r] = bin(i), k = Math.min(NE - 1, Math.floor(e)) * NA + Math.floor(a) % NA; if (r < .185 && r > M[k]) M[k] = r; }
+  for (let i = 0; i < nv; i++) if (X[i * 4] === 7 && SW[i*2+1]>=0) { const [a, e, r] = bin(i), k = Math.min(NE - 1, Math.floor(e)) * NA + Math.floor(a) % NA; if (r < .185 && r > M[k]) M[k] = r; }
   const S = new Float32Array(NA * NE); for (let e = 0; e < NE; e++) for (let a = 0; a < NA; a++) { let s = 0, n = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const v = M[cl(e + y, 0, NE - 1) * NA + (a + x + NA) % NA]; if (v) { s += v; n++; } } S[e * NA + a] = n ? s / n : 0; }
   const look = (a, e) => { a -= .5; e = cl(e - .5, 0, NE - 1.001); const i = Math.floor(a), j = Math.floor(e), u = a - i, v = e - j, g = (x, y) => S[cl(y, 0, NE - 1) * NA + ((x % NA) + NA) % NA]; return mix(mix(g(i, j), g(i + 1, j), u), mix(g(i, j + 1), g(i + 1, j + 1), u), v); };
-  for (let i = 0; i < nv; i++) if (X[i * 4] === 7) { const [a, e, r] = bin(i), d = r > .185 ? 0 : look(a, e) - r; X[i * 4 + 2] *= 1 - .78 * sm(.004, .030, d); }
+  for (let i = 0; i < nv; i++) if (X[i * 4] === 7 && SW[i*2+1]>=0) { const [a, e, r] = bin(i), d = r > .185 ? 0 : look(a, e) - r; X[i * 4 + 2] *= 1 - .78 * sm(.004, .030, d); }
   const p = Float32Array.from(P), n = new Int8Array(nv * 4), t = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), x = new Uint8Array(nv * 4), j = Uint8Array.from(BJ), wt = Uint8Array.from(BW); for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { n[i * 4 + k] = Math.round(N[i * 3 + k] * 127); t[i * 4 + k] = Math.round(T[i * 3 + k] * 127); } n[i * 4 + 3] = Math.round(cl(SW[i * 2] / 2, 0, 1) * 127); t[i * 4 + 3] = SW[i * 2 + 1]; uv[i * 2] = cl(UV[i * 2], 0, 1) * 65535; uv[i * 2 + 1] = cl(UV[i * 2 + 1], 0, 1) * 65535; for (let k = 0; k < 4; k++) x[i * 4 + k] = cl(X[i * 4 + k], 0, 255); }
   const sway = G_.map(g => g.w ? { L: g.L / g.w, r: g.r.map(v => v / g.w), t: g.t.map(v => v / g.w) } : null);
   const T_ = nv > 65535 ? Uint32Array : Uint16Array; return { h: { ...h, nv, nt: HI.length / 3, nl: LO.length / 3 }, p, n, t, uv, j, w: wt, x, ix: T_.from(HI), lo: T_.from(LO), j2: j, w2: wt, sway };

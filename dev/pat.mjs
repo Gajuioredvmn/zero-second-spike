@@ -33,6 +33,7 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
     for(const [i,a] of pair.entries()) a.card={J:scene.J(i,x),T:scene.T,t0:0,at:i?x.c[0]:null,x};
     const [head,arm]=x.c;
     let low=1, travel=0, released=false;
+    let left=Infinity, right=-Infinity, turns=0, last=0;
     const j=side===1?14:7;
     for(let frame=0;frame<110;frame++) {
       m.t=frame/30;
@@ -42,17 +43,25 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
       finishPat(a,pat);
       assert(Math.abs(arm.wp[j].distanceTo(arm.wp[j+1])+arm.wp[j+1].distanceTo(arm.wp[j+2])-length)<1e-6);
       const v=head.u.uRuffle.value;
-      if(m.t>.74 && m.t<2.1) {
+      if(m.t>.65 && m.t<2.17) {
         low=Math.min(low,v.z);
         const palm=new THREE.Vector3(-side*.065*arm.scale,0,0)
           .applyQuaternion(arm.wq[j+2]).add(arm.wp[j+2])
           .sub(head.wp[5]).applyQuaternion(head.wq[5].clone().invert())
           .divideScalar(head.scale*head.headFit).add(head.bind[5]);
         assert(Math.abs(palm.y-head.crown)<.012 && Math.abs(palm.x)<.075 && Math.abs(palm.z)<.04);
+        left=Math.min(left,palm.x);
+        right=Math.max(right,palm.x);
+        if (Math.abs(v.x)>.012 && Math.sign(v.x)!==last) {
+          if (last) turns++;
+          last=Math.sign(v.x);
+        }
         travel=Math.max(travel,Math.abs(v.x));
       }
       if(m.t>3.4) released=v.z===0 && Math.hypot(v.x,v.y)<.001;
     }
+    assert(turns>=9 && right-left>.084, [scorer,partner,side,turns,right-left]);
+    assert(head.u.uTousle.value.x>.9);
     assert(low>.95 && travel>.018 && released, [scorer,partner,side]);
     if (side<0) continue;
     const a=pair[0];
@@ -62,6 +71,7 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
       a.update(m.t,1/30,1/30,m,m.ball);
       if (i<15) continue;
       assert.equal(head.u.uRuffle.value.w,0);
+      assert.equal(head.u.uTousle.value.x,0);
       for (const sd of [-1,1]) {
         const h=sd>0?9:16;
         const contact=new THREE.Vector3(sd*.076*head.scale,0,0)

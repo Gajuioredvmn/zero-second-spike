@@ -870,6 +870,7 @@ export class Animator {
     fabric.x = this.pull && this.atNeck ? this.pull : fabric.x*relax;
     fabric.y = this.pull && !this.atNeck ? this.pull : fabric.y*relax;
     c.u.uRuffle.value.set(0,0,0,0);
+    c.u.uTousle.value.set(0,0,0,0);
     this.cheekContact(this.S, t);
     this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; } c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }

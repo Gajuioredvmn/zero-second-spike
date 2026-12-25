@@ -33,11 +33,58 @@ uniform vec4 uB[${NB * 3}];
 attribute vec4 aJ; attribute vec4 aW; attribute vec4 aN; attribute vec4 aX; attribute vec4 aT; uniform vec3 uSw[12];
 // hair that grows on the head swings in twelve bundles, more towards the tips; it slides around the head and never sinks into it
 float el_(vec3 q){ return length(q/vec3(.108,q.y>0.?.1195:.145,q.z>0.?.1245:.1255)); }
-vec3 swayTuft(vec3 p){ if(aN.w<1.) return p; float a_=(mod(aT.w+.5,64.)-.5)*.2; int i=int(a_+.001); vec3 c=p-vec3(0.,1.628,-.010), q=c+mix(uSw[i%12],uSw[(i+1)%12],a_-float(i))*(aN.w/63.5); float a=el_(c), b=el_(q); if(b<a) q*=a/b; return q+vec3(0.,1.628,-.010); }
+vec3 swayTuft(vec3 p){ if(aN.w<1.) return p; float a_=(mod(aT.w+.5,64.)-.5)*.2; int i=int(a_+.001); vec3 c=p-vec3(0.,1.628,-.010), q=c+mix(uSw[i%12],uSw[(i+1)%12],a_-float(i))*(aN.w/63.5); float a=el_(c), b=el_(q); if(b<a) q*=a/max(b,1e-5); return q+vec3(0.,1.628,-.010); }
 uniform vec4 uRuffle;
+uniform vec4 uTousle;
+// aX.y is constant along each guide, including its cross sections. Part
+// the fringe by guide, never by vertex, so tips separate without tearing.
+vec3 tousle(vec3 p,vec3 raw) {
+  if (uTousle.x<=0. || aX.x!=7. || aX.w==6. || aJ.x!=5.) return p;
+  float pick=fract(aX.y*.618034);
+  float wave=sin(6.283185*pick);
+  float front=smoothstep(.036,.108,raw.z);
+  float flank=smoothstep(.048,.108,abs(raw.x));
+  float tip=smoothstep(.10,.88,max(aN.w/127.,uv.y));
+  float loose=smoothstep(.40,.88,pick);
+  float fly=tip*tip*(.22+.78*loose);
+  float spring=uTousle.w*(.62+.38*wave);
+  float side=sign(raw.x);
+  float swipe=uTousle.y+.50*uTousle.z;
+  vec3 d=vec3(0.);
+  // Swept bangs and turned-out ends. The head cap, glasses and ties stay put.
+  // Carry the part across the forehead. Ends lag behind the roots on
+  // reversals; a few shorter locks fold back against the final sweep.
+  float bang=front*tip*(1.-.6*flank);
+  float drag=mix(uRuffle.x*.62,uTousle.z*(.017+.010*loose),tip)-.004*spring;
+  d.x=bang*(drag+.025*uTousle.y+.023*wave);
+  d.y=bang*(.016*wave+.013*loose+.007*spring-.004);
+  d.z=bang*(.012+.016*loose+.24*abs(drag));
+  d.x+=side*flank*fly*(.021+.008*spring+.008*side*swipe);
+  d.y+=fly*(.018+.010*spring+.006*wave)+front*tip*.006;
+  d.z+=flank*fly*.015*wave;
+  // Let a few short locks stand proud after the palm lifts.
+  float crest=smoothstep(1.652,1.734,raw.y)*smoothstep(.59,.92,pick);
+  d+=crest*vec3(.009*swipe+.007*wave,.012+.006*spring,.011*wave);
+  return p+d*uTousle.x;
+}
 vec3 tuft(vec3 raw) {
+  if (aT.w<0.) {
+    // Let successive strokes rake the tips in opposite directions. The
+    // roots never leave the scalp, and the palm still flattens the centre.
+    if (uTousle.x<=0.) return vec3(0.,1.63,0.);
+    vec3 p=raw;
+    float spring=uTousle.w*(.6+.4*sin(aX.y));
+    float loose=smoothstep(.0,.82,uTousle.x);
+    p.y+=loose*(uRuffle.w-1.700+uv.y*.014*spring)-.045*(1.-loose);
+    p.x+=loose*uv.y*uv.y*(.023*uTousle.y+.034*uTousle.z+.011*spring);
+    p.z+=loose*uv.y*.009*cos(aX.y);
+    float beside=smoothstep(.039,.091,abs(p.x-1.4*uRuffle.x));
+    p.y-=uRuffle.z*max(0.,p.y-uRuffle.w+.014)*(1.-.42*beside)*(1.-smoothstep(.052,.098,abs(p.z)));
+    return p;
+  }
   vec3 p = swayTuft(raw);
   if (uRuffle.w > 0.) {
+    p = tousle(p,raw);
     float top = smoothstep(1.595,1.718,raw.y);
     float lock = sin(72.*raw.x+41.*raw.z);
     p.xz += top * (1.+.37*lock) * uRuffle.xy;
@@ -241,13 +288,31 @@ void fitJersey(inout vec3 p,inout vec3 n){
   n=normalize(n+n.z*d*vec3(slope*b*b,4.*y*b*panel/span,0.));
 }
 `;
+// The two mesh passes have different attributes in aT.w (finger vs lock).
+// Compile out the unused deformation, including its dynamic uniform lookups.
+const DEFORM = /* glsl */`
+#ifdef HAIR_PASS
+const bool hair=true;
+vec3 deform(inout vec3 n){ return skinP(tuft(position)); }
+#else
+const bool hair=false;
+vec3 deform(inout vec3 n){
+  vec3 p=position;
+  fing(p,n);
+  p+=n*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.);
+  fitJersey(p,n);
+  return skinP(p);
+}
+#endif
+`;
 const VERT = /* glsl */`
 ${SKIN}
 ${FIT}
 ${SMEAR}
 attribute vec4 aJ2,aW2; vec3 skinS(vec3 n){ vec3 r=vec3(0.); for(int k=0;k<4;k++){ float w=aW2[k]; if(w<.002) continue; int i=int(aJ2[k]+.5)*3; r+=w*vec3(dot(uB[i].xyz,n),dot(uB[i+1].xyz,n),dot(uB[i+2].xyz,n)); } return normalize(r); }
 uniform float uBuild; varying vec3 vN, vW, vBind, vN0, vT; varying float vDye; varying vec2 vUv; varying vec4 vX;
-void main(){ vec3 n0=aN.xyz/127.; vN0=n0; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position, nf=n0; if(!hair){ fing(pf,nf); pf+=nf*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.); fitJersey(pf,nf); } vec3 p=skinP(hair?tuft(position):pf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; vT=hair?skinN(aT.xyz/127.):vec3(0.); vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.); }`;
+${DEFORM}
+void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; vT=hair?skinN(aT.xyz/127.):vec3(0.); vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.); }`;
 const FRAG = /* glsl */`
 precision highp float;
 ${PROFILE}
@@ -438,13 +503,14 @@ ${SKIN}
 ${FIT}
 ${SMEAR}
 uniform vec2 uRes; uniform float uDpr, uWide, uBuild; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
-void main(){ vec3 n0=aN.xyz/127.; bool hair=aX.x>6.5&&aX.x<8.5; vec3 pf=position, nf=n0; if(!hair){ fing(pf,nf); pf+=nf*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.); fitJersey(pf,nf); } vec3 p=skinP(hair?tuft(position):pf), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy/q.w-c.xy/c.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
+${DEFORM}
+void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy*c.w-c.xy*q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
   float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr); // Pen pressure follows the contour instead of jittering in screen space.
   float pressure=dot(position,vec3(34.,59.,22.));
   px*=clamp(1.18-.28*d.y+.14*sin(pressure)+.06*sin(pressure*3.2),.72,1.56);
   // Thin outlines between fingers so adjacent tips stay distinct at match scale.
   if(!hair && aT.w>.5 && aT.w<5.5 && abs(position.x)>.57) px*=.57;
-  px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/c.w*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=!hair&&aX.y<.5||aX.x>6.5&&aX.x<7.5&&aX.w<.5?vec4(2.,2.,2.,1.):g; }`;
+  px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
 void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
@@ -496,7 +562,7 @@ void main(){
 const FOVERT = /* glsl */`
 ${SKIN}
 uniform vec2 uRes; uniform float uDpr, uWide;
-void main(){ vec3 p=skinP(position), n=skinN(aN.xyz/127.); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy/q.w-c.xy/c.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.); float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr)*.80*aX.y/255.; float nk=aX.x>2.5&&aX.x<3.5?smoothstep(1.480,1.440,position.y):0.; px*=1.-smoothstep(.3,.9,nk); vec4 g=put(p,.005+(aX.x>2.5?.012:0.)+.045*nk+.03*(1.-smoothstep(0.,60.,aX.y))); g.xy+=d/uRes*px*2.*g.w; gl_Position=g; }`;
+void main(){ vec3 p=skinP(position), n=skinN(aN.xyz/127.); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy*c.w-c.xy*q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.); float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr)*.80*aX.y/255.; float nk=aX.x>2.5&&aX.x<3.5?smoothstep(1.480,1.440,position.y):0.; px*=1.-smoothstep(.3,.9,nk); vec4 g=put(p,.005+(aX.x>2.5?.012:0.)+.045*nk+.03*(1.-smoothstep(0.,60.,aX.y))); g.xy+=d/uRes*px*2.*g.w; gl_Position=g; }`;
 const FOFRAG = /* glsl */`precision mediump float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol,uSkin; void main(){ vec3 a=uSkin, c=mix(a*a*vec3(.62,.42,.42),vec3(.24,.11,.15),.38); c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
 // flat, light shadow on the floor
 const SVERT = /* glsl */`
@@ -535,13 +601,13 @@ const cache = {}; const get = file => cache[file] = cache[file] || fetch('assets
 function crownHeight(m) {
   const y = [];
   for (let i=0; i<m.h.nv; ++i) {
-    if (m.x[4*i] === 7 && Math.abs(m.p[3*i]) < .04 && Math.abs(m.p[3*i+2]-.006) < .055)
+    if (m.t[4*i+3] >= 0 && m.x[4*i] === 7 && Math.abs(m.p[3*i]) < .04 && Math.abs(m.p[3*i+2]-.006) < .055)
       y.push(m.p[3*i+1]);
   }
   y.sort((a,b) => b-a);
   return y[Math.floor(y.length*.04)] || 1.763;
 }
-const volume = m => m.vol = m.vol || (() => { let x = 0, z = 0; for (let i = 0; i < m.h.nv; i++) { const st = m.x[i * 4 + 3]; if (m.j[i * 4] !== 5 || m.w[i * 4] < 250 || m.x[i * 4] !== 7 || st !== 255 && st !== 6) continue; /* single hairs and points do not count */ if (m.p[i * 3 + 1] > 1.55) x = Math.max(x, Math.abs(m.p[i * 3])); z = Math.max(z, -m.p[i * 3 + 2] - .010); } return [clampN(x - .003, .115, .152), clampN(z - .003, .135, .168), crownHeight(m)]; })();
+const volume = m => m.vol = m.vol || (() => { let x = 0, z = 0; for (let i = 0; i < m.h.nv; i++) { const st = m.x[i * 4 + 3]; if (m.t[4*i+3]<0 || m.j[i * 4] !== 5 || m.w[i * 4] < 250 || m.x[i * 4] !== 7 || st !== 255 && st !== 6) continue; /* single hairs and points do not count */ if (m.p[i * 3 + 1] > 1.55) x = Math.max(x, Math.abs(m.p[i * 3])); z = Math.max(z, -m.p[i * 3 + 2] - .010); } return [clampN(x - .003, .115, .152), clampN(z - .003, .135, .168), crownHeight(m)]; })();
 const texs = {}; const tex = (n, f) => texs[n] = texs[n] || new Promise((a, b) => new THREE.TextureLoader().load('assets/' + n, t => { t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; f?.(t); a(t); }, null, b));
 // One shared vertex buffer, separate index lists for clothing and skin.
 const fused = {}; function fuse(name, list) {
@@ -551,7 +617,22 @@ const fused = {}; function fuse(name, list) {
     at.aDrape = new THREE.BufferAttribute(new Float32Array(at.position.count * 4), 4);
     const mk = i => { const g = new THREE.BufferGeometry(); for (const k in at) g.setAttribute(k, at[k]); g.setIndex(new THREE.BufferAttribute(i, 1)); return g; }; const all = idx('ix'), n0 = list[0].ix.length + (list.length === 3 ? list[1].ix.length : 0);
     const low = idx('lo'), torso = all.slice(0, n0);
-    const out = { geo: mk(all), low: mk(low), torso: list.length > 1 ? mk(torso) : null, hair: list.length > 1 ? mk(all.slice(n0)) : null };
+    const cut = list.length > 1 ? low.length - list.at(-1).lo.length : low.length;
+    const lowTorso = low.slice(0,cut), hiHair=all.slice(n0), loHair=low.slice(cut);
+    // Cull whole triangles once. Sending a vertex off-screen in the
+    // outline shader can otherwise create a screen-spanning primitive.
+    function outline(indices) {
+      const keep = [], x=at.aX.array;
+      for (let i=0; i<indices.length; i+=3) {
+        const j=indices[i]*4, part=x[j];
+        if (part===7 ? !x[j+3] : part!==8 && !x[j+1]) continue;
+        keep.push(indices[i],indices[i+1],indices[i+2]);
+      }
+      return mk(new indices.constructor(keep));
+    }
+    const out = { geo:mk(all), low:mk(low), torso:mk(torso), lowTorso:mk(lowTorso),
+      hair:hiHair.length ? mk(hiHair) : null, lowHair:mk(loHair),
+      contours:[[outline(lowTorso),outline(loHair)],[outline(torso),outline(hiHair)]] };
     if (!name.startsWith('body|')) return out;
     const part = at.aX, pos = at.position, drape = at.aDrape;
     // Both sides of a folded cuff move together. Keep the shoulder seams pinned.
@@ -588,7 +669,7 @@ const fused = {}; function fuse(name, list) {
       }
       return [mk(new indices.constructor(base)), mk(new indices.constructor(kit))];
     }
-    out.layers = [split(low), split(torso)];
+    out.layers = [split(lowTorso), split(torso)];
     return out;
   })();
 }
@@ -801,28 +882,34 @@ export class Character {
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.tug = new THREE.Vector2();
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = { uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
-    this.body = mesh(this.layers?.[1][0] || model.torso || model.geo, mat(VERT, FRAG, this.u), 3); this.hair = mesh(model.hair || model.geo, mat(VERT, FRAG, this.u, { stencilWrite: true, stencilRef: 64, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }), 3.1); this.hair.visible = !!model.hair; this.skin = mesh(this.face.geo, mat(FVERT, FFRAG, this.fu, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 3.2);
+    this.contours = model.contours;
+    this.hairGeo = [model.lowHair, model.hair];
+    this.lowTorso = model.lowTorso;
+    this.body = mesh(this.layers?.[1][0] || model.torso || model.geo, mat(VERT, FRAG, this.u), 3); this.hair = mesh(model.hair || model.geo, mat(VERT, FRAG, this.u, { defines:{ HAIR_PASS:1 }, stencilWrite: true, stencilRef: 64, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }), 3.1); this.hair.visible = !!model.hair; this.skin = mesh(this.face.geo, mat(FVERT, FFRAG, this.fu, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 3.2);
     this.over = mesh(this.face.geo, mat(FVERT, FFRAG, { ...this.fu, uLift: { value: .055 }, uOver: { value: 1 } }, { transparent: false, depthWrite: false, stencilWrite: true, stencilRef: 64, stencilFunc: THREE.EqualStencilFunc, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 3.4); // brows and lashes shimmer through the fringe, as in every cartoon
-    this.lineB = mesh(model.geo, mat(OVERT, OFRAG, this.u, { side: THREE.BackSide }), 4); this.lineF = mesh(this.face.geo, mat(FOVERT, FOFRAG, this.fu, { side: THREE.BackSide }), 4);
+    this.lineHair = mesh(this.contours[1][1],mat(OVERT,OFRAG,this.u,{defines:{ HAIR_PASS:1 },side:THREE.BackSide}),4);
+    this.lineB = mesh(this.contours[1][0], mat(OVERT, OFRAG, this.u, { side: THREE.BackSide }), 4); this.lineF = mesh(this.face.geo, mat(FOVERT, FOFRAG, this.fu, { side: THREE.BackSide }), 4);
     this.shadow = mesh(model.low, mat(SVERT, SFRAG, { ...shared, uB: this.u.uB, uSun: { value: V(.22, 1, .26) } }, { transparent: true, depthWrite: false, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1);
     this.mesh = new THREE.Group(); this.mesh.add(this.body, this.hair, this.skin, this.over);
     if (this.layers) {
       this.uniform = mesh(this.layers[1][1], this.body.material, 3);
       this.mesh.add(this.uniform);
     }
-    this.line = new THREE.Group(); this.line.add(this.lineB, this.lineF); this.group = new THREE.Group(); this.group.add(this.mesh, this.line, this.shadow); this.blink = 1 + Math.random() * 3; this.expr = { m: 0, e: 0 }; this.fd = 1; this.gH = model.geo; this.gL = model.low; this.gT = model.torso; this.px = 9999; this.seen = true;
+    this.line = new THREE.Group(); this.line.add(this.lineB, this.lineHair, this.lineF); this.group = new THREE.Group(); this.group.add(this.mesh, this.line, this.shadow); this.blink = 1 + Math.random() * 3; this.expr = { m: 0, e: 0 }; this.fd = 1; this.gH = model.geo; this.gL = model.low; this.gT = model.torso; this.px = 9999; this.seen = true;
   }
   // px: how tall she is on the screen; far away a lighter mesh does the same job, and nobody outside the picture is drawn
-  view(px, seen) { const hi = px > (this.hi === false ? detail.hi : detail.lo); if (hi !== this.hi) { this.hi = hi; this.lineB.geometry = hi ? this.gH : this.gL; if (this.uniform) [this.body.geometry, this.uniform.geometry] = this.layers[+hi];
-      else this.body.geometry = hi ? this.gT || this.gH : this.gL; } if (this.uniform) this.uniform.visible = seen; this.px = px; this.seen = seen; this.body.visible = this.skin.visible = this.lineB.visible = seen; this.hair.visible = seen && hi && !!this.gT; this.lineF.visible = seen && px > 200; this.over.visible = seen && hi && px > 400; }
+  view(px, seen) { const hi = px > (this.hi === false ? detail.hi : detail.lo); if (hi !== this.hi) { this.hi = hi; [this.lineB.geometry,this.lineHair.geometry] = this.contours[+hi];
+      this.hair.geometry = this.hairGeo[+hi] || this.lowTorso;
+      if (this.uniform) [this.body.geometry, this.uniform.geometry] = this.layers[+hi];
+      else this.body.geometry = hi ? this.gT : this.lowTorso; } if (this.uniform) this.uniform.visible = seen; this.px = px; this.seen = seen; this.body.visible = this.skin.visible = this.lineB.visible = seen; this.lineHair.visible = this.hair.visible = seen && !!this.hairGeo[1]; this.lineF.visible = seen && px > 200; this.over.visible = seen && hi && px > 400; }
   // gives back what belongs to this figure alone
-  free() { for (const k in this.face.F.at) this.face.geo.deleteAttribute(k); this.face.geo.setIndex(null); this.face.geo.dispose(); for (const o of [this.body, this.hair, this.skin, this.over, this.lineB, this.lineF, this.shadow]) o.material.dispose(); }
+  free() { for (const k in this.face.F.at) this.face.geo.deleteAttribute(k); this.face.geo.setIndex(null); this.face.geo.dispose(); for (const o of [this.body, this.hair, this.skin, this.over, this.lineB, this.lineHair, this.lineF, this.shadow]) o.material.dispose(); }
   // someone standing right in front of the lens melts away instead of filling the picture
-  fade(want, dt) { const k = this.fd + (want - this.fd) * (1 - Math.exp(-dt * (want < this.fd ? 26 : 9))); this.fd = k > .985 ? 1 : k < .02 ? 0 : k; const t = this.fd < 1, v = this.fd > 0; if (this.body.material.transparent !== t) for (const o of [this.body, this.hair, this.lineB, this.lineF]) o.material.transparent = t; this.mesh.visible = this.line.visible = v; this.u.uFade.value = this.fd; }
+  fade(want, dt) { const k = this.fd + (want - this.fd) * (1 - Math.exp(-dt * (want < this.fd ? 26 : 9))); this.fd = k > .985 ? 1 : k < .02 ? 0 : k; const t = this.fd < 1, v = this.fd > 0; if (this.body.material.transparent !== t) for (const o of [this.body, this.hair, this.lineB, this.lineHair, this.lineF]) o.material.transparent = t; this.mesh.visible = this.line.visible = v; this.u.uFade.value = this.fd; }
 
   // forward kinematics: bind pose has every bone unrotated, so a bone's world matrix is just R and its pivot
   fk() {
