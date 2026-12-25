@@ -32,6 +32,22 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
     }
     for(const [i,a] of pair.entries()) a.card={J:scene.J(i,x),T:scene.T,t0:0,at:i?x.c[0]:null,x};
     const [head,arm]=x.c;
+    if (scorer==='quick' && side===1) {
+      const model=await loadModel(lookOf(scorer).style);
+      for (const geo of [model.hair,model.lowHair]) {
+        const weights=geo.attributes.aFringe;
+        let left=false, right=false;
+        const ix=geo.index.array;
+        for(let i=0;i<ix.length;i+=3) {
+          const side=weights.getX(ix[i]);
+          assert.equal(side,weights.getX(ix[i+1]));
+          assert.equal(side,weights.getX(ix[i+2]));
+          left ||= side<0;
+          right ||= side>0;
+        }
+        assert(left && right);
+      }
+    }
     let low=1, travel=0, released=false;
     let left=Infinity, right=-Infinity, turns=0, last=0;
     let front=-Infinity, back=Infinity, lag=0;
@@ -66,6 +82,10 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
         }
         travel=Math.max(travel,Math.abs(v.x));
       }
+      const fringe=head.u.uFringe.value;
+      if(m.t>=1.5 && m.t<2.16) assert(fringe.x===1 && fringe.y===1);
+      if(m.t>2.44 && m.t<2.60) assert(fringe.x<fringe.y);
+      if(m.t>3.14) assert.equal(fringe.lengthSq(),0);
       if(m.t>3.4) released=v.z===0 && Math.hypot(v.x,v.y)<.001;
     }
     assert(turns>=9 && right-left>.084, [scorer,partner,side,turns,right-left]);

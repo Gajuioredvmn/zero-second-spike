@@ -32,7 +32,7 @@ export function grow(file) {
     if (o.cap) for (let k = 1; k < m - 1; k++) o.to.push(b0, b0 + k + 1, b0 + k); if (rows[n - 1].w > .0009) for (let k = 1; k < m - 1; k++) o.to.push(b0 + (n - 1) * m, b0 + (n - 1) * m + k, b0 + (n - 1) * m + k + 1);
   };
   const G_ = Array.from({ length: GROUPS }, () => ({ w: 0, L: 0, r: [0, 0, 0], t: [0, 0, 0] }));
-  const splits = [];
+  const splits = [], bangs = [];
   for (let g = 0; g < h.ng; g++) {
     const K = [], U = [], W_ = [], H_ = []; for (let i = 0; i < NG; i++) { const k = (g * NG + i) * 4, w = gq[k + 3] / 65535 * .08; K.push([h.lo[0] + gq[k] * h.s, h.lo[1] + gq[k + 1] * h.s, h.lo[2] + gq[k + 2] * h.s]); U.push([go[k], go[k + 1], go[k + 2]]); W_.push(w); H_.push(w * Math.max(0, go[k + 3]) / 60); }
     const [shade, jit, st, part, ch, va, vb, kids, sway, dye] = gp.subarray(g * 12, g * 12 + 12); let L = 0, wm = 0; const cum = [0]; for (let i = 1; i < NG; i++) { L += Math.hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1], K[i][2] - K[i - 1][2]); cum.push(L); wm = Math.max(wm, W_[i]); }
@@ -40,6 +40,7 @@ export function grow(file) {
       const a = U[i], c = U[i + 1]; let ox = mix(a[0], c[0], u), oy = mix(a[1], c[1], u), oz = mix(a[2], c[2], u); l = ox * d[0] + oy * d[1] + oz * d[2]; ox -= d[0] * l; oy -= d[1] * l; oz -= d[2] * l; l = Math.hypot(ox, oy, oz) || 1; ox /= l; oy /= l; oz /= l; return { p: o, t: d, o: [ox, oy, oz], s: [d[1] * oz - d[2] * oy, d[2] * ox - d[0] * oz, d[0] * oy - d[1] * ox], w: mix(W_[i], W_[i + 1], u), h: mix(H_[i], H_[i + 1], u), a: mix(cum[i], cum[i + 1], u) }; };
     const hair = part === 7 && st > .9, tp = K[NG - 1], az = Math.atan2(K[NG - 5][0], K[NG - 5][2] + .01), gi = Math.floor((az / Math.PI * .5 + .5) * GROUPS + .5) % GROUPS, back = sm(1.75, 2.35, Math.abs(az)), hold = 1 - back * (((Math.imul(g + 1, 2654435761) >>> 0) / 4294967296) < .55 ? .74 : .30), sw = ch < 0 && hair ? sway * (.86 + .28 * R()) * hold : 0, grp = ((Math.round((az / Math.PI * .5 + .5) * GROUPS * 5 + (R() - .5) * 4) % (GROUPS * 5)) + GROUPS * 5) % (GROUPS * 5) + 64 * dye, bend = a => sw * Math.pow(cl(a / Math.max(L, .05), 0, 1.1), 1.65) * cl(L / .17, .35, 1.7);
     if (sw > .05) { const q = G_[gi], k = wm * L; q.w += k; q.L += L * k; for (let c = 0; c < 3; c++) { q.r[c] += K[0][c] * k; q.t[c] += tp[c] * k; } }
+    const begin=count();
     const main = (nr, sec, to) => { const rows = []; for (let i = 0; i <= nr; i++) { const t = i / nr, q = at(t); rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t), m: bend(q.a) }); } sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp }); };
     main(cl(Math.round(L / .0165), L < .045 ? 3 : 6, 22), wm > .010 ? BROAD : FINE, HI); main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
     // Pick a few shorter wisps from the actual guides at the crown.
@@ -55,6 +56,12 @@ export function grow(file) {
     }
     for (let j = 0; j < kids; j++) { // finer locks that leave the edge of the big one
       const sd = kids === 1 ? (R() < .5 ? -1 : 1) : j % 2 ? 1 : -1, c0 = sd * (.35 + .45 * R()), cw = wm * (.16 + .20 * R()), t0 = .22 + .30 * R(), t1 = .84 + .26 * R(), out = sd * wm * (.25 + .70 * R()), up = .0012 + .0035 * R(), nr = cl(Math.round(L * (t1 - t0) / .02), 5, 12), rows = [], ji = cl(jit * .5 + R() * .5, 0, 1); for (let i = 0; i <= nr - (cw < .0022 ? 1 : 0); i++) { const u = i / nr, t = mix(t0, t1, u), q = at(t), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < .4 ? .15 + .85 * sm(0, .4, u) : Math.pow(1 - Math.pow((u - .4) / .6, 1.4), .85)), lift = q.h * .55 + up * sm(0, .4, u); rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, .0007), h: Math.max(w, .0007) * .5, v: mix(va, vb, Math.min(1, t)), m: bend(q.a) * (1 + .25 * R()) }); } sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
+    }
+    // One side per guide, including its fine strands and both LODs. Deciding
+    // per vertex instead would split a wide lock that crosses the part.
+    if (hair && ch<0 && tp[2]>.072 && tp[1]<1.68 && Math.abs(tp[0])<.095) {
+      const spread=1-sm(.014,.105,Math.abs(tp[0]));
+      bangs.push([begin,count(),(tp[0]<0?-1:1)*Math.max(1,Math.round(127*spread))]);
     }
   }
   // A lifted wisp comes out of the middle of its parent, not the scalp.
@@ -81,5 +88,7 @@ export function grow(file) {
   for (let i = 0; i < nv; i++) if (X[i * 4] === 7 && SW[i*2+1]>=0) { const [a, e, r] = bin(i), d = r > .185 ? 0 : look(a, e) - r; X[i * 4 + 2] *= 1 - .78 * sm(.004, .030, d); }
   const p = Float32Array.from(P), n = new Int8Array(nv * 4), t = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), x = new Uint8Array(nv * 4), j = Uint8Array.from(BJ), wt = Uint8Array.from(BW); for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { n[i * 4 + k] = Math.round(N[i * 3 + k] * 127); t[i * 4 + k] = Math.round(T[i * 3 + k] * 127); } n[i * 4 + 3] = Math.round(cl(SW[i * 2] / 2, 0, 1) * 127); t[i * 4 + 3] = SW[i * 2 + 1]; uv[i * 2] = cl(UV[i * 2], 0, 1) * 65535; uv[i * 2 + 1] = cl(UV[i * 2 + 1], 0, 1) * 65535; for (let k = 0; k < 4; k++) x[i * 4 + k] = cl(X[i * 4 + k], 0, 255); }
   const sway = G_.map(g => g.w ? { L: g.L / g.w, r: g.r.map(v => v / g.w), t: g.t.map(v => v / g.w) } : null);
-  const T_ = nv > 65535 ? Uint32Array : Uint16Array; return { h: { ...h, nv, nt: HI.length / 3, nl: LO.length / 3 }, p, n, t, uv, j, w: wt, x, ix: T_.from(HI), lo: T_.from(LO), j2: j, w2: wt, sway };
+  const fringe=new Int8Array(nv);
+  for (const [start,end,w] of bangs) fringe.fill(w,start,end);
+  const T_ = nv > 65535 ? Uint32Array : Uint16Array; return { h: { ...h, nv, nt: HI.length / 3, nl: LO.length / 3 }, p, n, t, uv, j, w: wt, x, ix: T_.from(HI), lo: T_.from(LO), j2: j, w2: wt, sway, fringe };
 }

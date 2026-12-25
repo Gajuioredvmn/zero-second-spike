@@ -76,6 +76,10 @@ export function finishPat(an, pat) {
   const loose=(.46*ss(.54,.88,u)+.31*ss(.95,1.44,u)+.23*ss(1.48,2.13,u))
     * (1-ss(3.55,4.38,u))*an.lastPatTouch;
   const spring=release*Math.cos(16*(t-.16))*Math.exp(-5*Math.max(0,t-.16));
+  // Short and long bangs settle at different times, independently of
+  // the tousled crown. A small overshoot disappears before the cut.
+  const settle = v => (1-ss(.07,.47,v))-.09*(ss(.07,.47,v)-ss(.47,.78,v));
+  c.u.uFringe.value.set(settle(t),settle(t-.19));
   c.u.uTousle.value.set(loose,side,ends,spring);
   c.u.uRuffle.value.set(.026*comb*drag,.43*palm.z*drag*(1-release),pressure,c.crown);
 }
