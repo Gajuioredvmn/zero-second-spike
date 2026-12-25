@@ -418,7 +418,7 @@ function freeAt(a0, a1, b0, b1, rho, n, t0) {
 const TAU2 = Math.PI * 2;
 const zTurn = q => { const a = 2 * Math.atan2(q.z, q.w); return a > Math.PI ? a - TAU2 : a < -Math.PI ? a + TAU2 : a; }; // how far something is turned around its z axis
 const bytes = s => { const a = atob(s), u = new Uint8Array(a.length); for (let i = 0; i < u.length; i++) u[i] = a.charCodeAt(i); return u; };
-const cache = {}; const get = file => cache[file] = cache[file] || fetch('assets/' + file + '.json').then(r => r.json()).then(j => { if (j.g) return grow(j,file==="hair_quick"); const h = j.h, u = bytes(j.d); let o = 0; const take = (T, n) => { const a = new T(u.buffer.slice(o, o + n * T.BYTES_PER_ELEMENT)); o += Math.ceil(n * T.BYTES_PER_ELEMENT / 4) * 4; return a; }; const nv = h.nv, q = take(Uint16Array, nv * 4), n = take(Int8Array, nv * 4), uv = take(Uint16Array, nv * 2), j4 = take(Uint8Array, nv * 4), w = take(Uint8Array, nv * 4), x = take(Uint8Array, nv * 4), ix = take(Uint16Array, h.nt * 3), lo = take(Uint16Array, h.nl * 3), j2 = h.s2 ? take(Uint8Array, nv * 4) : j4, w2 = h.s2 ? take(Uint8Array, nv * 4) : w; const p = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = h.lo[k] + q[i * 4 + k] * h.s; const m = { h, p, n, t: new Int8Array(nv * 4), uv, j: j4, w, x, ix, lo, j2, w2 }; if (!(h.j && h.j.length > 19)) return m; wristed(p, j4, w); if (w2 !== w) wristed(p, j2, w2); return graft(m); });
+const cache = {}; const get = file => cache[file] = cache[file] || fetch('assets/' + file + '.json').then(r => r.json()).then(j => { if (j.g) return grow(j); const h = j.h, u = bytes(j.d); let o = 0; const take = (T, n) => { const a = new T(u.buffer.slice(o, o + n * T.BYTES_PER_ELEMENT)); o += Math.ceil(n * T.BYTES_PER_ELEMENT / 4) * 4; return a; }; const nv = h.nv, q = take(Uint16Array, nv * 4), n = take(Int8Array, nv * 4), uv = take(Uint16Array, nv * 2), j4 = take(Uint8Array, nv * 4), w = take(Uint8Array, nv * 4), x = take(Uint8Array, nv * 4), ix = take(Uint16Array, h.nt * 3), lo = take(Uint16Array, h.nl * 3), j2 = h.s2 ? take(Uint8Array, nv * 4) : j4, w2 = h.s2 ? take(Uint8Array, nv * 4) : w; const p = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = h.lo[k] + q[i * 4 + k] * h.s; const m = { h, p, n, t: new Int8Array(nv * 4), uv, j: j4, w, x, ix, lo, j2, w2 }; if (!(h.j && h.j.length > 19)) return m; wristed(p, j4, w); if (w2 !== w) wristed(p, j2, w2); return graft(m); });
 // how far the hair stands off the head, to the side and to the back
 const volume = m => m.vol = m.vol || (() => { let x = 0, z = 0; for (let i = 0; i < m.h.nv; i++) { const st = m.x[i * 4 + 3]; if (m.j[i * 4] !== 5 || m.w[i * 4] < 250 || m.x[i * 4] !== 7 || st !== 255 && st !== 6) continue; /* single hairs and points do not count */ if (m.p[i * 3 + 1] > 1.55) x = Math.max(x, Math.abs(m.p[i * 3])); z = Math.max(z, -m.p[i * 3 + 2] - .010); } return [clampN(x - .003, .115, .152), clampN(z - .003, .135, .168)]; })();
 const texs = {}; const tex = (n, f) => texs[n] = texs[n] || new Promise((a, b) => new THREE.TextureLoader().load('assets/' + n, t => { t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; f?.(t); a(t); }, null, b));
@@ -533,18 +533,6 @@ export async function loadModel(style,wear='body') {
   const j=body.h.j.map(a=>a.slice());
   if(hair) hair.h.j.forEach((p,i)=>{j[28+i]=p;});
   const name=wear+'|'+style;
-  // Extend the tapered ends of her original locks. The same tuft
-  // springs still carry the tips on take-off and landing.
-  if(kit && style==="quick" && !fused[name]){
-    const a=hair.p;
-    for(let i=0;i<a.length;i+=3){
-      const x=a[i],y=a[i+1],z=a[i+2];
-      const end=clampN((1.64-y)*6.5,0,1)*clampN((-z+.022)*10,0,1);
-      const lift=end*end*(1+.25*Math.sin(x*106+z*27));
-      a[i]+=x*.104*end; a[i+1]+=.017*end;
-      a[i+2]-=.061*lift;
-    }
-  }
   const geo=fused[name] || fuse(name,kit?[personalKit(kit,style),handsOnly(body),hair]:hair?[body,hair]:[body]);
   return {...geo,vol:hair?volume(hair):null,tufts:hair?hair.sway:null,F,ink,hs,
     h:{court:!!kit,fit:kit?{...body.fit,head:.764,neck:.013,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
@@ -575,6 +563,13 @@ export class Character {
     [this.hairX, this.hairZ] = model.vol || [.117, .137]; this.root = V(); this.rootQ = Q(); this.hip = V(); this.B = new Float32Array(NB * 12); this.par = PARENT.slice(); this.chains = []; this.face = new Face(model.F, look.shape || {}); h.eye = this.face.eye; h.mouth = this.face.mouth;
     for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]).multiplyScalar(this.headFit); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale * this.headFit); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
     this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .24 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
+    // The bob bends from the original scalp guides. Keep its shorter tips
+    // close to the nape even on an abrupt stop or change of direction.
+    if (look.style === 'quick') for (const t of this.tufts) {
+      t.k *= 1.55;
+      t.c = 1.08 * Math.sqrt(t.k);
+      t.lim = Math.min(.019, t.lim * .48);
+    }
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
     this.depth = this.wide ? 0 : this.court ? Math.max(0,((look.chestDepth||0)-.009)*.62) : supportedDepth(look);

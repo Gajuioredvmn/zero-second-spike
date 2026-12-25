@@ -8,7 +8,7 @@ const reader = s => { const u = bytes(s); let o = 0; return (T, n) => { const a 
 // cross-sections: across, up, and which way the surface looks there
 const BROAD = [[-1, 0, -.86, .50], [-.55, .74, -.45, .89], [0, 1, 0, 1], [.55, .74, .45, .89], [1, 0, .86, .50], [0, -.40, 0, -1]], FINE = [[-1, 0, -.82, .55], [0, 1, 0, 1], [1, 0, .82, .55], [0, -.50, 0, -1]], THIN = [[-1, 0, -.8, .6], [0, 1, 0, 1], [1, 0, .8, .6]];
 
-export function grow(file, windblown = false) {
+export function grow(file) {
   const h = file.h, take = reader(file.d), nv0 = h.nv, q0 = take(Uint16Array, nv0 * 4), n0 = take(Int8Array, nv0 * 4), uv0 = take(Uint16Array, nv0 * 2), j0 = take(Uint8Array, nv0 * 4), w0 = take(Uint8Array, nv0 * 4), x0 = take(Uint8Array, nv0 * 4), i0 = take(Uint16Array, h.nt * 3);
   const gt = reader(file.g), gq = gt(Uint16Array, h.ng * NG * 4), go = gt(Int8Array, h.ng * NG * 4), gp = gt(Float32Array, h.ng * 12), R = rng(h.seed * 7919 + 13);
   const P = [], N = [], T = [], UV = [], X = [], SW = [], BJ = [], BW = [], HI = [], LO = []; const count = () => P.length / 3;
@@ -43,40 +43,6 @@ export function grow(file, windblown = false) {
     main(cl(Math.round(L / .0165), L < .045 ? 3 : 6, 22), wm > .010 ? BROAD : FINE, HI); main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
     for (let j = 0; j < kids; j++) { // finer locks that leave the edge of the big one
       const sd = kids === 1 ? (R() < .5 ? -1 : 1) : j % 2 ? 1 : -1, c0 = sd * (.35 + .45 * R()), cw = wm * (.16 + .20 * R()), t0 = .22 + .30 * R(), t1 = .84 + .26 * R(), out = sd * wm * (.25 + .70 * R()), up = .0012 + .0035 * R(), nr = cl(Math.round(L * (t1 - t0) / .02), 5, 12), rows = [], ji = cl(jit * .5 + R() * .5, 0, 1); for (let i = 0; i <= nr - (cw < .0022 ? 1 : 0); i++) { const u = i / nr, t = mix(t0, t1, u), q = at(t), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < .4 ? .15 + .85 * sm(0, .4, u) : Math.pow(1 - Math.pow((u - .4) / .6, 1.4), .85)), lift = q.h * .55 + up * sm(0, .4, u); rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, .0007), h: Math.max(w, .0007) * .5, v: mix(va, vb, Math.min(1, t)), m: bend(q.a) * (1 + .25 * R()) }); } sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
-    }
-  }
-  if (windblown) {
-    // Fang, #7. Side and crown tufts follow the same spring groups as
-    // the bob. Coordinates of the cubic guides are in mm in bind space.
-    const locks = [
-      [24, [32,1736,44], [30,1823,-12], [15,1781,-141], [31,1798,-194]],
-      [9,  [20,1744,62], [25,1844,21], [38,1780,-91], [17,1817,-141]],
-      [20, [72,1705,41], [134,1784,-40], [60,1703,-181], [57,1766,-239]],
-      [12, [94,1671,61], [148,1739,-50], [100,1714,-193], [87,1729,-277]],
-      [34, [95,1649,57], [151,1713,-132], [68,1643,-202], [88,1706,-270]],
-      [26, [80,1610,81], [178,1625,-95], [91,1674,-239], [51,1626,-306]],
-      [6,  [99,1650,39], [179,1607,-124], [119,1692,-195], [86,1654,-332]],
-      [25, [95,1586,45], [154,1518,-59], [103,1666,-203], [127,1563,-252]],
-      [16, [85,1555,22], [131,1488,-86], [82,1580,-204], [64,1555,-249]],
-      [8,  [72,1532,-37], [109,1466,-121], [98,1559,-183], [65,1497,-241]],
-      [23, [13,1640,-94], [26,1576,-165], [66,1650,-233], [17,1591,-269]],
-      [12, [98,1686,49], [154,1678,37], [126,1568,143], [139,1553,100]],
-    ];
-    for (const [i,[width,a,b,c,d]] of locks.entries()) for (const side of [-1,1]) {
-      const rows=[];
-      for(let n=0;n<=14;n++) {
-        const t=n/14, r=1-t;
-        const p=a.map((v,j)=>(r*r*r*v + 3*r*r*t*b[j]+3*r*t*t*c[j]+t*t*t*d[j])*.001);
-        p[0]*=side;
-        p[1]+=.015*side*t*t*Math.cos(i*2.7);
-        p[2]+=.018*side*t*t*Math.sin(i*3.5);
-        const w=.00035+.001*width*Math.pow(Math.sin((.105+.895*t)*Math.PI),1.22)*(1.15-.69*t);
-        rows.push({p, o:[side,.18,.11], w, h:w*.35, v:t, m:t*t*(i<2?.46:1.14)});
-      }
-      const start=HI.length;
-      sweep(BROAD,rows,{shade:.56,part:7,jit:.55+.41*Math.sin(i*4.33),st:width>10?.74:.16,
-        ch:-1,to:HI,cap:true,grp:side>0?54:6});
-      if(width>=12) for(let j=start;j<HI.length;j++)LO.push(HI[j]);
     }
   }
   // hair under other hair is darker: how far a point lies below the outermost hair in its direction
