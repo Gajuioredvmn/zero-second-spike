@@ -34,7 +34,7 @@ attribute vec4 aJ; attribute vec4 aW; attribute vec4 aN; attribute vec4 aX; attr
 // hair that grows on the head swings in twelve bundles, more towards the tips; it slides around the head and never sinks into it
 float el_(vec3 q){ return length(q/vec3(.108,q.y>0.?.1195:.145,q.z>0.?.1245:.1255)); }
 vec3 tuft(vec3 p){ if(aN.w<1.) return p; float a_=(mod(aT.w+.5,64.)-.5)*.2; int i=int(a_+.001); vec3 c=p-vec3(0.,1.628,-.010), q=c+mix(uSw[i%12],uSw[(i+1)%12],a_-float(i))*(aN.w/63.5); float a=el_(c), b=el_(q); if(b<a) q*=a/b; return q+vec3(0.,1.628,-.010); }
-// every finger bends by itself, see hand.js. aT.w of the body says whose finger it is: 1 index .. 4 little finger, 5 thumb, 6 the skin between thumb and palm
+// every finger bends by itself, see hand.js. aT.w of the body says whose finger it is: 1 index .. 4 little finger, 5 thumb, 6 the skin between thumb and palm, 7 upper palm
 ${BEND}vec3 skinP(vec3 p){ vec3 r=vec3(0.); for(int k=0;k<4;k++){ float w=aW[k]; if(w<.002) continue; int i=int(aJ[k]+.5)*3; vec4 h=vec4(p,1.); r+=w*vec3(dot(uB[i],h),dot(uB[i+1],h),dot(uB[i+2],h)); } return r; }
 vec3 skinN(vec3 n){ vec3 r=vec3(0.); for(int k=0;k<4;k++){ float w=aW[k]; if(w<.002) continue; int i=int(aJ[k]+.5)*3; r+=w*vec3(dot(uB[i].xyz,n),dot(uB[i+1].xyz,n),dot(uB[i+2].xyz,n)); } return normalize(r); }
 // clothes lie over skin even where the two surfaces brush against each other: what is underneath is filed a little further away
@@ -320,6 +320,12 @@ void main(){
       c+=vec3(.038,.062,.086)*smoothstep(.84,.90,nl);
       c-=vec3(.024,.034,.024)*pencil*(1.-light)*smoothstep(.05,.15,ax);
       c*=uSkin/vec3(.985,.85,.753);
+      // Preserve the illustrated creases and pads from hand_ in close shots.
+      // Fade them before a finger is only a few pixels wide on court.
+      if(ax>.535 && (part<.5 || part==12.) && vUv.y>.06){
+        float detail=1.-smoothstep(.0012,.004,px);
+        c*=mix(vec3(1.),alb/max(uSkin,vec3(.01)),.87*detail);
+      }
       // Short deltoid and triceps accents as the hitting elbow extends.
       float armX=vBind.x*sign(uBrace);
       float flex=abs(uBrace)*smoothstep(.16,.21,armX)*(1.-smoothstep(.31,.37,armX));
@@ -633,6 +639,24 @@ function closePanel(kit) {
   };
   const j=new Uint8Array(count*4), w=new Uint8Array(count*4);
   j.set(kit.j); w.set(kit.w);
+  // The Blender forearm continues under the articulated palm. Match
+  // its twist and bend to the graft. Turn the cuff with the skin below.
+  const ease=(x,a,b)=>{
+    const t=clampN((x-a)/(b-a),0,1);
+    return t*t*(3-2*t);
+  };
+  const wrists=[];
+  for(let i=0;i<nv;i++) {
+    const k=4*i, ax=Math.abs(p[3*i]), right=p[3*i]<0;
+    if((x[k]!==20 && x[k]!==31) || ax<=.495 || j[k]!==(right?15:8)) continue;
+    const graft=ease(ax,.495,.545);
+    const hand=Math.round(255*graft*ease(ax,.520,.598));
+    w[k]=Math.round(255*(1-graft));
+    j[k+1]=right?49:48; w[k+1]=255-w[k]-hand;
+    j[k+2]=right?16:9; w[k+2]=hand;
+    w[k+3]=0;
+    if(x[k]===20 && ax>.51) wrists.push([3*i,1-.39*ease(ax,.51,.574)]);
+  }
   pairs.forEach((pair,i)=>{
     const weights=new Map();
     for (const v of pair) for (let k=4*v;k<4*v+4;k++) {
@@ -650,7 +674,14 @@ function closePanel(kit) {
   });
   const mesh={...kit, h:{...kit.h,nv:count,nt:tris.length/3}, ix:new Uint16Array(tris),
     x:extend(x,4), uv:extend(kit.uv,2), t:extend(kit.t,4), j,w,j2:j,w2:w};
-  return (p,n)=>({...mesh,p:extend(p,3),n:extend(n,4)});
+  return (positions,n)=>{
+    const p=extend(positions,3);
+    for(const [i,r] of wrists) {
+      p[i+1]=1.383+(p[i+1]-1.383)*r;
+      p[i+2]*=r;
+    }
+    return {...mesh,p,n:extend(n,4)};
+  };
 }
 function personalKit(kit, style) {
   const refine=kit.refine ??= closePanel(kit);

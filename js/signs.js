@@ -6,9 +6,9 @@ const A = [87, 113, -1], B = [84, 113, 0], C = [82, 112, 1], D = [83, 111, 4]; /
 // Seen from the two forearms: x toward the left hand, y up, z along the arms. d: left wrist minus right wrist; F: where the fingers point, P: where the palm looks.
 export const CLASP = { d: [0.0446, 0.0087, -0.0093], L: { F: [0.588, 0.134, 0.798], P: [-0.758, -0.254, 0.601] }, R: { F: [0.099, 0.075, 0.992], P: [0.948, 0.296, -0.117] } };
 export const HANDS = {
-  fist: { f: [A, [83, 113, 0], C, D], t: [10, 44.5, 58, 31] },
+  fist: { f: [[86.5, 113, -1], [82, 113, 0], [84, 112, 1], [86, 111, 4]], t: [10, 44.5, 58, 31] },
   flat: { f: [[-2, 6, -4], [-2, 6, -1], [-2, 7, 2], [0, 9, 5]], t: [24, 8, 6, 4] },
-  five: { f: [[-9, 8, 9], [-6, 8, 1], [-6, 9, -7], [-9, 10, -15]], t: [-16, -4, -6, -10] },
+  five: { f: [[-4, 7, 10], [-6, 7, 1], [-3, 10, -7], [2, 13, -18]], t: [-17, 2, 4, -12] },
   one: { f: [[-5, 7, 0], B, C, D], t: [28, 48, 40, 57] },
   two: { f: [[-6, 8, 10], [-5, 7, -6], C, D], t: [40, 52, 49, 34] },
   duo: { f: [[-5, 7, -3], [-5, 7, 1], C, D], t: [40, 52, 49, 34] },
@@ -37,8 +37,8 @@ export const HANDS = {
   axes: { f: [[-7, 8, 3], [84, 6, 0], C, D], t: [-20, -4, -6, -12] }, // thumb, first and middle finger: up, ahead, across
   beak: { f: [[36, 12, -4], [36, 12, -1], [38, 13, 2], [40, 15, 5]], t: [24, 46, 4, 2] },
   ball: { f: [[16, 30, 11], [12, 33, 2], [14, 33, -6], [18, 35, -14]], t: [-8, 14, 4, 12] }, // round a volleyball
-  read: { f: [[6, 11, 5], [10, 14, 1], [14, 18, -3], [19, 22, -9]], t: [3, 10, 5, 8] },
-  soft: { f: [[10, 16, 2], [16, 20, 0], [20, 24, -1], [24, 28, -3]], t: [12, 14, 8, 14] },
+  read: { f: [[5, 11, 4], [9, 14, 1], [13, 21, -2], [22, 22, -7]], t: [4, 17, 8, 3] },
+  soft: { f: [[8, 16, 1], [13, 21, 0], [20, 26, 0], [27, 28, -2]], t: [13, 20, 9, 7] },
   cradle: { f: [[8.2, 15.4, 14.2], [6.1, 16.9, 2.6], [7.2, 16.9, -7.8], [9.2, 17.9, -18.1]], t: [10.1, 4.6, -5.6, 3.5] }, // a setter's hand: all finger pads on the ball, the palm off it
   smash: { f: [[4, 12, 6], [3, 12, 1], [4, 13, -4], [6, 14, -10]], t: [-4, 8, 8, 10] }, // the open, firm hand that hits
   pfist: { f: [[77.2, 106.2, -1], [73.7, 103.4, 0], [77.5, 92.4, 1], [72.9, 115, 4]], t: [17.5, 7.6, -1.9, 0.7] }, // the fist of a forearm pass: thumb straight along the top
@@ -55,12 +55,19 @@ const TAU = Math.PI * 2, up_ = (x, k = 1) => Math.max(0, Math.sin(x)) ** k, dip 
 // backwards when opening and at fractional times during a replay.
 export function rollFist(from, phase, fingers, o, thumb) {
   const to = HANDS.fist;
+  // Closing an open palm: the little and ring fingers scoop in at
+  // their middle joints first. The index is last under the thumb.
+  // Keep the clearance path for signs which start partially folded.
+  const open = from === HANDS.five || from === HANDS.read ||
+    from === HANDS.flat || from === HANDS.soft || from === HANDS.smash;
   for (let i = 0; i < 4; i++) {
     const a = from.g[i], b = to.g[i];
-    const t = soft_(.14 - .021 * i, .80 - .016 * i, phase);
+    const t = open ? soft_(.29 - .081*i, .81 - .063*i, phase)
+                   : soft_(.14 - .021*i, .80 - .016*i, phase);
+    const bend = open ? soft_(.21 - .067*i, .77 - .072*i, phase) : t;
     // Untangle crossed fingers before the first knuckle bends.
     const spread = from === HANDS.cross && i < 2 ? soft_(0, .16, phase) : t;
-    fingers[o+i].set(a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1]), a[2]+spread*(b[2]-a[2]), 0);
+    fingers[o+i].set(a[0]+t*(b[0]-a[0]), a[1]+bend*(b[1]-a[1]), a[2]+spread*(b[2]-a[2]), 0);
   }
   const clear = soft_(0, .34, phase), close = soft_(.68, 1, phase);
   const arc = (i, via) => {

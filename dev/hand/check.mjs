@@ -39,6 +39,14 @@ assert.ok(worst <= .8 && depth(overlap) <= .8);
 // not just the two poses at either end.
 const joints = Array.from({length: 5}, () => new Vector4());
 const thumb = [0,0];
+// The little finger leads the close and trails the release.
+for (const name of ['five','flat','read','soft','smash']) {
+  rollFist(HANDS[name], .4, joints, 0, thumb);
+  for (let i=1; i<4; i++) {
+    assert(joints[i].x > joints[i-1].x && joints[i].y > joints[i-1].y, name);
+  }
+  assert(thumb[0] < 0, name + ' thumb must stay clear until index folds');
+}
 let peak = 0;
 for (const [name, start] of Object.entries(HANDS)) {
   if (name === 'fist') continue;
