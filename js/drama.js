@@ -1,20 +1,57 @@
 // The signature moments: afterimages of somebody faster than the eye, a wall that grows up in front of the spiker, brush characters,
-// a floor that cracks, and the soft change from one picture to the next.
+// a quick change from one picture to the next.
 import * as THREE from './vendor/three.module.min.js';
 import { SKIN, NB, shared } from './figure.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
-// ---------- afterimages: the figure as it was a moment ago, only a coloured shape torn into speed lines ----------
+// Short shutter exposure. Blend the previous and current skin matrices,
+// masking out the head, hands and legs. No tint or full-figure doubles.
 export class Ghosts {
-  constructor(scene, n = 8) {
-    this.i = 0; this.L = Array.from({ length: n }, (_, k) => { const u = { uB: { value: new Float32Array(NB * 12) }, uC: { value: new THREE.Color() }, uA: { value: 0 }, uTime: shared.uTime, uBuild: { value: 0 } }; const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, vertexShader: `${SKIN} varying vec3 vN,vP,vV; void main(){ vec3 p=skinP(position); vN=skinN(aN.xyz/127.); vP=p; vV=cameraPosition-p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: `precision highp float; varying vec3 vN,vP,vV; uniform vec3 uC; uniform float uA,uTime; float h(float n){return fract(sin(n*91.7)*43758.5);} void main(){ float y=vP.y*34., id=floor(y), f=fract(y); float gap=step(h(id*1.7),1.25-uA)*step(.5-.5*uA,abs(f-.5)); if(gap>.5) discard; float r=1.-abs(dot(normalize(vN),normalize(vV))); gl_FragColor=vec4(mix(uC,vec3(1.),smoothstep(.45,.95,r)*.75),uA*(.42+.45*r)); }` })); m.frustumCulled = false; m.visible = false; m.renderOrder = 5 + k * .01; scene.add(m); return { m, u, l: 0, L: 1 }; });
+  constructor(scene) {
+    this.prev=new WeakMap();
+    this.L=Array.from({length:4},()=>{
+      const u={ uB:{value:new Float32Array(NB*12)},uA:{value:0} };
+      const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({
+        uniforms:u, transparent:true, depthWrite:false,
+        vertexShader:`${SKIN}
+          varying float vMask;
+          void main(){
+            float x=abs(position.x);
+            vMask=smoothstep(.87,1.18,position.y)*(1.-smoothstep(1.40,1.46,position.y));
+            vMask*=1.-smoothstep(.38,.49,x);
+            gl_Position=projectionMatrix*viewMatrix*vec4(skinP(position),1.);
+          }`,
+        fragmentShader:`precision highp float; varying float vMask; uniform float uA;
+          void main(){ float k=uA*vMask; if(k<.009) discard;
+            gl_FragColor=vec4(.22,.19,.31,k); }`}));
+      m.visible=false; m.frustumCulled=false; m.renderOrder=5;
+      scene.add(m);
+      return {m,u};
+    });
   }
-  add(c, col, life = .30) { const g = this.L[this.i = (this.i + 1) % this.L.length]; g.m.geometry = c.gL; g.u.uB.value.set(c.B); g.u.uC.value.set(col); g.l = g.L = life; g.m.visible = true; }
-  // whoever runs faster than she should leaves copies of herself behind
-  chase(key, c, col, dt, on, life) { const S = this.T = this.T || new Map(); if (!on) { S.delete(key); return; } const t = (S.get(key) ?? .001) - dt; if (t <= 0) { this.add(c, col, life); S.set(key, .042); } else S.set(key, t); }
-  update(dt) { for (const g of this.L) if (g.l > 0) { g.l -= dt; g.u.uA.value = Math.pow(clamp(g.l / g.L, 0, 1), .8) * .85; if (g.l <= 0) g.m.visible = false; } }
-  clear() { for (const g of this.L) { g.l = 0; g.m.visible = false; } this.T?.clear(); }
+  swing(c,sw,dt){
+    const prev=this.prev.get(c);
+    if(!sw || sw.tip || sw.d<-.16 || sw.d>.116 || dt<=0 || dt>.065){
+      this.prev.delete(c);
+      return;
+    }
+    if(prev && Math.abs(sw.d)>.017){
+      const j=sw.sd>0?8:15;
+      const speed=prev.elbow.distanceTo(c.wp[j])/dt;
+      const power=clamp((speed-2)/7,0,1);
+      if(power>.04)for(let i=0;i<this.L.length;i++){
+        const {u,m}=this.L[i], a=(i+1)/this.L.length*Math.min(.92,.017/dt);
+        for(let n=0;n<c.B.length;n++)u.uB.value[n]=c.B[n]+(prev.B[n]-c.B[n])*a;
+        u.uA.value=(.17-.034*i)*power;
+        m.geometry=c.gL; m.visible=true;
+      }
+    }
+    const snap=prev||{B:new Float32Array(c.B.length),elbow:new THREE.Vector3()};
+    snap.B.set(c.B); snap.elbow.copy(c.wp[sw.sd>0?8:15]);
+    this.prev.set(c,snap);
+  }
+  clear(){for(const g of this.L)g.m.visible=false;}
 }
 
 // ---------- speed: whoever moves fast leaves lines hanging in the air where she has been ----------
@@ -59,13 +96,6 @@ export class Wall {
     this.lu.uL.value = this.lit * A; this.ray.visible = this.lit > .02; if (this.ray.visible) { this.ray.position.set(this.gap, 4.0, this.z * .5); this.ray.scale.setScalar(.75 + .25 * this.g); }
     if (this.l <= 0) { this.on = 0; this.ray.visible = false; for (const g of this.G) g.m.visible = g.e.visible = false; }
   }
-}
-
-// ---------- the floor after the biggest ball: ink cracks that run out from the spot ----------
-export class Crack {
-  constructor(scene) { this.u = { uP: { value: 0 }, uA: { value: 0 }, uS: { value: 1 }, uC: { value: new THREE.Color('#ff4326') } }; this.m = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, vertexShader: 'varying vec2 vU; void main(){ vU=(uv-.5)*2.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform float uP,uA,uS; uniform vec3 uC; float h(float n){return fract(sin(n*127.1+uS*31.7)*43758.5453);} void main(){ float r=length(vU), a=atan(vU.y,vU.x)/6.2832+.5; float al=0.; for(int k=0;k<2;k++){ float n=k==0?9.:17.; float id=floor(a*n), f=(fract(a*n)-.5)/n*6.2832*r; float L=(k==0?.95:.55)*(.45+.55*h(id+float(k)*40.))*uP; float zig=.045*sin(r*(22.+9.*h(id))+h(id)*20.)*r+.02*sin(r*61.+id); float w=(k==0?.022:.012)*(1.-r/max(L,.01)); al=max(al,step(r,L)*smoothstep(w+.008,w,abs(f+zig+(h(id*3.)-.5)*.10*r))); } float core=smoothstep(.13,.02,r)*uP; float glow=smoothstep(.6,.0,r)*.35; vec3 c=mix(vec3(.13,.09,.16),uC,glow+core*.6); al=max(al,core*.8); al*=uA; if(al<.02) discard; gl_FragColor=vec4(c,al); }` })); this.m.rotation.x = -Math.PI / 2; this.m.visible = false; this.m.renderOrder = 1.2; scene.add(this.m); this.l = 0; }
-  hit(x, z, size = 1, life = 3.4) { this.m.position.set(x, .012, z); this.m.scale.setScalar(size); this.u.uS.value = Math.random(); this.l = this.L = life; this.m.visible = true; }
-  update(dt) { if (this.l <= 0) return; this.l -= dt; const t = this.L - this.l; this.u.uP.value = 1 - Math.pow(1 - Math.min(1, t / .22), 3); this.u.uA.value = Math.min(1, this.l / .9); if (this.l <= 0) this.m.visible = false; }
 }
 
 // ---------- brush characters on the page ----------

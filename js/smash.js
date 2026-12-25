@@ -2,6 +2,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { BALL_R } from './config.js';
+import { PANEL } from './camera.js';
 import { LOOK } from './arts.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -28,11 +29,11 @@ export class Smash {
         col+=.018*(h2(floor(gl_FragCoord.xy))-.5);
         float ink=0.,light=0.;
         for(int i=0;i<3;i++){
-          float layer=float(i), count=105.+layer*64.;
+          float layer=float(i), count=39.+layer*21.;
           float a=fract(angle/6.283185+.5+layer*.17)*count;
           float id=floor(a)+layer*341.+uA*19.;
           float shift=h(id*3.7);
-          float start=.105+.32*h(id*2.1)+mod(time*(.7+h(id))+.21*shift,.13);
+          float start=.22+.32*h(id*2.1)+mod(time*(.7+h(id))+.21*shift,.13);
           float end=start+.09+.65*h(id*4.1);
           float along=clamp((dist-start)/(end-start),0.,1.);
           float taper=smoothstep(0.,.30,along)*(1.-smoothstep(.72,1.,along));
@@ -47,7 +48,7 @@ export class Smash {
         float spoke=(angle+3.141593)*5.73, idS=floor(spoke);
         float flick=abs(fract(spoke)-.5)*dist;
         float burst=smoothstep(.05,.09,dist)*(1.-smoothstep(.10,.11+.15*h(idS),dist));
-        col=mix(col,vec3(.88,.27,.045),impact*burst*(1.-smoothstep(.001,.006,flick))*.7);
+        col=mix(col,vec3(.88,.27,.045),impact*burst*(1.-smoothstep(.001,.006,flick))*.21);
         // Curved, tapering ink strokes centred on the projected shoulder.
         // Draw behind the silhouette to keep the fingers readable.
         vec2 d=(vU-uArc.xy)*vec2(uAsp,1.);
@@ -79,7 +80,8 @@ export class Smash {
     this.T = o.T || .70;
     this.sd = p.d.lefty ? 1 : -1;
     this.C = V().copy(pos);
-    this.visibleBall = this.C;
+    this.normal=V(vel.x,vel.y,vel.z).normalize();
+    this.force=clamp(Math.hypot(vel.x,vel.y,vel.z)/34,.55,.87);
     this.g.ring.visible = false;
     const L = (o.big || o.art) && LOOK[p.key];
     this.tone(L?.ink || (o.big ? 'gold' : p.team ? this.g.away : 'gale'), o.art ? L?.page : 0);
@@ -87,10 +89,17 @@ export class Smash {
     const panel = () => {};
     panel.paint = (r,w,h) => this.render(r,w,h);
     this.panel = panel;
-    const shape = fx.W > fx.H ?
-      [[.17,.06],[.89,.13],[.82,.945],[.11,.86]] :
-      [[.04,.245],[.955,.315],[.955,.86],[.04,.79]];
-    fx.panel(0, shape, this.T, panel, { from:this.sd>0?'right':'left', quick:.08 });
+    // Two slashes meet above the court. Their combined area is at most
+    // one ninth of the viewport. Both views share the same contact pose.
+    const eyes = this.eyes = PANEL.eyes(this.c,L?.c || (p.team ? '#7246db' : '#f64220'));
+    panel.strike = eyes.strike = true;
+    const wide=fx.W>fx.H, span=wide ? Math.min(.56,1.04*fx.H/fx.W) : 1.02;
+    const height=wide ? .164 : Math.min(.109,.193*fx.W/fx.H);
+    const xy=(x,y)=>[.5+(x-.5)*span,.901-(1-y)*height-(1-x)*.040];
+    const palm=[xy(.625,1),xy(1,1),xy(1,0),xy(.505,0)];
+    const gaze=[xy(0,1),xy(.616,1),xy(.496,0),xy(0,0)];
+    fx.panel(0,palm,this.T,panel,{from:'right',quick:.078});
+    fx.panel(1,gaze,this.T,eyes,{from:'left',quick:.062});
   }
   // where it comes down: the lens lies on the floor beside the spot, the ball goes flat, the boards answer
   land(q, side, o = {}) { this.fl = { t: 0, T: o.T || .34, x: q.x, z: q.z, a: (side < 0 ? 1 : -1) * .55, s: Math.sign(q.z) || 1 }; }
@@ -102,7 +111,8 @@ export class Smash {
     this.on = false;
     this.mode = '';
     if (this.panel && this.g.fx.panels[0]?.camFn === this.panel) this.g.fx.dropPanel(0,0);
-    this.panel = null;
+    if (this.eyes && this.g.fx.panels[1]?.camFn === this.eyes) this.g.fx.dropPanel(1,0);
+    this.panel = this.eyes = null;
     this.g.ballV.u.uDn.value.w = 0;
   }
 
@@ -111,30 +121,39 @@ export class Smash {
     this.t += dt;
     if (this.t >= this.T) return this.end();
     this.u.uT.value += dt;
-    this.C.copy(this.g.display || this.g.m.ball);
+    const b=this.g.display || this.g.m.ball;
+    this.C.copy(b);
+    const phase=this.t/this.T;
+    const load=ss(0,.23,phase)*(1-ss(.24,.84,phase));
+    this.g.ballV.compress(b.normal||this.normal,load*this.force);
   }
 
-  // Frame both the eyes and the contact surface. View from the free
-  // shoulder so the attacking arm does not bisect the face.
-  look(W,H) {
-    const cam = this.cam, c = this.c, sd = this.sd, push = ss(.01,.80,this.t/this.T);
-    const face = V(0,.074,.063).multiplyScalar(c.scale).applyQuaternion(c.wq[5]).add(c.wp[5]);
-    const front = V(0,0,1).applyQuaternion(c.rootQ);
-    const side = V().crossVectors(UP,front).normalize();
-    const focus = face.clone().lerp(this.C, .40 + .10*push);
-    cam.position.copy(focus).addScaledVector(front,2.12).addScaledVector(side,-sd*(1.12-.22*push));
-    cam.position.y -= .07;
-    cam.up.set(.18*sd,1,0);
-    cam.lookAt(focus);
-    cam.aspect = W/H;
+  // Use the original line of sight. Push in quickly on the actual contact,
+  // hold for a few frames and ease back to the wide shot before release.
+  frame(cam) {
+    if (!this.on) return;
+    const u=this.t/this.T;
+    const a=(1-Math.pow(1-Math.min(1,u/.31),3))*(1-ss(.48,.99,u));
+    cam.position.lerp(this.C,a*.115);
     cam.updateMatrixWorld();
-    let span = .40;
-    for (const [p,r] of [[this.C,BALL_R+.024],[face,.156],[c.wp[sd>0?7:14],.064]]) {
-      const d = p.clone().applyMatrix4(cam.matrixWorldInverse);
-      span = Math.max(span, Math.max((Math.abs(d.x)+r)/cam.aspect, Math.abs(d.y)+r)*2.44/-d.z);
-    }
-    cam.fov = Math.atan(span*(1.43-.12*push)/2.44)*360/Math.PI;
+  }
+
+  // Off-axis camera on the seam between palm and ball. The main view
+  // keeps the full wind-up and the blocker in frame throughout the pause.
+  look(W,H) {
+    const cam=this.cam, c=this.c, sd=this.sd, push=1-Math.exp(-9*this.t/this.T);
+    const front=V(0,0,1).applyQuaternion(c.rootQ);
+    const side=V().crossVectors(UP,front).normalize();
+    const hand=c.wp[sd>0?9:16];
+    const focus=this.C.clone().lerp(hand,.24);
+    cam.position.copy(focus).addScaledVector(front,.86).addScaledVector(side,-sd*(1.42-.17*push));
+    cam.position.y+=.10;
+    cam.up.set(-.26*sd,1,0);
+    cam.lookAt(focus);
+    cam.aspect=W/H;
+    cam.fov=2*Math.atan((.218-.035*push)/cam.position.distanceTo(focus))*180/Math.PI;
     cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
     return cam;
   }
 

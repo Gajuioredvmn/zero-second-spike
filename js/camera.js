@@ -54,7 +54,47 @@ export class Director {
       // --- after her hand has gone through: down with the ball, over the net, to the floor ---
       fly: () => { const e = o.L || (o.L = this.landing()), v = b.path ? b.path.vel(m.t) : { x: 0, y: -1, z: -1 }, l = Math.hypot(v.x, v.y, v.z) || 1, far = e.z < 0; if (far) { P.set(lerp(b.x, e.x, .62) - v.x / l * 1.2, Math.max(1.35 + tall * .4, b.y - v.y / l * 1.1 + .45), Math.max(e.z + 3.6 + tall * .8, b.z - v.z / l * 2.6)); L.set(e.x, .25, e.z); this.wf = 56; this.k = 4.6; } else { P.copy(this.p); L.set(b.x, Math.max(.5, b.y), b.z); this.wf = 52; this.k = 2; } this.wy = .02 + tall * .12; turn = 1.05; if (Math.abs(this.p.z) < .8 && P.y < 2.7) P.y = 2.7; },
       smash: () => { const e = o.L || (o.L = this.landing()), h = o.p; P.set(lerp(h.x, e.x, .4), 3.2 + tall * .8, 3.6 + tall * 1.1); L.set(lerp(b.x, e.x, .6), lerp(b.y, .3, .6), lerp(b.z, e.z, .6)); this.wf = 54; this.k = 3.4; },
-      impact: () => { const q = o.q, v = o.v ?? (o.v = Math.random()), F_ = n => v * n % 1; P.set(q.x * .86 + (F_(5) - .5) * 2.6, .95 + F_(11) * .95 + tall * .45 + t * .10, q.z + 3.1 + F_(17) * .8 + tall * .7 - Math.min(t, 1) * .25); this.wr = (F_(23) - .5) * .13; L.set(q.x, .35, q.z); this.wf = 52; this.k = 3.4; this.wy = -.04 + tall * .14; if (Math.abs(this.p.z) < .8 && P.y < 2.7 && Math.sign(this.p.z) !== Math.sign(P.z)) P.y = 2.7; },
+      impact: () => {
+        if(o.driven && m.state==='point'){
+          // Match the ball's direction across the cut. Look across the
+          // bounce from an open sideline, away from the diving defender.
+          const q=o.q;
+          if(o.side===undefined){
+            let best=-Infinity, nearest=2.1;
+            for(const p of m.players){
+              if(!p.on)continue;
+              const face=this.ch.get(p).wp[5];
+              const gap=Math.hypot(face.x-q.x,face.z-q.z);
+              if(gap<nearest){nearest=gap;o.defender=p;}
+            }
+            for(const a of [1.14,-1.14,.64,-.64,1.72,-1.72]){
+              const dx=Math.sin(a),dz=Math.cos(a);
+              let gap=1.3;
+              for(const p of m.players){
+                if(!p.on)continue;
+                const body=this.ch.get(p);
+                for(const i of [0,3,5,9,16,21,25]){
+                  const w=body.wp[i], x=w.x-q.x,z=w.z-q.z;
+                  const u=clamp(x*dx+z*dz,0,1.74);
+                  gap=Math.min(gap,Math.hypot(x-u*dx,z-u*dz,w.y-(.12+.31*u)));
+                }
+              }
+              const score=gap+.09*dz+.04*Math.sign(q.x)*dx;
+              if(score>best){best=score;o.side=a;}
+            }
+            this.cutNow=true;
+          }
+          // Once the ball has bounced, settle on the defender. Following
+          // its unbounded exit velocity can whip the lens into empty seats.
+          const u=ss(.07,.46,t), dist=1.65+1.45*u;
+          P.set(q.x+Math.sin(o.side)*dist,.61+.76*u,q.z+Math.cos(o.side)*dist);
+          L.set(q.x,.255,q.z);
+          if(o.defender)L.lerp(this.ch.get(o.defender).wp[5],.86*u);
+          else L.y+=.60*u;
+          this.fit=1.16+.40*tall+1.84*u; this.k=12; turn=3.5;
+          return;
+        }
+        const q = o.q, v = o.v ?? (o.v = Math.random()), F_ = n => v * n % 1; P.set(q.x * .86 + (F_(5) - .5) * 2.6, .95 + F_(11) * .95 + tall * .45 + t * .10, q.z + 3.1 + F_(17) * .8 + tall * .7 - Math.min(t, 1) * .25); this.wr = (F_(23) - .5) * .13; L.set(q.x, .35, q.z); this.wf = 52; this.k = 3.4; this.wy = -.04 + tall * .14; if (Math.abs(this.p.z) < .8 && P.y < 2.7 && Math.sign(this.p.z) !== Math.sign(P.z)) P.y = 2.7; },
       theirs: () => { const F = this.fire(1); if (!F) { const x = this.bx; P.set(x * lerp(.50, .66, tall), 2.9 + tall * 1.0, 9.4 + tall * .8); L.set(x * .72, 1.95, -.6); this.wy = tall * .30; this.wf = 44; this.k = 2.9; return; } const bk = o.back !== undefined ? ss(0, .34, t - o.back) : 0, d = F.D + 3.4 + tall * .6; P.set(clamp(F.C.x + F.x * d, -6.4, 6.4), 2.15 + tall * .75, Math.min(13.2, F.C.z + F.z * d)); L.set(F.C.x, F.C.y, F.C.z); this.wy = lerp(.20, .40, tall) + bk * .08; this.wf = lerp(lerp(lerp(34, 29, tall), lerp(29, 24, tall), o.up !== undefined ? ss(0, .45, t - o.up) : 0), 44, bk); this.k = o.back !== undefined ? 5.4 : t < .5 ? 6.6 : 4.4; turn = 1.7; },
       // One of ours has been picked. The camera sinks behind her and waits with her: she stands in front of us, the hitter rises over the net, and the ball grows until it is there.
       square: () => { const q = o.q, F = this.fire(1) || this.F, fx = F ? F.x : 0, fz = F ? F.z : 1, g = q.act.k === 'recv' && q.act.p ? q : q.goal, u = o.hit === undefined ? 0 : ss(0, .30, t - o.hit), back = lerp(3.5, 2.9, u) + tall * .75; if (!o.c) o.c = { x: g.x, z: g.z }; else { const e = 1 - Math.exp(-dt * 5); if (!o.stay) { o.c.x += (g.x - o.c.x) * e; o.c.z += (g.z - o.c.z) * e; } }
