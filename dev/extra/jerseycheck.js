@@ -8,16 +8,19 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
   for(let t=0;t<I.length;t+=3){ const a=I[t],b=I[t+1],q=I[t+2]; if(!panel(a)||!panel(b)||!panel(q)) continue; const x=Math.abs(P[a*3]+P[b*3]+P[q*3])/3,y=(P[a*3+1]+P[b*3+1]+P[q*3+1])/3; if(x<.20&&y>.80&&y<1.48){ TT.push([a,b,q]); need[a]=need[b]=need[q]=1; } }
   if(!TT.length) throw Error('No jersey triangles');
   const idx=[]; for(let i=0;i<n;i++) if(need[i]) idx.push(i); let hv=-1; for(let i=0;i<n;i++) if(P[i*3]<-.66&&X[i*4]===0){ hv=i; break; } const S=new Float32Array(n*3);
-  const fit=i=>{ const x=P[i*3]/.156, t=Math.max(0,Math.min(1,(P[i*3+2]-.015)/.05)); return c.jerseyDepth(P[i*3+1])*Math.max(0,1-x*x)**2*(.81+3.95*x*x)*t*t*(3-2*t); };
+  const fit=i=>{ const t=Math.max(0,Math.min(1,(P[i*3+2]-.015)/.05)); return c.jerseyFront(P[i*3],P[i*3+1])*t*t*(3-2*t); };
   // Same side-seam rise as fitJersey in figure.js.
   const smooth=t=>{ t=Math.min(1,Math.max(0,t)); return t*t*(3-2*t); };
   const lift=i=>D[i*4+3]===3 ? .105*(1-c.cloth.y-(c.cloth.x-c.cloth.y)*smooth((P[3*i]+.14)/.28))*(1-smooth((P[3*i+1]-.89)/.30)) : 0;
   const skin1=i=>{
     const B=c.B, pull=D[i*4+3]===1?c.cloth.x:D[i*4+3]===2?c.cloth.y:c.cloth.z, k=X[i*4+3]*.0118*bd/255/127;
     const px=P[i*3],py=P[i*3+1],pz=P[i*3+2];
-    let x=px+D[i*4]*pull+N[i*4]*k, y=py+lift(i)+D[i*4+1]*pull+N[i*4+1]*k, z=pz+D[i*4+2]*pull+N[i*4+2]*k+fit(i);
+    let x=px*c.jerseyStretch(py,pz)+D[i*4]*pull+N[i*4]*k, y=py+lift(i)+D[i*4+1]*pull+N[i*4+1]*k, z=pz+D[i*4+2]*pull+N[i*4+2]*k+fit(i);
     if(X[i*4]>=28&&X[i*4]<=30){
       if(c.restFit){
+        const waist=c.waistTaper(py);
+        x-=px*.119*waist;
+        z-=pz*.074*waist;
         const panel=(1-smooth((Math.abs(px)-.075)/.079))*smooth((pz-.035)/.066);
         y+=(c.fit.y-c.restFit)*panel*smooth((py-1.066)/.153)*(1-smooth((py-1.286)/.114));
       }

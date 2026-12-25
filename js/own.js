@@ -530,7 +530,7 @@ const refit = {
   'i_cannon:knuckles': 50,
   'i_cannon:photo0': 36,
   'i_cannon:photo1': 34,
-  'i_cannon:photo2': 22,
+  'i_cannon:photo2': 39,
   'i_cannon:photo3': 30,
   'i_giant:photo0': 26,
   'i_giant:photo3': 34,

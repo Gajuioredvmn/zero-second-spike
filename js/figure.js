@@ -167,16 +167,46 @@ void fitJersey(inout vec3 p,inout vec3 n){
     p.y+=travel*mask;
     n=normalize(n+vec3(0.,travel*mask*3.*n.z,0.));
   }
+  // Taper the torso under the cloth. Keep the ease in the drape,
+  // the loose hem over the shorts and the rib cage above it.
+  if(uRest>0. && (aX.x==1. || (aX.x>=28. && aX.x<=30.))) {
+    float h=(position.y-1.063)/.178, w=max(0.,1.-h*h);
+    vec2 taper=vec2(.119,.074);
+    vec2 scale=1.-taper*w*w;
+    p.xz+=position.xz*(scale-1.);
+    n.xz/=scale;
+    n.y-=dot(n.xz,position.xz*taper)*(4.*h*w/.178);
+    n=normalize(n);
+  }
   if(uFit.x<=0. || (aX.x!=1. && (aX.x<28. || aX.x>30.)) || position.z<=.015) return;
-  float span=position.y<uFit.y ? .190 : .151;
-  float x=position.x/.156, y=(position.y-uFit.y)/span;
+  float span=position.y<uFit.y ? .190 : (uRest>0. ? .123 : .151);
+  float radius=uRest>0. ? .168 : .156;
+  float x=position.x/radius, y=(position.y-uFit.y)/span;
   float a=max(0.,1.-x*x), b=max(0.,1.-y*y);
   float d=uFit.x*smoothstep(.015,.065,position.z);
-  // Continuous crosswise tension over the two sides of the fitted panel.
-  float crossFit=.81+3.95*x*x, panel=a*a*crossFit;
-  float slope=(4.*x*a*crossFit-7.9*x*a*a)/.156;
-  p.z+=d*panel*b*b;
-  n=normalize(n+n.z*d*vec3(slope*b*b,4.*y*b*panel/span,0.));
+  // Spread the front only, leaving the armholes fixed. The fabric spans two
+  // crests with a shallower centre. Fade the relief faster vertically
+  // so it leaves the collar and number flat. Differentiate both axes
+  // for the normals, in the same coordinates as the silhouette pass.
+  float crossFit=(uRest>0. ? .77 : .81)+3.95*x*x, panel=a*a*crossFit;
+  float slope=(4.*x*a*crossFit-7.9*x*a*a)/radius;
+  float grade=smoothstep(.026,.054,uFit.x);
+  float spacing=.076+.009*grade;
+  float q=position.x/spacing, bridge=max(0.,1.-q*q);
+  float easing=uRest>0. ? .72-.21*grade : 0.;
+  float relief=easing*bridge*bridge;
+  p.z+=d*b*b*(panel-relief*b);
+  float dx=slope-4.*easing*q*bridge*b/spacing;
+  float dy=y*b*(4.*panel-6.*relief*b)/span;
+  vec3 normal=n+n.z*d*vec3(dx*b*b,dy,0.);
+  if(uRest>0.) {
+    float expand=.052*smoothstep(.03,.10,position.z);
+    float stretch=1.+expand*b*b;
+    p.x+=position.x*(stretch-1.);
+    normal.x/=stretch;
+    normal.y+=normal.x*position.x*expand*4.*y*b/span;
+  }
+  n=normalize(normal);
 }
 `;
 const VERT = /* glsl */`
@@ -289,29 +319,42 @@ void main(){
       vec3 shade=mix(alb*vec3(.64,.52,.66),vec3(.72,.696,.79),step(.86,alb.g));
       c=mix(shade,alb,light);
       if(uRest>0. && part>=28. && part<=30.) {
-        // The fabric bridges the centre and rounds over each side.
-        // Use the same bind-space curves for the number, trim and cloth.
-        float panel=smoothstep(.026,.098,vBind.z)*(1.-smoothstep(.111,.158,ax));
+        // Trace both curved lower edges. The side seam rises with the
+        // reaching arm, while the bridge and the print stay continuous.
+        float panel=smoothstep(.027,.084,vBind.z)*(1.-smoothstep(.124,.157,ax));
         float pull=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
-        float volume=smoothstep(.016,.058,uFit.x);
-        float outer=smoothstep(.06,.137,ax);
-        float across=(sqrt(ax*ax+.00010)-.058)/.074;
-        float rise=y-uRest-.018*pull*outer;
-        float arc=rise+.069+.007*volume-(.040+.017*pull)*across*across;
+        float volume=smoothstep(.023,.054,uFit.x);
+        float outer=smoothstep(.065,.143,ax);
+        float across=(sqrt(ax*ax+.000055)-(.067+.005*volume))/.078;
+        float rise=y-uRest-.019*pull*outer;
+        float arc=rise+.048+.006*volume-(.051+.012*pull)*across*across;
         float aa=clamp(px,.001,.014);
-        float hem=smoothstep(-.046-aa,-.010,arc)*(1.-smoothstep(.004,.016+aa,arc));
-        float side=outer*smoothstep(-.091,-.034,rise)*(1.-smoothstep(.006,.074,rise));
-        float fold=(1.-smoothstep(.001,.005+aa,abs(arc+.003)))*smoothstep(.018,.061,ax);
-        float occlusion=max(.79*hem,.58*side);
-        float bridge=.45+.55*smoothstep(.002,.039,ax);
-        c=mix(c,shade*.80,panel*bridge*occlusion);
-        c*=1.-panel*fold*.24;
-        // A broken lit edge, widening where the jersey stretches.
-        float edge=(1.-smoothstep(.003,.012+aa,abs(arc-.020)))*bridge;
-        c+=panel*edge*vec3(.080,.072,.054);
+        // Light crosses the taut centre. The soft shadow broadens
+        // below the two crests and resolves into folds at the sides.
+        float gap=.021+.031*(1.-smoothstep(-.042,.033,rise));
+        float bridge=(1.-smoothstep(.001,gap+aa,ax))*smoothstep(-.068,-.024,rise)
+                    *(1.-smoothstep(-.012,.055,rise));
+        float width=smoothstep(.011,.051,ax)*(1.-smoothstep(.113,.151,ax));
+        float turn=smoothstep(-.041-aa,-.009,arc)*(1.-smoothstep(-.002,.022+aa,arc));
+        float rim=outer*smoothstep(-.079,-.01,rise)*(1.-smoothstep(.019,.085,rise));
+        float ink=width*(1.-smoothstep(.001,.005+aa,abs(arc+.006)));
+        float shadeWeight=max(turn*(.08+.79*width),max(.65*rim,.38*bridge));
+        c=mix(c,shade*.86,panel*shadeWeight);
+        c*=1.-panel*ink*.15;
+        // Broad cel planes keep the contour readable on dark shirts
+        // and at gameplay scale, where the thin line is subpixel.
+        float high=smoothstep(.010,.033+aa,arc)*(1.-smoothstep(.067,.115,arc));
+        float dark=1.-smoothstep(.16,.68,dot(alb,vec3(.30,.55,.15)));
+        c+=panel*width*high*(alb*.11+vec3(.039,.038,.050)*(1.+dark*.96));
+        // Pinched fabric at the side seams runs down towards the waist.
+        float seam=rise+.075-(ax-.096)*(.89+.44*pull);
+        float pinch=smoothstep(.054,.097,ax)*(1.-smoothstep(.123,.146,ax));
+        float crease=1.-smoothstep(.001,.010+aa,abs(seam));
+        c=mix(c,shade*.84,panel*pinch*crease*.85);
+        c+=panel*pinch*.094*(1.-smoothstep(.001,.009+aa,abs(seam+.012)));
         // Oblique tension from the raised arm fades into the free waist.
         float drag=uBrace*.22+clamp(uCloth.y-uCloth.x,-1.,1.)*.12;
-        float line=rise+.112-drag*vBind.x+.009*cos(vBind.x*27.);
+        float line=rise+.137-drag*vBind.x+.009*cos(vBind.x*27.);
         float draw=panel*smoothstep(.025,.23,abs(drag))*smoothstep(.012,.09,ax);
         c=mix(c,shade,draw*(1.-smoothstep(.002,.010+aa,abs(line)))*.81);
         c+=.079*draw*(1.-smoothstep(.001,.009+aa,abs(line-.013)));
@@ -326,6 +369,8 @@ void main(){
         float m3=abs(y-1.208-.42*ax)-.012*max(0.,1.-abs(ax-.102)*21.);
         float fold=min(min(m1,m2),m3);
         float mask=1.-smoothstep(-px,px+.0005,fold);
+        if(uRest>0. && part>=28. && part<=30.)
+          mask*=1.-smoothstep(.045,.093,vBind.z)*smoothstep(uRest-.13,uRest-.075,y);
         c=mix(c,shade*.92,mask*.92);
         c+=.094*max(0.,1.-abs(u-.013)*124.)*smoothstep(.05,.10,ax);
         c*=1.-.122*pencil*mask;
@@ -597,7 +642,9 @@ export class Character {
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
     this.depth = this.wide ? 0 : this.court ? courtDepth(look) : supportedDepth(look);
-    this.fit = new THREE.Vector2(this.depth, 1.26 - .37 * this.depth);
+    // Higher support line on the match kit. Shorten the upper falloff
+    // in fitJersey / jerseyDepth by the same amount to spare the collar.
+    this.fit = new THREE.Vector2(this.depth, this.court ? 1.281 - .22 * this.depth : 1.26 - .37 * this.depth);
     this.restFit = this.court ? this.fit.y : 0;
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.tug = new THREE.Vector2();
@@ -642,7 +689,7 @@ export class Character {
       // The turned hem projects past the waist profile as a hand rises from the hip.
       if (this.uniform && y < 1.02) r += .010 * clampN(1 - Math.abs(y - .89) / .13, 0, 1);
       if (this.uniform && y > .855 && y < 1.205) r += .032 * this.cloth.z * Math.sin(Math.PI * (y - .855) / .35);
-      const w = this.wide || 0, A = trunkAt(y, 1) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
+      const w = this.wide || 0, A = trunkAt(y, 1) * this.jerseyStretch(y,t4.z) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
       if (q < 1) { let gx = Math.sign(x) * u ** (pw - 1) / A, gz = Math.sign(z) * v ** (pw - 1) / B; const g = Math.hypot(gx, gz), far = .10 - .065 * clampN((y - 1.38) / .05, 0, 1), d = q > .05 ? Math.min((1 - q) * q ** (pw - 1) / g, far) : far; /* near the neck nobody is pushed far */ if (q > .05) { gx /= g; gz /= g; } else { gx = x < 0 ? -1 : 1; gz = 0; } const f = d * s * (1 - clampN((y - 1.425) / .03, 0, 1)) * clampN((y - .80) / .06, 0, 1); o.set(gx * f, 0, gz * f).applyQuaternion(this.wq[b]); } }
     if (chestOnly) return o.lengthSq() > 1e-8;
     for (const a of [20, 24]) { const P = this.wp[a], E = this.wp[a + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = (.090 - .036 * u + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
@@ -885,8 +932,27 @@ export class Character {
   // Hair and jersey hem follow with their own inertia. A ponytail has weight: it hangs, it rides along with most of the head's travel, is late for the rest, and comes to
   // rest by itself. Every joint has a bending limit, so hair swings but never folds or tears.
   jerseyDepth(y) {
-    const h = (y - this.fit.y) / (y < this.fit.y ? .190 : .151);
+    const h = (y - this.fit.y) / (y < this.fit.y ? .190 : (this.restFit ? .123 : .151));
     return Math.abs(h) < 1 ? this.fit.x * (1 - h * h) ** 2 : 0;
+  }
+  // Narrow-phase cloth position for the hand/garment checks. Keep
+  // jerseyDepth as the full conservative envelope used by outOf().
+  jerseyFront(x,y) {
+    const depth=this.jerseyDepth(y);
+    if (!depth) return 0;
+    const t=clampN((this.fit.x-.026)/.028,0,1), grade=t*t*(3-2*t);
+    const u=x/(this.restFit ? .168 : .156), q=x/(.076+.009*grade);
+    const panel=Math.max(0,1-u*u)**2*((this.restFit ? .77 : .81)+3.95*u*u);
+    const relief=this.restFit ? (.72-.21*grade)*Math.max(0,1-q*q)**2 : 0;
+    return depth*(panel-relief*Math.sqrt(depth/this.fit.x));
+  }
+  waistTaper(y) {
+    return this.restFit ? Math.max(0,1-((y-1.063)/.178)**2)**2 : 0;
+  }
+  jerseyStretch(y,z) {
+    if (!this.restFit || !this.fit.x || z<=.03) return 1;
+    const t=clampN((z-.03)/.07,0,1);
+    return 1+.052*t*t*(3-2*t)*this.jerseyDepth(y)/this.fit.x;
   }
   updateFit(dt) {
     if (!this.depth && !this.restFit) return;

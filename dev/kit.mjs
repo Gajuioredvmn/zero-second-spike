@@ -107,6 +107,41 @@ if(c.court){
   assert(high>.019 && low<-.019, JSON.stringify({high,low}));
   assert(Math.abs(c.fit.y-rest)<.00001);
 }
+// Probe the actual tessellated front rather than just the displacement.
+// An already convex base mesh can cancel the relief between the crests.
+function frontSection(rig, px) {
+  rig.view(px, true);
+  const {index, attributes:{position, aX}} = rig.uniform.geometry;
+  const y=rig.restFit+.014, ray=new THREE.Ray(), hit=new THREE.Vector3();
+  ray.direction.set(0,0,-1);
+  const tri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+  const xs=[-.115,-.07,0,.07,.115], z=xs.map(()=>-Infinity);
+  for(let i=0;i<index.count;i+=3){
+    const tag=aX.getX(index.getX(i));
+    if(tag<28 || tag>30) continue;
+    for(let j=0;j<3;j++) tri[j].fromBufferAttribute(position,index.getX(i+j));
+    if(tri.every(v=>v.y>y)||tri.every(v=>v.y<y)||tri.every(v=>v.z<=0)) continue;
+    for(const v of tri) {
+      const {x,y,z}=v;
+      v.z+=rig.jerseyFront(x,y)*THREE.MathUtils.smoothstep(z,.015,.065);
+      v.x*=rig.jerseyStretch(y,z);
+    }
+    xs.forEach((x,j)=>{
+      ray.origin.set(x,y,1);
+      if(ray.intersectTriangle(...tri,false,hit)) z[j]=Math.max(z[j],hit.z);
+    });
+  }
+  assert(z.every(Number.isFinite));
+  return Math.min(z[1]-Math.max(z[0],z[2]),z[3]-Math.max(z[4],z[2]));
+}
+for(const key of Object.keys(PLAYERS)){
+  const player=lookOf(key);
+  const rig=new Character(await loadModel(player.style),player,kit);
+  const near=frontSection(rig,1000), far=frontSection(rig,110);
+  assert(Math.min(near,far)>.005, key+' front panel lost its two crests');
+  assert(Math.abs(near-far)<.002, key+' front panel popped across LOD');
+  rig.free();
+}
 const rep = new Replay(new Map([[{ s: 1 }, c]]));
 const clothX = c.cloth.x;
 c.tug.set(.7, 0);
