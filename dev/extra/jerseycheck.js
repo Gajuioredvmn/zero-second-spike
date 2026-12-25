@@ -17,6 +17,10 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
     const px=P[i*3],py=P[i*3+1],pz=P[i*3+2];
     let x=px+D[i*4]*pull+N[i*4]*k, y=py+lift(i)+D[i*4+1]*pull+N[i*4+1]*k, z=pz+D[i*4+2]*pull+N[i*4+2]*k+fit(i);
     if(X[i*4]>=28&&X[i*4]<=30){
+      if(c.restFit){
+        const panel=(1-smooth((Math.abs(px)-.075)/.079))*smooth((pz-.035)/.066);
+        y+=(c.fit.y-c.restFit)*panel*smooth((py-1.066)/.153)*(1-smooth((py-1.286)/.114));
+      }
       if(c.tug.x&&pz>.01){
         const d=Math.hypot((px-Math.sign(c.tug.x)*.057)/.155,(py-1.384)/.162);
         const v=Math.abs(c.tug.x)*(1-smooth((d-.04)/.96))*smooth((pz-.01)/.055);

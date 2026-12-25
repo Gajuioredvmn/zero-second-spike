@@ -73,6 +73,23 @@ c.hip.copy(c.bind[0]).multiplyScalar(c.scale);
 c.fk();
 c.sway(1 / 60);
 c.upload();
+// An abrupt take-off and landing must use the supported range without
+// changing fitted depth, drifting, or ringing while the player is at rest.
+if(c.court){
+  const depth=c.fit.x, rest=c.restFit, y=c.wp[2].y;
+  let high=0, low=0;
+  for(let i=0;i<140;i++){
+    c.wp[2].y=y+c.scale*(i<12 ? i*.07 : i<24 ? (24-i)*.07 : 0);
+    c.updateFit(1/60);
+    const delta=c.fit.y-rest;
+    assert.equal(c.fit.x,depth);
+    assert(Math.abs(delta)<=.020001);
+    high=Math.max(high,delta);
+    low=Math.min(low,delta);
+  }
+  assert(high>.019 && low<-.019, JSON.stringify({high,low}));
+  assert(Math.abs(c.fit.y-rest)<.00001);
+}
 const rep = new Replay(new Map([[{ s: 1 }, c]]));
 const clothX = c.cloth.x;
 c.tug.set(.7, 0);

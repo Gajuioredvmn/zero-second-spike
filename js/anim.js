@@ -992,8 +992,11 @@ export class Animator {
     }
   }
   streak(dt, t) {
+    const sw=this.sw;
+    this.c.u.uBrace.value=sw && !sw.tip ? sw.sd*ss(-.19,-.048,sw.d)*(1-ss(.014,.126,sw.d)) : 0;
+    if(sw && Math.abs(sw.d)<.018) this.c.u.uSmP.value.w=0;
     const c = this.c, a = this.p.act, U = c.u.uSmP.value, j = this.left ? 7 : 14, S = c.wp[j], d = v1.copy(c.wp[j + 2]).sub(S).normalize(), tc = a.tc ?? 1e9, on = (a.k === 'hit' || a.k === 'serve' && a.style === 'jump') && !a.tip && a.swing !== undefined && t > a.swing - .04 && t < tc + .17; if (dt < 1e-5) return; // while the world stands still the strokes stay
-    const o = this.d0_ || (this.d0_ = V().copy(d)), n = v2.copy(o).cross(d), l = n.length(), w = Math.asin(Math.min(1, l)) / dt; o.copy(d); const k = on ? clamp((w - 8) / 11, 0, 1) : 0, e = 1 - Math.exp(-dt * (k > U.w ? 90 : 34)); U.set(S.x, S.y, S.z, U.w + (k - U.w) * e); if (U.w < .01) U.w = 0; if (k > .02 && l > 1e-5) { n.multiplyScalar(Math.min(.19, w * .009) / l); c.u.uSmA.value.set(n.x, n.y, n.z, this.left ? 1 : -1); }
+    const o = this.d0_ || (this.d0_ = V().copy(d)), n = v2.copy(o).cross(d), l = n.length(), w = Math.asin(Math.min(1, l)) / dt; o.copy(d); const k = on && (!sw || Math.abs(sw.d)>.018) ? clamp((w - 8) / 11, 0, 1) : 0, e = 1 - Math.exp(-dt * (k > U.w ? 90 : 34)); U.set(S.x, S.y, S.z, U.w + (k - U.w) * e); if (U.w < .01) U.w = 0; if (k > .02 && l > 1e-5) { n.multiplyScalar(Math.min(.19, w * .009) / l); c.u.uSmA.value.set(n.x, n.y, n.z, this.left ? 1 : -1); }
   }
 
   // ---------- eyes on the ball ----------
