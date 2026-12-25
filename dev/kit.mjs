@@ -22,18 +22,28 @@ for (const px of [1000, 110, 900]) {
   assert.equal(body.attributes.position, shirt.attributes.position);
   const { aX, aDrape } = shirt.attributes;
   const zones = new Set(), neckline = new Set();
+  const tags=new Set(), hems=new Set();
   for (const g of [body, shirt]) {
     for (let i = 0; i < g.index.count; i += 3) {
       const v = g.index.getX(i);
-      assert.equal([1, 2, 10, 11].includes(aX.getX(v)), g === shirt);
+      const tag=aX.getX(v);
+      assert.equal([1,2,10,11,21,22,23,24,25,26,27,28,29,30,31,32,33].includes(tag),g===shirt);
+      if(g===shirt)tags.add(tag);
+      if(tag===30 && g.attributes.position.getY(v)>1.30)neckline.add(tag);
+      if(tag>=28 && tag<=30 && aDrape.getY(v)>.001)hems.add(tag);
       if (g === shirt) zones.add(aDrape.getW(v));
       if (aDrape.getY(v) < -.023 && aDrape.getZ(v) > .017 && aDrape.getW(v) === 3) {
         neckline.add(aX.getX(v));
       }
     }
   }
+  if(c.court){
+    assert(neckline.has(30) && hems.has(30),'separate neckline and flexible hem');
+    for(const part of [21,25,28,30,31,32])assert(tags.has(part),'kit panel '+part);
+  }else{
   assert.deepEqual(neckline, new Set([0, 1, 10]), "V neck, facing and neck bridge");
   assert.deepEqual(zones, new Set([0, 1, 2, 3]));
+  }
   c.view(px, false);
   assert(!c.body.visible && !c.uniform.visible);
 }
@@ -43,13 +53,17 @@ c.sway(1 / 60);
 c.upload();
 const rep = new Replay(new Map([[{ s: 1 }, c]]));
 const clothX = c.cloth.x;
+c.tug.set(.7, 0);
 const finger = c.u.uFg.value[0];
 finger.x = .2;
 const far = { x: 8, y: 2, z: 1 };
 rep.record(0, { ...far, contact: true });
 finger.x = .8;
+c.tug.set(0, -.9);
 c.cloth.set(.7, 1.2, 1.1);
 rep.record(.1, far);
+assert.equal(rep.f[0].tug[0].x, .7);
+assert.equal(rep.f[1].tug[0].y, -.9);
 assert.equal(rep.f[0].cloth[0].x, clothX);
 assert.deepEqual(rep.f[1].cloth[0], c.cloth);
 for (let i = 2; i < 12; i++) rep.record(i / 10, {});

@@ -4,13 +4,15 @@ const E=process.env; await p.evaluate(async()=>{ window.LK=await import('/game/j
 const keys=E.WHO?E.WHO.split(','):await p.evaluate(()=>Object.keys(OW.MINE)); const all=[]; let cards=0, frames=0, off=0;
 for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK.PLAYERS[key]; clear(); const k=await make(LK.LOOKS[key].style,LK.lookOf(key),LK.kitOf('gale',d,false),{height:d.h}); const c=C[k];
   const m=(c.uniform||c.body).geometry, D=m.attributes.aDrape.array, P=m.attributes.position.array, N=m.attributes.aN.array, J=m.attributes.aJ.array, W=m.attributes.aW.array, X=m.attributes.aX.array, I=m.index.array, n=P.length/3, bd=c.u.uBuild.value, need=new Uint8Array(n), TT=[];
-  for(let t=0;t<I.length;t+=3){ const a=I[t],b=I[t+1],q=I[t+2]; if(X[a*4]!==1||X[b*4]!==1||X[q*4]!==1) continue; const x=Math.abs(P[a*3]+P[b*3]+P[q*3])/3,y=(P[a*3+1]+P[b*3+1]+P[q*3+1])/3; if(x<.20&&y>.80&&y<1.44){ TT.push([a,b,q]); need[a]=need[b]=need[q]=1; } }
+  const panel = i=>X[i*4]===1 || X[i*4]>=28 && X[i*4]<=30;
+  for(let t=0;t<I.length;t+=3){ const a=I[t],b=I[t+1],q=I[t+2]; if(!panel(a)||!panel(b)||!panel(q)) continue; const x=Math.abs(P[a*3]+P[b*3]+P[q*3])/3,y=(P[a*3+1]+P[b*3+1]+P[q*3+1])/3; if(x<.20&&y>.80&&y<1.44){ TT.push([a,b,q]); need[a]=need[b]=need[q]=1; } }
+  if(!TT.length) throw Error('No jersey triangles');
   const idx=[]; for(let i=0;i<n;i++) if(need[i]) idx.push(i); let hv=-1; for(let i=0;i<n;i++) if(P[i*3]<-.66&&X[i*4]===0){ hv=i; break; } const S=new Float32Array(n*3);
   const fit=i=>{ const x=P[i*3]/.156, t=Math.max(0,Math.min(1,(P[i*3+2]-.015)/.05)); return c.jerseyDepth(P[i*3+1])*Math.max(0,1-x*x)**2*(.90+3.3*x*x)*t*t*(3-2*t); };
   // Same side-seam rise as fitJersey in figure.js.
   const smooth=t=>{ t=Math.min(1,Math.max(0,t)); return t*t*(3-2*t); };
   const lift=i=>D[i*4+3]===3 ? .105*(1-c.cloth.y-(c.cloth.x-c.cloth.y)*smooth((P[3*i]+.14)/.28))*(1-smooth((P[3*i+1]-.89)/.30)) : 0;
-  const skin1=i=>{ const B=c.B, pull=c.cloth.getComponent(Math.max(0,D[i*4+3]-1)), k=X[i*4+3]*.0118*bd/255/127, x=P[i*3]+D[i*4+0]*pull+N[i*4]*k, y=P[i*3+1]+lift(i)+D[i*4+1]*pull+N[i*4+1]*k, z=P[i*3+2]+D[i*4+2]*pull+N[i*4+2]*k+fit(i); let a=0,b=0,q=0; for(let j=0;j<4;j++){ const g=W[i*4+j]/255; if(!g) continue; const o=J[i*4+j]*12; a+=g*(B[o]*x+B[o+1]*y+B[o+2]*z+B[o+3]); b+=g*(B[o+4]*x+B[o+5]*y+B[o+6]*z+B[o+7]); q+=g*(B[o+8]*x+B[o+9]*y+B[o+10]*z+B[o+11]); } S[i*3]=a; S[i*3+1]=b; S[i*3+2]=q; };
+  const skin1=i=>{ const B=c.B, pull=D[i*4+3]===1?c.cloth.x:D[i*4+3]===2?c.cloth.y:c.cloth.z, k=X[i*4+3]*.0118*bd/255/127, x=P[i*3]+D[i*4+0]*pull+N[i*4]*k, y=P[i*3+1]+lift(i)+D[i*4+1]*pull+N[i*4+1]*k, z=P[i*3+2]+D[i*4+2]*pull+N[i*4+2]*k+fit(i); let a=0,b=0,q=0; for(let j=0;j<4;j++){ const g=W[i*4+j]/255; if(!g) continue; const o=J[i*4+j]*12; a+=g*(B[o]*x+B[o+1]*y+B[o+2]*z+B[o+3]); b+=g*(B[o+4]*x+B[o+5]*y+B[o+6]*z+B[o+7]); q+=g*(B[o+8]*x+B[o+9]*y+B[o+10]*z+B[o+11]); } S[i*3]=a; S[i*3+1]=b; S[i*3+2]=q; };
   // Distance to the actual triangles, including their edges. The jersey is
   // open at the hem. A point below the hem can be behind the plane of the
   // last triangle while still well outside the garment. Verify the sign by
