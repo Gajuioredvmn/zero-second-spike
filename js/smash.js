@@ -89,17 +89,21 @@ export class Smash {
     const panel = () => {};
     panel.paint = (r,w,h) => this.render(r,w,h);
     this.panel = panel;
-    // Two slashes meet above the court. Their combined area is at most
-    // one ninth of the viewport. Both views share the same contact pose.
+    // Save the wider double exposure for a signature or match point.
+    // Stagger the cuts inside the existing freeze, eyes before palm.
     const eyes = this.eyes = PANEL.eyes(this.c,L?.c || (p.team ? '#7246db' : '#f64220'));
     panel.strike = eyes.strike = true;
-    const wide=fx.W>fx.H, span=wide ? Math.min(.56,1.04*fx.H/fx.W) : 1.02;
-    const height=wide ? .164 : Math.min(.109,.193*fx.W/fx.H);
-    const xy=(x,y)=>[.5+(x-.5)*span,.901-(1-y)*height-(1-x)*.040];
-    const palm=[xy(.625,1),xy(1,1),xy(1,0),xy(.505,0)];
-    const gaze=[xy(0,1),xy(.616,1),xy(.496,0),xy(0,0)];
-    fx.panel(0,palm,this.T,panel,{from:'right',quick:.078});
-    fx.panel(1,gaze,this.T,eyes,{from:'left',quick:.062});
+    const wide=fx.W>fx.H, last=this.g.m?.matchPoint?.()===p.team && p.team!=null;
+    this.intensity=last ? 1 : o.big || o.art ? .85 : .58;
+    const key=last || o.big || o.art;
+    const span=wide ? Math.min(.74,1.45*fx.H/fx.W) : 1.015;
+    const height=key ? (wide ? .225 : Math.min(.154,.316*fx.W/fx.H)) :
+                       (wide ? .146 : Math.min(.109,.207*fx.W/fx.H));
+    const xy=(x,y)=>[.5+(x-.5)*span,.893-(1-y)*height-(1-x)*.045];
+    const palm=[xy(.617,1),xy(1,1),xy(1,0),xy(.465,0)];
+    const gaze=[xy(0,1),xy(.608,1),xy(.456,0),xy(0,0)];
+    fx.panel(0,palm,this.T,panel,{from:'right',quick:.052,delay:Math.min(.045,this.T*.12)});
+    fx.panel(1,gaze,this.T,eyes,{from:'left',quick:.067});
   }
   // where it comes down: the lens lies on the floor beside the spot, the ball goes flat, the boards answer
   land(q, side, o = {}) { this.fl = { t: 0, T: o.T || .34, x: q.x, z: q.z, a: (side < 0 ? 1 : -1) * .55, s: Math.sign(q.z) || 1 }; }
@@ -134,7 +138,11 @@ export class Smash {
     if (!this.on) return;
     const u=this.t/this.T;
     const a=(1-Math.pow(1-Math.min(1,u/.31),3))*(1-ss(.48,.99,u));
-    cam.position.lerp(this.C,a*.115);
+    // One recoil in the strike direction, with no random shake on a
+    // frozen pose. The camera returns before the outgoing ball is live.
+    const snap=ss(.07,.24,u)*(1-ss(.24,.51,u))*this.intensity;
+    cam.position.lerp(this.C,a*.235*this.intensity).addScaledVector(this.normal,-.061*snap);
+    cam.rotateZ(this.sd*.021*snap);
     cam.updateMatrixWorld();
   }
 
@@ -145,7 +153,7 @@ export class Smash {
     const front=V(0,0,1).applyQuaternion(c.rootQ);
     const side=V().crossVectors(UP,front).normalize();
     const hand=c.wp[sd>0?9:16];
-    const focus=this.C.clone().lerp(hand,.24);
+    const focus=this.C.clone().lerp(hand,.32-.13*push);
     cam.position.copy(focus).addScaledVector(front,.86).addScaledVector(side,-sd*(1.42-.17*push));
     cam.position.y+=.10;
     cam.up.set(-.26*sd,1,0);
