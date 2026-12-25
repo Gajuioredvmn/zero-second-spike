@@ -114,6 +114,7 @@ export const FORM = {
 // trailing thighs and the two knee bends. The contact hand comes back
 // under match IK before the strike. No change to the actual flight time.
 const WINDUP = {
+  quick:   [ 11,  6,   6, -4, -9,  4], // high guide hand, heels tucked behind
   ace:     [ 12,-16, -11, -5, 12, -9], // long two-arm reach, shoulder whip
   lefty:   [  7, 12,   5, -6,-13,  4],
   elegant: [-11, 15,  12, -3, -9, 11],
@@ -176,7 +177,7 @@ export function drawPose(anim, t, S) {
   // Take up the ball with the legs. At release the setter extends
   // knee, hip and finally elbow. Stay off the planted dive arm.
   if (!p.air && (set || k === 'plat' || hit)) {
-    const down = set ? 0.089 : k === 'plat' ? 0.116 : 0.064;
+    const down = set ? 0.089 : k === 'plat' ? 0.116 : p.key==='quick' ? .087 : .064;
     const load = hit ? smooth((-0.19 - d) / 0.14) : smooth((d + 0.415) / 0.23) * smooth((0.12 - d) / 0.17);
     const sit = w * load * Math.min(down * loadFactor, Math.max(0, c.wp[0].y - 0.47 * c.scale));
     c.hip.y -= sit;
@@ -192,13 +193,16 @@ export function drawPose(anim, t, S) {
     // These angles describe the finished pose, not an offset on top of
     // a second swing. The hips lead the turn and the ribs carry the bow.
     const mix = w * smooth((d + .335) / .14);
-    const turn = at(2)*mirror*(1.16+elbow);
+    // A fast middle closes the hips first. Keep the reaching shoulder
+    // back for one more drawing, then uncoil into the solved contact.
+    const coil = p.key==='quick' ? smooth((d+.27)/.105)*smooth((-d-.012)/.066) : 0;
+    const turn = (at(2)*(1.16+elbow)-5*coil)*mirror;
     const bank = at(3)*mirror;
-    const hipLead = 10*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
+    const hipLead = (10+8*coil)*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
     const prev = new Quaternion(), next = new Quaternion();
     for (let j=0; j<=3; j++) {
       const u=j/3;
-      next.setFromEuler(angles.set(pitch*rad*(.38+.68*u),
+      next.setFromEuler(angles.set((pitch*(.38+.68*u)-coil*5*u)*rad,
         (turn*(.25+.75*u)+hipLead*(1-u))*rad, bank*rad*(.42+.58*u), 'ZXY'));
       rotation.copy(prev).invert().multiply(next);
       c.q[j].slerp(rotation,mix);
@@ -234,10 +238,13 @@ export function drawPose(anim, t, S) {
     }
   }
   if (dive) {
-    const glide = smooth((d + 0.24) / 0.18) * smooth((0.17 - d) / 0.14);
+    // The far heel clears first. Let the legs settle in sequence as
+    // the chest slides on, preserving the contact arm and wrist.
+    const glide = smooth((d + 0.26) / 0.18) * smooth((0.21 - d) / 0.17);
+    const snap = smooth((d + .11) / .13) * smooth((.18-d)/.12);
     for (const j of [20, 24]) {
       steer(c, j, -177, j === 20 ? 0.09 : -0.09, 1, glide * 0.74);
-      steer(c, j + 1, j === 20 ? 155-heel : 171+heel*.4, j === 20 ? 0.12 : -0.12, 1, glide * 0.82);
+      steer(c, j + 1, j === 20 ? 155-heel-12*snap : 171+heel*.4+4*snap, j === 20 ? 0.12 : -0.12, 1, glide * 0.82);
     }
   }
 }
