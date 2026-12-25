@@ -12,12 +12,14 @@ await loadMotion();
 import { BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
 import { Match } from '../js/sim.js';
+import { touchBall } from '../js/ink7.js';
 
 // N=3 FPS=60 node dev/contacts.mjs. This samples the rig near contacts,
 // independently of the browser's camera, slow motion and ball squash.
 const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
 const dt = 1 / Number(process.env.FPS || 60);
 const stats = { recv: [], set: [], attack: [] };
+const simulation = { recv: [], set: [], attack: [] };
 const p = new THREE.Vector3(), u = p.clone(), v = p.clone();
 function gap(a, b, r) {
   u.subVectors(b, a);
@@ -25,8 +27,8 @@ function gap(a, b, r) {
   const t = Math.min(1, Math.max(0, v.dot(u) / (u.lengthSq() || 1)));
   return v.addScaledVector(u, -t).length() - r - BALL_R;
 }
-function measure(c, e) {
-  p.copy(e.pos);
+function measure(c, e, visual) {
+  p.copy(visual?displayBall(touchBall(e.pos,c,e,BALL_R),[c]):e.pos);
   const dist = [0, 1].map(k => {
     const h = c.handPieces(k);
     return Math.min(...h.a.map((x, i) => gap(x, h.b[i], h.r[i])));
@@ -34,10 +36,11 @@ function measure(c, e) {
   if (e.type === 'recv' || e.p.act.how === 'bump') {
     for (const j of [8, 15]) dist.push(gap(c.wp[j], c.wp[j + 1], .034 * c.scale));
   }
+  if(c.kick && e.type==='recv') dist.push(gap(c.wp[c.kick],c.wp[c.kick+1],.045*c.scale));
   const mm = Math.round(Math.min(...dist) * 1000);
   assert(Number.isFinite(mm));
-  stats[e.type].push(mm);
-  if (process.env.VERBOSE && (mm < -25 || mm > 40)) console.log(e.type, e.p.key, e.style || e.p.act.how, mm);
+  (visual?stats:simulation)[e.type].push(mm);
+  if (process.env.VERBOSE && visual && (mm < 0 || mm > 2)) console.log(e.type, e.p.key, e.style || e.p.act.how, mm);
 }
 
 let worst = Infinity, checked = 0;
@@ -53,13 +56,13 @@ function checkHands(a, time) {
     }
     grips++;
   }
-  if (a.p.key !== 'quick') return;
   for (const j of [9, 16]) {
     const hand = c.wp[j], relative = hand.clone().sub(c.wp[j-2]), prev = wrists.get(hand);
     const delta = new THREE.Vector3();
     if (prev && time - prev.time < .06) {
       delta.subVectors(relative, prev.relative);
       if (delta.dot(prev.delta) < -.6 * delta.length() * prev.delta.length()) {
+        if(process.env.TRACE&&Math.min(delta.length(),prev.delta.length())>reversal) console.log("turn",a.p.key,time,a.p.act.k,a.S.ik?.k,j,delta.length()*1000,prev.delta.length()*1000,c.joined);
         reversal = Math.max(reversal, Math.min(delta.length(), prev.delta.length()));
       }
     }
@@ -75,6 +78,7 @@ function checkChest(c) {
     const j = i<=5 ? a : a+1, t = i<=5 ? i/5 : (i-5)/5;
     q.lerpVectors(c.wp[j], c.wp[j+1], t);
     if (c.outOf(q, i<=5 ? .045-.008*t : .041-.013*t, push, true)) {
+      if(process.env.TRACE && push.length()>chestMax)console.log("chest",c.look.style,a,i,push.length()*1000);
       chestMax = Math.max(chestMax, push.length());
       if (push.length()>.003) chestFrames++;
     }
@@ -123,10 +127,12 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       checkHands(a, m.t);
       checkChest(a.c);
       players.push(a.c);
-      for (const e of events) if (e.p === q) measure(a.c, e);
+      for (const e of events) if (e.p === q) {measure(a.c,e,false);measure(a.c,e,true);}
     }
     if (!m.ball.held) {
-      p.copy(displayBall(m.ball, players));
+      const e=events.at(-1);
+      const shown=e?touchBall(m.ball,rig.get(e.p)?.c,e,BALL_R):m.ball;
+      p.copy(displayBall(shown, players));
       for (const c of players) checkDisplay(c);
     }
     m.ev.length = 0;
@@ -136,13 +142,16 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
 for (const [kind, gaps] of Object.entries(stats)) {
   gaps.sort((a, b) => a - b);
   assert(gaps.length > 0);
-  console.log(kind, gaps.length, 'simulation min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
+  const raw=simulation[kind].sort((a,b)=>a-b);
+  console.log(kind,raw.length,'simulation min/median/max mm',raw[0],raw[raw.length>>1],raw.at(-1));
+  console.log(kind, gaps.length, 'display min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
 }
 console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
 assert(checked && worst >= 0);
-console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'quick wrist reversal mm', reversal * 1000);
+console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'league wrist reversal mm', reversal * 1000);
 assert(grips && gripGap >= 0);
 
 console.log('Chest overlap mm', chestMax*1000, 'samples >3mm', chestFrames);
-assert(reversal < .01);
+assert(reversal < .0001);
 assert.equal(chestFrames, 0);
+assert.equal(chestMax, 0);

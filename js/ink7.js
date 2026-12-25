@@ -1,0 +1,375 @@
+// League motion, based on No. 7. Joint directions transcribed from the side drawings, with depth
+// for the shoulder turn and elbow separation. Time is seconds from touch.
+// Each row gives pitch, twist, bank (degrees), then upper arm and forearm
+// elevation from forward. Local +Z faces the play, +X is her left.
+import { Quaternion, Vector3, Euler } from './vendor/three.module.min.js';
+import { displayBall } from './contact.js';
+const poses = {
+  hit: [
+    [-0.49, 6, 0, 0, -73, -56, -88, -84],
+    [-0.34, 12, -6, 0, -29, -18, -52, -46],
+    [-0.24, -4, -15, -4, 39, 52, -10, 27],
+    [-0.165, -21, -28, -8, 53, 66, 7, 64],
+    [-0.092, -26, -32, -10, 62, 72, 17, 71],
+    [-0.056, -19, -18, -6, 43, 27, 45, 90],
+    [-0.021, -5, -2, 0, -23, -46, 74, 87],
+    [0, 6, 4, 4, -69, -108, 76, 81],
+    [0.045, 23, 20, 9, -105, -119, 45, 12],
+    [0.125, 34, 26, 10, -118, -94, 3, -39],
+    [0.205, 9, 12, 4, -70, -60, -34, -61],
+    [0.36, 0, 0, 0, -75, -60, -70, -65],
+  ],
+  plat: [
+    [-0.49, 0, 0, 0, -68, -25],
+    [-0.29, 6, 0, 0, -53, -31],
+    [-0.16, 12, 0, 0, -34, -28],
+    [-0.063, 13, 0, 0, -17, -14],
+    [0, 8, 0, 0, -8, -8],
+    [0.084, 2, 0, 0, 5, 5],
+    [0.16, -1, 0, 0, 10, 9],
+    [0.33, 0, 0, 0, -40, -25],
+  ],
+  set: [
+    [-0.41, 0, 0, 0, -58, 16],
+    [-0.26, 5, 0, 0, -33, 53],
+    [-0.145, 1, 0, 0, 4, 77],
+    [-0.046, -3, 0, 0, 16, 81],
+    [0, -5, 0, 0, 32, 82],
+    [0.076, -4, 0, 0, 68, 77],
+    [0.15, -2, 0, 0, 66, 72],
+    [0.31, 0, 0, 0, 18, 34],
+  ],
+  dive: [
+    [-0.4, 0, 0, 0, -70, -14],
+    [-0.27, 11, 0, 0, -38, -27],
+    [-0.14, 8, 0, 0, -19, -13],
+    [-0.064, 3, 0, 0, -9, -7],
+    [0, 0, 0, 0, -7, -6],
+    [0.12, 0, 0, 0, -7, -8],
+    [0.33, 0, 0, 0, -47, -55],
+  ],
+};
+const rad = Math.PI / 180;
+const smooth = (u) => {
+  u = Math.max(0, Math.min(1, u));
+  return u * u * (3 - 2 * u);
+};
+const rotation = new Quaternion(),
+  axis = new Vector3(),
+  goal = new Vector3(),
+  angles = new Euler();
+function steer(c, j, tilt, lateral, forward, w) {
+  if (w <= 0) return;
+  const src = axis.subVectors(c.wp[j + 1], c.wp[j]).normalize();
+  const dst = goal
+    .set(lateral, Math.sin(tilt * rad), forward * Math.cos(tilt * rad))
+    .normalize()
+    .applyQuaternion(c.rootQ);
+  const turn = rotation.setFromUnitVectors(src, dst);
+  const q = c.wq[j].clone().premultiply(turn).premultiply(c.wq[c.par[j]].clone().invert());
+  c.q[j].slerp(q, w);
+  c.fk();
+}
+// Relative to the timing drawings above. Lead-in, backswing (degrees),
+// line of the elbow, trailing heel, leg load, follow-through duration.
+// Timings vary either side of contact, never at the expense of the catch.
+export const FORM = {
+  ace:      [1.10, 7, .10,  9, 1.18, 1.18],
+  setter:   [1.13,-5,-.09, -6,  .83,  .92],
+  quick:    [1,    0,   0,  0,    1,    1],
+  lefty:    [1.08, 4, .13, -4,  .94, 1.13],
+  elegant:  [1.17, 3, .16,  8,  .88, 1.21],
+  tower:    [ .97,-4,-.06,-11,  .96, 1.04],
+  libero:   [1.19,-6,-.10, 11, 1.32,  .83],
+  xia:      [1.09, 1, .08, -2, 1.09, 1.12],
+  han:      [1.04,-1,-.04, -8, 1.16,  .98],
+  tang:     [ .91, 2, .09,  6,  .92,  .84],
+  // Iron: a wide base and a pronounced stop under the set.
+  i_goggle: [1.16,-4, .04, -6, 1.15, 1.12],
+  i_cannon: [1.21, 8, .18, 12, 1.29, 1.24],
+  i_wall:   [1.05, 0, .12,-13, 1.16, 1.08],
+  i_violet: [1.09, 2,-.04, -6, 1.10, 1.14],
+  i_wave:   [1.14, 1, .11,  4, 1.13, 1.16],
+  i_giant:  [1.01,-5, .06,-10, 1.21,  .97],
+  i_libero: [1.21,-7, .09,  4, 1.36, 1.03],
+  // Bolt: compact drawing arm, early recovery into the next step.
+  b_shadow: [ .94,-4,-.12, -7,  .86,  .78],
+  b_wave:   [1.06, 3, .10,  3,  .91,  .97],
+  b_spark:  [ .82, 4,-.14, 12, 1.12,  .77],
+  b_violet: [ .89, 5,-.07,  1,  .94,  .86],
+  b_cannon: [ .98, 3, .06,  7, 1.08,  .96],
+  b_wall:   [ .95,-2,-.03, -5, 1.05,  .88],
+  b_libero: [1.15,-6,-.12, 14, 1.26,  .76],
+  // Crown: show a common preparation, then disguise the release.
+  c_shadow: [1.15,-3,-.13, -4,  .78,  .79],
+  c_queen:  [1.22, 9, .14,  7, 1.23, 1.19],
+  c_giant:  [1.12,-2,-.08,-12,  .86, 1.14],
+  c_goggle: [1.03, 3,-.05,  2,  .97,  .92],
+  c_violet: [1.11, 5, .09,  5, 1.06, 1.04],
+  c_spark:  [ .94, 2,-.11, -1, 1.03,  .89],
+  c_libero: [1.24,-4,-.05,  8, 1.24,  .92],
+};
+
+// Silhouettes at maximum extension. Guide angle, draw elbow, lead and
+// trailing thighs and the two knee bends. The contact hand comes back
+// under match IK before the strike. No change to the actual flight time.
+const WINDUP = {
+  ace:     [ 12,-16, -11, -5, 12, -9], // long two-arm reach, shoulder whip
+  lefty:   [  7, 12,   5, -6,-13,  4],
+  elegant: [-11, 15,  12, -3, -9, 11],
+  tower:   [ 15,  4,  14,  7,-21,-12],
+  han:     [ 10, -6,  10, -2,-13, -7],
+  tang:    [ -8, 14,   3, -9, -5,  6],
+  i_cannon:[-17,-26,  13,-11,-28,-11], // wide archer, feet together
+  i_wall:  [  9,-12,  15,  5,-12, -4],
+  i_wave:  [ 12,  9,   7, -6,-14,  3],
+  b_spark: [ 17, 23, -10, 10, -8,-27], // short draw, scissor kick
+  b_violet:[ -9, 14,  -3,  4,  9, -9],
+  b_wave:  [ -8, 18,  11, -6, -9,  7],
+  c_queen: [ 18, -8,  14, 12, -8,-26], // tall held reach, delayed snap
+  c_giant: [ 15,  7,  18,  8,-11,-19],
+  c_spark: [  9, 14,  -4,  8,  9,-15],
+};
+export function drawPose(anim, t, S) {
+  const { p, c } = anim;
+  if (!anim.court || S.kick) return;
+  const mirror=anim.left?-1:1;
+  const [lead,arch,elbow,heel,loadFactor,finish]=FORM[p.key] || FORM.quick;
+  const a = anim.airA?.k === 'hit' && p.air ? anim.airA : p.act;
+  const k = a.k === 'recv' ? a.style : a.k;
+  const seq = poses[k],
+    atBall = k === 'hit' && p.air && anim.sw ? anim.sw.d : t - a.tc;
+  const d=atBall/(1+((atBall<0?lead:finish)-1)*smooth((Math.abs(atBall)-.025)/.105));
+  if (
+    !seq ||
+    !Number.isFinite(d) ||
+    d <= seq[0][0] ||
+    d >= seq.at(-1)[0] ||
+    a.tip ||
+    a.none ||
+    a.decoy ||
+    a.how === 'bump'
+  )
+    return;
+  const i = seq.findIndex((r) => r[0] >= d),
+    u = seq[i - 1],
+    v = seq[i];
+  // Nonuniform Hermite tangents carry velocity through the passing
+  // drawings, stopping only at a real reversal (wind-up / release).
+  const h = v[0] - u[0],
+    f = (d - u[0]) / h;
+  function slope(n, j) {
+    if (n <= 0 || n >= seq.length - 1) return 0;
+    const [a, b, c] = [seq[n - 1], seq[n], seq[n + 1]];
+    const l = (b[j] - a[j]) / (b[0] - a[0]),
+      r = (c[j] - b[j]) / (c[0] - b[0]);
+    return l * r <= 0 ? 0 : (2 * l * r) / (l + r);
+  }
+  const at = (j) =>
+    u[j] +
+    (v[j] - u[j]) * f * f * (3 - 2 * f) +
+    h * f * (1 - f) * ((1 - f) * slope(i - 1, j) - f * slope(i, j));
+  const w = smooth((d - seq[0][0]) / 0.135) * smooth((seq.at(-1)[0] - d) / 0.15);
+  const hit = k === 'hit',
+    dive = k === 'dive',
+    set = k === 'set';
+  // Take up the ball with the legs. At release the setter extends
+  // knee, hip and finally elbow. Stay off the planted dive arm.
+  if (!p.air && (set || k === 'plat' || hit)) {
+    const down = set ? 0.089 : k === 'plat' ? 0.116 : 0.064;
+    const load = hit ? smooth((-0.19 - d) / 0.14) : smooth((d + 0.415) / 0.23) * smooth((0.12 - d) / 0.17);
+    const sit = w * load * Math.min(down * loadFactor, Math.max(0, c.wp[0].y - 0.47 * c.scale));
+    c.hip.y -= sit;
+    c.hip.z -= sit * (set ? 0.44 : 0.65);
+  }
+  const pitch=at(1)*(hit ? 1+arch/(d<0?26:42) : 1+(loadFactor-1)*.65);
+  for (const j of [1, 2, 3]) {
+    const r = rad * w * (j === 1 ? 0.26 : 0.37);
+    c.q[j].premultiply(rotation.setFromEuler(angles.set(pitch * r, at(2) * r * mirror * (1+elbow), at(3) * r * mirror, 'YXZ')));
+  }
+  c.fk();
+  if (hit && p.air) {
+    // The incoming clips have different lean and twist. Aim the spine
+    // in court space, keeping the ribcage bend and shoulder rotation.
+    const a = pitch * rad;
+    const src = axis.subVectors(c.wp[3], c.wp[0]).normalize();
+    const dest = goal.set(-.04*mirror, Math.cos(a), Math.sin(a)).normalize().applyQuaternion(c.rootQ);
+    const twist = rotation.setFromUnitVectors(src, dest);
+    const q = c.wq[1].clone().premultiply(twist).premultiply(c.wq[0].clone().invert());
+    c.q[1].slerp(q, w * smooth((d + .32) / .135));
+    c.fk();
+  }
+  const line=hit && (WINDUP[p.key] || [elbow*72,arch*2,-heel*.45,heel*.48,0,0]);
+  const extension=hit ? smooth((d+.31)/.145)*smooth((-.002-d)/.075) : 0;
+  // Fade the authored reach into the existing live hand constraints.
+  const lock = Math.max(S.ik?.w || 0, S.ik?.j || 0, smooth((d + 0.13) / 0.11) * smooth((0.16 - d) / 0.12));
+  for (const side of [1, -1]) {
+    const j = side === 1 ? 7 : 14,
+      draw = hit && side === -mirror,
+      off = draw ? 6 : 4;
+    const pull = draw ? smooth((d + 0.35) / 0.14) * smooth((-0.043 - d) / 0.06) : 0;
+    const sweep = draw ? smooth((-0.012 - d) / 0.065) : 0;
+    const weight = w * (hit && !draw ? 0.87 : Math.max(sweep * 0.96, (1 - lock) * 0.87));
+    const spread = draw ? 0.18 + (0.42+elbow) * pull : set ? 0.46+elbow : hit ? 0.23+elbow*.75 : 0.1+elbow*.45;
+    const lift=hit ? line[draw?1:0]*extension : 0;
+    steer(c, j, at(off)+lift, side * spread, 1 - 2 * pull, weight);
+    steer(c, j + 1, at(off + 1)+lift*(draw?.35:.86), side * (set ? -0.29 : draw ? -0.16 : -0.12), 1 - 1.5 * pull, weight);
+  }
+  if (hit && p.air) {
+    const bow = smooth((d + .32) / .16) * smooth((.024 - d) / .114);
+    const kick = smooth((d + .015) / .145);
+    for (const j of [20, 24]) {
+      const left = (j === 20)!==anim.left;
+      const thigh = line[left?2:3]*bow + (left ? -110 : -103) - (left ? 14 : 1)*bow + (left ? 24 : 38)*kick;
+      const shin = thigh - line[left?4:5]*bow - (left ? 16 : 12) - (left ? 41 : 56)*bow - heel*bow - 13*kick;
+      steer(c, j, thigh, j===20 ? .048 : -.048, 1, w);
+      steer(c, j+1, shin, j===20 ? .025 : -.025, 1, w);
+    }
+  }
+  if (dive) {
+    const glide = smooth((d + 0.24) / 0.18) * smooth((0.17 - d) / 0.14);
+    for (const j of [20, 24]) {
+      steer(c, j, -177, j === 20 ? 0.09 : -0.09, 1, glide * 0.74);
+      steer(c, j + 1, j === 20 ? 155-heel : 171+heel*.4, j === 20 ? 0.12 : -0.12, 1, glide * 0.82);
+    }
+  }
+}
+
+// Final airborne silhouette. Work on world rotations, after foot planting
+// and tracking, without re-evaluating the locked hands or pelvis.
+export function finishFlight(anim) {
+  const {c, p, sw, airA} = anim;
+  if (!p.air || !sw || airA?.k !== 'hit' || airA.decoy || airA.none || sw.tip) return;
+  const d = sw.d, w = smooth((d+.30)/.14) * smooth((.255-d)/.12);
+  if (!w) return;
+  for (const j of [22,26]) {
+    const from = axis.subVectors(c.wp[j+1],c.wp[j]).normalize();
+    const to = goal.subVectors(c.wp[j],c.wp[j-1]).normalize();
+    to.z += .22 * Math.cos(anim.yaw);
+    to.x += .22 * Math.sin(anim.yaw);
+    to.y -= .19;
+    const turn = rotation.setFromUnitVectors(from, to.normalize());
+    c.wq[j].slerp(c.wq[j].clone().premultiply(turn),w);
+    anim.one(j+1);
+  }
+  // Follow the rising ball with the chin, then let the head trail
+  // the turn of the shoulder. The head stays clear of the striking arm.
+  const release = smooth((d+.01)/.13);
+  const target = rotation.setFromEuler(angles.set(-.63+.91*release,anim.left?-.09:.09,anim.left?.04:-.04,'YXZ')).premultiply(c.rootQ);
+  c.wq[5].slerp(target,w*.88);
+  c.fkFrom(28);
+}
+
+// Rescue a ball dropping at the shoe. The other foot remains planted by
+// the regular foot solver. Aim the instep, then let hip and knee recover.
+export function instep(anim, S) {
+  const {c}=anim, kick=S.kick;
+  c.kick=null;
+  if (!kick) return;
+  const {j,d,point}=kick;
+  const w=smooth((d+.215)/.19)*smooth((.34-d)/.255);
+  const side=j===22?1:-1;
+  const q=rotation.setFromEuler(angles.set(-.71,side*.16,0,'YXZ')).premultiply(c.rootQ);
+  const toe=c.off[j+1].clone().applyQuaternion(q).multiplyScalar(c.scale);
+  // Lead with the front of the shoe and keep the shin behind the ball.
+  const normal=toe.clone().setY(0).normalize().multiplyScalar(.56).setY(.83).normalize();
+  const target=new Vector3().copy(point).sub(toe).addScaledVector(normal,-.105-.045*c.scale-.0005);
+  target.y+=.065*smooth((d-.01)/.10);
+  target.y=Math.max(.105*c.scale,target.y);
+  const pole=new Vector3(.29*side,.1,1).applyQuaternion(c.rootQ);
+  anim.bend(j-2,j-1,j,target,null,w,{dir:pole});
+  c.wq[j].slerp(q,w);
+  anim.one(j+1);
+  if (w>.85) { c.kick=j; c.shoeNormal=normal; }
+}
+
+// At low frame rates the simulator can advance past the impact before the
+// pose is sampled. Reconcile the one visible ball with the solved contact
+// surface on that frame and hit stop, without changing the match path.
+export function touchBall(ball, c, e, radius) {
+  if (!e || !c || ball.held) return ball;
+  if (e.type==='recv' && c.kick) {
+    const contact=c.wp[c.kick+1].clone().addScaledVector(c.shoeNormal,radius+.045*c.scale+.0005);
+    return {...ball,...contact,contact:true};
+  }
+  const center = new Vector3().copy(e.pos),
+    n = new Vector3(),
+    axis = new Vector3(),
+    best = new Vector3();
+  const platform = e.style === 'plat' || e.p.act.how === 'bump';
+  const both = platform || (e.type === 'set' && !e.p.act.dump) || e.style === 'over';
+  const distances = [0, 0],
+    normals = [new Vector3(), new Vector3()];
+  function sample(k) {
+    let gap = Infinity;
+    function test(x, y, r) {
+      axis.subVectors(y, x);
+      n.subVectors(center, x);
+      n.addScaledVector(axis, -Math.max(0, Math.min(1, n.dot(axis) / (axis.lengthSq() || 1))));
+      const d = n.length() - r - radius;
+      if (d < gap) {
+        gap = d;
+        normals[k].copy(n).normalize();
+      }
+    }
+    if (platform) {
+      const j = k ? 15 : 8;
+      test(c.wp[j], c.wp[j + 1], 0.034 * c.scale);
+    } else {
+      const h = c.handPieces(k);
+      for (let i = 0; i < h.a.length; i++) test(h.a[i], h.b[i], h.r[i]);
+    }
+    distances[k] = gap - 0.0005;
+  }
+  if (platform) {
+    // An incoming pass meets both distal forearms, above the clasp.
+    center.lerpVectors(c.wp[8], c.wp[9], 0.68);
+    center.add(best.lerpVectors(c.wp[15], c.wp[16], 0.68)).multiplyScalar(0.5);
+    center.y += radius + 0.034 * c.scale;
+  }
+  for (let i = 0; i < (both ? 7 : 1); i++) {
+    sample(0);
+    sample(1);
+    const [a, b] = normals,
+      [l, r] = distances;
+    const f = a.dot(b),
+      det = 1 - f * f;
+    if (both && det > 0.001 && Math.max(l, r) < 0.14) {
+      best
+        .copy(a)
+        .multiplyScalar((f * r - l) / det)
+        .addScaledVector(b, (f * l - r) / det);
+      center.add(best.clampLength(0, 0.05));
+      if (Math.max(Math.abs(l), Math.abs(r)) < 0.00001) break;
+    } else {
+      const k = e.type === 'attack' ? Number(!e.p.d.lefty) : Number(l > r);
+      if (distances[k] > 0 && distances[k] < 0.24) center.addScaledVector(normals[k], -distances[k]);
+      break;
+    }
+  }
+  // The visible point can slide off the chosen surface as the forearm or
+  // head pushes a ball out. Walk toward the distal end, projecting back
+  // onto the hand each time. Keep the closest free tangent.
+  function visible() {
+    center.y=Math.max(radius,center.y);
+    center.copy(displayBall(center,[c]));
+    sample(0); sample(1);
+  }
+  visible();
+  const k=e.type==='attack'?Number(!e.p.d.lefty):Number(distances[0]>distances[1]);
+  if (distances[k]>.0015 && distances[k]<.14) {
+    const j=k?16:9, distal=new Vector3().subVectors(c.wp[j],c.wp[j-1]).normalize();
+    const origin=center.clone(), chosen=center.clone();
+    let gap=distances[k];
+    for(const offset of [0,.012,.025,.042,.068,-.024]){
+      center.copy(origin).addScaledVector(distal,offset);
+      sample(k);
+      center.addScaledVector(normals[k],-distances[k]);
+      visible();
+      if(distances[k]<gap){ gap=distances[k]; chosen.copy(center); }
+      if(gap<.0005) break;
+    }
+    center.copy(chosen);
+  }
+  return { ...ball, ...center, contact: true };
+}

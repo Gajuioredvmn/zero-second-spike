@@ -1,3 +1,4 @@
+import {drawPose,finishFlight,instep} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
@@ -39,6 +40,23 @@ const CROSSF = ARM.crossA.map((v, i) => i === 1 ? v + .12 : i === 2 ? v + .05 : 
 // roughly how far it is from one place to another
 const AT = { chest: 1.33, head: 1.506, hips: .98 }, reach_ = (a, b) => Array.isArray(a) && Array.isArray(b) && AT[a[0]] && AT[b[0]] ? Math.hypot(a[1] - b[1], AT[a[0]] + a[2] - AT[b[0]] - b[2], a[3] - b[3]) * 1.2 : 0;
 const NO_ = { x: 0, z: 0 }, TRUNK_ = [[5, .10, .115], [3, .06, .115], [2, .05, .125], [1, .02, .125], [0, -.02, .125]], BY_ = [...TRUNK_, [7, 0, .06], [8, .04, .05], [14, 0, .06], [15, .04, .05]]; // head, upper chest, chest, belly, hips: bone, metres above it, radius; for whoever only stands nearby the shoulders and elbows as well
+// One player takes a short breather between points. The arms are targeted
+// in local torso space so rotations and the dominant side mirror together.
+const breaks = new WeakMap();
+const pinchCollar = ['chest',.091,.076,.199,-.74,.47,-.48,-.12,-.6,-.78,.94,-.8,.12,'pinch'];
+const pinchSeam = ['hips',.194,-.154,.049,-.19,-.99,-.14,-1,.25,-.32,.8,.03,-.72,'pinch'];
+const breather = (grab, pull, ease, nod, tilt) => ({ k:[
+  [0,.14,{a:ARM.hang,b:ARM.hang,nod:3}],
+  [.06,.27,{a:grab,nod,tilt,pitch:5}],
+  [.39,.19,{a:pull,nod:nod*.5,pitch:2}],
+  [.62,.21,{a:ease,nod:0,tilt:0,pitch:0}],
+  [.83,.23,{a:ARM.hang}],
+], e:[[0,'easy'],[.35,'phew'],[.8,'focus']] });
+const airNeck = breather(pinchCollar, ['chest',.096,.087,.246,...pinchCollar.slice(4)],
+  ['chest',.22,-.152,.25,-.49,-.25,-.33,-.66,-.32,-.74,.94,-.76,.12,'soft'],8,-5);
+const smoothHem = breather(pinchSeam, ['hips',.23,-.212,.048,...pinchSeam.slice(4)],
+  ['hips',.28,-.085,.07,-.14,-.98,.1,-1,.2,0,.7,.1,-.65,'soft'],14,4);
+
 export class Animator {
   constructor(ch, pl) {
     // Ratings change the wind-up and tempo, never limb lengths or match timing.
@@ -46,7 +64,7 @@ export class Animator {
     this.power = ss(.45, .95, .65 * pow + .35 * jump);
     this.quickness = ss(.5, 1, spd);
     this.defence = ss(.45, .98, .75 * rec + .25 * spd);
-    this.c = ch; this.p = pl; this.left = !!pl.d.lefty; this.t = 0; this.seed = Math.random(); this.exM = this.exE = 0; this.T_ = { ...TEMPER[NATURE[pl.key] || 'stoic'] }; this.mi = new Mimic(ch, { lid: ch.look?.lid });
+    this.c = ch; this.p = pl; this.court = ch.court; this.left = !!pl.d.lefty; this.t = 0; this.seed = Math.random(); this.exM = this.exE = 0; this.T_ = { ...TEMPER[NATURE[pl.key] || 'stoic'] }; this.mi = new Mimic(ch, { lid: ch.look?.lid });
     const b = ch.bind, s = ch.scale; this.s = s; this.C = {}; for (const [a, n, x, y] of LIMB) this.C[a] = Q().setFromUnitVectors(b[n].clone().sub(b[a]).normalize(), V(x, y, 0)); this.Ci = {}; for (const k in PAR) { const c = this.C[PAR[k]]; if (c) this.Ci[k] = c.clone().invert(); }
     this.leg = (b[20].distanceTo(b[21]) + b[21].distanceTo(b[22])) * s; this.ank = b[22].y * s; this.toeH = b[23].y * s; this.mid = b[20].clone().add(b[24]).multiplyScalar(.5).sub(b[0]).multiplyScalar(s); this.palm = b[10].distanceTo(b[9]) * s * .95; this.Lua = ch.off[8].length() * s; this.Lfa = ch.off[9].length() * s;
     this.T = newPose(); this.U = newPose(); this.N = newPose(); this.NV = newPose(); this.In = new Inertia(); this.kU = this.kL = ''; this.tU = this.tL = 0;
@@ -97,7 +115,24 @@ export class Animator {
         if (a.style === 'dive') {
           // A pancake needs a trailing lower body. The kneeling slide clip
           // plants the reaching-side shoe exactly where the palm must land.
-          const sl = a.how === 'slide', roll = a.how === 'roll';
+          if (d<=-.30) break;
+          // Commit once on the last step. Do not switch limbs mid-save as
+          // the receiver turns or the ball crosses the centreline.
+          if (this.rescue?.a!==a) {
+            const low=this.court && a.p?.y>=.27 && a.p.y<.60;
+            const near=low && Math.hypot(a.p.x-(a.gx??p.x),a.p.z-(a.gz??p.z))<.71 &&
+              Math.hypot(a.p.x-p.x,a.p.z-p.z)<.72-d*p.spd*1.30;
+            const foot=near && a.how==='roll' ;
+            this.rescue={a, j:foot?(this.side(a.p)>0?22:26):0, fist:low && a.how==='slide'};
+          }
+          const {j,fist}=this.rescue;
+          if(j){
+            if(d>=.45) break;
+            act('pass', CLIP.pass.m.hit+clamp(d,-.26,.38),{half:.08,look:.95,yaw:p.yaw});
+            S.kick={j,d,point:a.p};
+            return;
+          }
+          const sl = a.how === 'slide' || this.court && a.p?.y<.32, roll = !sl && a.how === 'roll';
           const nm = roll ? 'roll' : 'dive', M = CLIP[nm].m;
           const end = roll ? 1.06 : sl ? .86 : 1.12;
           if (d <= -.30 || d >= end) break;
@@ -111,7 +146,7 @@ export class Animator {
           act(nm, ct, { half: d < -.1 ? .05 : .075, yaw: a.dyaw, tw: 0, look: d < .25 ? .7 : roll && d < .75 ? 0 : .35, nofoot: u < (roll ? .86 : .92), yr: 22 });
           S.u.m = S.l.m = md;
           S.warp = this.warpTo(nm, M.hit, md, a, d, .85, 'dive');
-          S.ik = { h: sl ? (md ? 'R' : 'L') : 'LR', w: ss(-.13, -.02, d) * (1 - ss(.03, .16, d)), j: ss(-.30, -.12, d) * (1 - ss(.06, .20, d)), k: sl ? 'slide' : 'dive', p: a.p };
+          S.ik = { fist, h: sl ? (md ? 'R' : 'L') : 'LR', w: ss(-.13, -.02, d) * (1 - ss(.03, .16, d)), j: ss(-.30, -.12, d) * (1 - ss(.06, .20, d)), k: sl ? 'slide' : 'dive', p: a.p };
           this.exM = d < .2 ? 1 : 3;
           this.exE = d > .1 && d < .5 ? 3 : 0;
           return;
@@ -120,7 +155,7 @@ export class Animator {
         if (d > -.52 && held(d) < (a.how === 'lunge' ? .62 : .50)) { const nm = a.how === 'stepin' ? 'stepin' : 'pass', M = CLIP[nm].m, mm = nm === 'pass' && this.seed > .5; up = { c: CLIP[nm], t: M.hit + held(d), m: mm }; S.half = d < -.25 ? .075 : .05; S.ik = { h: 'LR', w: ss(-.19, -.03, d) * (1 - ss(.04, .20, d)), j: ss(-.38, -.18, d) * (1 - ss(.06, .22, d)), k: 'plat', p: a.p }; S.warp = this.warpTo(nm, M.hit, mm, a, d, a.how === 'lunge' ? .75 : .45, 'pass'); if (a.how === 'lunge' && S.warp) { S.warp.e = this.meetOn('pass', M.hit, mm, 'lunge', .62, a.sd < 0, 'pass'); S.warp.up = .24; } S.look = .45; this.exM = d > -.25 && d < .2 ? 3 : 0; if (a.brace && d < .05) { const w = ss(-.45, -.12, d); S.drop += .06 * w; S.spread = [.065 * w, .08 * w]; S.spq = 12; } /* she sees it coming and plants herself */
           if (a.how === 'lunge' && d > -.36) { const lt = d < -.04 ? lerp(.12, .62, (d + .36) / .32) : d < .22 ? .62 + (d + .04) * .35 : 2.30 + (d - .22) * 1.7; S.legs = { c: CLIP.lunge, t: lt, m: a.sd < 0 }; } } else S.lowUp = 1; break; }
       case 'set': { const d = t - a.tc; if (a.how === 'bump' && !a.dump) { if (d > -.50 && d < .48) { const M = CLIP.pass.m; up = { c: CLIP.pass, t: M.hit + d, m: this.seed > .5 }; S.half = .07; S.ik = { h: 'LR', w: ss(-.19, -.03, d) * (1 - ss(.04, .20, d)), j: ss(-.38, -.18, d) * (1 - ss(.06, .22, d)), k: 'plat', p: a.p }; S.warp = this.warpTo('pass', M.hit, this.seed > .5, a, d, .5); S.look = .5; S.pitch -= 17 * ss(-.24, -.05, d) * (1 - ss(.28, .46, d)); /* it goes straight up again: chest and chin stay out of its way */ this.exM = 3; } break; }
-        const nm = a.how === 'setj' || a.how === 'setlow' ? a.how : 'set', M = CLIP[nm].m, pre = nm === 'setj' ? .62 : nm === 'setlow' ? .72 : .46; if (d > -pre && d < (nm === 'set' ? .46 : .56)) { const du = a.dump && d > 0, bk = a.dir === 'back' && d > 0 && nm !== 'setlow'; up = du ? { c: CLIP.spike, t: CLIP.spike.m.hit + d * .15, m } : bk ? { c: CLIP.setb, t: CLIP.setb.m.hit + d * .8, m: false } : { c: CLIP[nm], t: M.hit + d, m: false }; S.half = du ? .05 : bk ? .07 : .08; S.ik = { h: a.dump || a.how === 'one' ? (this.left ? 'L' : 'R') : 'LR', w: ss(-.15, -.02, d) * (1 - ss(.012, .07, d)), f: a.dump || a.how === 'one' ? 0 : ss(-.44, -.20, d) * (1 - ss(0, .08, d)), k: 'set', p: a.p }; S.warp = this.warpTo(nm, M.hit, false, a, d, .5, 'set'); if (a.dir === 'back' && nm === 'setlow') S.pitch = -16 * ss(0, .1, d) * (1 - ss(.3, .46, d)); S.look = d < .05 ? .6 : .7; this.exM = d > 0 && d < .4 ? 1 : 0; } break; }
+        const nm = a.how === 'setj' || a.how === 'setlow' ? a.how : 'set', M = CLIP[nm].m, pre = nm === 'setj' ? .62 : nm === 'setlow' ? .72 : .46; if (d > -pre && d < (nm === 'set' ? .46 : .56)) { const du = a.dump && d > 0, bk = a.dir === 'back' && d > 0 && nm !== 'setlow'; up = du ? { c: CLIP.spike, t: CLIP.spike.m.hit + d * .15, m } : bk ? { c: CLIP.setb, t: CLIP.setb.m.hit + d * .8, m: false } : { c: CLIP[nm], t: M.hit + d, m: false }; S.half = du ? .05 : bk ? .07 : .08; S.ik = { h: a.dump || a.how === 'one' && !this.court ? (this.left ? 'L' : 'R') : 'LR', w: ss(-.15, -.02, d) * (1 - ss(.012, .07, d)), f: a.dump || a.how === 'one' && !this.court ? 0 : ss(-.44, -.20, d) * (1 - ss(0, .08, d)), k: 'set', p: a.p }; S.warp = this.warpTo(nm, M.hit, false, a, d, .5, 'set'); if (a.dir === 'back' && nm === 'setlow') S.pitch = -16 * ss(0, .1, d) * (1 - ss(.3, .46, d)); S.look = d < .05 ? .6 : .7; this.exM = d > 0 && d < .4 ? 1 : 0; } break; }
       case 'blk': if (a.tj !== undefined && !p.air) { const left = a.tj - t, M = CLIP.block.m; if (left < .34 && left > -.40 && v < 2.4) { act('block', clamp(M.tk - left, .02, a.soft ? .47 : M.tk - .004), { half: .09, yaw: p.yaw, tw: 0, look: .6 }); S.re = true; this.exM = 3; return; } } break;
       case 'five': this.five(act, t, a); return;
       case 'joy': { const q = this.card; if (q && t >= q.t0 && t < q.t0 + q.T) { const J = q.J, u = t - q.t0; this.play(S, q, J, u); if (v < 1.1 || S.hy > .01) { if (J.clip) act(J.clip, Math.min(J.c0 + u * J.cr, J.c1 - .01), { half: .13, look: this.camP ? .5 : 0 }); else act('idle2', this.t * .9 + this.seed * 9, { half: .15, look: q.look ?? .55, stand: true }); S.u.m = S.l.m = J.clip ? this.seed > .5 : false; S.re = true; return; } this.exM = 2; break; } if (q && t < q.t0) { S.pose = 'fist'; this.cardE = null; if (v < 1.1) { act('bounce', this.t * 1.1 + this.seed * 5, { half: .16, look: .4, stand: true }); S.re = true; return; } this.exM = 2; break; } if (v < 1.1) { this.cheer(act, t, a); return; } this.exM = 2; this.exE = a.v > .4 ? 2 : 0; break; }
@@ -184,6 +219,36 @@ export class Animator {
   fidget(act, S, t, dt, v) {
     const m = this.m, p = this.p, st = m && m.state, F = this.fid; if (!m || !p.on || m.over || (st !== 'preServe' && st !== 'serveWait') || p === m.server || v > .5) { this.fid = null; return false; }
     if (m.score?.every(n => n === 0)) { this.fid = null; return false; }
+    const total = m.score?.[0] + m.score?.[1];
+    if (this.court && p.team === m.serving && total > 0 && total % 3 !== 0) {
+      let moment = breaks.get(m);
+      if (moment?.point !== total && st === 'preServe') {
+        // Prefer a different team-mate after the next rally. Never wait
+        // for the gesture to finish before letting the server toss.
+        if (moment?.player !== p && Math.hypot(p.x-p.goal.x,p.z-p.goal.z) < .16) {
+          const long = m.stats?.rallies?.at(-1) >= 6;
+          const neck = long ? !moment?.neck : total % 3 === 1;
+          moment = { point:total, player:p, t, neck };
+          breaks.set(m,moment);
+        }
+      }
+      if (moment?.point === total && moment.player === p && t-moment.t < 1.09) {
+        this.fid = null;
+        this.fidT = 1.1;
+        const u = (t-moment.t) * (1.02 + (p.d.no%4)*.03);
+        act('idle2',this.t+this.seed*9,{half:.19,look:.12,stand:true});
+        S.re = true;
+        this.play(S,null,moment.neck ? airNeck : smoothHem,u);
+        const reach = ss(.05,.34,u)*(1-ss(.66,.92,u));
+        S.cp.roll = (this.left?-1:1) * reach * (moment.neck ? 2 : 15);
+        S.cp.tw = (this.left?1:-1) * reach * (moment.neck ? 6 : 3);
+        const stretch = ss(.397,.535,u)*(1-ss(.616,.74,u));
+        this.seam = moment.neck ? 0 : ss(.12,.31,u)*(1-ss(.73,.96,u));
+        this.pull = (this.left?1:-1)*stretch;
+        this.atNeck = moment.neck;
+        return true;
+      }
+    }
     if (F && F.J) { F.u += dt; if (F.u >= F.J.T) { this.fid = null; this.fidT = .7 + Math.random() * 2.2; return false; } act('idle2', this.t + this.seed * 9, { half: .16, look: .55, stand: true }); S.re = true; this.play(S, null, F.J, F.u); return true; }
     if (F) { F.u += dt * F.r; if (F.u >= F.b) { this.fid = null; this.fidT = .5 + Math.random() * 2.4; return false; } act(F.c, F.u, { half: .13, look: F.look ?? .55 }); S.u.m = S.l.m = F.m; S.re = true; this.exM = F.x || 0; this.exE = F.y || 0; return true; }
     if ((this.fidT -= dt) > 0) return false; const H_ = HABIT[p.key]; if (H_ && Math.random() < .72) { let k = H_[Math.random() * H_.length | 0]; if (k === this.fidL) k = H_[(H_.indexOf(k) + 1) % H_.length]; this.fidL = k; this.fid = { J: WAITING[k], u: 0, k: p.act.k }; return this.fidget(act, S, t, 0, v); } const mine = m.lastWin === p.team, tired = (m.stats.rallies[m.stats.rallies.length - 1] || 0) >= 6, L = [['bounce', 0, 2.95, 1.05, 3], ['bounce', 0, 1.6, 1.1, 3], ['cheer2', .05, 1.25, 1, 2, 2], ['rally', 3.0, 5.6, 1.1, 2, 1], ['hop', .12, 1.85, 1.1, 2, 2], ['excited', 3.35, 4.7, 1, 1.6, 1], ['breath', 0, 2.4, 1, tired ? 7 : .8, 0], ['thumb', .15, 2.9, 1.1, mine ? 2 : .7, 2]]; let sum = 0; for (const q of L) sum += q[4]; let r = Math.random() * sum, q = L[0]; for (const e of L) if ((r -= e[4]) <= 0) { q = e; break; } this.fid = { c: q[0], u: q[1], b: q[2], r: q[3], x: q[5] || 0, y: q[5] === 2 && Math.random() < .5 ? 2 : 0, m: Math.random() < .5, k: p.act.k, look: q[0] === 'breath' ? .2 : .55 }; return this.fidget(act, S, t, 0, v);
@@ -219,7 +284,16 @@ export class Animator {
   }
   flight(act, t, A, t0, L) {
     const name = this.hitClip(A), M = CLIP[name].m, tL = t0 + L, tc_ = A.tc ?? tL, tc = Math.max(tc_, (A.swing ?? (A.none ? tL : t > tc_ + .03 ? tc_ + .03 : -9)) + .05); let ct; /* A.none: nobody told her to hit, her arm stays where it is */ if (t >= tL) ct = M.ld + (t - tL); else { ct = this.swingTime(t, A, t0, M, tL); if (ct > M.hit) { let u = clamp((t - tc) / Math.max(.08, tL - tc), 0, 1); if (A.tip) u = u * u; ct = lerp(M.hit, M.ld, u); } }
-    act(name, ct, { half: .045, yaw: this.runYaw(A, 1 - ss(M.tk - .1, M.arm + .05, ct), Math.hypot(this.p.vx, this.p.vz)), tw: 0, look: t > tc ? .25 : .7, yr: 15 }); const S = this.S, d = this.hitD = t - tc; this.sw = { d, sd: this.left ? 1 : -1, tip: !!A.tip }; if (A.swing !== undefined || d > 0) S.ik = { h: this.left ? 'L' : 'R', w: ss(-.05, -.008, d) * (1 - ss(.017, .075, d)), k: 'hit', p: A.p, tip: A.tip }; if (A.p && !A.decoy) S.warp = this.hitWarp(name, t, A); this.exM = d > -.09 ? 1 : 3; if (t > tL) S.look = .7; if (t < tL + .1) this.flair(S, A, M, ct, t);
+    act(name, ct, { half: .045, yaw: this.runYaw(A, 1 - ss(M.tk - .1, M.arm + .05, ct), Math.hypot(this.p.vx, this.p.vz)), tw: 0, look: t > tc ? .25 : .7, yr: 15 }); const S = this.S;
+    // A match update can straddle impact. Play the apex for that update,
+    // including hit-stop, and return the fractional time over the downswing.
+    let elapsed = t - tc;
+    if (this.court && A.k==='hit' && !A.tip && !A.none && !A.decoy) {
+      if (this.contactAction!==A) { this.contactAction=A; this.crossing=null; }
+      if (A.done && elapsed>=0 && elapsed<.078 && this.crossing==null) this.crossing=elapsed;
+      if (this.crossing!=null) elapsed-=this.crossing*(1-ss(this.crossing,.18,elapsed));
+    }
+    const d = this.hitD = elapsed; this.sw = { d, sd: this.left ? 1 : -1, tip: !!A.tip }; if (A.swing !== undefined || d > 0) S.ik = { h: this.left ? 'L' : 'R', w: ss(-.05, -.008, d) * (1 - ss(.017, .075, d)), k: 'hit', p: A.p, tip: A.tip }; if (A.p && !A.decoy) S.warp = this.hitWarp(name, t, A); this.exM = d > -.09 ? 1 : 3; if (t > tL) S.look = .7; if (t < tL + .1) this.flair(S, A, M, ct, t);
   }
   // Time the plant and weight transfer off the clip markers. The existing foot
   // solver lifts and replants the moving foot, keeping the support foot locked.
@@ -452,7 +526,7 @@ export class Animator {
       if (slide) {
         // Arrive behind the ball with room for the arm to unfold. Keep
         // the hip off the floor and let the other arm brake the slide.
-        const sink = Math.max(0, L[0].y - .19 * this.s);
+        const sink = Math.max(0, L[0].y - (this.court?.151:.19)*this.s);
         y = -clamp(shoulder.y - W.p.y + .012 * this.s, 0, sink) * W.w;
         const height = shoulder.y + y - Math.max(.045, W.p.y - .117);
         const ahead = Math.sqrt(Math.max(0, arm*arm - height*height)) + .092 * this.s;
@@ -460,13 +534,34 @@ export class Animator {
         z = (W.p.z - shoulder.z - p.vz * lead - ahead * fz.z) * W.w;
       }
     } else if (K.k === 'plat') {
-      const reach = v3.addVectors(L[7], L[14]).multiplyScalar(-.5).add(W.p).addScaledVector(fz, -.025);
+      const reach = v3.addVectors(L[7], L[14]).multiplyScalar(-.5).add(W.p).addScaledVector(fz, this.court?.044:-.025);
       reach.x -= x + p.vx * lead;
       reach.z -= z + p.vz * lead;
       reach.y -= .149 + (K.sink || 0);
       const extra = clamp(reach.length() - .93 * (this.Lua + this.Lfa), 0, .25);
       reach.setLength(extra * W.w);
       x += reach.x; y = reach.y; z += reach.z;
+    }
+    if(this.court && !K.tip && (spike || K.k==='plat'||K.k==='set')){
+      // Place the centre of mass behind the contact before planting the
+      // feet. A short pass does not require folding the elbows into the ribs.
+      const pass=K.k==='plat', set=K.k==='set'
+      const alpha=ss(spike?-.14:-.29,-.025,W.d)*(1-ss(.04,spike?.17:.24,W.d))
+      if(alpha){
+        const anchor=spike?L[K.h==='L'?7:14]:v4.addVectors(L[7],L[14]).multiplyScalar(.5)
+        const reach=this.Lua+this.Lfa
+        if(pass){
+          const across=v5.subVectors(L[7],L[14])
+          fz.set(-across.z,0,across.x).normalize()
+        }
+        const ahead=pass?reach*.77:set?.145:.122+reach*.27
+        const below=pass?.075:set?.103+reach*.83:.097+reach*.957
+        const dx=W.p.x-anchor.x-fz.x*ahead-p.vx*lead
+        const dz=W.p.z-anchor.z-fz.z*ahead-p.vz*lead
+        x+=alpha*clamp(dx-x,-.40,.40)
+        z+=alpha*clamp(dz-z,-.40,.40)
+        y+=alpha*clamp(W.p.y-anchor.y-below-y,Math.max(-.34,.43-L[0].y-y),spike?.25:.09)
+      }
     }
     return m.set(x, y, z);
   }
@@ -489,6 +584,7 @@ export class Animator {
   }
 
   update(t, dt, rdt, m, ball) {
+    this.pull = this.seam = 0;
     const c = this.c, p = this.p, s = this.s; this.t += dt; this.dt_ = dt; this.m = m; this.choose(t, dt); const S = this.S, T = this.T, U = S.u, L = S.l, same = U === L || (U.c === L.c && U.m === L.m && Math.abs(U.t - L.t) < 1e-4);
     // target pose, and restart the blending spring when a different movement begins
     sample(L.c, L.t, T, L.m); if (!same) { sample(U.c, U.t, this.U, U.m); mix(T, T, this.U, 1, 1); } S.con = T.con;
@@ -526,6 +622,8 @@ export class Animator {
       else if (tc >= t && tc - t < .1) S.ik.p = path.at(tc);
     }
     c.fk();
+    if (this.court && W && S.ik?.k==='hit' && this.sw) W.d=this.sw.d;
+    drawPose(this,t,S);
     const flat = S.ik?.k === 'slide';
     const glide = flat && W ? ss(-.22, -.03, W.d) * (1-ss(.04,.25,W.d)) : 0;
     if (glide) {
@@ -550,14 +648,71 @@ export class Animator {
       }
       c.fkFrom(28);
     }
-    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); this.holding(S, dt); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.wristCap(); this.fingers(dt, t); c.sway(dt, null); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
+    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); instep(this,S); if(this.court) finishFlight(this); this.holding(S, dt); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.wristCap(); this.fingers(dt, t); c.sway(dt, null); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
     c.clearChest();
-    if (S.ik?.k === 'slide') { this.guardWrist(dt); this.pancake(); }
+    if (S.ik?.k === 'slide') {
+      // The floor may lift the planted hand. Track the resolved position,
+      // so its release does not bounce back to the pre-floor sample.
+      if (this.court) { this.pancake(); this.guardWrist(dt); this.pancake(); }
+      else { this.guardWrist(dt); this.pancake(); }
+    }
+    if (this.court && glide) {
+      // Keep chin up through a pancake, eyes forward along the floor.
+      const gaze=q1.setFromEuler(e1.set(.20,-.11,.01,'YXZ')).premultiply(c.rootQ);
+      c.wq[5].slerp(gaze,glide*.94);
+      c.fkFrom(28);
+    }
+    if (this.court && this.sw && this.airA?.k==='hit' && !this.sw.tip && !this.airA.decoy) {
+      const draw=ss(-.30,-.17,this.sw.d)*(1-ss(-.045,.014,this.sw.d));
+      if(draw>0){
+        // The guiding hand extends through the wrist. Keep the palm
+        // open to the toss and the thumb separated from the fingers.
+        const guide=this.left?16:9, side=this.left?-1:1;
+        const fore=V().subVectors(c.wp[guide],c.wp[guide-1]).normalize();
+        this.setHand(side,fore,V(-.78*side,.24,.43).applyQuaternion(c.rootQ),draw,'soft');
+      }
+    }
     this.floorContact(S.ik); if (S.ik?.k !== 'slide') this.guardWrist(dt);
     c.clearChest();
-    const receiving = this.p.act.k === 'recv' || this.p.act.k === 'set';
+    if (this.court && S.ik?.k==='plat' && S.ik.w>.05){
+      const W=c.wp, across=V().subVectors(W[7],W[14]).setY(0).normalize()
+      const line=V(-across.z,-.15,across.x).normalize()
+      const w=ss(.05,.9,S.ik.w)
+      const mid=V().addVectors(W[7],W[14]).multiplyScalar(.5)
+        .addScaledVector(line,(this.Lua+this.Lfa)*.948)
+      for(const j of [7,14]){
+        const side=j===7?1:-1
+        this.bend(j,j+1,j+2,mid.clone().addScaledVector(across,.026*side),
+          across.clone().multiplyScalar(.5*side).setY(-1),w)
+      }
+      this.clasp(w,'plat')
+      c.joined=Math.max(c.joined,w)
+    }
+    const receiving = this.court || p.act.k === 'recv' || p.act.k === 'set';
     c.clearGrip(dt, receiving);
     if (c.clearChest()) c.clearGrip(dt, receiving, true);
+    if (this.court) this.finishWrists(dt,receiving);
+    // A released fold relaxes quickly, including when the rally starts early.
+    if (this.seam) {
+      // The side panel moves out as the shorts are straightened. Locate
+      // the outer edge from this player's own pattern, in the hip frame.
+      if (!this.seamWidth) {
+        const {aX,position} = c.uniform.geometry.attributes;
+        let width=0;
+        for (let i=0;i<aX.count;i++) if(aX.getX(i)===21 && position.getY(i)>.71 && position.getY(i)<.82)
+          width=Math.max(width,Math.abs(position.getX(i)));
+        this.seamWidth=width;
+      }
+      const side=V(this.left?1:-1,0,0).applyQuaternion(c.wq[0]);
+      const h=c.handPieces(this.left?0:1), offset=side.dot(c.wp[0]);
+      let inner=Infinity;
+      for(let i=0;i<15;i++) inner=Math.min(inner,side.dot(h.b[i])-offset-h.r[i]);
+      const space = (this.seamWidth+.023*Math.abs(this.pull))*s-inner;
+      if(space>0) c.shift(this.left?7:14,side.multiplyScalar(this.seam*Math.min(.055,space)));
+    }
+    const fabric = c.tug, relax = dt > .16 ? 0 : Math.exp(-dt*26);
+    fabric.x = this.pull && this.atNeck ? this.pull : fabric.x*relax;
+    fabric.y = this.pull && !this.atNeck ? this.pull : fabric.y*relax;
     this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; } c.upload(); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
@@ -622,7 +777,7 @@ export class Animator {
       const h = sd > 0 ? 9 : 16, hand = c.wp[h];
       const low = 1 - ss(.10, .23, hand.y/s);
       if (!low) continue;
-      this.setHand(sd, forward, V(0,-1,0), low, 0);
+      if (!this.S.ik?.fist || !this.S.ik.h.includes(sd>0?'L':'R')) this.setHand(sd, forward, V(0,-1,0), low, 0);
       const pieces = c.handPieces(sd > 0 ? 0 : 1);
       let min = hand.y - .024*s;
       for (let i=0; i<pieces.a.length; i++) min = Math.min(min, Math.min(pieces.a[i].y,pieces.b[i].y) - pieces.r[i]);
@@ -747,6 +902,62 @@ export class Animator {
       const prev = history[a], relative = v1.subVectors(c.wp[a+2],c.wp[a]);
       if (dt > 0) prev.d.subVectors(relative,prev.p);
       prev.p.copy(relative);
+    }
+  }
+  // Track the actual rendered wrist after all the IK, shirt and finger
+  // constraints. A contact pause must not advance the velocity history.
+  finishWrists(dt,receiving) {
+    const c=this.c;
+    if(dt>.23) this.finalArms=null;
+    const history=this.finalArms??=[7,14].map(j=>({
+      position:c.wp[j+2].clone().sub(c.wp[j]), velocity:V(), delta:V(), pole:c.wp[j+1].clone().sub(c.wp[j])
+    }));
+    for(let pass=0;pass<8;pass++){
+      let moved=false;
+      for(const k of [0,1]){
+        const j=k?14:7,h=history[k];
+        const d=h.delta.subVectors(c.wp[j+2],c.wp[j]).sub(h.position);
+        const speed=h.velocity.length();
+        if(dt>0 && (speed<.00008 || d.dot(h.velocity)>-.46*d.length()*speed)) continue;
+        if(d.lengthSq()<1e-10) continue;
+        // Reversing a fully extended arm also changes the IK pole.
+        // Follow the previous elbow plane instead of flipping across it.
+        const target=d.copy(h.position).add(c.wp[j]);
+        if(pass===0 || pass===7){
+          c.shift(j,target.sub(c.wp[j+2]));
+          // At full extension an IK clamp can leave a small backwards
+          // step. Take that last millimetre in the shoulder girdle.
+          if (pass>0) {
+            const step=h.position.clone().sub(c.wp[j+2]).add(c.wp[j]).clampLength(0,.004);
+            for(let n=j+2;n<=j+5;n++) c.wp[n].add(step);
+            c.wp[j+1].addScaledVector(step,.5);
+          }
+        }else{
+          // Keep the elbow clear while the wrist rounds the previous
+          // tangent. Let the pole roll outward instead of changing sides.
+          const outward=V().subVectors(c.wp[j],c.wp[3]).setY(0).normalize();
+          const tangent=outward.clone().addScaledVector(h.velocity,-outward.dot(h.velocity)/(speed*speed||1));
+          target.addScaledVector(tangent.normalize(),Math.min(.016*pass,dt*2));
+          const pole=h.pole.clone().addScaledVector(outward,.057*pass);
+          const orientation=c.wq[j+2].clone()
+          this.bend(j,j+1,j+2,target,null,1,{dir:pole})
+          c.wq[j+2].copy(orientation)
+          for(let n=j+3;n<=j+5;n++)this.one(n)
+        }
+        moved=true;
+      }
+      if(!moved)break;
+      if(pass<7)c.clearChest();
+      c.clearGrip(dt,receiving,true);
+    }
+    // A final grip separation can put the inside elbow back against
+    // the shirt. Translate the pair together, preserving both the grip
+    // and the shoulder-relative wrist path.
+    c.clearPlatform();
+    for(const k of [0,1]){
+      const j=k?14:7,h=history[k],relative=h.delta.subVectors(c.wp[j+2],c.wp[j]);
+      h.velocity.subVectors(relative,h.position);
+      h.position.copy(relative);h.pole.subVectors(c.wp[j+1],c.wp[j]);
     }
   }
   settlePose(S, dt) {
@@ -874,7 +1085,7 @@ export class Animator {
     for (const sd of [1, -1]) {
       const D = this.hd[sd], h = sd > 0 ? 9 : 16, des = v9.set(0, 0, 0), kw = K ? Math.max(K.w, K.f || 0) : 0; if (K && kw > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) {
         const side = left.clone().multiplyScalar(sd), tg = bp.clone(); let pole;
-        if (K.k === 'set') { if (K.f > .001) { const cr = v8.copy(c.wp[5]).addScaledVector(fw, .14 * s); cr.y += .235 * s; tg.copy(cr).lerp(bp, ss(0, 1, K.w)); } /* no ball yet: where it will sit, just above the forehead */ tg.addScaledVector(side, .0823 * s).addScaledVector(fw, -.0632 * s); tg.y -= .1039 * s; pole = side.clone().addScaledVector(fw, .5); pole.y -= .35; } /* where the wrist is when all ten finger pads lie on the ball (dev/hand/cradle.mjs) */ else if (K.k === 'plat') { tg.addScaledVector(side, .021 * s).addScaledVector(fw, -.025); tg.y -= .149 + (K.sink || 0); pole = V(0, -1, 0).addScaledVector(side, .4); } else if (K.k === 'dive') { tg.addScaledVector(side, .021 * s).addScaledVector(fw, -.03); tg.y = Math.max(.060, tg.y - .146); pole = side.clone(); pole.y += .3; } else if (K.k === 'slide') { tg.addScaledVector(fw, -.092 * s); tg.y = Math.max(.045, tg.y - .117); pole = side.clone().multiplyScalar(-.3); pole.y += .8; } else if (K.k === 'five') { tg.addScaledVector(fw, -.035); tg.y -= this.palm * .7; pole = side.clone(); pole.y -= .7; } else if (K.k === 'pat') { tg.y -= .01; pole = side.clone(); pole.y -= .9; } else if (K.k === 'blk') { if (K.h.length > 1) tg.addScaledVector(side, .085); tg.addScaledVector(fw, -.075); tg.y -= this.palm * .72; pole = side.clone().addScaledVector(fw, -.3); } else if (K.k === 'hit') {
+        if (K.k === 'set') { if (K.f > .001) { const cr = v8.copy(c.wp[5]).addScaledVector(fw, .14 * s); cr.y += .235 * s; tg.copy(cr).lerp(bp, ss(0, 1, K.w)); } /* no ball yet: where it will sit, just above the forehead */ tg.addScaledVector(side, .0823 * s).addScaledVector(fw, -.0632 * s); tg.y -= .1039 * s; pole = side.clone().addScaledVector(fw, .5); pole.y -= .35; } /* where the wrist is when all ten finger pads lie on the ball (dev/hand/cradle.mjs) */ else if (K.k === 'plat') { tg.addScaledVector(side, .021 * s).addScaledVector(fw, this.court?.044:-.025); tg.y -= .149 + (K.sink || 0); pole = V(0, -1, 0).addScaledVector(side, .4); } else if (K.k === 'dive') { tg.addScaledVector(side, .021 * s).addScaledVector(fw, -.03); tg.y = Math.max(.060, tg.y - .146); pole = side.clone(); pole.y += .3; } else if (K.k === 'slide') { tg.addScaledVector(fw, -.092 * s); tg.y = Math.max(.045, tg.y - (K.fist?.143:.117)); pole = side.clone().multiplyScalar(-.3); pole.y += .8; } else if (K.k === 'five') { tg.addScaledVector(fw, -.035); tg.y -= this.palm * .7; pole = side.clone(); pole.y -= .7; } else if (K.k === 'pat') { tg.y -= .01; pole = side.clone(); pole.y -= .9; } else if (K.k === 'blk') { if (K.h.length > 1) tg.addScaledVector(side, .085); tg.addScaledVector(fw, -.075); tg.y -= this.palm * .72; pole = side.clone().addScaledVector(fw, -.3); } else if (K.k === 'hit') {
           // Meet the back of the ball with the open palm, or the pads for a tip.
           tg.addScaledVector(fw, K.tip ? -.084 : -.113);
           tg.y -= (K.tip ? .188 : .112) * s;
@@ -890,11 +1101,14 @@ export class Animator {
           const land = ss(.018, .155, t - p.act.tc);
           const brace = c.wp[sd > 0 ? 7 : 14].clone()
             .addScaledVector(left, sd * lerp(.24, .16, land) * s)
-            .addScaledVector(fw, lerp(-.04, .12, land) * s);
-          brace.y = lerp(.125 * s, .07, land);
+            .addScaledVector(fw, lerp(this.court?-.235:-.04, .12, land) * s);
+          brace.y = lerp((this.court?.156:.125) * s, .07, land);
           go(sd, brace, K.j, left.clone().multiplyScalar(sd*.3).addScaledVector(fw,-1).addScaledVector(Y,.12));
           const line = c.wp[h].clone().sub(c.wp[h-1]).normalize();
           this.setHand(sd, line, V(0,-1,0), K.j, 'flat');
+        } else if (K.fist) {
+          const line=c.wp[h].clone().sub(c.wp[h-1]).normalize();
+          this.setHand(sd,line,V(0,-1,0),K.j,'fist');
         } else this.setHand(sd, fw, V(0,-1,0), K.j, 'flat');
       }
       if (K && K.k === 'five' && K.w > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) this.setHand(sd, V(0, 1, 0).addScaledVector(fw, .25).normalize(), fw, K.w, 'five');
@@ -902,7 +1116,7 @@ export class Animator {
     // Lead with the free hand, then pull the elbow back as the hitting shoulder comes through.
     if (this.sw && p.act.k === 'hit' && !this.sw.tip && !p.act.decoy) {
       const sd = -this.sw.sd, d = this.sw.d, pull = ss(-.20 + .06 * this.quickness, -.012, d);
-      const weight = ss(-.39, -.21, d) * (1 - ss(.065, .26, d));
+      const weight = ss(-.39, -.21, d) * (1 - ss(.065, .26, d)) * (this.court?.24:1);
       if (weight > 0) {
         const anchor = c.wp[sd > 0 ? 7 : 14], out = left.clone().multiplyScalar(sd);
         const wrist = anchor.clone().addScaledVector(fw, s * (.28 - .06 * pull))
@@ -922,7 +1136,7 @@ export class Animator {
     if (sd.dot(across) < 0) sd.negate();
     sd.normalize().lerp(across, .75).normalize();
     const U = V().crossVectors(D, sd).normalize();
-    const a = (kind === 'dive' ? 12 : 28) * D2R, Dp = V().copy(D).multiplyScalar(Math.cos(a)).addScaledVector(U, -Math.sin(a)), Up = V().copy(U).multiplyScalar(Math.cos(a)).addScaledVector(D, Math.sin(a)), ps = (kind === 'dive' ? 20 : 17) * D2R, Sx = V().copy(sd).multiplyScalar(Math.cos(ps)).addScaledVector(Dp, Math.sin(ps)), Dx = V().copy(Dp).multiplyScalar(Math.cos(ps)).addScaledVector(sd, -Math.sin(ps)), tr = v => V().copy(Sx).multiplyScalar(v[0]).addScaledVector(Up, v[1]).addScaledVector(Dx, v[2]); // pressed down, and turned a little toward the fist's side so that neither wrist has to give more than it can
+    const a = (kind === 'dive' ? 12 : this.court?10:28) * D2R, Dp = V().copy(D).multiplyScalar(Math.cos(a)).addScaledVector(U, -Math.sin(a)), Up = V().copy(U).multiplyScalar(Math.cos(a)).addScaledVector(D, Math.sin(a)), ps = (kind === 'dive' ? 20 : 17) * D2R, Sx = V().copy(sd).multiplyScalar(Math.cos(ps)).addScaledVector(Dp, Math.sin(ps)), Dx = V().copy(Dp).multiplyScalar(Math.cos(ps)).addScaledVector(sd, -Math.sin(ps)), tr = v => V().copy(Sx).multiplyScalar(v[0]).addScaledVector(Up, v[1]).addScaledVector(Dx, v[2]); // pressed down, and turned a little toward the fist's side so that neither wrist has to give more than it can
     const mid = V().addVectors(W[9], W[16]).multiplyScalar(.5), off = tr(G.d).multiplyScalar(.5 * s), left = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     // The arms of a platform are straight. When one shoulder is farther from the hands than the other, the far one comes forward and the near one goes back (the shoulder blades do that), so that neither elbow has to fold.
     { const dL = V().copy(mid).addScaledVector(off, 1).distanceTo(W[7]), dR = V().copy(mid).addScaledVector(off, -1).distanceTo(W[14]), th = clamp((dL - dR) * .5 / (.105 * s), -.32, .32) * w; if (Math.abs(th) > .01) { const up = V(0, 1, 0).applyQuaternion(c.wq[3]); q1.setFromAxisAngle(up, -th); for (const k of [6, 13]) { c.wq[k].premultiply(q1); for (let b = k + 1; b <= k + 6; b++) { c.wq[b].premultiply(q1); W[b].sub(W[k]).applyQuaternion(q1).add(W[k]); } } } }
@@ -970,6 +1184,8 @@ export class Animator {
   face(t, dt) {
     const c = this.c, mi = this.mi, S = this.S, tg = this.eyeT; if (tg && S.look > .05) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[5]).invert()); v1.y -= .07; mi.look = v1.z > -.25 ? [clamp(Math.atan2(v1.x, Math.max(.1, v1.z)) / .62, -1, 1), clamp(Math.atan2(v1.y, Math.hypot(v1.x, v1.z)) / .52, -1, 1)] : null; } else mi.look = null;
     this.fT = (this.fT || 0) - dt; const [key, list, hold] = this.feel(t); if (key !== this.fK || this.fT <= 0) { const one = typeof list === 'string' ? list : (() => { let n; for (let i = 0; i < 4; i++) { n = list[Math.floor(Math.random() * list.length)]; if (n !== this.fN) break; } return n; })(); this.fN = one; this.fK = key; this.fT = typeof list === 'string' ? .4 : hold * (.75 + Math.random() * .6); mi.set(one, this.fT + .12, 1); }
+    // Delay the automatic blink until the ball has left the fingertips.
+    if(this.court && S.ik && (S.ik.w>.05 || S.ik.f>.35 || S.ik.j>.35)){mi.bl=-1;mi.next=Math.max(mi.next,.18)}
     if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, this.near ?? 1);
   }
   feel(t) {
