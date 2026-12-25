@@ -506,9 +506,21 @@ export class Match {
 
   // --- blocking ---
   // before the set: the front row waits at the net. Rivals who think they know who is coming lean that way; ours lean with the stick. A setter with open eyes sees either.
+  // Base positions in each team's own coordinates. Iron trusts the block
+  // and protects the deep deflections. Bolt releases the wings early to
+  // chase short balls. Crown shades toward its read before the set.
+  backRow(i, guess) {
+    const {id,s}=this.teams[i];
+    const [width,wing,deep]={
+      gale:[2.9,5.9,7.5], iron:[3.22,6.46,7.88],
+      bolt:[2.54,5.18,7.08], crown:[2.82,5.87,7.42],
+    }[id];
+    const lean=id==='crown' && guess ? clamp(guess.x*s*.2,-.58,.58) : 0;
+    return [['BL',-width+lean,wing],['BM',lean,deep],['BR',width+lean,wing]];
+  }
   readyBlock(def, pl) {
     const f = this.func(def), hum = this.isHuman(def), s = this.teams[def].s, G = this.guess = hum ? null : this.brain[def].guess(pl); let X = [-2.5, 0, 2.5]; if (G) { const g = G.x * s; X = G.k === 'Q' ? [-2.1, clamp(g, -1.6, 1.6), 2.1] : G.k === 'P' ? [-1.5, clamp(g, -.6, .6), 1.5] : g < 0 ? [-2.9, -1.35, 1.7] : [-1.7, 1.35, 2.9]; this.emit('guess', { k: G.k, p: pl.opt[G.k].p, sure: G.sure, who: f.MF }); }
-    this.lean = hum ? [] : null; [f.LF, f.MF, f.RF].forEach((p, j) => { if (!p || p.air) return; this.goL(p, X[j], .62, p.spd * .8, { face: 'net' }); this.act(p, 'blkReady'); if (hum) this.lean.push([p, X[j] * s]); }); for (const [k, x, d] of [['BL', -2.9, 5.9], ['BM', 0, 7.5], ['BR', 2.9, 5.9]]) { const p = f[k]; if (!p || p.air) continue; this.goL(p, x, d, p.spd * .8, { face: 'ball' }); this.act(p, 'ready'); }
+    this.lean = hum ? [] : null; [f.LF, f.MF, f.RF].forEach((p, j) => { if (!p || p.air) return; this.goL(p, X[j], .62, p.spd * .8, { face: 'net' }); this.act(p, 'blkReady'); if (hum) this.lean.push([p, X[j] * s]); }); for (const [k, x, d] of this.backRow(def,G)) { const p = f[k]; if (!p || p.air) continue; this.goL(p, x, d, p.spd * .8, { face: 'ball' }); this.act(p, 'ready'); }
   }
 
   planBlock(def, pl, o) {
@@ -528,6 +540,15 @@ export class Match {
     else { const commit = k === 'Q' && (right || !wrong && this.rng.chance(clamp(.18 + ai.smart * .15 - disg * .15, .03, .5))); for (const p of this.blk.list) { const e = this.rng.gauss() * ai.blkTime, base = th - Math.sqrt(2 * p.blkH / G) * .80, tj = k === 'Q' && !commit ? this.t + rd + .06 : base + e; if (Math.abs((p.act.x ?? p.x) - o.pc.x) < 1.7) p.act.tj = Math.max(this.t + .02, tj); this.at(Math.max(this.t + .02, tj), () => { if (!p.air && p.act.k === 'blk' && Math.abs(p.x - o.pc.x) < 1.7) { p.act.x = p.x; this.leap(p, Math.abs(e) < .03 ? 'p' : 'g'); } }, 'blk'); } }
     // back court reads the attack
     const brace = !hum && this.blk.wall === 'closed' ? 1.7 : 0, D_ = wing ? [[farP, -sg * 2.7, 2.9 + brace], [ax > 0 ? f.BR : f.BL, sg * 3.5, 6.1], [f.BM, sg * .7, 7.9], [ax > 0 ? f.BL : f.BR, -sg * 3.1, 5.9]] : [[k === 'Q' ? f.LF : ax >= 0 ? f.LF : f.RF, (k === 'Q' ? -1 : ax >= 0 ? -1 : 1) * 2.7, 2.7], [f.BL, -3.1, 5.6], [f.BR, 3.1, 5.6], [f.BM, 0, 7.7]], D = hum ? D_ : B.shift(D_, k, o.p.key);
+    // Keep the short cover separate from the three deep defenders.
+    if (!hum) for (const lane of D.slice(1)) {
+      if (tm.id==='iron') lane[2]=Math.min(8.25,lane[2]+.44);
+      if (tm.id==='bolt') {
+        lane[2]-=lane[0]===f.BM?.24:.63;
+        lane[1]*=.90;
+      }
+      if (tm.id==='crown' && right) lane[1]=clamp(lane[1]+sg*.26,-3.75,3.75);
+    }
     for (const [p, x, d] of D) if (p && !p.air && !this.blk.list.includes(p)) { this.at(this.t + .08 + rd * .4, () => { if (p.act.k !== 'recv') { this.goL(p, x, d, p.spd * .9, { face: 'ball' }); this.act(p, 'ready', { low: 1 }); } }, 'blk'); }
   }
   beatBig(o, g) { const B = this.ready() && g !== 'b' && this.blk.list.find(p => ART[p.key] === 'high' && Math.abs(p.x - o.pc.x) < 2.4); if (!B) return null; this.heat = 0; this.emit('giant', { p: B, x: o.pc.x }); return B; }
@@ -535,7 +556,7 @@ export class Match {
     this.sat = right && g !== 'b'; const h = this.hit, L = this.blk.list.filter(p => !p.air), w = right && h ? h.soft || this.openSpot(1 - this.human, true) : null, q = w && (L.includes(this.blk.list[0]) ? this.blk.list[0] : L[0]); this.emit('sit', { right, grade: g, who: L, p: q || L[0] }); for (const p of L) { this.act(p, 'ready', { low: 1, dash: p === q }); if (p === q) this.go(p, w.x + (p.x - w.x) * .10, w.z + .30 * p.s, 8.2, { face: 'ball' }); else this.goL(p, p.lx() * .85, right ? 1.7 : 1.2, p.spd, { face: 'ball' }); } if (h) this.sync(h.tc || h.th, 2); }
   leap(p, g) { const F = { p: 1, g: .93, o: .8, b: .66, a: .74 }[g]; p.act.g = g; p.act.tj = this.t; p.air = { t0: this.t, v: Math.sqrt(2 * G * p.blkH * F) }; p.act.lean = this.isHuman(p.team) ? this.stick.x * .16 : 0; p.vx = clamp(p.vx, -.9, .9); p.vz = 0; this.emit('leap', { p, grade: g }); }
 
-  readyDefense(i, _) { const f = this.func(i); for (const [k, x, d] of [['LF', -2.6, 1.6], ['MF', 0, 1.3], ['RF', 2.6, 1.6], ['BL', -2.9, 6], ['BM', 0, 7.5], ['BR', 2.9, 6]]) { const p = f[k]; if (!p || p.air || p.act.k === 'recv') continue; this.goL(p, x, d, p.spd * .8, { face: 'ball' }); this.act(p, 'ready'); } }
+  readyDefense(i, _) { const f = this.func(i); for (const [k, x, d] of [['LF', -2.6, 1.6], ['MF', 0, 1.3], ['RF', 2.6, 1.6], ...this.backRow(i)]) { const p = f[k]; if (!p || p.air || p.act.k === 'recv') continue; this.goL(p, x, d, p.spd * .8, { face: 'ball' }); this.act(p, 'ready'); } }
 
   // --- the ball is down ---
   floor(path, from) { // `from`: the team that sent the ball

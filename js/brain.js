@@ -60,6 +60,16 @@ export class Brain {
     const m = this.m, f = m.func(1 - this.i), q = this.smart, w = {}, late = Math.max(...m.score) >= m.opt.target - 3, F = [f.LF, f.MF, f.RF].filter(p => p && !p.air);
     for (const k of OPT) {
       const o = pl.opt[k]; if (!o || !o.ok) continue; let v = this.ai.w[k] * (.4 + .84 * o.p.d.pow); const N = F.map(p => ({ h: p.reach + p.blkH, d: Math.abs(p.x - o.pc.x) })).sort((a, b) => a.d - b.d), run = o.T * 4.6; // how far a blocker gets while the ball is on its way
+      // Favour a club's system only when the pass can support it. The
+      // normal eligibility checks above still rule out a late attacker.
+      const id=m.teams[this.i].id;
+      if (id==='iron') v*=k==='L'||k==='R' ? 1.34 : .79;
+      if (id==='bolt' && pl.q>=.68) v*=k==='Q'||pl.combo==='back'&&k==='R'||pl.combo==='in'&&k==='L' ? 1.65 : .86;
+      if (id==='crown') {
+        if (late && o.p.key==='c_queen') v*=1.42;
+        else if (N[1]?.d>2.4 && k!==this.row[0]) v*=1.32;
+      }
+      if (id==='gale' && pl.q>=.68) v*=k==='Q'||k==='P'?1.24:1;
       if (N[0]) v *= 1 + q * clamp((2.92 - N[0].h) * 1.5, -.35, .50); v *= 1 + q * clamp(((N[1]?.d ?? 3) - run * .62) * .34, -.30, .55); // short hands; a second pair that cannot be there in time
       v *= clamp(1 + this.adapt * ((this.won[k] || 0) * .24 - (this.lost[k] || 0) * .20), .45, 2.2); if (k === this.row[0]) v *= this.row[1] >= 2 ? .30 : .74; if (late && o.p.d.star) v *= 1 + .5 * q; w[k] = Math.max(.04, v);
     }
@@ -75,6 +85,13 @@ export class Brain {
     const Z = o.short ? [1.5, 2.0, 2.6, 3.3] : o.serve ? [3.6, 5, 6.2, 7.2, 8.1] : [3.2, 4.4, 5.6, 6.8, 7.7, 8.4]; for (let x = -4; x <= 4.01; x += .8) for (const d of Z) {
       const w = { x, z: s * d }, T = hyp(x - pc.x, w.z - pc.z) / spd + (o.short ? .45 : 0); let near = 9, two = 9, who = null; for (const p of L) { const g = o.again || o.serve ? p : p.goal, l = hyp(g.x - x, g.z - w.z) - Math.max(0, T - .16) * p.spd * .5 - .62 - p.d.rec * .22; if (l < near) { two = near; near = l; who = p; } else if (l < two) two = l; }
       let v = (clamp(near, -1.4, 1.3) * 1.15 + clamp(.8 - (two - near), 0, .8) * .45) * A; // away from everybody, or right between two of them
+      if (!o.serve && !o.short) {
+        const id=m.teams[this.i].id;
+        if(id==='iron') v+=.16*(d-6); // drive through to the end line
+        if(id==='bolt') v+=.105*(Math.abs(x-pc.x)-Math.abs(d-4.8)); // quick cut
+        if(id==='crown') v+=.38*clamp(.94-(two-near),0,.94); // split two defenders
+        if(id==='gale') v+=.19*Math.abs(x)/4;
+      }
       const lat = x * (def ? -1 : 1); v += q * ((lat < 0 ? sl : -sl) * Math.min(1, Math.abs(x) / 2) * 1.0 + (d < 4.6 ? sd : -sd) * .8); if (who) { const h = this.who[who.key]; v += q * ((.72 - who.d.rec) * .7 + (h ? (.78 - h[1] / h[0]) * .9 : 0) + (who.role === 'S' ? .28 : 0)); } // the weaker pair of hands; or the setter, who cannot set the ball she has just dug
       if (!o.serve && !o.short) { const b = m.blockedAt(def, o.h, w); v -= b * (o.again ? 1.1 + 1.3 * q : .30 + .55 * q); if (o.from) v -= Math.max(0, hyp(o.from.x - x, o.from.z - w.z) - 2.2) * .5; if (b > 0 && b < 1 && Math.abs(x) > 3 && x * pc.x > 0 && Math.abs(pc.x) > 2.4) v += 1.3 * q; if (d < 4.8 && Math.abs(x - pc.x) < 1.6) v -= .9; } // or off the outside hand and out
       v -= Math.max(0, Math.abs(x) - 3.4) * (o.serve ? 1.1 : .55) + Math.max(0, d - 7.6) * (o.serve ? 1.1 : .6); for (const z of this.mine) { const l = hyp(z.x - x, z.z - w.z); if (l < 1.8) v -= (1.8 - l) * .25 * q; } if (o.pre) v += Math.max(0, 1.5 - Math.abs(x - o.pre.x) * .7 - Math.abs(w.z - o.pre.z) * .18) * .7; v += m.rng.gauss() * (.95 - .75 * A); if (v > bv) { bv = v; best = w; }
