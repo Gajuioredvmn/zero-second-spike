@@ -1237,7 +1237,7 @@ export class Character {
   // Fingers do not hang on bones of their own: how far the hand as a whole is closed (two bones) and what each finger does by itself (fg) come together here.
   curl() {
     const U = this.u.uFg.value; for (const [sd, h, o] of [[1, 9, 0], [-1, 16, 5]]) { const inv = qa.copy(this.wq[h]).invert(), a = zTurn(qb.copy(inv).multiply(this.wq[h + 1])) * -sd, b = zTurn(qc.copy(this.wq[h + 1]).invert().multiply(this.wq[h + 2])) * -sd, x = t1.set(1, 0, 0).applyQuaternion(qb.copy(inv).multiply(this.wq[h + 3])), d = -sd * Math.asin(clampN(x.y, -1, 1)), r = Math.atan2(-sd * x.z, x.x);
-      for (let i = 0; i < 4; i++) { const g = this.fg[o + i], y = clampN(g.y + b, -.12, 2.02); U[o + i].set(clampN(g.x + a, -.42, 1.62), y, g.z, LAST(y) + g.w); } { const g = this.fg[o + 4], y = clampN(g.y + .45 * b, TH.ipMin, 1.45); U[o + 4].set(clampN(g.x + .30 * a, -.30, TH.mcpMax), y, 0, 0); } const v = root(r, d); U[10 + (o ? 1 : 0)].set(v[0], v[1], v[2], 0); }
+      for (let i = 0; i < 4; i++) { const g = this.fg[o + i], y = clampN(g.y + b, -.12, 2.02); U[o + i].set(clampN(g.x + a, -.42, 1.62), y, g.z, LAST(y) + g.w); } { const g = this.fg[o + 4], y = clampN(g.y + .45 * b, TH.ipMin, 1.45); U[o + 4].set(clampN(g.x + .30 * a, -.30, TH.mcpMax), y, g.z, 0); } const v = root(r, d, this.fg[o + 4].z); U[10 + (o ? 1 : 0)].set(v[0], v[1], v[2], 0); }
   }
 }
 let _blank; const blank = () => _blank = _blank || (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; })();

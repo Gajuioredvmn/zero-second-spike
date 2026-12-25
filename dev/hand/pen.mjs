@@ -21,10 +21,16 @@ function palm([x,y,z],g,side) {
   const spread=(1-t)*(FI[j].a+g[j][2])+t*(FI[j+1].a+g[j+1][2]);
   const fan=ss(.015,.38,Math.abs(spread));
   x+=.021*lip;
+  const initialZ=z;
   z*=1+(.088+edge*(.181*fan-.060))*pad;
   const w=(1-ss(.50,.98,Math.abs(g[3][0])))*ss(.35,.84,side);
   z+=w*(-ulnarWidth(x,FI[3].a+g[3][2])*side-z);
-  return [x,y-.029*flex*lip,z];
+  y-=.029*flex*lip;
+  const fist=ss(.35,.95,g[4][2]||0);
+  const palmBand=ss(.596,.611,x)*(1-ss(.612,.628,x));
+  const heel=ss(-.008,.016,initialZ)*(1-ss(.026,.035,initialZ))*ss(.566,.574,x)*(1-ss(.577,.591,x));
+  y-=fist*ss(0,.009,1.384-y)*(.010*palmBand+.013*heel);
+  return [x,y,z];
 }
 function flare(q,i,g) {
   const nb=Math.min(3,Math.max(0,i+(q[2]>0?-1:1)));
@@ -44,7 +50,7 @@ function flare(q,i,g) {
 }
 // g: 5 rows in radians [knuckle, joint, spread] and thumb [m, ip]; r, d: thumb root. fill: with the fist's inner filling
 export function pose(g,r,d,fill=true) {
-  const R=H.root(r,d);
+  const R=H.root(r,d,g[4][2]);
   return M.P.map((p,i)=>{
     const t=M.T[i];
     if(t>=1 && t<=4) {
@@ -81,7 +87,7 @@ export function test(g,r,d,o={}){ const P=pose(g,r,d,o.fill??false), C=[0,1,2,3,
     for(let j=0;j<5;j++){ if(j+1===t) continue; if(t===0&&j===4) continue; const e=inChain(p,t===0?C[j].slice(2):C[j]); /* the palm around a knuckle belongs to that finger: only what lies beyond the first joint can go into the palm */ if(e<-(o.tol??.0005)) note(t,j+1,e,i); }
     if(t>=1&&t<=4){ if(loc[0]<FI[t-1].r[0]*1.6) continue; const e=H.away(p); if(e<-(o.tol??.0005)) note(t,0,e,i); } else if(t===5){ if(loc[0]<.046) continue; const e=H.away(p); if(e<-(o.tol??.0005)) note(t,0,e,i); } }
   return Object.fromEntries(Object.entries(out).map(([k,v])=>[k,+(-v[0]*1000).toFixed(1)])); }
-export const shape=h=>({ g:[...h.f.map(q=>q.map(v=>v*D)),[h.t[2]*D,h.t[3]*D]], r:h.t[0]*D, d:h.t[1]*D });
+export const shape=h=>({ g:[...h.f.map(q=>q.map(v=>v*D)),[h.t[2]*D,h.t[3]*D,(h.t[4]||0)*D]], r:h.t[0]*D, d:h.t[1]*D });
 if(process.argv[1].endsWith('pen.mjs')){ const S=await import('../../js/signs.js'); let bad=0; for(const k in S.HANDS){ const {g,r,d}=shape(S.HANDS[k]), o=test(g,r,d), w=Object.entries(o).filter(([,v])=>v>=(+process.argv[2]||1.0)); if(w.length){ bad++; console.log(k.padEnd(7),w.map(([a,v])=>a+' '+v).join('  ')); } } console.log('shapes with something deeper than',(+process.argv[2]||1.0),'mm:',bad,'of',Object.keys(S.HANDS).length); }
 // the same, quick, for a search: only the listed parts are bent and tested (1..4 fingers, 5 thumb); returns [sum of squares beyond what skin gives way, deepest in metres]
 const BY=[0,1,2,3,4,5].map(t=>M.P.map((_,i)=>i).filter(i=>M.T[i]===t&&M.X[i]!==99));

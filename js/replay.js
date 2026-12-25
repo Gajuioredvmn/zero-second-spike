@@ -79,7 +79,7 @@ export class Replay {
         const from = q.phase && (!p.phase || q.phase < p.phase) ? q.from : p.from;
         rollFist(from, lerp(p.phase, q.phase, u), fingers, o, thumb);
         for (let j=o; j<o+4; j++) fingers[j].w = LAST(fingers[j].y);
-        fingers[10+k].set(...root(thumb[0], thumb[1]), 0);
+        fingers[10+k].set(...root(thumb[0], thumb[1], fingers[o+4].z), 0);
       }
       c.tug.lerpVectors(a.tug[i], b.tug[i], u); c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u);
       c.support.lerpVectors(a.support[i], b.support[i], u);

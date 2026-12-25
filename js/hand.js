@@ -11,13 +11,13 @@ export const FI = [
   { k: [.6162, 1.3822, -.0255], a: -5.2 * D, L: [.0458, .0708, .0950], r: [.00725, .00655, .00570, .00505] }];
 // the thumb: its root, the way it points, which way the nail looks, joints and tip
 const TD = norm([.705, -.090, .700]), TR = 48 * D, TU = norm(sub([0, 1, 0], TD.map(q => q * TD[1]))), TO = norm([-TD[2], 0, TD[0]]), TN = norm(add(TU.map(q => q * Math.cos(TR)), TO, Math.sin(TR))), TB = cross(TD, TN);
-export const TH = { c: [.5590, 1.3738, .0142], d: TD, n: TN, b: TB, L: [.0466, .0802, .1092], mcpMax: 72 * D, ipMin: -24 * D };
+export const TH = { c: [.5590, 1.3738, .0142], d: TD, n: TN, b: TB, L: [.0466, .0740, .0980], mcpMax: 72 * D, ipMin: -24 * D };
 // smooth curve through given points that never overshoots
 const curve = (X, Y) => { const n = X.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d[i] = (Y[i + 1] - Y[i]) / (X[i + 1] - X[i]); m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]); return x => { if (x <= X[0]) return Y[0]; if (x >= X[n - 1]) return Y[n - 1]; let i = 0; while (x > X[i + 1]) i++; const h = X[i + 1] - X[i], t = (x - X[i]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * Y[i] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * Y[i + 1] + (t3 - t2) * h * m[i + 1]; }; };
 
 // ---------- shapes: half width, how far up (nail side) and how far down (pad side) at a place along the finger ----------
 const CAP = .0068, SH = FI.map(({ L: [p, q, t], r: [a, b, c, e] }) => { const X = [0, .30 * p, .68 * p, p, p + .48 * (q - p), q, q + .46 * (t - q), t - CAP], W = [a * 1.03, a * .99, mix(a, b, .6) * .975, b * 1.015, mix(b, c, .5) * .97, c, c * 1.035, e], u = [.98, .95, .93, .99, .91, .94, .86, .76], d = [1.04, 1.07, 1.04, .95, 1.05, .96, 1.07, 1.0]; return { w: curve(X, W), u: curve(X, W.map((v, i) => v * u[i])), d: curve(X, W.map((v, i) => v * d[i])), r0: a, t, cap: CAP }; });
-{ const X = [0, .012, .024, .036, .0466, .061, .0725, .0802, .0925, .1012]; SH.push({ w: curve(X, [.0118, .0138, .0132, .0112, .0096, .0083, .0080, .0081, .0080, .0070]), u: curve(X, [.0106, .0108, .0101, .0092, .0088, .0077, .0073, .0076, .0066, .0056]), d: curve(X, [.0120, .0146, .0143, .0117, .0093, .0086, .0083, .0078, .0084, .0072]), r0: .0110, t: TH.L[2], cap: .0080 }); }
+{ const X = [0, .012, .024, .036, .0466, .058, .0675, .0740, .0835, .0900]; SH.push({ w: curve(X, [.0118, .0138, .0132, .0112, .0096, .0083, .0080, .0081, .0080, .0070]), u: curve(X, [.0106, .0108, .0101, .0092, .0088, .0077, .0073, .0076, .0066, .0056]), d: curve(X, [.0120, .0146, .0143, .0117, .0093, .0086, .0083, .0078, .0084, .0072]), r0: .0110, t: TH.L[2], cap: .0080 }); }
 const FR = [...FI.map(({ k, a }) => ({ o: k, x: [Math.cos(a), 0, Math.sin(a)], y: [0, 1, 0], z: [-Math.sin(a), 0, Math.cos(a)] })), { o: TH.c, x: TD, y: TN, z: TB }];
 const inF = (f, p) => { const q = sub(p, f.o); return [dot(q, f.x), dot(q, f.y), dot(q, f.z)]; }, outF = (f, q) => add(add(add(f.o, f.x, q[0]), f.y, q[1]), f.z, q[2]);
 const size = (s, u) => { const v = clamp(u, 0, s.t - s.cap), k = u < 0 ? Math.sqrt(Math.max(0, 1 - (u / s.r0) ** 2)) : u > s.t - s.cap ? Math.sqrt(Math.max(0, 1 - ((u - s.t + s.cap) / s.cap) ** 2)) : 1; return [s.w(v) * k, s.u(v) * k, s.d(v) * k]; };
@@ -41,7 +41,7 @@ function build(ring) {
   let wrist = 0; // rows of points around something; rows[i][j]; every row closed. lod: which rows a hand far away keeps
   const tube = (rows, id, code, uv, lod, part = 0, close = true) => { const b = P.length, n = rows[0].length; rows.forEach((r, i) => r.forEach((p, j) => { P.push(p); T.push(id); U.push(uv(i, j)); X.push(part); S.push(code); })); const add_ = (L, R, st) => { for (let a = 0; a < R.length - 1; a++) for (let j = 0; j < (close ? n : n - 1); j += st) { const k = close ? (j + st) % n : Math.min(n - 1, j + st), p = b + R[a] * n + j, q = b + R[a] * n + k, r = b + R[a + 1] * n + j, s = b + R[a + 1] * n + k; L.push(p, r, q, q, r, s); } }; add_(I, rows.map((_, i) => i), 1); if (lod) add_(LO, lod, 2); return b; };
   const LO = [], SEG = 12;
-  for (let i = 0; i < 5; i++) { const s = SH[i], L = i < 4 ? FI[i].L : TH.L, r0 = s.r0, e = s.t - s.cap, u = i < 4 ? [-.96 * r0, -.70 * r0, -.25 * r0, .20 * L[0], .45 * L[0], .70 * L[0], L[0] - .0068, L[0] - .0036, L[0] - .0008, L[0] + .0020, L[0] + .0050, mix(L[0], L[1], .58), L[1] - .0050, L[1] - .0022, L[1] + .0006, L[1] + .0034, mix(L[1], e, .55), e, e + s.cap * .45, e + s.cap * .76, e + s.cap * .94, s.t] : [-.98 * r0, -.72 * r0, -.25 * r0, .008, .016, .025, .034, .0405, .0440, .0475, .0510, .0580, .0675, .0745, .0777, .0808, .0842, .0905, e, e + s.cap * .45, e + s.cap * .76, e + s.cap * .94, s.t], n = i < 4 ? SEG : 14;
+  for (let i = 0; i < 5; i++) { const s = SH[i], L = i < 4 ? FI[i].L : TH.L, r0 = s.r0, e = s.t - s.cap, u = i < 4 ? [-.96 * r0, -.70 * r0, -.25 * r0, .20 * L[0], .45 * L[0], .70 * L[0], L[0] - .0068, L[0] - .0036, L[0] - .0008, L[0] + .0020, L[0] + .0050, mix(L[0], L[1], .58), L[1] - .0050, L[1] - .0022, L[1] + .0006, L[1] + .0034, mix(L[1], e, .55), e, e + s.cap * .45, e + s.cap * .76, e + s.cap * .94, s.t] : [-.98 * r0, -.72 * r0, -.25 * r0, .008, .016, .025, .034, .0405, .0440, .0475, .0510, .0560, .0625, .0684, .0716, .0746, .0779, .0835, e, e + s.cap * .45, e + s.cap * .76, e + s.cap * .94, s.t], n = i < 4 ? SEG : 14;
     const rows = u.map(x => { const [w, a, b] = size(s, x), dy = x > e ? -.0010 * ((x - e) / s.cap) ** 2 : 0; return Array.from({ length: n }, (_, j) => { const f = j / n * 2 * Math.PI, c = Math.cos(f), q = Math.sin(f); return outF(FR[i], [x, (q > 0 ? a : b) * q + dy, w * c]); }); }); tube(rows, i + 1, i, k => [clamp(u[k], 0, .159) / .16, (i + 2.5) / 16], i < 4 ? [2, 5, 7, 10, 12, 15, 17, 19, 21] : [2, 4, 7, 10, 13, 16, 18, 20, 22]); }
   { const n = 28, rows = []; const at = (x, k, e) => Array.from({ length: n }, (_, j) => { const f = j / n * 2 * Math.PI, c = Math.cos(f), q = Math.sin(f), X0 = Math.min(x, LIP), ne = PM.n(X0), m = (Math.abs(c) ** ne + Math.abs(q) ** ne) ** (-1 / ne); let z = PM.z(X0) + PM.b(X0) * c * m * mix(1, .965, e), h = q > 0 ? PM.u(X0) : PM.d(X0) + under(X0, z), y = PM.y(X0) + arch(X0, z) + h * q * m * k; if (ring && x < .5565) { const r = ring(f)[0], w = 1 - ss(.541, .5565, x), k_ = x < .5395 ? .975 : 1; z = mix(z, -.0008 + r * k_ * c, w); y = mix(y, 1.3830 + r * k_ * q, w); } return [x + e * (EDGE - LIP) + shift(x, z), y, z]; });
     for (const x of [.5345, .540, .5465, .554, .562, .571, .581, .592, .602, .611, .619, LIP]) rows.push(at(x, 1, 0)); for (const a of [22, 42, 60, 76, 90]) rows.push(at(LIP, Math.cos(a * D), Math.sin(a * D)));
@@ -109,6 +109,16 @@ void fing(inout vec3 p,inout vec3 n){ int f=int(aT.w+.5)-1; if(f<0||f>6||aN.w>.5
     float lip=pad*smoothstep(.608,.638,p.x)*(1.-smoothstep(.023,.037,abs(p.z)));
     p.x+=.021*lip;
     p.y-=.029*flex*lip;
+    // A closed hand bunches the palm just behind the folded knuckles.
+    // Let the thumb pad meet the heel without changing the pass grip.
+    float fist=smoothstep(.35,.95,uFg[h+4].z);
+    if(fist>0.){
+      float padSide=smoothstep(.0,.009,1.384-p.y);
+      float palmBand=smoothstep(.596,.611,p.x)*(1.-smoothstep(.612,.628,p.x));
+      float heel=smoothstep(-.008,.016,p.z)*(1.-smoothstep(.026,.035,p.z))
+                 *smoothstep(.566,.574,p.x)*(1.-smoothstep(.577,.591,p.x));
+      p.y-=fist*padSide*(.010*palmBand+.013*heel);
+    }
     p.z*=1.+(.088+edge*(.181*fan-.060))*pad;
     if(uv.x>.35){
       vec4 little=uFg[h+3];
@@ -151,7 +161,7 @@ vec3 hand_(vec3 c,vec3 p,vec3 n,vec2 uv,float px){ int k=int(uv.y*16.); float u=
     float pad=smoothstep(L.y,L.z-.006,u), base=1.-smoothstep(.0,.014,abs(u-.031));
     c*=1.-vec3(.0,.067,.065)*dn*(.74*pad+.62*base+.5*(1.-smoothstep(.0,.003,d)));
     c=mix(c,ink,on(d-.00028,px)*dn*.68); }
-  else if(k==6){ c*=mix(vec3(1.),vec3(1.,.905,.880),smoothstep(.086,.107,u)*.75); float s=smoothstep(.2,.6,-dot(vec3(abs(p.x)<.1?0.:n.x*sign(p.x),n.yz),${v3(TN)})); c=mix(c,ink,on(abs(u-.0804)-.00030,px)*s*.75); }
+  else if(k==6){ c*=mix(vec3(1.),vec3(1.,.905,.880),smoothstep(${f5(TH.L[1]+.005)},${f5(TH.L[2]-.002)},u)*.75); float s=smoothstep(.2,.6,-dot(vec3(abs(p.x)<.1?0.:n.x*sign(p.x),n.yz),${v3(TN)})); c=mix(c,ink,on(abs(u-${f5(TH.L[1]+.0002)})-.00030,px)*s*.75); }
   else if(k==1&&n.y<-.25){ float x=abs(p.x), z=p.z, w=1.-smoothstep(-.55,-.25,n.y); // three lines of the palm
     vec2 heel=vec2(x-.588,z-.026)*vec2(32.,51.);
     float warmth=max(1.-smoothstep(.48,1.1,length(heel)),smoothstep(.614,.639,x));
@@ -162,14 +172,18 @@ vec3 nail_(vec3 s,vec2 uv,float px){ float a=uv.x, b=abs(uv.y*2.-1.); vec3 c=mix
 `;
 // what the joints of the drawing hand do, worked out in numbers (left hand, resting figure): for tests, and to lay the thumb where it belongs
 export const LAST = y => y * mix(.66, .42, ss(1.35, 2.0, y)); // the last joint follows the middle one; in a tight fist it lies flat against the palm
-export function root(r, d) { // r: toward the fingers, d: in front of the palm; the pad turns toward the fingers on the way
-  const q = (ax, a) => [ax[0] * Math.sin(a / 2), ax[1] * Math.sin(a / 2), ax[2] * Math.sin(a / 2), Math.cos(a / 2)], mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; let Q = mul(mul(q([0, 1, 0], r), q([0, 0, 1], -d)), q(TD, .80 * d + .75 * Math.max(0, r))); if (Q[3] < 0) Q = Q.map(v => -v); const s = hyp(Q[0], Q[1], Q[2]), a = 2 * Math.atan2(s, Q[3]); return s < 1e-6 ? [0, 0, 0] : [Q[0] / s * a, Q[1] / s * a, Q[2] / s * a];
+export function root(r, d, opposition = 0) { // r: toward the fingers, d: in front of the palm; the pad turns toward the fingers on the way
+  const q = (ax, a) => [ax[0] * Math.sin(a / 2), ax[1] * Math.sin(a / 2), ax[2] * Math.sin(a / 2), Math.cos(a / 2)], mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; let Q = mul(mul(q([0, 1, 0], r), q([0, 0, 1], -d)), q(TD, .80 * d + .75 * Math.max(0, r)));
+  // As a fist closes, roll the whole first metacarpal toward the palm.
+  // The distal joints alone can't bring the thumb saddle down to the index.
+  if (opposition) Q = mul(q([1, 0, 0], opposition), Q);
+  if (Q[3] < 0) Q = Q.map(v => -v); const s = hyp(Q[0], Q[1], Q[2]), a = 2 * Math.atan2(s, Q[3]); return s < 1e-6 ? [0, 0, 0] : [Q[0] / s * a, Q[1] / s * a, Q[2] / s * a];
 }
 const spin = (p, c, r) => { const a = hyp(...r); if (a < 1e-6) return p; const u = r.map(v => v / a), q = sub(p, c), s = Math.sin(a), k = Math.cos(a), x = cross(u, q), t = dot(u, q) * (1 - k); return [0, 1, 2].map(i => c[i] + q[i] * k + x[i] * s + u[i] * t); }, bend = (q, cx, cy, a) => { const s = Math.sin(a), k = Math.cos(a), x = q[0] - cx, y = q[1] - cy; return [cx + k * x + s * y, cy - s * x + k * y, q[2]]; };
 // where a point of a finger ends up. i: which finger (4 thumb), q: the point in the straight finger [along, up, across], g: how far the joints are bent, r, d: the root of the thumb
 export function place(i, q, g, r = 0, d = 0) {
   const x = q[0]; if (i < 4) { const f = FI[i], [a, b, z] = g, c = (g[3] || 0) + LAST(b); q = bend(q, f.L[1], -.0012, c * ss(f.L[1] - .0042, f.L[1] + .0042, x)); q = bend(q, f.L[0], -.0014, b * ss(f.L[0] - .0056, f.L[0] + .0056, x)); q = bend(q, 0, 0, a); const w = f.a + (z || 0), s = Math.sin(w), k = Math.cos(w); return [f.k[0] + k * q[0] - s * q[2], f.k[1] + q[1], f.k[2] + s * q[0] + k * q[2]]; }
-  const L = TH.L; q = bend(q, L[1], -.0012, g[1] * ss(L[1] - .0058, L[1] + .0058, x)); q = bend(q, L[0], -.0010, g[0] * ss(L[0] - .0085, L[0] + .0085, x)); return spin(outF(FR[4], q), TH.c, root(r, d));
+  const L = TH.L; q = bend(q, L[1], -.0012, g[1] * ss(L[1] - .0058, L[1] + .0058, x)); q = bend(q, L[0], -.0010, g[0] * ss(L[0] - .0085, L[0] + .0085, x)); return spin(outF(FR[4], q), TH.c, root(r, d, g[2]));
 }
 // Where knuckles, joints and tips are at this moment, seen from the wrist joint W: what must not go into a head, a shirt or the other hand. U: the twelve rows of the shader, o: 0 left, 5 right (as if it were a left one).
 // Eleven places: second joint and tip of the four fingers, then the thumb. Written into the given arrays [x, y, z, how thick], nothing is created.

@@ -258,7 +258,7 @@ for (const start of ['five', 'open']) for (const fps of [20, 30, 60, 120]) {
       if(i<4)joint.w=LAST(joint.y);
       assert(joints[side*5+i].clone().sub(joint).length()<1e-5);
     }
-    const rot=new THREE.Vector4(...root(...thumb),0);
+    const rot=new THREE.Vector4(...root(thumb[0],thumb[1],expected[4].z),0);
     assert(joints[10+side].clone().sub(rot).length()<1e-5);
   };
   for(let frame=0;frame<=fps;frame++) {

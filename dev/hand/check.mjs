@@ -53,6 +53,17 @@ for (const name of ['flat', 'open', 'five']) {
 {
   const { g, r, d } = shape(HANDS.fist);
   const contacts = test(g, r, d, { tol: -.01, fill: true });
+  // From the palm or the front of the fist the saddle is nearly level
+  // with the index. The tip rests across the middle, clear of the ring.
+  const skin = pose(g, r, d);
+  const top = tag => Math.max(...skin.filter((_, i) => M.T[i] === tag).map(p => p[2]));
+  assert(Math.abs(top(5) - top(1)) < .006, 'thumb projects above the closed hand');
+  const tip = place(4, [TH.L[2], 0, 0], g[4], r, d);
+  assert(tip[2] > FI[2].k[2] && tip[2] < FI[1].k[2], 'thumb extends past middle finger');
+  for (const finger of ['index','middle']) {
+    const mm = Math.max(contacts['thumb>'+finger], contacts[finger+'>thumb']);
+    assert(mm >= -1.5 && mm <= 0, 'thumb contact with ' + finger);
+  }
   for (const finger of ['index', 'middle', 'ring', 'little']) {
     const mm = contacts[finger + '>palm'];
     assert(mm >= -1.5 && mm <= 0, finger + ' fist gap (mm) ' + (-mm));
