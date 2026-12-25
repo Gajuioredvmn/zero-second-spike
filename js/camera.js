@@ -155,7 +155,147 @@ export class Director {
     v3_.copy(this.l).sub(c.position); if (v3_.lengthSq() < 1e-6) v3_.set(0, 0, -1); m4.lookAt(c.position, this.l, UP); qA.setFromRotationMatrix(m4); const tv = Math.tan(c.fov * Math.PI / 360), th = tv * c.aspect; qA.multiply(qB.setFromAxisAngle(AY, Math.atan(this.ax * th))).multiply(qB.setFromAxisAngle(AX, -Math.atan(this.ay * tv))).multiply(qB.setFromAxisAngle(AZ, this.roll));
     if (this.cutNow) { this.q.copy(qA); this.cutNow = false; } else { const an = this.q.angleTo(qA), mx = turn * Math.max(dt, 1e-4); if (an > mx) this.q.slerp(qA, mx / an); else this.q.copy(qA); } c.quaternion.copy(this.q);
     { const Z = this.zo || 0, on = LIVE.has(this.name) && m.beat && !m.beat.done; v1.copy(this.wl).sub(c.position).applyQuaternion(qB.copy(this.q).invert()); let need = 0; if (on && v1.z < -.5) { const x = Math.abs(v1.x / v1.z) / c.aspect / .82, y = Math.abs(v1.y / v1.z) / .86; need = clamp(Math.atan(Math.max(x, y)) * 114.6 - c.fov, 0, 30); } this.zo = need > Z ? Z + Math.min((need - Z) * (1 - Math.exp(-dt * 13)), 130 * dt) : need + (Z - need) * Math.exp(-4.5 * dt); if (this.zo > .05) c.fov = clamp(c.fov + this.zo, 12, 104); } // whoever has lost sight of the ball opens the lens until it is found
+    this.attackFrame(dt,tall);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
+  }
+  // The input camera keeps running underneath. Follow a committed approach
+  // from the hitting side, and leave the timing target inside the safe frame.
+  attackFrame(dt,tall) {
+    const {m,cam}=this, h=m.hit, info=m.attackInfo;
+    const live=LIVE.has(this.name) && m.human===0 && !this.only && !this.free;
+    if (!live || m.state==='point' || m.over) {
+      this.rise=this.chase=null;
+      return;
+    }
+    if (h && h.p.team===0 && h.opt!=='SV' && h.opt!=='D' && !h.tip && h.th-m.t<.48) {
+      if (this.rise?.hit!==h) {
+        const p=h.p, fast=h.opt==='Q', heavy=p.key==='ace';
+        this.rise={hit:h,p,fast,heavy,age:0,side:p.x>1.4?-1:1};
+      }
+    }
+    const shot=this.rise;
+    if (shot) {
+      const {hit,p,fast,heavy,side}=shot;
+      const following=info?.p===p && info.t>=hit.th-.13 && !info.serve && !info.soft;
+      if (hit!==h && (!following || (m.beat && !m.beat.done))) this.rise=null;
+      else {
+        shot.age+=dt;
+        const after=following?Math.max(0,m.t-info.t):0;
+        const drive=ss(0,fast?.295:.425,shot.age)*(1-ss(.045,.215,after));
+        const peak=ss(-.31,-.085,m.t-hit.th);
+        const open=fast?.90:heavy?.93:.65;
+        const C=hit.pc;
+        const at=v1.set(lerp(p.x,C.x,.34),lerp(p.y+1.26,C.y,.26),lerp(p.z,C.z,.36));
+        // Hold the setter and the quick together until the pass leaves.
+        if (h===hit) at.x+=.41*(m.ball.x-C.x);
+        const eye=v2.set(p.x+side*(1.86+.42*peak),.75+p.y*.45,p.z+2.78-.50*peak);
+        const strength=open*drive;
+        // Interpolate the gaze point with the eye. Interpolating two
+        // rotations instead swings the ring out to the edge mid-travel.
+        const look=v3_.set(0,0,-cam.position.distanceTo(at)).applyQuaternion(cam.quaternion)
+          .add(cam.position).lerp(at,strength);
+        cam.position.lerp(eye,strength);
+        const up=v2.copy(UP).applyQuaternion(cam.quaternion).lerp(UP,strength);
+        m4.lookAt(cam.position,look,up);
+        cam.quaternion.setFromRotationMatrix(m4);
+        cam.rotateZ(side*(.026+.042*peak)*strength);
+        cam.fov=lerp(cam.fov,lerp(38,54,tall)-peak*4,strength);
+        // Before the quick crosses the ball, allow for the shoulder and
+        // the heels behind it. The timing marker alone is too far forward.
+        if (h===hit && fast) this.keepFlight(m.ball,this.ch.get(p)?.wp[2] || v1.set(p.x,p.y+1.22,p.z),.66);
+        // The player's aim and the live ball may separate on a bad set.
+        // Widen around both, including the whole ring, before the button.
+        if (h===hit) for (const point of [C,m.ball]) {
+          v3_.copy(point).sub(cam.position).applyQuaternion(qB.copy(cam.quaternion).invert());
+          if (v3_.z>=-.1) continue;
+          const half=Math.max(Math.abs(v3_.x)/(.77*cam.aspect),Math.abs(v3_.y)/.68);
+          cam.fov=Math.max(cam.fov,Math.min(104,114.592*Math.atan(half/-v3_.z)));
+        }
+        if (after>=.215) this.rise=null;
+      }
+    }
+    this.followSave(tall);
+  }
+
+  // Match cut on the descending ball, *after* the attack has crossed
+  // the tape. Stay on the same side of the line of flight. This shot only
+  // belongs to a live opponent dive with no player decision pending.
+  followSave(tall) {
+    const {m,cam,fx}=this, d=m.dig, pick=d?.b, b=m.ball;
+    if (m.beat && !m.beat.done || !['fly','rally'].includes(this.name)) {
+      this.chase=null;
+      return;
+    }
+    if (d?.def===1 && !d.out && !d.touched && !d.info?.serve && d.spd>15 &&
+        pick && pick.p.act.style==='dive' && pick.P.z< -3.1 && pick.tc>m.t &&
+        b.z<-.12 && this.lastDive!==d && m.fate()!=='kill') {
+      this.lastDive=d;
+      const {p,P,tc}=pick;
+      const side=P.x>0?-1:1;
+      this.chase={p,tc,side,spot:V().copy(P),rally:m.rally};
+      // A reaction glance only on the long, hard chase. Never displace
+      // another panel and never let a portrait outlive the dig.
+      const c=this.ch.get(p);
+      if (c && d.spd>=19 && tc-m.t>.24 && !fx.panels.some(x=>x?.l>0)) {
+        const eyes=PANEL.eyes(c,'#c6831e');
+        eyes.strike=true;
+        const x=.5+.165*side, w=lerp(.20,.318,tall), y=.726;
+        const glance=[[x-w,y+.045],[x+w,y+.092],[x+w-.055,y-.022],[x-w,y-.058]];
+        fx.panel(1,glance,.185,eyes,{from:side>0?'left':'right',quick:.052});
+      }
+    }
+    const z=this.chase;
+    if (!z) return;
+    const {p,tc,side,spot}=z, t=m.t-tc;
+    if (t>.315 || z.rally!==m.rally || (d && d!==this.lastDive) || (p.act.k!=='recv' && m.lastTouch!==p)) {
+      this.chase=null;
+      return;
+    }
+    // The simulation ball can be over the net already during hit stop.
+    // Retain the contact view until release and the last metres of flight.
+    if (!z.tracking && (m.freeze>0 || t>0)) return;
+    if (!z.tracking && b.z-spot.z>3.8) {
+      this.keepFlight(b);
+      return;
+    }
+    z.tracking=true;
+    const u=ss(-.18,-.015,t), up=ss(.005,.32,t);
+    const root=this.ch.get(p).wp[0];
+    // Lead the sliding hand, then let the rebounding ball lift the eye.
+    const lead=t<0 ? Math.max(0,b.z-spot.z-.10) : 0;
+    cam.position.set(spot.x+side*(2.44-.15*lead),.43+.39*lead+1.53*up,Math.min(-.55,spot.z+1.28+1.52*lead+1.8*up));
+    const aim=v1.copy(spot).lerp(root,.58).lerp(b,.51-.425*u+.50*up);
+    aim.y=Math.max(.54,aim.y+.15);
+    m4.lookAt(cam.position,aim,UP);
+    cam.quaternion.setFromRotationMatrix(m4).multiply(qA.setFromAxisAngle(AZ,side*(.048-.065*u)));
+    const dist=cam.position.distanceTo(aim);
+    const span=Math.max(2.3,2.42/cam.aspect);
+    cam.fov=114.592*Math.atan((span+.92*lead+2*up)/(2*dist));
+    this.keepFlight(b,root);
+    if ((t>=0 || m.lastTouch===p) && !z.skid) {
+      z.skid=true;
+      fx.bits.skid(root,spot);
+    }
+  }
+  // The ball can cross most of a narrow display in one frame. Pan the
+  // lens only by the excess angle, leaving room for its leading edge.
+  keepFlight(b,root,margin=.74) {
+    const c=this.cam;
+    const local=v3_.copy(b).sub(c.position).applyQuaternion(qB.copy(c.quaternion).invert());
+    if (local.z>=-.1) return;
+    const yaw=Math.atan2(local.x,-local.z);
+    let limit=Math.atan(margin*c.aspect*Math.tan(c.fov*Math.PI/360));
+    if (root) {
+      // Keep both ends of the play visible even on a diagonal pass.
+      local.copy(root).sub(c.position).applyQuaternion(qB);
+      const hip=Math.atan2(local.x,-local.z);
+      const spread=Math.abs(hip-yaw)*.5;
+      if (spread>limit) {
+        limit=spread;
+        c.fov=Math.min(105,114.592*Math.atan(Math.tan(spread)/(margin*c.aspect)));
+      }
+      c.rotateY(clamp(0,-limit-Math.min(yaw,hip),limit-Math.max(yaw,hip)));
+    } else c.rotateY(clamp(yaw,-limit,limit)-yaw);
   }
   // the line of fire: from the rival's hand (C) toward the spot where her ball will be taken; when = 0 serve in the air or about to be, 1 before the hit, 2 after it
   fire(when) {

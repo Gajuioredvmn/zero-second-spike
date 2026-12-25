@@ -32,6 +32,16 @@ class Bits {
       fragmentShader: `precision mediump float; varying vec2 vU; varying vec4 vC; varying float vK; uniform float uInk; void main(){ vec2 p=vU-.5; float a; vec3 c=vC.rgb; if(vK<.5){ float k=min(1.,vC.a*1.7), f=length(p)-.17*k; for(int i=0;i<4;i++){ float g=float(i)*1.7+.6; f=min(f,length(p-vec2(cos(g),sin(g)*.72)*(.15+.05*(1.-k)))-(.13+.025*sin(g*3.))*k); } a=smoothstep(.012,-.02,f)*min(1.,vC.a*2.2)*.92; c=mix(vec3(.80,.90,.96),vec3(1.),smoothstep(-.10,.04,p.y+f*.5)); } else if(vK<1.5){ a=smoothstep(1.02,.94,abs(p.y)*2.+abs(p.x)*2.); } else { float d=length(p)*2.; a=smoothstep(.97,.93,d)*smoothstep(.93-.30*vC.a,.97-.30*vC.a,d); } if(a<.02) discard; c=mix(c,vec3(vK<.5?1.:0.),uInk); gl_FragColor=vec4(c,a); }` })); this.m.frustumCulled = false; this.m.renderOrder = 7; scene.add(this.m); this.col = new THREE.Color();
   }
   add(k, x, y, z, vx, vy, vz, size, life, c, o = {}) { const s = this.s[this.i = (this.i + 1) % this.n]; Object.assign(s, { k, x, y, z, vx, vy, vz, size, l: life, L: life, r: o.r ?? Math.random() * 6.28, g: o.g ?? 0, d: o.d ?? 3, gr: o.gr ?? 0, sx: o.sx ?? 1, sy: o.sy ?? 1, rs: o.rs ?? 0 }); this.col.set(c); s.c = [this.col.r, this.col.g, this.col.b]; }
+  // Fine floor dust behind the sliding knee. Use the actual line of
+  // travel so a cross-court save and a head-on save read differently.
+  skid(root,spot) {
+    const x=root.x-spot.x, z=root.z-spot.z, d=Math.max(.15,Math.hypot(x,z));
+    for (let i=0;i<5;i++) {
+      const k=i/4, a=(i%2?1:-1)*.12;
+      this.add(0,root.x+a*z/d,.032,root.z-a*x/d,x*(1+k)/d,.18+.25*k,z*(1+k)/d,
+        .105-.038*k,.24-.07*k,'#fffdf6',{d:4,gr:1.3,sx:1.8,sy:.57,r:.06*k});
+    }
+  }
   takeoff(p) {
     // A thin puff behind the plant, drawn along the approach.
     const len=Math.hypot(p.vx,p.vz), dx=len>.1?-p.vx/len:0, dz=len>.1?-p.vz/len:p.s;
