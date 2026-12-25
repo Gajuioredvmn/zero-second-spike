@@ -1,6 +1,52 @@
 // The finishing moves as they are seen on the court. Each has a colour, a shape in the air and a way of arriving that belongs to one player alone.
 import * as THREE from './vendor/three.module.min.js';
 import { BALL_R } from './config.js';
+// Performance cues, separate from the skill/unlock list. All angles are
+// local to the player. The last two cues are signed camera rake and the
+// interval from the eye insert to the hand insert in milliseconds.
+const take = (play, ready, release, rake, beat, motion) =>
+  ({ play, ready, release, rake, beat:beat*.001, motion });
+// Hit: rib lag, guide width, bank into the hit, turn through, hip lead.
+// Set: shoulder fake, lead elbow, hand height on exit, exit turn.
+// Block: reach width, press, closing side, press delay, recovery tilt.
+// Dig: bank, shoulder drop, free leg kick, heel stagger, rebound.
+// Float serve: opening turn, guide elbow, check swing, recovery.
+export const SIGNATURE = {
+  ace:      take('hit','glare','roar',   .84, 56, [ 4, .45, -5,  7, 12]), // long bow, drive straight down
+  setter:   take('set','think','smirk', -.65, 38, [ 14, 17,  4,-12]), // show the back set
+  quick:    take('hit','focus','kiai',   .68, 45, [ 5,   0,  0,  0,  8]),
+  lefty:    take('hit','cool','grit',   -.93, 31, [ 3, .34, -8, 10, 11]),
+  elegant:  take('hit','warm','focus', -1.00, 51, [ 2, .56, -9, 13,  4]), // cut across the body
+  tower:    take('blk','calm','glare',   .05, 55, [ .030,.12,    0, -.045,  0]),
+  libero:   take('recv','focus','yah',  -.82, 25, [ -9,  8, 14, .042, 12]), // skim along the floor
+  xia:      take('serve','smile','bold', .47, 53, [ 16, 12, 21, -7]),
+  han:      take('blk','cool','focus',  -.42, 42, [ .048,.27,-.048,  .010, -6]), // late outside press
+  tang:     take('hit','smirk','grin',   .76, 22, [-3,-.13,  5, -9, -4]), // compact, hold the wrist
+
+  i_goggle: take('set','focus','proud',  .31, 51, [ -6,-12, 14,  4]), // plant, then release high
+  i_cannon: take('hit','burn','kiai',   -.78, 61, [ 3, .61, -3,  4, 14]),
+  i_wall:   take('blk','burn','grit',    .28, 43, [ .115,.25, .015, -.070,  3]),
+  i_violet: take('hit','easy','focus',  -.56, 46, [-2, .28,  6, -6,  1]), // float high off the block
+  i_wave:   take('hit','smile','yah',    .51, 37, [ 2, .09,  3,  6,  7]),
+  i_giant:  take('blk','focus','grit',  -.15, 58, [ .012,.19,-.021, -.022, -2]), // seal the seam
+  i_libero: take('recv','worry','grit',  .22, 57, [  4, 11, -8,-.018, -9]), // absorb with a low base
+
+  b_shadow: take('set','cool','bold',   -.79, 18, [ -9,  9,-16,  9]), // low fast exit
+  b_wave:   take('hit','calm','easy',   -.88, 36, [ 1, .39, -7, 12,  3]),
+  b_spark:  take('hit','cocky','yah',    .99, 17, [ 6,-.12,  4,  5, 14]),
+  b_violet: take('hit','proud','glare', -.66, 21, [ 4, .04, -4, -4,  9]),
+  b_cannon: take('hit','grin','kiai',    .62, 28, [ 3, .21,  5,  8, 10]),
+  b_wall:   take('blk','bold','roar',    .70, 24, [ .065,.23, .062, -.085,  7]),
+  b_libero: take('recv','hurry','focus', .91, 21, [ 11,  2, 18,-.066,  7]), // scissor, recover quickly
+
+  c_shadow: take('set','calm','cool',    .19, 62, [  1, -2,  7,-17]), // square until the very last beat
+  c_queen:  take('hit','proud','bold',   .12, 69, [ 5, .08, -2,  2,  6]),
+  c_giant:  take('blk','easy','focus',  -.37, 66, [ .091,.15, .034,  .021, -4]),
+  c_goggle: take('hit','think','cool',  -.50, 54, [-3, .16,  6,-12, -1]),
+  c_violet: take('hit','glare','grit',   .83, 39, [ 6, .48, -6, 11, 12]),
+  c_spark:  take('blk','cool','glare',  -.59, 27, [ .022,.24,-.061, -.011,  5]),
+  c_libero: take('recv','think','focus',-.54, 44, [ -5,  4, -4, .072,  3]),
+};
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // n: what is written, c: her colour, c2: its light side, ink: the page of the big hit (ground, two tones, light, dark), page: what is drawn on it (see smash.js)

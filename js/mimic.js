@@ -64,10 +64,10 @@ export class Mimic {
   talk(v, dt = .06) { this.talkQ = { v, dt, t: 0 }; }
   hush() { this.talkQ = null; }
   // eyes: point in the world, or null for straight ahead
-  update(dt, near = 1) {
+  update(dt, near = 1, expression) {
     this.t += dt; this.until -= dt; if (this.until <= 0 && this.name !== this.base) { this.prio = 0; this.name = this.base; this.goal = MOODS[this.base] || MOODS.calm; this.str = 1; }
     this.acc += dt; if (near < 1 && this.acc < (near < .4 ? .10 : .05)) return; dt = Math.min(this.acc, .1); this.acc = 0; // far away faces need not move sixty times a second
-    const G = this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
+    const G = MOODS[expression] || this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
     // blinking
     if (this.bl >= 0) { this.bl += dt; if (this.bl > .19) { this.bl = -1; if (this.dbl) { this.dbl = false; this.next = .05; } } } else if ((this.next -= dt) < 0) { this.bl = 0; this.dbl = Math.random() < .16; this.next = 1.3 + Math.random() * 3.6; } const b = this.bl < 0 ? 0 : this.bl < .055 ? this.bl / .055 : this.bl < .095 ? 1 : Math.max(0, 1 - (this.bl - .095) / .095);
     for (const n in G) if (n !== 'fx' && n !== 'ep' && n !== 'gz') { let v = G[n]; if (talk && MOUTH(n)) v = Array.isArray(v) ? [v[0] * .35, v[1] * .35] : v * .35; w[n] = v; }

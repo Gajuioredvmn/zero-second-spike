@@ -3,6 +3,7 @@
 // Each row gives pitch, twist, bank (degrees), then upper arm and forearm
 // elevation from forward. Local +Z faces the play, +X is her left.
 import { Quaternion, Vector3, Euler } from './vendor/three.module.min.js';
+import { SIGNATURE } from './arts.js';
 import { displayBall } from './contact.js';
 const poses = {
   hit: [
@@ -121,6 +122,13 @@ const WINDUP = {
   tower:   [ 15,  4,  14,  7,-21,-12],
   han:     [ 10, -6,  10, -2,-13, -7],
   tang:    [ -8, 14,   3, -9, -5,  6],
+  xia:     [ -4,  9,  10, -4,-11,  3],
+  i_violet:[ 16, 16,   2,  7, -8,-11],
+  i_giant: [ 19, 11,  13,  9,-18,-21],
+  b_cannon:[  4, -7,  -6,  3,  5,-10],
+  b_wall:  [  7, 19,  -4, -7, -5,  3],
+  c_goggle:[ 14, 21,  10,  1,-12, -3],
+  c_violet:[-13,-18,  -9,  3,  8, -9],
   i_cannon:[-17,-26,  13,-11,-28,-11], // wide archer, feet together
   i_wall:  [  9,-12,  15,  5,-12, -4],
   i_wave:  [ 12,  9,   7, -6,-14,  3],
@@ -130,6 +138,25 @@ const WINDUP = {
   c_queen: [ 18, -8,  14, 12, -8,-26], // tall held reach, delayed snap
   c_giant: [ 15,  7,  18,  8,-11,-19],
   c_spark: [  9, 14,  -4,  8,  9,-15],
+};
+// The free arm traces its own arc before it folds to the ribs. Values
+// at the break of the bow: start (s), upper/forearm elevation (degrees),
+// lateral and forward reach. Local coordinates mirror with the hitter.
+const GUIDE = {
+  ace:      [-.196,  8, 16, 1.18, .75], // open chest, guide out wide
+  i_cannon: [-.224,-14, -3, 1.45, .41], // long archer, above the tape
+  elegant:  [-.172, 16, 36,  .70,1.18], // trace the angle of the cut
+  lefty:    [-.210, 34, 48,  .53,1.30],
+  tang:     [-.235, 24, 75,  .41, .96], // briefly show a two-hand touch
+  i_violet: [-.174, 49, 70,  .52, .93],
+  i_wave:   [-.200, 33, 62,  .96, .88],
+  b_wave:   [-.220,  9, 27, 1.19, .55],
+  b_spark:  [-.171, 26, 80,  .37,1.07], // shorter lever, quick pull-down
+  b_cannon: [-.184,  7, 55,  .86,1.02],
+  b_violet: [-.160, 53, 64,  .19,1.13],
+  c_queen:  [-.246, 78, 83,  .35, .88], // hold the high point
+  c_violet: [-.193,-10, 19,  .94, .71],
+  c_goggle: [-.162, 25, 67,  .66,1.12],
 };
 export function drawPose(anim, t, S) {
   const { p, c } = anim;
@@ -141,15 +168,29 @@ export function drawPose(anim, t, S) {
   const seq = poses[k],
     atBall = k === 'hit' && p.air && anim.sw ? anim.sw.d : t - a.tc;
   const d=atBall/(1+((atBall<0?lead:finish)-1)*smooth((Math.abs(atBall)-.025)/.105));
+  const cue=SIGNATURE[p.key], motion=cue?.motion;
+  if (!Number.isFinite(d) || a.none || a.decoy || a.how==='bump') return;
+  const gather=smooth((d+.36)/.18)*smooth((-.042-d)/.103);
+  const exit=smooth((d-.042)/.098)*smooth((.30-d)/.14);
+  // Secondary motion lives either side of the catch. Don't steer the
+  // striking hand, toss or planted wrist during the contact interval.
+  if (cue?.play==='serve' && k==='serve' || k==='hit' && a.tip && (p.key==='tang' || p.key==='c_goggle')) {
+    const [open,guide,check,turn]=k==='serve' ? motion :
+      p.key==='tang' ? [19,23,18,-5] : [8,10,7,13];
+    const weight=gather+exit;
+    if (weight>0) {
+      c.q[2].premultiply(rotation.setFromEuler(angles.set(-.08*gather,rad*(turn*exit-open*gather),.055*gather,'YXZ')));
+      c.fk();
+      steer(c,7,33+guide,.54,1,.58*gather);
+      steer(c,14,check*2,-.31,1,.66*exit);
+    }
+    return;
+  }
   if (
     !seq ||
-    !Number.isFinite(d) ||
     d <= seq[0][0] ||
     d >= seq.at(-1)[0] ||
-    a.tip ||
-    a.none ||
-    a.decoy ||
-    a.how === 'bump'
+    a.tip
   )
     return;
   const i = seq.findIndex((r) => r[0] >= d),
@@ -174,6 +215,9 @@ export function drawPose(anim, t, S) {
   const hit = k === 'hit',
     dive = k === 'dive',
     set = k === 'set';
+  const toss=set && cue?.play==='set' ? motion : null;
+  const save=(dive || k==='plat') && cue?.play==='recv' ? motion : null;
+  const whip=hit && cue?.play==='hit' ? motion : null;
   // Take up the ball with the legs. At release the setter extends
   // knee, hip and finally elbow. Stay off the planted dive arm.
   if (!p.air && (set || k === 'plat' || hit)) {
@@ -184,9 +228,12 @@ export function drawPose(anim, t, S) {
     c.hip.z -= sit * (set ? 0.44 : 0.65);
   }
   const pitch=at(1)*(hit ? 1+arch/(d<0?26:42) : 1+(loadFactor-1)*.65);
+  const turnOut=toss ? toss[0]*gather+toss[3]*exit*(a.dir==='back'?-1:1) : 0;
+  const bankIn=save ? save[0]*(gather-.55*exit) : 0;
+  const tipIn=save ? save[1]*gather-save[4]*exit*(dive?.28:1) : 0;
   for (const j of [1, 2, 3]) {
     const r = rad * w * (j === 1 ? 0.26 : 0.37);
-    c.q[j].premultiply(rotation.setFromEuler(angles.set(pitch * r, at(2) * r * mirror * (1+elbow), at(3) * r * mirror, 'YXZ')));
+    c.q[j].premultiply(rotation.setFromEuler(angles.set((pitch+tipIn)*r, (at(2)*(1+elbow)+turnOut)*r*mirror, (at(3)+bankIn)*r*mirror, 'YXZ')));
   }
   c.fk();
   if (hit && p.air) {
@@ -195,14 +242,15 @@ export function drawPose(anim, t, S) {
     const mix = w * smooth((d + .335) / .14);
     // A fast middle closes the hips first. Keep the reaching shoulder
     // back for one more drawing, then uncoil into the solved contact.
-    const coil = p.key==='quick' ? smooth((d+.27)/.105)*smooth((-d-.012)/.066) : 0;
-    const turn = (at(2)*(1.16+elbow)-5*coil)*mirror;
-    const bank = at(3)*mirror;
-    const hipLead = (10+8*coil)*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
+    const wind=smooth((d+.27)/.105)*smooth((-d-.012)/.066);
+    const coil=(whip?.[0] || 0)*wind;
+    const turn=(at(2)*(1.16+elbow)-coil+(whip?.[3] || 0)*exit)*mirror;
+    const bank=(at(3)+(whip?.[2] || 0)*(wind-.8*exit))*mirror;
+    const hipLead=(10+(whip?.[4] || 0)*wind)*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
     const prev = new Quaternion(), next = new Quaternion();
     for (let j=0; j<=3; j++) {
       const u=j/3;
-      next.setFromEuler(angles.set((pitch*(.38+.68*u)-coil*5*u)*rad,
+      next.setFromEuler(angles.set((pitch*(.38+.68*u)-coil*u)*rad,
         (turn*(.25+.75*u)+hipLead*(1-u))*rad, bank*rad*(.42+.58*u), 'ZXY'));
       rotation.copy(prev).invert().multiply(next);
       c.q[j].slerp(rotation,mix);
@@ -222,9 +270,16 @@ export function drawPose(anim, t, S) {
     const sweep = draw ? smooth((-0.012 - d) / 0.065) : 0;
     const weight = w * (hit && !draw ? 0.87 : Math.max(sweep * 0.96, (1 - lock) * 0.87));
     const spread = draw ? 0.18 + (0.42+elbow) * pull : set ? 0.46+elbow : hit ? 0.23+elbow*.75 : 0.1+elbow*.45;
-    const lift=hit ? line[draw?1:0]*extension : 0;
-    steer(c, j, at(off)+lift, side * spread, 1 - 2 * pull, weight);
-    steer(c, j + 1, at(off + 1)+lift*(draw?.35:.86), side * (set ? -0.29 : draw ? -0.16 : -0.12), 1 - 1.5 * pull, weight);
+    const lift=hit ? line[draw?1:0]*extension : toss ? side*toss[1]*gather+toss[2]*exit :
+      save && !dive ? save[4]*exit : 0;
+    const guide=whip && !draw ? whip[1]*extension : 0;
+    const path=hit && !draw && p.air && GUIDE[p.key];
+    const arc=path ? smooth((d-path[0])/.095)*smooth((-.018-d)/.066) : 0;
+    const along=(value,index)=>arc ? value+(path[index]-value)*arc : value;
+    steer(c,j,along(at(off)+lift,1),side*along(spread+guide,3),along(1-2*pull,4),weight);
+    const lateral=set ? -.29 : draw ? -.16 : -.12+guide*.75;
+    steer(c,j+1,along(at(off+1)+lift*(draw?.35:.86),2),
+      side*(lateral*(1-arc)+(arc ? (path[3]-.25)*arc : 0)),along(1-1.5*pull,4),weight);
   }
   if (hit && p.air) {
     const bow = smooth((d + .32) / .16) * smooth((.024 - d) / .114);
@@ -244,7 +299,9 @@ export function drawPose(anim, t, S) {
     const snap = smooth((d + .11) / .13) * smooth((.18-d)/.12);
     for (const j of [20, 24]) {
       steer(c, j, -177, j === 20 ? 0.09 : -0.09, 1, glide * 0.74);
-      steer(c, j + 1, j === 20 ? 155-heel-12*snap : 171+heel*.4+4*snap, j === 20 ? 0.12 : -0.12, 1, glide * 0.82);
+      const lag=save ? save[3]*(j===20?1:-1) : 0;
+      const flick=save ? save[2]*smooth((d+.19-lag)/.15)*smooth((.23-d+lag)/.17) : 0;
+      steer(c, j + 1, j === 20 ? 155-heel-12*snap-flick : 171+heel*.4+4*snap-flick*.65, j === 20 ? 0.12 : -0.12, 1, glide * 0.82);
     }
   }
 }
