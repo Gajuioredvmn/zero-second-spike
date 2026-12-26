@@ -84,13 +84,42 @@ export class Director {
           // bounce from an open sideline, away from the diving defender.
           const q=o.q;
           if(o.side===undefined){
-            let best=-Infinity, nearest=2.1;
+            let nearest=2.1;
             for(const p of m.players){
               if(!p.on)continue;
               const face=this.ch.get(p).wp[5];
               const gap=Math.hypot(face.x-q.x,face.z-q.z);
               if(gap<nearest){nearest=gap;o.defender=p;}
             }
+            // An orbit already showed the reverse angle. Continue from the
+            // displayed follow camera across the tape, on this attack only.
+            if(this.orbitAttack && this.orbitAttack===m.attackInfo && this.track){
+              const {eye,q:aim,f}=this.track;
+              o.entry=eye.clone();
+              o.exit=this.landingView(eye,q,o.defender);
+              this.p.copy(eye);
+              this.l.set(0,0,-eye.distanceTo(v1.set(q.x,.25,q.z))).applyQuaternion(aim).add(eye);
+              this.q.copy(aim);
+              this.pv.set(0,0,0);
+              this.lv.set(0,0,0);
+              this.f=f;
+              this.fv=this.roll=this.ax=this.ay=0;
+              this.join=this.cutNow=this.fade=false;
+              this.orbitAttack=null;
+              o.side=0;
+            }
+          }
+          if(o.entry){
+            const u=ss(0,.58,t);
+            P.copy(o.entry).lerp(o.exit,.54+.46*u);
+            P.y+=1.65*(1-ss(-.7,2.9,-P.z));
+            L.set(q.x,.23,q.z);
+            if(o.defender)L.lerp(this.ch.get(o.defender).wp[5],.75*u);
+            this.wf=42-9*u; this.k=9; turn=2.5;
+            return;
+          }
+          if(o.side===undefined){
+            let best=-Infinity;
             for(const a of [1.14,-1.14,.64,-.64,1.72,-1.72]){
               const dx=Math.sin(a),dz=Math.cos(a);
               let gap=1.3;
@@ -221,6 +250,36 @@ export class Director {
       P.x=lerp(P.x,m.ball.x+.12*m.ball.vx,.76*run);
     }
     this.wf-=dolly.push*14;
+  }
+
+  // Check the sightline along the entire approach, including the last
+  // few metres where a teammate can hide the diving player.
+  landingView(eye,q,defender){
+    const start=Math.atan2(eye.x-q.x,eye.z-q.z);
+    const end=V(), candidate=V(), origin=V();
+    let best=-Infinity;
+    for(const offset of [0,-.46,.46,-.92,.92,-1.3,1.3]){
+      const a=clamp(start+offset,-1.36,1.36);
+      candidate.set(q.x+3.2*Math.sin(a),2.14,q.z+3.2*Math.cos(a));
+      let gap=1.25;
+      for(const u of [.55,.75,.9,1]){
+        origin.lerpVectors(eye,candidate,u);
+        origin.y+=1.65*(1-ss(-.7,2.9,-origin.z));
+        const dx=origin.x-q.x,dy=origin.y-.30,dz=origin.z-q.z;
+        for(const p of this.m.players){
+          if(!p.on || p===defender)continue;
+          const rig=this.ch.get(p);
+          for(const i of [0,3,5]){
+            const w=rig.wp[i], x=w.x-q.x,y=w.y-.30,z=w.z-q.z;
+            const t=clamp((x*dx+y*dy+z*dz)/(dx*dx+dy*dy+dz*dz),0,1);
+            gap=Math.min(gap,Math.hypot(x-t*dx,y-t*dy,z-t*dz));
+          }
+        }
+      }
+      const score=gap-.18*Math.abs(a-start);
+      if(score>best){best=score;end.copy(candidate);}
+    }
+    return end;
   }
 
   // Score the whole circle once per approach. A playable arc has to reach

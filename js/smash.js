@@ -71,6 +71,54 @@ export class Smash {
   dispose() { this.pm.geometry.dispose(); this.pm.material.dispose(); }
   tone(k, art) { this.u.uA.value = art || 0; (Array.isArray(k) ? k : INK[k]).forEach((c, i) => this.u.uP.value[i].set(c)); }
 
+  // The existing comic insert is already after the contact judgement. A
+  // longer presentation is safe only when there is no live return prompt.
+  canOrbit(e) {
+    const {m,demo,dr}=this.g;
+    if(demo || dr || m.human!==0 || e.p.team || e.tip || e.kind!=='spike' ||
+       m.beat && !m.beat.done || m.over || m.attackInfo?.kind==='stuff' ||
+       m.rally-(this.lastLap??-10)<3 || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      return false;
+    return true;
+  }
+
+  // Wind the actual court camera around the hitter. A trapezoidal speed
+  // profile keeps both ends still without whipping past the blocking side.
+  orbit(cam) {
+    const lap=this.lap, u=clamp(this.t/this.T,0,1);
+    const ramp=.135;
+    const phase=(u<ramp ? .5*u*u/ramp : u>1-ramp ? 1-ramp-.5*(1-u)**2/ramp : u-.5*ramp)/(1-ramp);
+    const mix=ss(0,.265,u)*(1-ss(.714,1,u));
+    const ball=this.C, body=lap.centre;
+    const x=cam.position.x-body.x,z=cam.position.z-body.z;
+    const a=Math.atan2(x,z);
+    if(lap.start==null)lap.start=a;
+    const theta=lap.start+Math.atan2(Math.sin(a-lap.start),Math.cos(a-lap.start))*(1-mix)+lap.side*phase*Math.PI*2;
+    const sx=Math.sin(theta), sz=Math.cos(theta);
+    // Crest above the tape *before* crossing the net. Clear a raised
+    // hand on the far side while keeping the hitter and ball in profile.
+    const high=ss(.88,-.42,sz);
+    const punch=ss(.16,.41,u)*(1-ss(.56,.79,u));
+    const reach=Math.hypot(body.x-ball.x,body.z-ball.z);
+    const radius=lerp(Math.hypot(x,z),2.44-.46*punch+Math.max(0,reach-.48),mix);
+    const y=lerp(cam.position.y,ball.y-1.13+1.75*high,mix);
+    const eye=lap.eye.set(body.x+sx*radius,y,body.z+sz*radius);
+    const at=lap.at.lerpVectors(body,ball,.49+.095*punch);
+    // Rotate the unmodified lens by the same azimuth before blending
+    // towards the close framing. This also preserves roll at both ends.
+    lap.turn.setFromAxisAngle(UP,theta-a);
+    cam.quaternion.premultiply(lap.turn);
+    lap.look.setFromRotationMatrix(lap.mat.lookAt(eye,at,UP));
+    cam.position.copy(eye);
+    cam.quaternion.slerp(lap.look,mix);
+    cam.rotateZ(-lap.side*.043*Math.sin(phase*Math.PI*2)*mix);
+    const tall=clamp((1.15-cam.aspect)/.7,0,1);
+    cam.fov=lerp(cam.fov,44+24*tall-3*punch,mix);
+    cam.userData.bend=lerp(cam.userData.bend||0,.23+.17*punch,mix);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+  }
+
   // Only Game.bigHit can open this insert, after the attack event.
   hit(p, pos, vel, o = {}) {
     this.p = p;
@@ -81,6 +129,12 @@ export class Smash {
     this.T = o.T || .70;
     this.sd = p.d.lefty ? 1 : -1;
     this.C = V().copy(pos);
+    if(o.orbit) {
+      this.lastLap=this.g.m.rally;
+      this.g.dir.orbitAttack=this.g.m.attackInfo;
+      this.lap={centre:this.c.wp[4].clone(),side:-this.sd,eye:V(),at:V(),
+        turn:new THREE.Quaternion(),look:new THREE.Quaternion(),mat:new THREE.Matrix4()};
+    }
     this.normal=V(vel.x,vel.y,vel.z).normalize();
     this.force=clamp(Math.hypot(vel.x,vel.y,vel.z)/29,.66,.98);
     this.g.ring.visible = false;
@@ -109,8 +163,10 @@ export class Smash {
     const palm=[xy(split,1),xy(1,1),xy(1,0),xy(split-slant,0)];
     const gaze=[xy(0,1),xy(split-.009,1),xy(split-slant-.009,0),xy(0,0)];
     if (left) { palm.reverse(); gaze.reverse(); }
-    fx.panel(0,palm,this.T,panel,{from:left?'left':'right',quick:.034+lead*.4,delay:Math.min(lead,this.T*.16)});
-    fx.panel(1,gaze,this.T,eyes,{from:left?'right':'left',quick:.035+lead*.7});
+    // Keep the middle of the orbit open for the profile view.
+    const panelLife=this.lap ? .44 : this.T;
+    fx.panel(0,palm,panelLife,panel,{from:left?'left':'right',quick:.034+lead*.4,delay:Math.min(lead,this.T*.16)});
+    fx.panel(1,gaze,panelLife,eyes,{from:left?'right':'left',quick:.035+lead*.7});
   }
   // where it comes down: the lens lies on the floor beside the spot, the ball goes flat, the boards answer
   land(q, side, o = {}) { this.fl = { t: 0, T: o.T || .34, x: q.x, z: q.z, a: (side < 0 ? 1 : -1) * .55, s: Math.sign(q.z) || 1 }; }
@@ -119,6 +175,7 @@ export class Smash {
     cam.position.set(F.x + Math.sin(F.a) * R + Math.sin(t * 190) * sh, .125 + .03 * t / F.T + Math.cos(t * 160) * sh * .6, F.z - dz * Math.cos(F.a) * R); cam.up.set(F.a > 0 ? .16 : -.16, 1, 0); cam.fov = (tall ? 64 : 46) + 14 * Math.exp(-t * 22); cam.lookAt(F.x, .115, F.z); cam.up.set(0, 1, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return true;
   }
   end() {
+    this.lap=null;
     this.on = false;
     this.mode = '';
     if (this.panel && this.g.fx.panels[0]?.camFn === this.panel) this.g.fx.dropPanel(0,0);
@@ -236,6 +293,11 @@ export class Smash {
     this.reply();
     this.frameGlance(cam);
     if (!this.on) return;
+    if(this.lap) {
+      this.orbit(cam);
+      this.fitStrike(cam);
+      return;
+    }
     const u=this.t/this.T;
     const a=(1-Math.pow(1-Math.min(1,u/.31),3))*(1-ss(.48,.99,u));
     // One recoil in the strike direction, with no random shake on a
