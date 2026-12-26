@@ -1,18 +1,37 @@
-// All player voices use one local sprite per athlete. The public address
-// announcer and the coaches keep their own, separate recordings.
-import { CUES, remarksFor } from './remarks.js';
+// Use the approved player recordings in both the gym and the album.
+// The announcer, coaches and crowd have independent buses and indices.
+const reads=['Q','L','R','P','tip','side','deep','far','weak','who'];
+const bankFiles={voice:'voice6',bench:'bench2'};
+const groups=new Set(['mine','reach','saved','ask','hit','block','good','tip','ok',
+  'ready','win','lose','hold','more','bitter','sub','co','bo']);
+const route={bad:'bitter',ace:'good',rally:'good',pressure:'good'};
+// Only ordinary shouts. No names of special attacks, generic stand-ins,
+// taunts, or the five setter recordings that call a specific team-mate.
+const excluded=new Set(['hit_quick_1','hit_lefty_1','hit_tang_0','mine_xia_0',
+  'block_xia_0','bo_quick_0','good_tang_1','ln_ace_0']);
+const pointLines=new Set(['ln_ace_1','ln_setter_0','ln_lefty_1','ln_elegant_1',
+  'ln_c_shadow_0','ln_c_queen_0','ln_b_violet_0']);
+export function indexOriginals(index){
+  const cast=new Map();
+  for(const bank in bankFiles)for(const [name,[offset,len]] of Object.entries(index[bank])){
+    const [,kind,key,n]=name.match(/^([a-zA-Z]+)_(.+)_(\d+)$/)||[];
+    if(!key || excluded.has(name) || !index.lip[name])continue;
+    let group=kind;
+    if(pointLines.has(name))group='good';
+    else if(kind==='setto' && +n>=5)group='set';
+    else if(kind.startsWith('cap') && reads.includes(kind.slice(3)))group='tactics';
+    else if(!groups.has(kind))continue;
+    let rows=cast.get(key);
+    if(!rows)cast.set(key,rows={});
+    (rows[group]??=[]).push({bank,name,offset,len,track:index.lip[name]});
+  }
+  return cast;
+}
 
-const route = {
-  ready:'pressure', setto:'set', co:'cover', sp:'hit', big:'hit', ln:'good',
-  ok:'pressure', hold:'pressure', more:'remind', bo:'good', sub:'remind',
-  bad:'regret', bitter:'regret', lose:'regret'
-};
-const reads = ['Q','L','R','P','tip','side','deep','far','weak','who'];
 export const reaction = (e, tight) => e.over ? 'win' : e.ace || e.why === 'ace' ? 'ace'
   : e.rally > 6 ? 'rally' : tight ? 'pressure' : 'good';
 
-// A shuffled round of eight different opening calls. Rotate the response
-// independently for each opening so every combination gets a turn.
+// Deal without replacement, including across rounds when there is a choice.
 export class Rotation {
   constructor(random=Math.random) { this.random=random; this.bags=new Map(); }
   next(id,count) {
@@ -31,131 +50,130 @@ export class Rotation {
 }
 export class CourtVoice {
   constructor(snd) {
-    this.s=snd; this.voices=new Map(); this.bags=new Rotation();
-    this.want=new Set(); this.tail=0; this.live=new Set();
+    this.s=snd;
+    this.bags=new Rotation();
+    this.banks=new Map();
+    this.live=new Set();
+    this.tail=0;
   }
-  // Keep only the two squads in memory. Decoding the complete league at
-  // the output sample rate could exhaust a phone's audio memory.
-  cast(players){
+  async catalog(){
+    if(!this.index)this.index=fetch('assets/snd/index8.json').then(r=>{
+      if(!r.ok)throw Error('Missing original recording index');
+      return r.json();
+    }).then(index=>this.castList=indexOriginals(index)).catch(e=>{
+      this.index=null;
+      console.warn('Court voice',e.message);
+    });
+    return this.index;
+  }
+  async cast(players){
     this.stopPreview();
     this.cancelMatch();
-    this.want=new Set(players.map(p=>p.key));
-    for(const key of this.voices.keys())if(!this.want.has(key))this.voices.delete(key);
-    this.tail=0;
-    return Promise.all([...this.want].map(k=>this.load(k)));
+    if(!players.length)return;
+    return Promise.all(players.map(p=>this.load(p.key)));
   }
-  async load(key) {
-    if(!Object.hasOwn(CUES,key))return;
-    const old=this.voices.get(key);
-    if(old)return old.pending;
-    // Browsing the album must not retain 31 decoded recordings.
-    if(!this.want.has(key)){
-      for(const k of this.voices.keys())if(!this.want.has(k))this.voices.delete(k);
-    }
+  async load(key){
+    const rows=(await this.catalog())?.get(key);
+    if(!rows)return;
+    const required=new Set(Object.values(rows).flat().map(r=>r.bank));
+    await Promise.all([...required].map(bank=>this.loadBank(bank)));
+  }
+  loadBank(bank){
+    const existing=this.banks.get(bank);
+    if(existing)return existing.pending;
     const slot={};
-    this.voices.set(key,slot);
+    this.banks.set(bank,slot);
     slot.pending=(async()=>{
-      const url='assets/calls/'+key;
-      const f=await fetch(url+'.json',{cache:'no-cache'});
-      if(!f.ok)throw Error('Missing calls '+key);
-      const {file,rows}=await f.json();
-      const audio=await fetch('assets/calls/'+file);
-      if(!audio.ok)throw Error('Missing voice '+key);
-      const data=await audio.arrayBuffer();
-      if(this.voices.get(key)!==slot)return;
-      let c=this.s.ctx;
+      const audio=await fetch('assets/snd/'+bankFiles[bank]+'.mp3');
+      if(!audio.ok)throw Error('Missing original player bank '+bank);
+      let ctx=this.s.ctx;
       try{
-        this.decoder??=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,8000);
-        c=this.decoder;
+        this.decoder??=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,1,24000);
+        ctx=this.decoder;
       }catch{}
-      if(!c)throw Error('Audio context unavailable');
-      const buf=await c.decodeAudioData(data);
-      if(this.voices.get(key)!==slot)return;
-      // Align offsets to the pilot even in browsers that keep MP3 padding.
+      const buf=await ctx.decodeAudioData(await audio.arrayBuffer());
       const x=buf.getChannelData(0);
-      let i=0; while(i<buf.sampleRate*.25 && Math.abs(x[i])<.31)i++;
-      const delta=i<buf.sampleRate*.25?i/buf.sampleRate-.05:0;
-      const lookup=new Map(Object.values(rows).flat().map(row=>[row[0],row]));
-      for(const [event,lines] of Object.entries(CUES[key])){
-        if(lines.some((text,i)=>rows[event]?.[i]?.[0]!==text))throw Error('Stale calls '+key);
-      }
-      Object.assign(slot,{rows,buf,delta,lookup});
-    })().catch(err=>{
-      if(this.voices.get(key)===slot)this.voices.delete(key);
-      console.warn('Court voice',key,err.message);
+      let i=0;
+      while(i<buf.sampleRate*.3 && Math.abs(x[i])<.35)i++;
+      slot.delta=i<buf.sampleRate*.3?i/buf.sampleRate-.05:0;
+      slot.buf=buf;
+    })().catch(e=>{
+      this.banks.delete(bank);
+      console.warn('Court voice',bank,e.message);
     });
     return slot.pending;
   }
-  // A fast-forward can leave the reply scheduled in Web Audio.
-  cancelMatch() {
+  cancelMatch(){
     for(const src of this.live)src.stop();
-    this.live.clear(); this.tail=0;
+    this.live.clear();
+    this.tail=0;
+    this.previous=null;
   }
-  stopPreview() {
-    if(!this.preview)return;
-    for(const src of this.preview)src.stop();
-    this.preview=null; this.tail=0;
+  stopPreview(){
+    this.preview?.stop();
+    this.preview=null;
   }
-  audition(key,group) {
+  audition(key,group){
     this.stopPreview();
-    this.preview=[];
-    return this.call(group,{key},{album:true,pair:4}) ? this.last.lip : null;
+    return this.call(group,{key},{album:true})?this.last.lip:null;
   }
-  captain(v,p) {
-    const index=reads.indexOf(v);
-    return index<0 ? 0 : this.call('tactics',p,{index,must:1,at:.05});
+  captain(v,p){
+    if(!reads.includes(v))return 0;
+    return this.call('tactics',p,{read:'cap'+v+'_',at:.05});
   }
-  call(kind,p,o={}) {
-    const s=this.s, key=p?.key, group=route[kind]||kind;
-    if(!s.ok() || !CUES[key] || s.on===false || (o.p!=null && Math.random()>=o.p))return 0;
-    const slot=this.voices.get(key);
-    if(!slot?.buf){ if(!slot)this.load(key); return 0; }
-    const {rows,buf,delta}=slot, list=rows[group];
+  call(kind,p,o={}){
+    const s=this.s,key=p?.key,group=route[kind]||kind;
+    if(!s.ok()||s.on===false||(o.p!=null && Math.random()>=o.p))return 0;
+    const rows=this.castList?.get(key);
+    if(!rows){if(!this.castList)this.load(key);return 0;}
+    let list=rows[group];
     if(!list?.length)return 0;
-    const ctx=s.ctx, now=ctx.currentTime, at=Math.max(0,o.at||0);
-    // Never queue a tactical shout after the ball has gone by. For the
-    // scorer only, a small breath after a team-mate's response is fine.
-    const wait=o.album?0:Math.max(0,this.tail-now-at);
-    if(wait>(o.pair ? .54 : o.must ? .13 : .025))return 0;
-    const id=(o.album?'preview/':'')+key+'/'+group, pick=o.index??this.bags.next(id,list.length);
-    const first=list[pick];
-    if(!first)return 0;
-    const clips=[first];
-    if(o.pair && CUES[key][group]){
-      const choices=remarksFor(key,group).filter(line=>line.length===2 && line[0]===first[0]);
-      if(choices.length){
-        const [,reply]=choices[this.bags.next(id+'/'+pick,choices.length)];
-        const second=slot.lookup.get(reply);
-        if(second && first[2]+second[2]+.095<=o.pair)clips.push(second);
+    if(o.read)list=list.filter(r=>r.name.startsWith(o.read));
+    const ctx=s.ctx,at=Math.max(0,o.at||0),start=ctx.currentTime+at;
+    if(!o.album){
+      // Only shout while the information is useful. Never queue a late
+      // answer or let the receiver narrate her own pass immediately after.
+      if(start<this.tail)return 0;
+      const prev=this.previous;
+      if(prev){
+        if(prev.key===key && start<prev.end+.65)return 0;
+        if(prev.key===key && group==='saved' && start<prev.end+1.4)return 0;
+        if(prev.group==='good' && group==='good' && start<prev.end+1.55)return 0;
+      }
+      if(['mine','reach','hit','ask','set','tip','block'].includes(group)){
+        const quick=list.filter(r=>r.len<=1.06);
+        if(quick.length)list=quick;
       }
     }
-    const lip=[], start=now+at+wait, pan=o.pan||0;
-    const gain=ctx.createGain();
-    gain.gain.value=(o.v||1)*(p.team ? .76 : .97);
-    if(pan && ctx.createStereoPanner){
-      const stereo=ctx.createStereoPanner(); stereo.pan.value=Math.max(-.75,Math.min(.75,pan*.6));
+    if(!list.length)return 0;
+    const id=(o.album?'preview/':'')+key+'/'+group+'/'+(o.read||'');
+    const take=list[this.bags.next(id,list.length)],slot=this.banks.get(take.bank);
+    if(!slot?.buf){this.loadBank(take.bank);return 0;}
+    if(!o.album && this.previous?.name===take.name && start<this.previous.end+4)return 0;
+    const {offset,len,track,name}=take;
+    const lip=track.match(/../g).map(q=>[q[0],+q[1]/9]);
+    const gain=ctx.createGain(),src=ctx.createBufferSource();
+    gain.gain.value=(o.v||1)*(p.team?.82:1);
+    if(o.pan && ctx.createStereoPanner){
+      const stereo=ctx.createStereoPanner();
+      stereo.pan.value=Math.max(-.75,Math.min(.75,o.pan*.6));
       gain.connect(stereo); stereo.connect(s.vox);
     }else gain.connect(s.vox);
-    let duration=0;
-    for(const [,offset,len,track] of clips){
-      const src=ctx.createBufferSource(); src.buffer=buf; src.connect(gain);
-      if(o.album)this.preview.push(src);
-      else{
-        this.live.add(src);
-        src.onended=()=>this.live.delete(src);
-      }
-      src.start(start+duration,offset+delta,len);
-      while(lip.length<Math.round(duration/.06))lip.push(['a',0]);
-      for(let j=0;j<track.length;j+=2)lip.push([track[j],Number(track[j+1])/9]);
-      duration+=len+.095;
+    src.buffer=slot.buf;
+    src.connect(gain);
+    src.start(start,Math.max(0,offset+slot.delta),len);
+    this.last={key,group,name,duration:len,lip};
+    if(o.album){
+      this.preview=src;
+      src.onended=()=>{if(this.preview===src)this.preview=null;};
+    }else{
+      this.live.add(src);
+      src.onended=()=>this.live.delete(src);
+      this.previous={key,group,name,end:start+len};
+      this.tail=start+len+.19;
+      s.onLip?.(p,lip,at);
+      s.onHear?.(name);
     }
-    duration-=.095;
-    this.tail=start+duration+.035;
-    this.last={key,group,pick,parts:clips.length,duration,lip};
-    if(!o.album){
-      s.onLip?.(p,lip,at+wait);
-      s.onHear?.(group+'_'+key+'_'+pick);
-    }
-    return duration;
+    return len;
   }
 }

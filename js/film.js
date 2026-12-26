@@ -157,7 +157,7 @@ export class Film {
     const {score,opt}=this.g.m;
     const tight=score[p.team]<=score[1-p.team] || Math.max(...score)>=opt.target-1;
     const group=reaction(e,tight);
-    this.when(at,()=>this.snd.speak?.(group,p,{must:1,pair:2.55}));
+    this.when(at,()=>this.snd.speak?.(group,p,{must:1}));
   }
   loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L[0]; }
   when(sec, fn) { const g = this.g, m = g.m, r = m.rally; g.later(sec, () => { if (m.state === 'point' && m.rally === r && !m.skip && !g.gone) fn(); }); }

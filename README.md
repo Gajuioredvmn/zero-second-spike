@@ -38,7 +38,7 @@
 
 - **人物、球館、特效、介面**：本專案自己用程式建立。頭部與髮束的起點是 pixiv VRoid 的 CC0 範例角色。
 - **動作**：全部以 Meshy 的 Text to Motion（Motion Swift）生成，再用 `tools/motion.py` 重新對時、拼接，整理成 `assets/motion.json`。沒有使用 Motion Prime，也沒有使用 Meshy 動畫庫的動作。18 段待機、慶祝及懊惱動作與 9 段比賽動作都已加入新錄製，詳見 `GAPS.md`。發行前請核對[動作來源與授權](licenses/motion.md)。
-- **配音**採用 [VITS 中文多說話人模型](https://huggingface.co/csukuangfj/vits-zh-aishell3)（AISHELL-3）。球員、教練與廣播都由本機合成，詳見[製作與驗證方式](tools/calls/README.md)。
+- **配音**沿用 Qwen3-TTS 製作的球員原音，僅播放該名球員有收錄的情境。教練與場館廣播採用 [VITS 中文多說話人模型](https://huggingface.co/csukuangfj/vits-zh-aishell3)（AISHELL-3）。詳見[錄音來源與驗證方式](tools/calls/README.md)。
 - **音樂與音效**：用 CC0／公有領域的樂器取樣（VCSL、VSCO 2 CE、SM Drums、Karoryfer Samples）和音效（SFX Kit by Wyzowl、SoundFX 套件中標示 CC0 的五個音效）合成。
 - **字型**：Dela Gothic One、Yuji Boku、Anton，皆為 SIL Open Font License 1.1，只取用到的字。授權全文在 `licenses/`。
 - **程式庫**：three.js r170（MIT）。
