@@ -752,6 +752,44 @@ export class Animator {
     c.root.set(x, y, z); c.rootQ.setFromAxisAngle(Y, yaw); c.hip.set(P.p[0] * this.leg, this.ank + (P.p[1] - drop) * this.leg, P.p[2] * this.leg).sub(v1.copy(this.mid).applyQuaternion(c.q[0]));
   }
 
+  absorb(e, t) {
+    const hard=ss(13,25,e.speed);
+    if(!hard) return;
+    const miss=e.type==='shank';
+    const strength=(.35+.65*hard)*(1-.32*(e.brace||0))*(miss?1:.98-.18*e.q);
+    this.impact={t,strength,side:e.pos.x<this.p.x ? -1 : 1};
+  }
+
+  exertion(t,S,m) {
+    this.wince=0;
+    if(this.impact) {
+      const {strength,side}=this.impact, age=t-this.impact.t;
+      if(age<0 || age>.51 || this.p.air || m.state==='point') this.impact=null;
+      else {
+        this.wince=strength*ss(.002,.073,age)*(1-ss(.135,.44,age));
+        // Leave the meeting frame alone. Shoulders yield after the ball
+        // is gone, before the chin tucks and she resumes tracking it.
+        const yieldBack=strength*ss(.040,.115,age)*(1-ss(.135,.36,age));
+        if(yieldBack>0 && !S.solo) {
+          const a=S.add??=[];
+          a.push([2,-5*yieldBack,side*3*yieldBack],[4,6*yieldBack,-side*4*yieldBack],
+            [6,0,4*yieldBack],[13,0,-4*yieldBack]);
+        }
+      }
+    }
+    if(!this.sw || this.sw.tip) return;
+    const k=this.sw.charge=m.hit?.p===this.p ? m.beat?.load || m.hit.charge || 0 : this.p.act.charge || 0;
+    if(!k) return;
+    const {d,sd}=this.sw;
+    // Wind up through the ribs and waist. Blend fully back to the
+    // authored reach BEFORE the arm and wrist solve the actual contact.
+    const arch=ss(-.36,-.14,d)*(1-ss(-.126,-.025,d))*k;
+    const snap=ss(.028,.105,d)*(1-ss(.13,.305,d))*k;
+    S.pitch+=-9*arch+11*snap;
+    (S.add??=[]).push([2,0,sd*(4*arch-5*snap),sd*(9*arch-7*snap)],
+      [4,5*arch-4*snap,0,-sd*5*arch]);
+  }
+
   update(t, dt, rdt, m, ball) {
     this.pull = this.seam = 0;
     const c = this.c, p = this.p, s = this.s; this.t += dt; this.dt_ = dt; this.m = m; this.choose(t, dt); const S = this.S, T = this.T, U = S.u, L = S.l, same = U === L || (U.c === L.c && U.m === L.m && Math.abs(U.t - L.t) < 1e-4);
@@ -798,6 +836,7 @@ export class Animator {
     const air = p.y > .012 || !!p.air || hy > .012; const F_ = this.cf = this.cf || { pitch: 0, roll: 0, tw: 0, nod: 0, turn: 0, tilt: 0, lift: 0, shift: 0, hinge: 0, ahead: 0 }, P_ = S.cp, kF = 1 - Math.exp(-24 * dt); let on_ = false; for (const k in F_) { F_[k] += (((P_ && P_[k]) || 0) - F_[k]) * kF; if (Math.abs(F_[k]) > .002) on_ = true; } if (S.legp) for (const [b, d, w, z_] of S.legp) { const o = b * 4; q1.set(T.q[o], T.q[o + 1], T.q[o + 2], T.q[o + 3]).slerp(q2.setFromAxisAngle(z_ ? Z : X, d * D2R), w); T.q[o] = q1.x; T.q[o + 1] = q1.y; T.q[o + 2] = q1.z; T.q[o + 3] = q1.w; } this.pose(T, p.x + this.dg.x + this.warp.x + Math.cos(this.yaw) * F_.shift + Math.sin(this.yaw) * F_.ahead, p.y + hy + this.warp.y * (air && !W ? .35 : 1) - this.pdy, p.z + this.dg.z + this.warp.z - Math.sin(this.yaw) * F_.shift + Math.cos(this.yaw) * F_.ahead, this.yaw, this.drop + sink); if (on_) { if (Math.abs(F_.hinge) > .05) { const m0 = v1.copy(this.mid).applyQuaternion(c.q[0]), qi = q2.copy(c.q[0]).invert().multiply(q3.setFromAxisAngle(X, -F_.hinge * D2R)).multiply(c.q[0]); c.q[20].premultiply(qi); c.q[24].premultiply(qi); c.q[0].premultiply(q1.setFromAxisAngle(X, F_.hinge * D2R)); c.hip.add(m0).sub(v2.copy(this.mid).applyQuaternion(c.q[0])); c.hip.z -= Math.sin(F_.hinge * D2R) * .16 * this.s; } /* the seat goes back, the legs stay */ S.pitch += F_.pitch; (S.add = S.add || []).push([1, 0, F_.roll * .35, F_.tw * .28], [2, 0, F_.roll * .35, F_.tw * .36], [3, 0, F_.roll * .30, F_.tw * .36]); if (F_.lift) { c.q[6].premultiply(q1.setFromAxisAngle(Z, F_.lift * 1.6)); c.q[13].premultiply(q1.setFromAxisAngle(Z, -F_.lift * 1.6)); } }
     // her own bearing comes and goes softly
     { const e = 1 - Math.exp(-8 * dt); this.wpi = (this.wpi || 0) + ((S.wpi || 0) - (this.wpi || 0)) * e; this.wro = (this.wro || 0) + ((S.wro || 0) - (this.wro || 0)) * e; S.pitch += this.wpi; if (Math.abs(this.wro) > .02) (S.add = S.add || []).push([0, 0, this.wro]); }
+    if (this.court) this.exertion(t,S,m);
     // chest twist, lean into acceleration, small bends on top of the clip
     const ax = (p.vx - this.pv.x) / .09, az = (p.vz - this.pv.z) / .09; if (dt > 0) { const k = 1 - Math.exp(-dt / .09); this.pv.x += (p.vx - this.pv.x) * k; this.pv.z += (p.vz - this.pv.z) * k; } const lk = 1 - Math.exp(-7 * dt), full = !S.loco && !S.stand; this.lean.x += (clamp(ax * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.x) * lk; this.lean.z += (clamp(az * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.z) * lk;
     if (Math.abs(this.tw) > .004 || S.pitch) for (const [b, w] of [[1, .30], [2, .35], [3, .35]]) { q1.setFromEuler(e1.set(S.pitch * D2R * w, this.tw * w, 0, 'YXZ')); c.q[b].premultiply(q1); }
@@ -1240,6 +1279,7 @@ export class Animator {
     const sw=this.sw;
     this.c.u.uBrace.value=sw && !sw.tip ? sw.sd*ss(-.19,-.048,sw.d)*(1-ss(.014,.126,sw.d)) : 0;
     if(sw && Math.abs(sw.d)<.018) this.c.u.uSmP.value.w=0;
+    if(sw?.charge) { this.c.u.uSmP.value.w=0; return; }
     const c = this.c, a = this.p.act, U = c.u.uSmP.value, j = this.left ? 7 : 14, S = c.wp[j], d = v1.copy(c.wp[j + 2]).sub(S).normalize(), tc = a.tc ?? 1e9, on = (a.k === 'hit' || a.k === 'serve' && a.style === 'jump') && !a.tip && a.swing !== undefined && t > a.swing - .04 && t < tc + .17; if (dt < 1e-5) return; // while the world stands still the strokes stay
     const o = this.d0_ || (this.d0_ = V().copy(d)), n = v2.copy(o).cross(d), l = n.length(), w = Math.asin(Math.min(1, l)) / dt; o.copy(d); const k = on && (!sw || Math.abs(sw.d)>.018) ? clamp((w - 8) / 11, 0, 1) : 0, e = 1 - Math.exp(-dt * (k > U.w ? 90 : 34)); U.set(S.x, S.y, S.z, U.w + (k - U.w) * e); if (U.w < .01) U.w = 0; if (k > .02 && l > 1e-5) { n.multiplyScalar(Math.min(.19, w * .009) / l); c.u.uSmA.value.set(n.x, n.y, n.z, this.left ? 1 : -1); }
   }
@@ -1572,7 +1612,7 @@ export class Animator {
         mi.bl=-1; mi.next=Math.max(mi.next,.18);
       }
     }
-    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort ? 1 : this.near ?? 1, expression, effort);
+    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince);
   }
   feel(t) {
     const p = this.p, T = this.T_, a = p.act, A = p.air && this.airA ? this.airA : a, k = A.k, m = this.m, S = this.S; if (S.pray) return ['pray', 'proud'];

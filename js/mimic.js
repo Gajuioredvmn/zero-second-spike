@@ -64,7 +64,7 @@ export class Mimic {
   talk(v, dt = .06) { this.talkQ = { v, dt, t: 0 }; }
   hush() { this.talkQ = null; }
   // eyes: point in the world, or null for straight ahead
-  update(dt, near = 1, expression, effort) {
+  update(dt, near = 1, expression, effort, wince = 0) {
     this.t += dt; this.until -= dt; if (this.until <= 0 && this.name !== this.base) { this.prio = 0; this.name = this.base; this.goal = MOODS[this.base] || MOODS.calm; this.str = 1; }
     this.acc += dt; if (near < 1 && this.acc < (near < .4 ? .10 : .05)) return; dt = Math.min(this.acc, .1); this.acc = 0; // far away faces need not move sixty times a second
     const G = MOODS[expression] || this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
@@ -93,6 +93,20 @@ export class Mimic {
         add(loud?'MTH_A':'MTH_U',exhale*(loud?.18:.28));
         add('JAW',exhale*.18);
         add('MTH_Side',.13*side*strike);
+      }
+    }
+    if (wince>0) {
+      const k=wince;
+      add('BRW_InUp',.94*k);
+      add('BRW_Close',.70*k);
+      add('EYE_Sorrow',.58*k);
+      add('EYE_Close',1.06*k);
+      add('CHEEK',.27*k);
+      if (!talk) {
+        if (w.MTH_A) w.MTH_A=Array.isArray(w.MTH_A) ? w.MTH_A.map(x=>x*(1-k)) : w.MTH_A*(1-k);
+        add('MTH_I',.78*k);
+        add('MTH_Angry',.43*k);
+        add('JAW',.16*k);
       }
     }
     const out = {}; for (const n in w) if (!S[n]) S[n] = [0, 0, 0, 0]; for (const n in S) { const q = S[n], g = w[n], a = g === undefined ? 0 : (Array.isArray(g) ? g[0] : g) * k, c = g === undefined ? 0 : (Array.isArray(g) ? g[1] : g) * k; let [om, ze] = SPEED(n); if (talk && MOUTH(n)) om = 40; const ns = Math.ceil(dt / .0085), h = dt / ns; for (let i = 0; i < ns; i++) { q[2] += ((a - q[0]) * om * om - 2 * ze * om * q[2]) * h; q[0] += q[2] * h; q[3] += ((c - q[1]) * om * om - 2 * ze * om * q[3]) * h; q[1] += q[3] * h; } if (g === undefined && Math.abs(q[0]) + Math.abs(q[1]) + (Math.abs(q[2]) + Math.abs(q[3])) * .02 < .004) { delete S[n]; continue; } if (!(Math.abs(q[0]) + Math.abs(q[1]) < 6)) q.fill(0); out[n] = [q[0], q[1]]; }
