@@ -3,6 +3,7 @@
 // Places: [x to the right of the picture, z toward the lens, facing in degrees from the lens | 'in' toward the middle | 'go' where she runs]; the first place belongs to the scorer.
 import * as THREE from './vendor/three.module.min.js';
 import { ARM as A } from './joy.js';
+import { segseg } from './figure.js';
 import { SIGN } from './own.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, D2R = Math.PI / 180, clamp = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, S1 = (t, f, o = 0) => Math.sin((t * f + o) * TAU), bump = (x, a, b) => ss(a, a + .12, x) * (1 - ss(b - .16, b, x));
@@ -193,6 +194,179 @@ export function finishPat(an, pat) {
 // a palm against another palm at a place in the air; dir: from me to her
 const palm = (at, dir, an, sd) => spot(V().copy(at).addScaledVector(dir, -.040).add(V(0, -.095, 0)), V(0, 1, 0).addScaledVector(dir, .10), V().copy(dir), out(an, sd, -.7), .06);
 const fist = (at, dir, an, sd) => spot(V().copy(at).addScaledVector(dir, -.118), V().copy(dir), V(0, -1, 0), out(an, sd, -.8), 1.42);
+// The hands are one gesture. All six reach with the arm on the same
+// side of the circle so neighbours' elbows occupy different lanes.
+function stackCard(i,x,low) {
+  const sd=-x.m, layer=(6-i+x.n0)%6;
+  const start=low?.42:.50, end=low?1.32:1.57;
+  const land=start+.054*layer, lift=end+.026*(5-layer);
+  const stack={i,sd,layer,land,lift,low};
+  return {
+    stack,
+    // In the overhead celebration the jump waits for the bottom hand.
+    h:low?undefined:[[end+.45,.16]],
+    e:faces(i,[0,'burn','bold','grin'],[.86,'grit','kiai'],[end,'roar','yah','cheer'],[end+.85,'laugh','haha','star']),
+    f(u,P){
+      // Keep looking into the circle through the shout in the ground shot.
+      const rise=low?2.46:end+.23;
+      const reach=ss(0,.32,u)*(1-ss(rise,rise+.42,u));
+      const down=bump(u,start+.29,start+.57)+.65*bump(u,end-.26,end+.06);
+      P.hinge=reach*26;
+      P.ahead=reach*.066;
+      P.pitch=reach*10;
+      P.tw=-sd*reach*13;
+      P.drop+=reach*(.024+.022*down);
+      P.nod+=reach*(10+down*4)-(low?4:30)*ss(end,end+.48,u);
+      P.turn=ss(end+.25,end+.76,u)*(i%2?-8:8)*S1(u,.44,i*.17);
+      const cheer=ss(lift+.20,lift+.52,u);
+      put(P,sd,A.pump,low?A.yes:A.up,cheer);
+      put(P,-sd,A.hang,A.knee,reach*.40);
+    }
+  };
+}
+
+function moveRig(c,dx,dz) {
+  for(let j=0;j<40;j++){c.wp[j].x+=dx;c.wp[j].z+=dz;}
+}
+
+// After all six poses have been evaluated. The palm pads and the backs
+// of the metacarpals have different profiles (see hand.js). Integrate the
+// heights from the bottom, so a shorter setter still touches a taller hand.
+function finishStack(g,x,group) {
+  const C=x.C;
+  let height,prev;
+  for(const a of group) {
+    const {i,sd,land,lift,layer,low}=a.card.J.stack;
+    const u=g.m.t-a.card.t0, c=a.c, s=c.scale, j=sd>0?7:14;
+    const press=low ? bump(u,.73,1.02)+.75*bump(u,1.02,1.34) :
+      bump(u,.8,1.13)+.75*bump(u,1.17,1.54);
+    if(!prev) height=1.087*x.s-.033*press;
+    else height+=.01423*prev+.01096*s;
+    prev=s;
+    const reach=ss(-.28,.21,u)*(1-ss(lift+.14,lift+.57,u));
+    if(!reach) continue;
+    const radial=V(x.at[i][0]*x.sg,0,x.at[i][1]*x.sg).normalize();
+    const root=c.wp[0], W=c.wp[j];
+    const r=.625*s;
+    const shift=radial.clone().multiplyScalar(r).add(C).sub(root).setY(0).multiplyScalar(reach);
+    moveRig(c,shift.x,shift.z);
+    const take=ss(.015,.305,u)*(1-ss(lift+.13,lift+.37,u));
+    if(!take) { c.upload(); continue; }
+    const enter=ss(land-.32,land-.04,u), leave=ss(lift+.04,lift+.28,u);
+    const air=1-ss(land-.165,land,u)+ss(lift,lift+.18,u);
+    const F=radial.negate().applyAxisAngle(V(0,1,0),-sd*.315);
+    const target=C.clone().addScaledVector(F,-.069*s-.166*(1-enter)-.21*leave);
+    target.y=height+(.069+.011*layer)*air;
+    const len=(W.distanceTo(c.wp[j+1])+c.wp[j+1].distanceTo(c.wp[j+2]))*.982;
+    const extra=Math.hypot(W.x-target.x,W.z-target.z)-Math.sqrt(Math.max(.01,len*len-(W.y-target.y)**2));
+    if(extra>0) { const aim=flat(W,target); moveRig(c,aim.x*extra*take,aim.z*extra*take); }
+    const pole=V(sd*F.z*.26,-1,-sd*F.x*.26);
+    a.bend(j,j+1,j+2,target,null,take,{dir:pole});
+    a.setHand(sd,F,V(0,-1,0),take,'stack');
+    const k=sd>0?0:5;
+    for(let b=0;b<4;b++){
+      const v=c.fg[k+b];
+      v.x+=(-.046-v.x)*take;
+      v.y+=(.070-v.y)*take;
+      v.z+=((b-1.5)*.018-v.z)*take; v.w*=1-take;
+    }
+    c.fg[k+4].multiplyScalar(1-take);
+    c.upload();
+  }
+}
+
+// Walking in from the bench can take two players across the same spot.
+// Keep corrections on the rendered skeleton, never on the match positions.
+// Each capsule runs from a joint to the following joint, except the trunk.
+const torso=[[0,2,.124],[2,4,.132],[5,5,.115]];
+const arms=[[7,8,.047],[8,9,.036],[9,10,.031],[14,15,.047],[15,16,.036],[16,17,.031]];
+const legs=[[20,21,.074],[21,22,.055],[24,25,.074],[25,26,.055]];
+const limbs=[...torso,...arms,...legs];
+const channels=[[torso,limbs],[arms,torso],[arms,arms],[legs,torso],[legs,legs]];
+const ca=V(), cb=V(), sep=V();
+function separate(a,b) {
+  const A=a.c.wp, B=b.c.wp;
+  const dx=A[0].x-B[0].x, dz=A[0].z-B[0].z, r=Math.hypot(dx,dz);
+  if(r>1.5 || !r)return 0;
+  let d=.435-r;
+  sep.set(dx/r,0,dz/r);
+  for(const [L,R] of channels)for(const [i,j,s] of L)for(const [k,l,t] of R){
+    const u=i===5?a.head:A[i], v=k===5?b.head:B[k];
+    const gap=segseg(u,i===5?u:A[j],v,k===5?v:B[l],ca,cb);
+    if(s+t-gap<=Math.max(d,0)) continue;
+    d=s+t-gap;
+    // A crossed wrist should not pull two bodies closer together.
+    ca.sub(cb).setY(0).normalize();
+    sep.set(dx/r,0,dz/r);
+    if(ca.dot(sep)>.12) sep.lerp(ca,.76).normalize();
+  }
+  return Math.max(d,0);
+}
+function makeRoom(g,side,dt) {
+  const crowd=[], decay=Math.exp(-dt*12);
+  for(const a of g.an.values()){
+    if(!a.p.on || a.p.team!==side)continue;
+    const q=a.card, pile=q?.J?.stack, u=pile?g.m.t-q.t0:0;
+    // A planted reach has priority over a passing body. Once the palms
+    // land the formation is rigid until the last hand is clear.
+    const free=pile?1-ss(.01,.28,u)*(1-ss(pile.lift+.23,pile.lift+.50,u)):1;
+    const offset=a.roomOffset??=V();
+    offset.multiplyScalar(decay*free);
+    const c=a.c;
+    moveRig(c,offset.x,offset.z);
+    crowd.push({c,free,offset,head:c.wp[5].clone()});
+  }
+  const n=crowd.length;
+  for(const e of g.staff.L)if(e.side===side && !e.away && /^(coach|sub|aide)$/.test(e.role))
+    crowd.push({c:e.c,free:0,head:e.c.wp[5].clone()});
+  for(const a of crowd)a.head.y+=.10;
+  function push(a,d){
+    if(!a.free)return;
+    const x=sep.x*d,z=sep.z*d;
+    moveRig(a.c,x,z);
+    a.offset.x+=x; a.offset.z+=z;
+    a.head.x+=x; a.head.z+=z;
+  }
+  for(let pass=0;pass<5;pass++){
+    let moved=false;
+    for(let i=0;i<n;i++)for(let j=i+1;j<crowd.length;j++){
+      const a=crowd[i],b=crowd[j],sum=a.free+b.free;
+      if(!sum)continue;
+      const d=separate(a,b);
+      if(d<.001)continue;
+      const step=Math.min(.08,d)/Math.max(1,sum);
+      push(a,step*a.free);
+      push(b,-step*b.free);
+      moved=true;
+    }
+    if(!moved)break;
+  }
+  for(let i=0;i<n;i++){
+    const a=crowd[i];
+    if(a.offset.lengthSq()>1e-9)a.c.upload();
+    else a.offset.set(0,0,0);
+  }
+}
+
+export function finishTeams(g,dt) {
+  let groups;
+  for(const a of g.an.values()){
+    const q=a.card;
+    if(!q?.J?.stack || !q.x || !a.p.on || a.p.act.k!=="joy" || g.m.t>q.t0+q.J.T)continue;
+    groups??=new Map();
+    if(!groups.has(q.x)) groups.set(q.x,[]);
+    groups.get(q.x).push(a);
+  }
+  if(g.hd?.on)g.roomUntil=g.m.t+.50;
+  const bench=g.hd?.on || g.m.t<g.roomUntil;
+  if(groups) for(const [x,group] of groups) {
+    if(group.length===6)finishStack(g,x,group.sort((a,b)=>a.card.J.stack.layer-b.card.J.stack.layer));
+    const side=group[0].p.team;
+    if(!bench || side)makeRoom(g,side,dt);
+  }
+  if(bench)makeRoom(g,0,dt);
+}
+
 const ring = (R, a0 = 180, n = 6) => Array.from({ length: n }, (_, i) => { const a = (a0 + i * 360 / n) * D2R; return [Math.sin(a) * R, Math.cos(a) * R, 'in']; });
 const glad = (i, L = ['cheer', 'laugh', 'haha', 'open', 'star', 'grin']) => L[i % L.length], faces = (i, ...t) => t.map(([u, ...m]) => [u, m[i % m.length]]);
 const flip = L => L.map(([x, z, f]) => [-x, z, typeof f === 'number' ? -f : f]);
@@ -208,14 +382,11 @@ export const SCENES = {
     J: (i, x) => { const place = (n, a) => { const w = x.c[n].wp[0], c0 = x.c[0].wp[0]; return V(w.x + (x.C.x - w.x) * .50, a, w.z); }, hy = 1.52 * x.s; if (!i) return { k: [[0, .2, { a: A.yes, b: A.yes, pitch: 8 }], [.3, .2, { a: A.pump, b: A.pump, pitch: 4 }], [2.35, .16, { a: A.vee, b: A.vee, pitch: -7, nod: -8 }]], h: [[2.45, .26]], e: [[0, 'open'], [.5, 'haha'], [1.4, 'laugh'], [2.3, 'cheer'], [3.0, 'star']], f: (u, P, an) => { for (const n of [1, 2, 3, 4, 5]) { const w = ss(LANE[n] - .24, LANE[n] - .04, u) * (1 - ss(LANE[n] + .01, LANE[n] + .13, u)); if (w <= 0) continue; const sd = near(an, x.c[n]), at = place(n, hy), d = flat(an.c.wp[0], x.c[n].wp[0]).multiplyScalar(.75).add(V(0, 0, .65 * x.sg)).normalize(); put(P, sd, A.pump, spot(V().copy(at).addScaledVector(d, -.045).add(V(0, -.10, 0)), V(0, 1, 0).addScaledVector(d, .22), V().copy(d), out(an, sd, -.7), .06), w); } } };
       return { e: faces(i, [0, 'smile', 'open'], [LANE[i] - .1, 'yah', 'haha', 'cheer'], [2.4, 'cheer', 'laugh', 'star']), h: [[2.5 + i * .04, .14]], f: (u, P, an) => { const sd = near(an, { wp: [x.C] }), at = place(i, hy), d = flat(an.c.wp[0], x.C).multiplyScalar(.75).add(V(0, 0, -.65 * x.sg)).normalize(), S = spot(V().copy(at).addScaledVector(d, -.045).add(V(0, -.10, 0)), V(0, 1, 0).addScaledVector(d, .22), V().copy(d), out(an, sd, -.7), .06); P[sd > 0 ? 'armL' : 'armR'] = u < 2.3 ? [A.pump, S, ss(.0, .3, u)] : [S, A.up, ss(2.3, 2.5, u)]; put(P, -sd, A.hip, A.pump, ss(2.2, 2.4, u)); P.pitch = 5 * (1 - ss(2.2, 2.4, u)); } }; } },
   // everybody's hand on one pile, seen from right above; on three they all look up
-  stackTop: { T: 3.7, lead: 1.4, tight: .5, pos: ring(.70), K: { cut: 1, a: [-14, 16], r: [1.0, 1.5], y: [4.7, 3.7], l: [1.05, 1.30], f: [3.0, 3.0], k: 4 },
-    J: (i, x) => ({ k: [[.12, .32, { pitch: 14, hinge: 24, nod: 4 }], [1.58, .14, { pitch: -4, hinge: 0, nod: -34 }]], h: [[1.66, .16]], e: faces(i, [0, 'burn', 'bold', 'grin'], [.9, 'grit', 'kiai'], [1.6, 'roar', 'yah', 'cheer'], [2.5, 'laugh', 'haha', 'star']), f: (u, P, an) => { const own = an.left ? 1 : -1, c0 = x.C, me = an.c.wp[0], d = flat(me, c0), n = [5, 0, 2, 4, 1, 3][i], y = 1.03 * x.s + n * .030 + .10 * (1 - ss(0, .45 + n * .07, u)) - .10 * (bump(u, .78, 1.12) + bump(u, 1.16, 1.50)), at = V(c0.x, y, c0.z).addScaledVector(d, -.15); put(P, own, A.pump, spot(at, V().copy(d), V(0, -1, 0), out(an, own, -.8), .04), ss(.12, .48, u)); if (u > 1.55) P[own > 0 ? 'armL' : 'armR'] = [spot(at, V().copy(d), V(0, -1, 0), out(an, own, -.8), .04), A.open, ss(1.56, 1.78, u)]; put(P, -own, A.hip, u > 1.6 && i % 2 ? A.up : A.hip, ss(1.6, 1.8, u)); } }) },
+  stackTop: { T: 3.7, lead: 1.4, tight: .5, pos: ring(.662), K: { cut: 1, a: [-14, 16], r: [1.0, 1.5], y: [4.7, 3.7], l: [1.05, 1.30], f: [3.0, 3.0], k: 4 },
+    J: (i,x) => stackCard(i,x,false) },
   // the same pile, but the lens lies in the middle of the ring and looks up at six faces
-  stackLow: { T: 3.6, lead: 1.25, tight: .5, keep: 1, pos: ring(.74).map(([x,z,f]) => [x * .77, z, f]), K: { cut: 1, up: 1, a: [-2, 3], r: [.06, .06], y: [.23, .30], l: [1.34, 1.34], k: 5 },
-    J: (i, x) => ({ k: [[0, .3, { pitch: 19, hinge: 24, nod: 33 + i % 3, lift: .066 }]], e: faces(i, [0, 'burn', 'bold', 'grin'], [.95, 'kiai', 'roar', 'yah'], [1.9, 'laugh', 'star', 'haha'], [2.8, 'wink', 'grin', 'laugh']), f: (u, P, an) => { const own = an.left ? 1 : -1, me = an.c.wp[0], d = flat(me, x.C), n = [5, 0, 2, 4, 1, 3][i], y = 1.08 * x.s + n * .030 - .05 * (bump(u, .55, .86) + bump(u, .90, 1.22)), at = V(x.C.x, y, x.C.z).addScaledVector(d, -.15), S = spot(at, V().copy(d), V(0, -1, 0), out(an, own, -.8), .04); P[own > 0 ? 'armL' : 'armR'] = u < 1.28 ? [A.knee, S, ss(0, .25, u)] : [S, A.knee, ss(1.28, 1.55, u)]; put(P, -own, A.knee, A.knee, 1); const cheer = ss(1.22, 1.72, u);
-      P.nod = (P.nod || 0) + cheer * (3 * S1(u, 1.25, i * .3) - 3);
-      P.turn = cheer * (i % 2 ? -7 : 7) * S1(u, .36, i * .12);
-      P.tilt = 4 * S1(u, .5, i * .17); } }) },
+  stackLow: { T: 3.6, lead: 1.25, tight: .5, keep: 1, pos: ring(.611), K: { cut: 1, up: 1, a: [-2, 3], r: [.06, .06], y: [.23, .30], l: [1.34, 1.34], k: 5 },
+    J: (i,x) => stackCard(i,x,true) },
   // side by side, and the camera walks along the faces; each of them has her own answer when it is her turn
   row: { T: 4.4, lead: 1.1, tight: .6, pos: [[-1.70, 0, 4], [-1.02, 0, 4], [-.34, 0, 4], [.34, 0, 4], [1.02, 0, 4], [1.70, 0, 4]], K: { cut: 1, a: [26, 12], r: [1.75, 1.75], y: [1.48, 1.48], l: [1.50, 1.51], f: [1.10, 1.02], sx: [1.70, -1.70], t: [.04, .72], e: 'lin', k: 8 },
     J: (i, x) => { const n = Math.round((1.70 - x.at[i][0] * x.m) / .68), t = .06 + n * .60, Q = SIGN[x.L[i].key]; return { k: [[0, .2, { a: A.hang, b: A.hang }], [t, .20, { tilt: i % 2 ? 5 : -5, ...Q.o, w: 0, turn: 0 }], [t + .9, .3, { pitch: 0 }]], h: i ? [] : [[t + .05, .14]], e: [[0, 'smile'], [t, Q.e], [t + 1.1, glad(i)]] }; } }, // her sign, and nobody else's
