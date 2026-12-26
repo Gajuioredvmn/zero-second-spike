@@ -335,6 +335,7 @@ class Game {
     // one rule: the ring has the colour of the button
     const sv = bt?.kind === 'hit' && m.hit?.opt === 'SV', mine = m.state === 'serveWait' && m.serving === 0, mix = us && bt.kind === 'set' && m.setPlan && this.way() && m.canMix(m.setPlan, this.way()); if (us) this.setAct(col === 'y' ? '魂' : sv ? '發' : { recv: '接', set: '托', jump: '跳', hit: '扣', block: '攔' }[bt.kind], sv ? (m.hit.float ? '飄' : '') : bt.kind === 'set' ? (mix ? '合' : bt.alt ? '襲' : bt.dump ? '騙' : '') : { recv: '撲', hit: '吊', block: '退' }[bt.kind] || '', bt.kind === 'set' ? (mix ? 'rb' : bt.alt ? 'ry' : col) : bt.both ? 'y*' : col); else if (mine) this.setAct('發', '飄', '*'); else if (m.state === 'point') this.setAct('快轉', '', ''); else this.setAct('', '', '');
     if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。搖桿往球的方向推，手會伸得更長。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。咚、咚，第三拍按下去，球就會乖乖飛到舉球員頭上。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '搖桿往左、往右給兩邊，往下給後排。<br>什麼都不推，直接按，就是<b>快攻</b>：連按兩下，啪啪！'); if (bt.kind === 'jump') this.tut('jump2', '起跳，然後扣下去！', '先按一次起跳，再按一次扣球。扣的時候可以用搖桿選落點。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>賭一把。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
+    if (this === G_) charge.show(us && !this.repB ? activeMatch() : null);
     // the ring sits on the spot where the ball will be met; it closes at an even speed, whatever time does
     if (us && col !== this.colL) { this.colL = col; R.material.uniforms.uC.value.set({ r: '#ff4a2b', b: '#1f6dff', y: '#ffb800' }[col]); $('cue').className = col; if (bt.kind === 'hit' && col !== 'y' && m.hit?.wall && bt.sw && m.t >= bt.sw.t) snd.tap(); if (bt.kind === 'block' && bt.sw && m.t >= bt.sw.t) { snd.tap(); navigator.vibrate?.(18); if (bt.sw.p) fx_mark(this, bt.sw.p); } } if (!us) this.colL = '';
     const wait = us && bt.kind === 'set' && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
@@ -351,7 +352,7 @@ class Game {
     // where the ball will land on our side
     const D = m.dig; const dl = D && D.def === 0 && D.b; this.mLand.visible = this.mLandIn.visible = !!dl && !this.aimed; /* a ball that will hit her has no landing spot */ if (dl) { const q = D.path.at(D.tl); this.mLand.position.set(q.x, .021, q.z); this.mLandIn.position.copy(this.mLand.position); this.mLand.scale.setScalar(1 + (m.rt * 2.2 % 1) * .6); const c = D.out ? 0xffd36b : 0xff3b1f; this.mLand.material.color.set(c); this.mLandIn.material.color.set(c); if (D.out && !this.outSaid) { this.say('這球會出界，別碰！', 1.0); this.outSaid = true; } } else this.outSaid = false;
     // aim marker and dotted path while attacking or serving
-    const pv = bt && (bt.kind === 'hit' || (bt.kind === 'jump')) ? m.preview() : null; this.mAim.visible = !!pv; this.path.visible = !!pv && bt.kind === 'hit' && m.hit?.opt !== 'SV'; if (pv) { const k = 1 - Math.exp(-dt * 24); this.ax = lerp(this.ax ?? pv.x, pv.x, k); this.az = lerp(this.az ?? pv.z, pv.z, k); this.mAim.position.set(this.ax, .022, this.az); const bad = pv.block > .8, mid = pv.block > .3, c = bad ? 0x15101c : mid ? 0xffd36b : 0xffffff; this.aimO.material.color.set(c); this.aimI.material.color.set(c); this.mAim.rotation.y = m.rt * 1.6; this.mAim.scale.setScalar(1.05 + Math.sin(m.rt * 10) * .06); if (this.path.visible) this.dash(m.hit.pc, this.ax, this.az, c); } else this.ax = this.az = undefined;
+    const pv = bt && (bt.kind === 'hit' || (bt.kind === 'jump')) ? m.preview() : null; this.mAim.visible = !!pv; this.path.visible = !!pv && bt.kind === 'hit' && m.hit?.opt !== 'SV'; if (pv) { const k = charge.hold?.locked ? 1 : 1 - Math.exp(-dt * 24); this.ax = lerp(this.ax ?? pv.x, pv.x, k); this.az = lerp(this.az ?? pv.z, pv.z, k); this.mAim.position.set(this.ax, .022, this.az); const bad = pv.block > .8, mid = pv.block > .3, c = bad ? 0x15101c : mid ? 0xffd36b : 0xffffff; this.aimO.material.color.set(c); this.aimI.material.color.set(c); this.mAim.rotation.y = m.rt * 1.6; this.mAim.scale.setScalar(1.05 + Math.sin(m.rt * 10) * .06); if (this.path.visible) this.dash(m.hit.pc, this.ax, this.az, c); } else this.ax = this.az = undefined;
     this.tags(us && bt.kind === 'set' && !wait ? m.setPlan : null); if (this.foe) this.foeAt(dt);
     { const n = m.dead && !this.repB && m.wantT === undefined ? m.tmo[0] : 0; if (n !== this.toN) { this.toN = n; const b = $('toB'); b.classList.toggle('off', !n); b.dataset.n = m.tmo[0]; } if (n && m.streak[1] >= 3 && m.state !== 'point') this.tut('tmo', '對手連得三分！', '按右上角的<b>喊暫停</b>，把大家叫到場邊。<br>教練會說對手在等什麼，她們記住的習慣會忘掉一半，也可以<b>換人上場</b>。<br>每場可以喊兩次。'); }
   }
@@ -386,14 +387,22 @@ const pad = $('pad'), knob = $('knob'), stickE = $('stick');
 const m_soft = bt => bt.kind === 'set' || bt.kind === 'jump' ? .60 : .85;
 const subFrame = () => G_?.tF ? clamp((performance.now() - G_.tF) / 1000, 0, .034) : 0;
 const activeMatch = () => G_ && !G_.demo && !G_.stop && !paused && screen === 'play' ? G_.m : null;
-const gauge = document.createElement('div');
-gauge.className = 'chargeArc';
-const charge = new Charge(press, (h, k) => {
-  if (!h) return gauge.remove();
-  if (gauge.parentNode !== $(h.b)) $(h.b).append(gauge);
-  gauge.dataset.cue = h.receive ? '穩住' : h.m.hit?.opt === 'SV' ? '放開發球' : '放開扣球';
-  gauge.style.setProperty('--ink', h.receive ? '#66fff3' : '#ffda44');
-  gauge.style.setProperty('--fill', Math.round(360*k)+'deg');
+const gauge = $('chargeBadge'), cueText = gauge.querySelector('b');
+gauge.remove();
+gauge.hidden = false;
+const charge = new Charge(press, (b, kind, k) => {
+  if (!b) {
+    if (gauge.parentNode) gauge.remove();
+    return;
+  }
+  const brace = kind === 'brace', locked = !brace && k === 1;
+  const state = locked ? 'locked' : kind;
+  const cue = brace ? (k ? '繼續按住' : '長按穩接') : (k ? '對圈放開' : '長按加速');
+  if (gauge.parentNode !== $(b)) $(b).append(gauge);
+  if (gauge.dataset.state !== state) gauge.dataset.state = state;
+  if (cueText.textContent !== cue) cueText.textContent = cue;
+  gauge.classList.toggle('held', k > 0);
+  if (k) gauge.style.setProperty('--fill', Math.floor(360*k)+'deg');
 });
 function beginPress(id, b) {
   const m = activeMatch();
