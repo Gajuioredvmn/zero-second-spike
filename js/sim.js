@@ -138,6 +138,8 @@ export class Match {
     // Holding through a heavy receive is reliable. A timed tap can still
     // earn a perfect and build the chain. Wrong colours keep their penalty.
     if (brace && g === 'p') g = 'g';
+    // A mistimed release loses the speed bonus but still commits to its lane.
+    if (bt.kind === 'hit' && this.hit && charge === 1) this.hit.aimLocked = true;
     if (charge > 0 && !off && (g === 'g' || g === 'p')) {
       if (brace) this.dig.brace = clamp(charge, 0, 1);
       if (bt.kind === 'hit' && this.hit && (b === 'hit' || this.hit.float))
@@ -253,7 +255,8 @@ export class Match {
 
   // where a finishing move goes; the stick still says to which side
   artTarget(art, i, h, tgt, pos) {
-    const s = i ? -1 : 1, sx = Math.abs(h.aim?.x || 0) > .3 ? Math.sign(h.aim.x) : 0, D = this.court(1 - i).filter(p => !p.air && p.act.k !== 'blk'), free = L => L.map(([x, d]) => ({ x, z: -s * d })).sort((a, b) => Math.min(...D.map(p => hyp(p.x - b.x, p.z - b.z))) - Math.min(...D.map(p => hyp(p.x - a.x, p.z - a.z))))[0];
+    // Special shots can reshape the flight, but cannot search for a new gap once locked.
+    const s = i ? -1 : 1, sx = Math.abs(h.aim?.x || 0) > .3 ? Math.sign(h.aim.x) : 0, D = this.court(1 - i).filter(p => !p.air && p.act.k !== 'blk'), free = L => h.aimLocked ? tgt : L.map(([x, d]) => ({ x, z: -s * d })).sort((a, b) => Math.min(...D.map(p => hyp(p.x - b.x, p.z - b.z))) - Math.min(...D.map(p => hyp(p.x - a.x, p.z - a.z))))[0];
     if (art === 'moon') { const c = sx || Math.sign(free([[-3.95, 2.6], [3.95, 2.6]]).x); return { x: c * 3.95, z: -s * (2.35 + this.rng.next() * .5) }; }
     if (art === 'curve') return sx ? { x: sx * 4.0, z: tgt.z } : free([[-4, 7.6], [4, 7.6], [-4, 5.4], [4, 5.4]]); if (art === 'verdict' || art === 'line' || art === 'trick') return i === this.human && sx ? { x: sx * 3.9, z: -s * 8.0 } : free(art === 'line' ? [[Math.sign(pos.x || 1) * 4.0, 8.2], [Math.sign(pos.x || 1) * 4.0, 6.4]] : [[-3.9, 8.2], [3.9, 8.2], [0, 8.3], [-3.9, 3.4], [3.9, 3.4]]);
     if (art === 'drift') return sx ? { x: sx * 3.6, z: -s * 7.4 } : free([[-3.6, 7.6], [3.6, 7.6], [0, 8.0], [-3.4, 4.8], [3.4, 4.8]]);
@@ -267,9 +270,15 @@ export class Match {
     return q;
   }
 
+  neutralAim(h) {
+    return { x: h.opt === 'SV' ? 0 : -Math.sign(h.pc.x || 1) * 1.5, z: h.p.s * -6.8 };
+  }
   aimTarget(i, h, st) { // stick -> landing spot on the far court (up = deep, down = steep)
     const s = i ? -1 : 1, m = hyp(st.x, st.y), p = h.p;
     if (h.tip) return m < .25 ? this.openSpot(i, true) : { x: clamp(st.x, -1, 1) * 3.9, z: -s * (2.9 + clamp(st.y, -1, 1) * 1.3) };
+    // Locking at centre commits to the default marker too. Only an
+    // unlocked shot can automatically pick another lane at contact.
+    if (m < .25 && h.aimLocked) return this.neutralAim(h);
     if (m < .25) return h.opt === 'SV' ? { x: this.rng.range(-2.6, 2.6), z: -s * 7.2 } : this.openSpot(i, false, h);
     return { x: clamp(st.x * 1.12, -1, 1) * 4.2, z: -s * clamp(6.0 + st.y * 3.0, h.opt === 'SV' ? 4 : 2.9, 8.72) };
   }
@@ -286,7 +295,7 @@ export class Match {
     return m;
   }
   preview() { // for the aiming marker on screen
-    const h = this.hit; if (!h || !this.isHuman(h.p.team)) return null; const st = this.stick, m = hyp(st.x, st.y); if (m < .25) return { x: h.opt === 'SV' ? 0 : -Math.sign(h.pc.x || 1) * 1.5, z: h.p.s * -6.8, free: true, m }; const w = this.aimTarget(h.p.team, h, st);
+    const h = this.hit; if (!h || !this.isHuman(h.p.team)) return null; const st = this.stick, m = hyp(st.x, st.y); if (m < .25) return { ...this.neutralAim(h), free: true, m }; const w = this.aimTarget(h.p.team, h, st);
     return { ...w, m, block: h.opt === 'SV' ? 0 : this.blockedAt(1 - h.p.team, h, w) };
   }
   aiPickCourse(h, early, again) { // the rival spiker looks at the block, the floor and at who is standing there; most of the time it is the lane she had in mind from the start

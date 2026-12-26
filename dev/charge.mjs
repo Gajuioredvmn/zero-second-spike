@@ -6,8 +6,13 @@ import { Match } from '../js/sim.js';
 function game() {
   const m=new Match({seed:81});
   const log=[];
-  const c=new Charge((...args)=>{log.push(args);m.press(...args);},()=>{});
-  return {m,c,log};
+  const cues=[];
+  const c=new Charge((...args)=>{
+    log.push(args);
+    if(args[3]) Object.assign(m.stick,args[3]);
+    m.press(...args);
+  },(...args)=>cues.push(args));
+  return {m,c,log,cues};
 }
 function setup(kind='hit',left=.5) {
   const g=game(), {m}=g;
@@ -76,6 +81,90 @@ for(const mode of ['tip','wrong','early','weak','cover','out']){
   assert(!m.dig.brace && !m.hit.charge);
   assert.equal(log.length,1);
 }
+// The hint belongs to the live beat and follows late red/blue switches.
+for(const [kind,col,button,mode] of [
+  ['hit','r','hit','power'],['hit','y','hit','power'],['hit','b',null],
+  ['recv','r','hit','brace'],['recv','b','tip','brace'],['set','r',null]
+]){
+  const {m,c,cues}=setup(kind);
+  m.beat.col=col;
+  c.show(m);
+  assert.deepEqual(cues.at(-1),[button,mode,0]);
+  if(kind==='hit' && col==='b'){
+    m.hit.float=true;
+    c.show(m);
+    assert.deepEqual(cues.at(-1),['tip','power',0]);
+  }
+  m.rt=.36;
+  c.show(m);
+  assert.equal(cues.at(-1)[0],null);
+}
+{
+  const {m,c,cues}=setup();
+  c.down(m,1,'hit',0,m.stick);
+  m.beat.sw={col:'b',t:m.t};
+  c.show(m);
+  assert.equal(cues.at(-1)[0],null);
+  c.show(null);
+  assert(!c.hold);
+  assert(!('load' in m.beat));
+}
+for(const opt of ['SV','L']){
+  const {m,c,cues,log}=setup('hit',.8);
+  m.hit={opt,pc:{x:1,z:.6},p:m.players[0]};
+  m.stick.x=.4;
+  c.down(m,1,'hit',0,m.stick);
+  m.rt=.33;
+  c.tick(m,.01);
+  assert(!c.hold.locked && m.preview().x>0);
+  Object.assign(m.stick,{x:-.6,y:.5});
+  m.rt=.51;
+  c.tick(m,.01);
+  m.rt=.52;
+  c.show(m);
+  assert.deepEqual(cues.at(-1),['hit','power',1]);
+  const point=m.preview();
+  assert(point.x<0);
+  Object.assign(m.stick,{x:1,y:-1});
+  c.tick(m,.01);
+  assert.deepEqual(m.preview(),point);
+  m.rt=.8;
+  c.up(m,1,0);
+  assert.deepEqual(log[0][3],{x:-.6,y:.5});
+  assert(!c.hold);
+  assert.equal(cues.at(-1)[0],null);
+
+  // Centred sticks only lose automatic placement on a fully loaded hit.
+  Object.assign(m.stick,{x:.01,y:.02});
+  const {x,z}=m.preview();
+  assert.deepEqual(m.aimTarget(0,m.hit,m.stick),{x,z});
+  if(opt==='L'){
+    for(const art of ['moon','curve','line','trick','verdict','drift','high']){
+      const chosen=m.artTarget(art,0,m.hit,{x,z},m.hit.pc);
+      assert.equal(Math.sign(chosen.x),Math.sign(x));
+    }
+  }
+  const open={...m.hit,aimLocked:false,charge:.99};
+  m.openSpot=()=>({x:2,z:-4});
+  assert.notDeepEqual(m.aimTarget(0,open,m.stick),{x,z});
+}
+for(const [time,sub,full] of [[.50,.01,false],[.51,.02,true]]){
+  const {m,c,log}=setup('hit',.64);
+  c.down(m,1,'hit',0,m.stick);
+  m.rt=time;
+  m.stick.x=-1;
+  c.up(m,1,sub);
+  assert.equal(log[0][2]===1,full);
+  assert.equal(log[0][3]?.x,full?-1:undefined);
+}
+{
+  const {m}=setup('hit',.5);
+  m.hit={opt:'SV',p:m.players[0]};
+  m.rt=.7;
+  m.press('hit',0,1);
+  assert(!m.hit.charge);
+  assert.deepEqual(m.aimTarget(0,m.hit,m.stick),{x:0,z:-6.8});
+}
 function receive(reach,brace) {
   const {m}=game(), p=m.players[0];
   let chance,q;
@@ -99,6 +188,11 @@ function trial(kind,hold) {
     const bt=m.beat;
     if(bt&&!bt.done){
       const left=m.realLeft(bt), code=m.colour(bt)==='b'?'tip':'hit';
+      if(bt.kind==='hit'){
+        // Try changing course on every frame after the lock.
+        m.stick.x=c.hold?.locked ? .55 : -.55;
+        m.stick.y=.05;
+      }
       if(c.hold && left<=dt) c.up(m,1,0);
       else if(!c.hold && hold && bt.kind==='hit' && (code==='hit'||m.hit.float) && left>.25) c.down(m,1,code,0,m.stick);
       else if(!c.hold && left<=dt) m.press(code);
