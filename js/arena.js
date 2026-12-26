@@ -68,7 +68,8 @@ class GrandstandLens {
           }
           // Keep the crowd in the shade behind the bright court.
           float edge=smoothstep(.13,.56,dot(uv0-.5,uv0-.5));
-          c*=mix(vec3(1.),vec3(.79,.85,.94),farSeat*.78+edge*.36);
+          float lit=smoothstep(.76,.97,min(c.r,min(c.g,c.b)));
+          c*=mix(vec3(1.),vec3(.71,.80,.92),(farSeat*.82+edge*.43)*(1.-lit));
           gl_FragColor=vec4(c,1.);
         }`
     }));
@@ -172,10 +173,10 @@ export class Arena {
           // Reflect the four actual rows of fixtures through a broad varnish
           // lobe. Footprint filtering keeps the distant rows from flashing.
           vec3 R=reflect(-V,vec3(0.,1.,0.));
-          vec2 Q=p+R.xz*(9.82/max(R.y,.04));
+          vec2 Q=p+R.xz*(13.535/max(R.y,.04));
           vec2 d=abs(mod(Q+vec2(0.,2.5),vec2(7.,5.))-vec2(3.5,2.5));
           vec2 blur=clamp(fwidth(Q),vec2(.01),vec2(1.5));
-          vec2 band=1.-smoothstep(vec2(.47,.09),vec2(1.12,.49)+blur,d);
+          vec2 band=1.-smoothstep(vec2(.75,.16),vec2(1.48,.67)+blur,d);
           float lamp=band.x*band.y*(1.-smoothstep(11.35,12.4,abs(Q.x)))*(1.-smoothstep(15.3,16.2,abs(Q.y)));
           float fr=pow(max(0.,1.-V.y),3.);
           vec2 windowPoint=p+R.xz*(6.85/max(R.y,.04));
@@ -223,12 +224,37 @@ export class Arena {
           strip=mix(strip,uGlow,glow*cell);
           col=mix(col,strip,max(cov(y-4.83,.22),cov(y-9.14,.26)));
           col=mix(col,uGlow,.76*cov(y-9.43,.05));
+          // Recess the upper concourse in shade. Backlight the steel
+          // through a continuous band of clerestory windows.
+          vec3 attic=mix(vec3(.096,.17,.28),vec3(.29,.40,.54),smoothstep(11.,16.,y));
+          float high=smoothstep(13.2,13.32,y)*(1.-smoothstep(17.6,17.72,y));
+          high*=1.-max(cov(abs(px)-1.5,.10),cov(y-15.28,.11));
+          attic=mix(attic,mix(uSky,uRoof,.63),high);
+          col=mix(col,attic,smoothstep(9.46,9.86,y));
           col=focus(col,uDim);
           gl_FragColor=vec4(mix(col,vec3(1.),uInk),1.);
         }
 ` });
-    const wall = (len, x, z, ry) => { const g = new THREE.PlaneGeometry(len, 11.4); g.translate(0, 5.7, 0); g.setAttribute('aL', new THREE.Float32BufferAttribute(new Float32Array(4).fill(len), 1)); const m = new THREE.Mesh(g, mat); m.position.set(x, 0, z); m.rotation.y = ry; this.g.add(m); }; wall(48, FAR + 2.2, 0, -Math.PI / 2); wall(48, -FAR - 2.2, 0, Math.PI / 2); wall(40, 0, FARZ + .1, Math.PI); wall(40, 0, -FARZ - .1, 0);
-    const c = new THREE.Mesh(new THREE.PlaneGeometry(40, 52), propMat({ color: ceiling, flat: 1, side: THREE.DoubleSide })); c.rotation.x = Math.PI / 2; c.position.y = 11.3; this.g.add(c);
+    const wall = (len, x, z, ry) => { const g = new THREE.PlaneGeometry(len, 18.6); g.translate(0, 9.3, 0); g.setAttribute('aL', new THREE.Float32BufferAttribute(new Float32Array(4).fill(len), 1)); const m = new THREE.Mesh(g, mat); m.position.set(x, 0, z); m.rotation.y = ry; this.g.add(m); }; wall(48, FAR + 2.2, 0, -Math.PI / 2); wall(48, -FAR - 2.2, 0, Math.PI / 2); wall(40, 0, FARZ + .1, Math.PI); wall(40, 0, -FARZ - .1, 0);
+    const lid=new THREE.ShaderMaterial({
+      uniforms:{...shared,uSky:{value:col(sky)},uRoof:{value:col(ceiling)}},
+      vertexShader:`varying vec3 vW;
+        void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader:`varying vec3 vW; uniform vec3 uSky,uRoof; uniform float uInk,uDim; ${GL}
+        void main(){
+          vec2 bay=abs(mod(vW.xz+vec2(3.5,2.5),vec2(7.,5.))-vec2(3.5,2.5));
+          float rib=cov(mod(vW.x+.35,.7)-.35,.038);
+          float shade=smoothstep(.1,1.2,min(bay.x,bay.y));
+          vec3 panel=mix(vec3(.21,.31,.44),vec3(.42,.56,.68),shade)-rib*.085;
+          float glass=1.-smoothstep(.96,1.04,abs(bay.x-2.34));
+          glass*=smoothstep(.25,.38,bay.y)*(1.-.47*cov(mod(vW.z+.625,1.25)-.625,.048));
+          vec3 c=mix(panel,mix(uSky,uRoof,.87),glass);
+          gl_FragColor=vec4(mix(focus(air(c,vW),uDim),vec3(1.),uInk),1.);
+        }`});
+    const c=new THREE.Mesh(new THREE.PlaneGeometry(40,48),lid);
+    c.rotation.x=Math.PI/2;
+    c.position.y=18.45;
+    this.g.add(c);
   }
   // The supports and trim share the existing roof batch. Only the
   // profile at each end changes, leaving the camera's flight path free.
@@ -347,21 +373,26 @@ export class Arena {
   }
   balcony(b) {
     const {frame,paint,trim,light}=this.venue;
-    const base=deckHeight(0);
-    for(const {side,edge,along,width,rows,sidewall} of DECKS){
+    for(const {side,edge,along,width,rows,sidewall,first=0} of DECKS){
+      const base=deckHeight(first);
       const box=(a,y,d,w,h,t,c)=>{
         const z=side*(edge+d),x=along+a;
         if(sidewall)b.box(z,y,x,t,h,w,c);
         else b.box(x,y,z,w,h,t,c);
       };
       for(let i=0;i<rows;i++){
-        const y=deckHeight(i);
+        const y=deckHeight(first+i);
         box(0,y-.29,(i+.5)*DX,width,.58,DX,'#a7bfd2');
         box(0,y-.08,i*DX,width,.12,.08,frame);
       }
       for(let i=0;i<Math.ceil(width/2);i++){
         box(i*2-width*.5+.35,base+.37,-.05,.046,.88,.045,frame);
         box(i*2-width*.5+.35,base-.53,rows*DX*.5,.11,.24,rows*DX,'#52657d');
+      }
+      if(first){
+        for(let a=2-width/2;a<width/2;a+=4)
+          box(a,base-.56,(rows*DX+.35)*.5,.28,.34,rows*DX+.35,'#263b54');
+        box(0,base-.24,rows*DX+.56,width,.67,1.12,'#243a53');
       }
       box(0,base+.81,-.05,width,.057,.082,frame);
       box(0,base+.43,-.05,width,.033,.036,frame);
@@ -372,6 +403,116 @@ export class Arena {
       for(let i=-width*.5+1.12;i<width*.5;i+=2.30)
         box(i,base-.64,-.14,1.10,.047,.10,'#ffffed');
     }
+  }
+  // A deep Warren girder spans each bay. The catwalks and floodlights
+  // hang below its bottom chord, clear of the last row in the upper bowl.
+  roof(b){
+    const {light,trim}=this.venue, dark='#162941', steel='#344e69', edge='#627f96';
+    const unit=new THREE.BoxGeometry(), L=new Builder(), lights=[];
+    const lamp=col(light).lerp(col('#fffefa'),.74);
+    const a=new THREE.Vector3(), v=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
+    const m=new THREE.Matrix4(), q=new THREE.Quaternion();
+    const beam=(x,y,z,X,Y,Z,w,d,c)=>{
+      a.set(x,y,z); v.set(X,Y,Z).sub(a);
+      const len=v.length();
+      a.addScaledVector(v,.5);
+      q.setFromUnitVectors(up,v.normalize());
+      m.compose(a,q,v.set(w,len,d));
+      b.add(unit,m,c);
+    };
+    for(let z=-20;z<=20;z+=5){
+      b.box(0,17.88,z,39,.32,.45,steel);
+      b.box(0,15.26,z,39,.32,.46,dark);
+      b.box(0,15.46,z,39,.095,.6,edge);
+      for(let x=-18;x<18;x+=4){
+        beam(x,15.42,z,x+2,17.83,z,.21,.26,steel);
+        beam(x+2,17.83,z,x+4,15.42,z,.21,.26,steel);
+        b.box(x,15.53,z,.65,.45,.31,dark);
+      }
+      for(const s of [-1,1]){
+        b.box(s*19.06,13.71,z,.50,7.85,.68,dark);
+        beam(s*19.1,12.8,z,s*15.6,15.3,z,.4,.43,steel);
+      }
+      if(Math.abs(z)>15)continue;
+      for(const x of [-10.5,-3.5,3.5,10.5]){
+        lights.push(x,13.49,z,0);
+        b.box(x,13.86,z,2.54,.39,1.03,dark);
+        b.box(x,13.65,z,2.42,.08,.95,edge);
+        for(const s of [-1,1]){
+          b.box(x+s*.92,14.54,z,.086,1.26,.086,steel);
+          for(let j=-1;j<=1;j++)L.box(x+j*.77,13.58,z+s*.229,.69,.09,.40,lamp);
+        }
+      }
+    }
+    for(let i=-2;i<=2;i++){
+      const x=i*7;
+      b.box(x,17.56,0,.34,.32,46,edge);
+      if(!i)continue;
+      b.box(x,14.71,0,.39,.36,46,dark);
+      b.box(x,14.44,0,.71,.19,46,steel);
+      for(let z=-20;z<20;z+=5){
+        beam(x,14.8,z,x,17.54,z+2.5,.16,.16,steel);
+        beam(x,17.54,z+2.5,x,14.8,z+5,.16,.16,steel);
+      }
+    }
+    // A suspended service ring against the light from the high windows.
+    for(const s of [-1,1]){
+      for(const [y,h,c] of [[14.2,.68,dark],[14.47,.095,trim],[13.95,.07,light]]){
+        b.box(0,y,s*18,28.3,h,.26,c);
+        b.box(s*14,y,0,.26,h,36,c);
+      }
+      for(let x=-14;x<=14;x+=3.5)b.box(x,14.8,s*18,.092,1.14,.092,edge);
+      for(const x of [-14,-7,0,7,14])b.box(x,15.15,s*18,.12,.14,4,steel);
+      for(let i=-5;i<=5;i++){
+        lights.push(i*2.5,13.82,s*17.56,s);
+        b.box(i*2.5,13.86,s*17.87,1.95,.39,.32,dark);
+        for(let j=-1;j<=1;j++)L.box(i*2.5+j*.56,13.82,s*17.68,.49,.235,.10,lamp);
+      }
+    }
+    unit.dispose();
+    this.g.add(L.mesh({emit:1,flat:1}));
+    this.floodlights(lights);
+  }
+  // Small local blooms, in the same depth buffer as the roof. The truss
+  // and the scoreboard eclipse them. No glow pass over players or HUD.
+  floodlights(points){
+    const plane=new THREE.PlaneGeometry(1,1);
+    const g=new THREE.InstancedBufferGeometry();
+    g.index=plane.index;
+    g.setAttribute('position',plane.attributes.position);
+    g.setAttribute('fixture',new THREE.InstancedBufferAttribute(new Float32Array(points),4));
+    g.instanceCount=points.length/4;
+    const mat=new THREE.ShaderMaterial({
+      uniforms:{...shared,uLamp:{value:col(this.venue.light)}},
+      blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,
+      vertexShader:`attribute vec4 fixture;
+        varying vec2 uv0;
+        varying float light;
+        void main(){
+          vec4 eye=viewMatrix*vec4(fixture.xyz,1.);
+          vec3 ray=normalize(cameraPosition-fixture.xyz);
+          float front=fixture.w==0.?-ray.y:-ray.z*fixture.w;
+          light=smoothstep(.05,.74,front);
+          uv0=position.xy*2.;
+          eye.xy+=uv0*vec2(3.45,1.85);
+          eye.z+=.12;
+          gl_Position=projectionMatrix*eye;
+        }`,
+      fragmentShader:`varying vec2 uv0;
+        varying float light;
+        uniform vec3 uLamp;
+        uniform float uDim,uInk;
+        void main(){
+          vec2 d=uv0*uv0;
+          float r=d.x+d.y;
+          float bloom=.24*exp(-4.5*r)+.41*exp(-11.*d.x-93.*d.y);
+          float gain=light*bloom*(1.-uInk)*(1.-uDim);
+          gl_FragColor=vec4(mix(vec3(.86,.96,1.),uLamp,.31),gain);
+        }`
+    });
+    const glow=new THREE.Mesh(g,mat);
+    glow.frustumCulled=false;
+    this.g.add(glow);
   }
   structure() {
     const b0 = () => new Builder(); let b = b0(); const A = this.venue.paint, W = '#ffffff', G = '#e6eef3', H = '#c9d8e2';
@@ -391,24 +532,9 @@ export class Arena {
     }
     this.balcony(b);
     this.gallery(b);
-    // roof trusses and lamps
-    for (let z = -20; z <= 20; z += 5) { b.box(0, 10.6, z, 36, .20, .20, W); b.box(0, 9.95, z, 36, .10, .10, W); for (let x = -16; x <= 16; x += 2) b.box(x, 10.28, z, .06, .62, .06, W); } for (const x of [-10.5, -3.5, 3.5, 10.5]) b.box(x, 10.6, 0, .16, .16, 44, W);
     for (const s of [-1, 1]) for (const q of [-1, 1]) { b.box(s * (FAR - .05), 1.15, q * 21.4, .25, 2.3, 1.7, '#8fb9c9'); b.box(s * (FAR - .2), 2.55, q * 21.4, .10, .30, .8, '#37c98a'); }
-    // Recessed fixture housings, hangers and the underside of the roof.
-    // Batch them with the static stands instead of adding draw calls.
-    for(const z of [-15,-10,-5,0,5,10,15]){
-      for(let i=-8;i<8;i++){
-        const x=i*2;
-        b.rod([x,10.56,z],[x+1,10.0,z],.033,'#abc0d1',5);
-        b.rod([x+1,10.0,z],[x+2,10.56,z],.033,'#abc0d1',5);
-      }
-      for(const x of [-10.5,-3.5,3.5,10.5]){
-        b.box(x,9.952,z,1.63,.116,.61,this.venue.frame);
-        b.box(x,9.893,z,1.58,.03,.57,'#c8dbe9');
-      }
-    }
-    for(let x=-16;x<=16;x+=2)b.box(x,11.24,0,.08,.11,44,'#c9dbe6');
-    this.g.add(b.mesh()); const L = new Builder(); for (const x of [-10.5, -3.5, 3.5, 10.5]) for (let z = -15; z <= 15; z += 5) L.box(x, 9.86, z, 1.5, .08, .5, this.venue.light); this.g.add(L.mesh({ emit: 1, flat: 1 }));
+    this.roof(b);
+    this.g.add(b.mesh());
     // cases behind the light boards, padded on top
     const bb = new Builder(); for (const s of [-1, 1]) { bb.box(s * 10.75, .445, 0, .26, .89, 31.9, '#e9f0f5'); bb.box(0, .445, s * 16.15, 21.5, .89, .26, '#e9f0f5'); bb.box(s * 10.75, .915, 0, .32, .07, 32.0, this.venue.paint); bb.box(0, .915, s * 16.15, 21.6, .07, .32, this.venue.paint); } this.g.add(bb.mesh());
   }
@@ -467,12 +593,12 @@ export class Arena {
               float seam=min(abs(y-.061),abs(y-.964));
               float thread=cov(seam,.0011)*(1.-smoothstep(.003,.008,fwidth(y)));
               float stitch=smoothstep(.1,.31,abs(fract(vW.x*93.)-.5));
-              vec3 c=mix(vec3(.78,.86,.93),vec3(1.,.994,.962),vL)*vL;
-              c-=vec3(.25,.20,.16)*thread*(.45+.55*stitch);
+              vec3 c=mix(vec3(.63,.77,.91),vec3(1.,.994,.962),vL)*vL;
+              c-=vec3(.37,.32,.29)*thread*(.45+.55*stitch);
               float alpha=smoothstep(.10,.40,dist);
               c=mix(c,vec3(1.),uInk);
             #else
-              float alpha=.82*(1.-smoothstep(1.35,3.05,dist))*smoothstep(.075,.42,dist);
+              float alpha=.88*(1.-smoothstep(1.68,3.80,dist))*smoothstep(.075,.42,dist);
               vec3 c=mix(vec3(.035,.08,.13),vec3(.20,.33,.41),vL*vL);
               c=mix(c,vec3(.08),uInk);
             #endif
@@ -484,7 +610,7 @@ export class Arena {
       mesh.renderOrder=tape?8:7;
       if(!tape)mesh.onBeforeRender=(_r,_s,cam)=>{
         const p=cam.position;
-        const far=Math.abs(p.z)>3.55 || Math.abs(p.x)>7.9 || p.y>5.35;
+        const far=Math.abs(p.z)>4.28 || Math.abs(p.x)>8.7 || p.y>6.1;
         geo.setDrawRange(0,far?0:geo.index.count);
       };
       this.netM.add(mesh);
@@ -511,7 +637,7 @@ export class Arena {
           vec2 line=min(clamp((.0026-dist)/px+.5,0.,1.),.0052/px);
           line=mix(line,vec2(.052),smoothstep(.036,.094,px));
           float d=length(cameraPosition-vW);
-          float gridMix=smoothstep(1.35,3.05,d);
+          float gridMix=smoothstep(1.68,3.80,d);
           float knot=(1.-smoothstep(.003,.0065,length(dist)))*(1.-smoothstep(1.4,3.8,d));
           float opacity=(1.-(1.-line.x)*(1.-line.y))*.78*gridMix;
           vec4 o=vec4(.065,.15,.22,max(opacity,.76*knot));
@@ -594,11 +720,15 @@ export class Arena {
     }
   }
   screen() { // four-sided scoreboard hung from the roof truss
-    this.sc = document.createElement('canvas'); this.sc.width = 768; this.sc.height = 384; this.stx = new THREE.CanvasTexture(this.sc); this.stx.colorSpace = THREE.NoColorSpace; const m = propMat({ map: this.stx, emit: 1, flat: 1 }); const y = 8.25; for (const [x, z, r] of [[0, 1.7, 0], [0, -1.7, Math.PI], [2.4, 0, Math.PI / 2], [-2.4, 0, -Math.PI / 2]]) { const w = r % Math.PI ? 3.2 : 4.6, p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.1), m); p.position.set(x, y, z); p.rotation.y = r; this.bowl.add(p); } const b = new Builder(); b.box(0, y, 0, 4.7, 2.3, 3.3, '#243f5c');
+    this.sc = document.createElement('canvas'); this.sc.width = 768; this.sc.height = 384; this.stx = new THREE.CanvasTexture(this.sc); this.stx.colorSpace = THREE.NoColorSpace; const m = propMat({ map: this.stx, emit: 1, flat: 1 }); const y = 9.65; for (const [x, z, r] of [[0, 1.7, 0], [0, -1.7, Math.PI], [2.4, 0, Math.PI / 2], [-2.4, 0, -Math.PI / 2]]) { const w = r % Math.PI ? 3.2 : 4.6, p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.1), m); p.position.set(x, y, z); p.rotation.y = r; this.bowl.add(p); } const b = new Builder(); b.box(0, y, 0, 4.7, 2.3, 3.3, '#243f5c');
     for(const side of [-1,1])b.box(0,y+side*1.11,0,4.84,.065,3.48,this.venue.paint);
-    b.box(0,7.095,0,4.36,.06,2.93,'#3c5770');
-    b.box(0,7.055,0,3.96,.04,2.54,'#18324f');
-    for (const x of [-2, 2]) for (const z of [-1.3, 1.3]) b.cyl(x, y + 1.6, z, .025, 1.0, '#c9d8e2'); this.bowl.add(b.mesh()); this.setScore([0, 0], 0);
+    b.box(0,y-1.155,0,4.36,.06,2.93,'#3c5770');
+    b.box(0,y-1.195,0,3.96,.04,2.54,'#18324f');
+    for(const x of [-2,2])for(const z of [-1.3,1.3]){
+      b.rod([x,y+1.1,z],[x,15.26,0],.05,'#283d56',5);
+      b.box(x,y+1.24,z,.22,.38,.22,'#3e5671');
+    }
+    this.bowl.add(b.mesh()); this.setScore([0, 0], 0);
   }
   setScore(s, serving) {
     const points=s[this.host===this.home?0:1];

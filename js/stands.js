@@ -8,6 +8,8 @@ export const ROWS = 7, X0 = 11.4, Z0 = 17.2, DX = .84, DY = .50, Y0 = .56, rowY 
 // so every spectator has a real tread underneath them.
 export const DECKS=[];
 for(const side of [-1,1]){
+  DECKS.push({side,edge:14.48,along:0,width:36,rows:3,sidewall:true,first:8});
+  DECKS.push({side,edge:18.45,along:0,width:30,rows:3,sidewall:false,first:8});
   DECKS.push({side,edge:15.45,along:0,width:32,rows:4,sidewall:true});
   for(const along of [-12.7,12.7])
     DECKS.push({side,edge:20.25,along,width:7.4,rows:2,sidewall:false});
@@ -28,12 +30,12 @@ export class Stands {
   // every place in the house: [x, y, z, facing, row, along]
   places() {
     if (this.P) return this.P; const P = []; for (let i = 0; i < ROWS; i++) { const y = rowY(i), off = X0 + i * DX, zf = Z0 + i * DX; for (const s of [-1, 1]) for (let z = -15.9; z <= 15.91; z += .60) if (AISLE.every(a => Math.abs(z - a) > .72)) P.push([s * off, y, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, i, z]); const m = 9.9 + i * .78; for (const s of [-1, 1]) for (let x = -Math.floor(m / .6) * .6; x <= m + .01; x += .60) if (AISLEZ.every(a => Math.abs(x - a) > .72)) P.push([x, y, s * zf, s > 0 ? Math.PI : 0, i, x]); }
-    for(const {side,edge,along,width,rows,sidewall} of DECKS){
+    for(const {side,edge,along,width,rows,sidewall,first=0} of DECKS){
       for(let i=0;i<rows;i++)for(let a=.5-width*.5;a<width*.5-.35;a+=.61){
         const x=along+a, z=side*(edge+DX*(i+.5));
-        if(sidewall && AISLE.some(t=>Math.abs(t-x)<.62))continue;
-        P.push([sidewall?z:x,deckHeight(i),sidewall?x:z,
-          sidewall?-side*Math.PI/2:side>0?Math.PI:0,ROWS+i,x]);
+        if((sidewall || first) && (sidewall?AISLE:AISLEZ).some(t=>Math.abs(t-x)<.62))continue;
+        P.push([sidewall?z:x,deckHeight(first+i),sidewall?x:z,
+          sidewall?-side*Math.PI/2:side>0?Math.PI:0,ROWS+first+i,x]);
       }
     }
     return this.P = P;
@@ -72,7 +74,8 @@ export class Stands {
           vec4 t=texture2D(uMap,vU,.72*farSeat);
           float a=(t.a-.45)/max(fwidth(t.a),.0001)+.5; if(a<.02) discard; vec3 c=t.rgb; float k1=smoothstep(.16,.40,min(c.r,c.b)-c.g), k2=smoothstep(.16,.40,c.g-max(c.r,c.b)); float fan=vI.x<1.5?step(vI.w,.84):0.; vec3 A=vI.x<.5?uHA:uAA, B=vI.x<.5?uHB:uAB; vec3 m1=mix(pal(vI.y),A,fan), m2=vI.x<1.5?B:vec3(1.); float v1=max(c.r,c.b), v2=c.g; vec3 s=vec3(.74,.71,.86); c=mix(c,mix(m1*s,m1,smoothstep(.78,.92,v1))*smoothstep(.0,.55,v1),k1); c=mix(c,mix(m2*s,m2,smoothstep(.72,.90,v2))*smoothstep(.0,.55,v2),k2);
           float roof=smoothstep(14.5,16.6,abs(vW.x))*(1.-smoothstep(3.8,5.3,vW.y));
-          c*=mix(vec3(1.),vec3(.69,.75,.86),roof);
+          roof=max(roof,smoothstep(9.8,10.8,vW.y));
+          c*=mix(vec3(1.),vec3(.59,.68,.81),roof);
           c=mix(c,vec3(.88,.95,.98),.035+.055*farSeat); c=air(c,vW); c=focus(c,uDim); float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(.80+.2*smoothstep(.3,.5,l)),uInk); gl_FragColor=vec4(c,clamp(a,0.,1.)); }` })); m.frustumCulled = false; m.renderOrder = .5; this.g.add(this.ppl = m);
     // the flicker of cameras up in the rows
     const n = 26, fp = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const s = P[Math.floor(rnd() * P.length)]; fp.set([s[0] - Math.sign(s[0]) * (Math.abs(s[0]) > 11 ? .3 : 0), s[1] + 1.05, s[2] - (Math.abs(s[2]) > 17 ? Math.sign(s[2]) * .3 : 0), rnd() * 50], i * 4); } const fg = new THREE.InstancedBufferGeometry(), fb = new THREE.PlaneGeometry(1, 1); fg.index = fb.index; fg.setAttribute('position', fb.attributes.position); fg.setAttribute('iF', new THREE.InstancedBufferAttribute(fp, 4)); fg.instanceCount = n; this.fu = { ...shared, uR: { value: 0 } }; const fm = new THREE.Mesh(fg, new THREE.ShaderMaterial({ uniforms: this.fu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 iF; uniform float uTime,uR; varying vec2 vU; varying float vA; float h(float n){ return fract(sin(n*12.9898)*43758.5); } void main(){ float s=uTime*2.6+iF.w, f=fract(s); vA=step(h(floor(s)+iF.w),uR)*smoothstep(.22,.0,f); vU=position.xy*2.; vec4 v=viewMatrix*vec4(iF.xyz,1.); v.xy+=position.xy*(.55+.5*vA); gl_Position=vA>.01?projectionMatrix*v:vec4(2.,2.,2.,1.); }', fragmentShader: 'precision mediump float; varying vec2 vU; varying float vA; uniform float uInk; void main(){ vec2 a=abs(vU); float s=max(0.,1.-length(vU))*.6+max(0.,1.-(pow(a.x,.5)+pow(a.y,.5)))*2.2; gl_FragColor=vec4(vec3(1.,.99,.94)*s*vA*(1.-uInk),1.); }' })); fm.frustumCulled = false; fm.renderOrder = 7; this.g.add(fm);
