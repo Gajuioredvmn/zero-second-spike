@@ -26,6 +26,23 @@ for(let l=0;l<3;l++){
   assert.equal(a.uv.count,a.position.count);
   assert.equal(a.part.count,a.position.count);
   assert.equal(new Set(a.part.array.filter((_,i)=>i%2===0)).size,l?15:13);
+  if(l===2){
+    // The front neckline keeps a constant print scale even as the shirt
+    // tapers. Each ring must run continuously around to the back seam.
+    let prev=-1,rows=0,collar=0;
+    for(let i=0;i<a.position.count;i++)if(a.part.getY(i)===4){
+      const u=a.uv.getX(i),x=a.position.getX(i);
+      assert(u>=0 && u<=1);
+      if(u===0){assert(prev===-1 || prev===1);rows++}
+      else assert(u>prev);
+      prev=u;
+      if(a.position.getY(i)>.44 && Math.abs(u-.5)<.055){
+        assert(Math.abs(x-(u-.5)*.99)<.002);
+        collar++;
+      }
+    }
+    assert(prev===1 && rows>=12 && collar>=10);
+  }
   if(l===2) for(const b of [2,8]){
     // The two elbow sections must meet on an identical ring. Skinning
     // transports those coordinates in a shared frame at the bend.
@@ -48,7 +65,9 @@ for(let l=0;l<3;l++){
   }
   tris.push(mesh.index.count/3);
 }
-assert(tris[0]<260 && tris[1]<1400 && tris[2]<4150);
+// 231/1368/5848 triangles. Close mesh includes 768 for the shaped shirt,
+// 1320 for arms and cuffs, and 1474 for the fallback head.
+assert(tris[0]<260 && tris[1]<1400 && tris[2]<5900);
 const s=new Supporters('iron'), cam=new T.PerspectiveCamera();
 const u={uCall:{value:s.call},uBreak:{value:s.reaction},uWatch:{value:s.watch},
   uTime:{value:4},uOrigin:{value:1},uWave:{value:new T.Vector2()},uCheer:{value:new T.Vector2(.16,.16)},

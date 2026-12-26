@@ -1,5 +1,6 @@
 // One articulated crowd for all tiers, including the upper galleries.
 import * as THREE from './vendor/three.module.min.js';
+import { loadFanHeads } from './fan-head.js';
 import { portraits } from './fan-art.js';
 import { FanRows } from './supporter.js';
 import { shared } from './figure.js';
@@ -22,7 +23,11 @@ const AIR = `vec3 air(vec3 c,vec3 w){ float d=length(cameraPosition-w); return m
 // Build one reusable atlas. No network fetch or per-match repaint.
 let faces;
 export const crowdNow=()=>faces;
-export const loadCrowd=async()=>faces ??= portraits();
+export async function loadCrowd(){
+  faces ??= portraits();
+  await loadFanHeads();
+  return faces;
+}
 
 // One clock for the stands and the mix. The four recordings have two
 // eight-beat phrases apiece. Keep the same club until the next phrase.
@@ -118,6 +123,8 @@ export class Stands {
   // Retain visiting sections around their flags and behind their baseline.
   // Both side galleries and the middle of the upper tiers are home seats.
   section([x,,z,,row]){
+    // Reserve the corner blocks above both baselines for travelling fans.
+    if(row>=ROWS && Math.abs(z)>20 && Math.abs(x)>8)return z>0?0:1;
     if(row>=ROWS || Math.abs(z)<6.3 || (Math.abs(x)<4 && row>=3))return this.hostSide;
     return z>0?0:1;
   }

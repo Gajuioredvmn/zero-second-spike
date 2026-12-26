@@ -78,7 +78,9 @@ class GrandstandLens {
   render(r,scene,cam,bowl){
     const target=r.getRenderTarget(), bg=scene.background, auto=r.autoClear;
     const size=target?this.size.set(target.width,target.height):r.getDrawingBufferSize(this.size);
-    const scl=Math.min(1,1100/Math.max(size.x,size.y));
+    // A small live crowd panel resolves fine hair and railings into just
+    // a few pixels. Resolve from 2x there, within the same 1100px ceiling.
+    const scl=Math.min(target && cam.userData.inStands?2:1,1100/Math.max(size.x,size.y));
     const w=Math.max(1,Math.round(size.x*scl)),h=Math.max(1,Math.round(size.y*scl));
     this.rt.setSize(w,h);
     this.u.stepUV.value.set(1/w,1/h);

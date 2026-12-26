@@ -1,6 +1,7 @@
 // Spectators share a rig and draw in three batches. Resolution follows
 // projected size. Hair, colours, pose and props belong to a seat, not a LOD.
 import * as THREE from './vendor/three.module.min.js';
+import { FanHeads, headsReady } from './fan-head.js';
 import { skin, locks, wardrobe, profiles } from './fan-art.js';
 
 const TAU=2*Math.PI, mix=(a,b,x)=>a+(b-a)*x;
@@ -10,17 +11,29 @@ const NONE=0, STICKS=1, TOWEL=2, FAN=3, PHONE=4;
 
 // Body, head, and six joints per side. Joint 14 spans the two grips.
 // Cross sections are in metres, except limb lengths normalized for IK.
-export function fanMesh(level){
+export function fanMesh(level,splitHead=false){
   const near=level===2, far=level===0;
   const g=new THREE.InstancedBufferGeometry(),pos=[],uv=[],parts=[],index=[];
   function loft(bone,tint,n,rings,x=0,z=0,tag=null){
+    if(splitHead && bone===1)return;
     for(let j=0;j<rings.length;j++){
       const [y,w,d=w,shift=0,across=0]=rings[j];
       for(let k=0;k<=n;k++){
         const theta=(k/n-.5)*TAU, i=pos.length/3;
-        pos.push(x+across+w*Math.sin(theta),y,z+shift+d*Math.cos(theta));
+        let px=x+across+w*Math.sin(theta),py=y,pz=z+shift+d*Math.cos(theta),u=tag??k/n;
+        if(near && tint===4){
+          // Keep the front panel flat across the yoke so the collar
+          // and chest print don't shrink to a point under the neck.
+          const panel=ramp(.36,.44,y)*(1-ramp(.167,.31,Math.abs(u-.5)));
+          u=mix(u,.5+px/.99,panel);
+          const tuck=1-ramp(.07,.213,y);
+          const pleat=tuck*(.004*Math.sin(theta*7+15*y)+.003*Math.sin(theta*5-29*y));
+          px+=pleat*Math.sin(theta);pz+=pleat*Math.cos(theta);
+          py+=tuck*(.009*Math.sin(theta*2+10*y)+.004*Math.cos(theta*6));
+        }
+        pos.push(px,py,pz);
         parts.push(bone,tint);
-        uv.push(tag??k/n,(y-rings[0][0])/(rings.at(-1)[0]-rings[0][0]));
+        uv.push(u,(y-rings[0][0])/(rings.at(-1)[0]-rings[0][0]));
         if(k<n && j)index.push(i-n-1,i-n,i,i,i-n,i+1);
       }
     }
@@ -28,13 +41,19 @@ export function fanMesh(level){
   const a=[3,4,8][level],r=[6,8,14][level];
   // Short folds over the waistband, a little drape at the ribs, then
   // an unbroken shoulder line under the two rotating sleeve caps.
-  loft(0,4,r,far?[[-.05,.166,.123],[.38,.213,.129],[.48,.076,.07]]:
+  if(near)loft(0,4,24,[
+    [-.071,.165,.119],[-.064,.184,.131],[-.046,.182,.129],[.035,.174,.122],
+    [.061,.167,.115],[.082,.173,.122],[.142,.156,.109],[.196,.16,.113,.004],
+    [.255,.176,.125,.01],[.302,.19,.132,.012],[.341,.2,.125,.008],
+    [.384,.207,.113,.004],[.414,.202,.104],[.439,.184,.094],[.455,.146,.082],
+    [.468,.102,.074],[.476,.054,.052]]);
+  else loft(0,4,r,far?[[-.05,.166,.123],[.38,.213,.129],[.48,.076,.07]]:
     [[-.071,.172,.117],[-.05,.18,.129],[.031,.18,.129],[.062,.173,.121],
-     [.101,.177,.127],[.174,.165,.115],...(near?[[.221,.175,.122,.004]]:[]),
-     [.288,.192,.132,.009],...(near?[[.337,.207,.127,.005]]:[]),[.384,.216,.114],
+     [.101,.177,.127],[.174,.165,.115],
+     [.288,.192,.132,.009],[.384,.216,.114],
      [.43,.201,.096],[.45,.16,.085],[.474,.078,.068]]);
   loft(0,0,a,far?[[.438,.082],[.56,.049]]:[[.437,.088,.073],[.479,.060],[.531,.048,.054],[.582,.058,.065]]);
-  if(!far)loft(0,2,r,[[.456,.091,.082],[.473,.081,.072],[.481,.066,.062]]);
+  if(level===1)loft(0,2,r,[[.456,.091,.082],[.473,.081,.072],[.481,.066,.062]]);
   loft(1,5,[7,12,22][level],far?
     [[-.111,.043,.077,.036],[.012,.114,.114],[.118,.091,.102],[.156,0,0]]:
     [[-.116,.013,.029,.055],[-.106,.037,.056,.042],[-.084,.070,.081,.024],
@@ -78,25 +97,26 @@ export function fanMesh(level){
     if(near){
       // Tag 3 joins the two elbow rings using the same swept section.
       // The sleeve has a rolled hem and the wrist tapers into the heel.
-      loft(b,1,a,[[-.257,.002],[-.226,.035],[-.142,.057],[-.034,.067],
-        [.093,.072],[.51,.064],[.60,.067],[.61,.053]]);
-      loft(b,2,a,[[.541,.066],[.578,.068],[.599,.068]]);
-      loft(b,0,a,[[.53,.053],[.685,.054],[.814,.050],[.918,.045],[1,.043]],0,0,3);
-      loft(b+1,0,a,[[0,.043],[.082,.044],[.187,.047],[.322,.045],
+      loft(b,1,12,[[-.258,.002],[-.245,.024],[-.204,.046],[-.135,.062],
+        [-.036,.073],[.064,.077],[.19,.075],[.36,.069],[.446,.07],
+        [.495,.066],[.548,.070],[.558,.055]]);
+      loft(b,2,12,[[.492,.067],[.518,.07],[.552,.071],[.564,.067],[.566,.053]]);
+      loft(b,0,10,[[.49,.053],[.598,.055],[.685,.054],[.814,.049],[.918,.044],[1,.043]],0,0,3);
+      loft(b+1,0,10,[[0,.043],[.082,.044],[.187,.047],[.322,.045],
         [.575,.036],[.78,.031],[.944,.027],[1.012,.026],[1.07,.020],[1.104,.002]],0,0,3);
-      loft(b+1,2,a,[[.724,.034],[.819,.032]],0,0,3);
+      loft(b+1,2,10,[[.724,.034],[.819,.032]],0,0,3);
       // Distinguish palm (-2), thumb (-3) and fingers (-4-index-length).
       // UV.y runs from each knuckle to its tip.
       loft(b+2,0,a,[[-.078,.017,.014],[.043,.025,.020],[.16,.032,.022],
         [.355,.038,.023],[.45,.039,.022],[.54,.038,.018],[.597,.028,.012],[.62,.002,.001]],0,0,-2);
-      const thumb=[[0,.006],[.19,.015],[.37,.015],[.59,.012],[.80,.0105],[.925,.008],[1,.001]];
-      loft(b+2,0,6,thumb.map(([u,r])=>[.073+.617*u,r,r*.94,.013*u,-sign*(.015+.039*u)]),0,0,-3);
+      const thumb=[[0,.006],[.19,.015],[.37,.015],[.59,.012],[.80,.0105],[.91,.009],[.974,.006],[1,.001]];
+      loft(b+2,0,8,thumb.map(([u,r])=>[.073+.617*u,r,r*.94,.013*u,-sign*(.015+.039*u)]),0,0,-3);
       for(let f=0;f<4;f++){
         const base=[.516,.539,.52,.477][f],len=[.61,.661,.615,.505][f];
         const radius=[.0102,.0105,.0102,.0094][f];
         const x=sign*(f-1.5)*.0191;
-        const rings=[[0,1.06],[.196,.98],[.40,.99],[.565,.90],[.725,.90],[.918,.785],[1,.05]];
-        loft(b+2,0,5,rings.map(([u,r])=>[base+len*u,r*radius,1.08*r*radius,0,x*.127*u]),x,0,-4-f-len);
+        const rings=[[0,1.06],[.196,.98],[.40,.99],[.565,.90],[.725,.90],[.89,.84],[.965,.62],[1,.05]];
+        loft(b+2,0,6,rings.map(([u,r])=>[base+len*u,r*radius,1.08*r*radius,0,x*.127*u]),x,0,-4-f-len);
       }
     }else{
       loft(b,1,a,far?[[-.10,.064],[.59,.071]]:[[-.245,.008],[-.182,.044],[-.038,.069],[.144,.075],[.51,.068],[.612,.074]]);
@@ -105,8 +125,17 @@ export function fanMesh(level){
       loft(b+1,0,a,far?[[-.11,.048],[1.05,.029]]:[[-.15,.01],[.02,.045],[.265,.049],[.658,.036],[.93,.028],[1.066,.029]]);
       loft(b+2,0,a,[[-.094,.025,.02],[.45,.038,.022],[.848,.032,.018],[1,0]]);
     }
-    loft(b+3,3,near?6:a,far?[[-.15,.097],[1.04,.066]]:[[-.15,.059],[.05,.097],[.91,.067],[1.102,.047]]);
-    loft(b+4,3,near?6:a,near?[[-.1,.065],[.265,.067],[.752,.044],[1,.041]]:[[-.1,.065],[1,.043]]);
+    if(near){
+      // Rounded kneecaps close the ends of both legs, especially where
+      // seated fans point their thighs straight towards the camera.
+      loft(b+3,3,10,[[-.155,.042],[.045,.097],[.35,.092],[.68,.078],[.84,.07],
+        [.955,.071],[1.027,.067],[1.103,.053],[1.142,.029],[1.157,0]]);
+      loft(b+4,3,10,[[-.133,0],[-.102,.04],[-.045,.061],[.05,.066],[.179,.063],
+        [.283,.067],[.67,.049],[.822,.043],[.877,.047],[.951,.042],[1,.044]]);
+    }else{
+      loft(b+3,3,a,far?[[-.15,.097],[1.04,.066]]:[[-.15,.059],[.05,.097],[.91,.067],[1.102,.047]]);
+      loft(b+4,3,a,[[-.1,.065],[1,.043]]);
+    }
     if(!far)loft(b+5,8,near?6:a,[[-.073,.049,.127,.052],[-.02,.059,.129,.053],[.046,.047,.067],[.065,.028]]);
     loft(b+2,9,far?3:7,[[.10,.013],...(near?[[1,.015]]:[]),[3.5,.043],[3.78,.021]],0,.034);
     if(!j){
@@ -164,7 +193,7 @@ const vertexShader=`
     vec4 cloth=row(46),trim=row(47);
     float build=row(45).w, top=mod(style.z,8.);
     accent=gear.z==0.?homeInk:gear.z==1.?awayInk:mix(cloth.rgb,vec3(1.),.24);
-    if(tone==1. || tone==4.)colour=cloth.rgb;
+    if(tone==1.)colour=cloth.rgb;
     if(tone==2.)colour=trim.rgb;
     if(tone==3.)colour=row(51).rgb;
     if(tone==5.){
@@ -280,12 +309,17 @@ const vertexShader=`
         // Bend around each individual knuckle in metres. The palm and
         // web stay fixed. Rotate the surface normal with the section.
         float scale=length(vec3(x.y,y.y,z.y));
-        float lead=.92*bend, arc=2.93*bend;
+        // Fan out from the knuckles when cheering. Relax the pinky a
+        // little more than the index without moving the high-five plane.
+        float digit=floor(-uv.x-4.);
+        float free=grip?0.:1.-bend;
+        float lead=.92*bend, arc=2.93*bend+free*(.117+.042*digit);
         float dist=fract(-uv.x)*uv.y, theta=lead+arc*uv.y;
         float halfAngle=.5*arc*uv.y;
         float reach=dist*(halfAngle>.001?sin(halfAngle)/halfAngle:1.);
         float cs=cos(theta),sn=sin(theta);
         local.x*=1.-.102*bend*uv.y;
+        local.x+=(part.x==4.?-1.:1.)*(digit-1.5)*uv.y*free*.007;
         local.y+=reach*cos(lead+halfAngle)-dist-sn*position.z/scale;
         local.z=scale*reach*sin(lead+halfAngle)+cs*position.z;
         norm.yz=mat2(cs,sn/scale,-sn*scale,cs)*norm.yz;
@@ -371,7 +405,11 @@ const fragmentShader=`
       vec4 face=texture2D(faces,coord);
       c=face.rgb*mix(accent,vec3(1.),smoothstep(.52,.99,face.a));
     }
-    if(tone==4. || tone==12. || tone==14.)c=texture2D(shirts,coord).rgb;
+    if(tone==4.){
+      vec4 shirt=texture2D(shirts,coord,-.45);
+      c=mix(colour,shirt.rgb,shirt.a);
+    }
+    if(tone==12. || tone==14.)c=texture2D(shirts,coord).rgb;
     if(tone==15.){
       vec2 p=(coord-.5)*vec2(2.,1.);
       float rim=length(max(abs(p)-vec2(.89,.39),0.));
@@ -389,6 +427,13 @@ const fragmentShader=`
     if(tone==0. || tone==5.){
       shadow=vec3(.89,.675,.643);
       if(tone==5.)lit=.5+.5*lit;
+    }
+    if(tone==1.){
+      // Two fine creases converge towards the underarm.
+      float cuff=coord.y-.035*sin(6.283*coord.x);
+      float fold=smoothstep(.66,.725,cuff)*(1.-smoothstep(.725,.737,cuff));
+      float seam=smoothstep(.92,.946,cuff)*(1.-smoothstep(.952,.961,cuff));
+      c*=1.-.13*fold-.22*seam;
     }
     if(tone==12. || tone==14.)lit=.82+.18*lit;
     c*=mix(shadow,vec3(1.),lit)*shade;
@@ -437,7 +482,8 @@ const pants=['#182238','#3f435f','#303145','#455a71','#513c54','#293048'].map(rg
 // Pair only real neighbours. Rows change direction on the far side, so
 // "right" here is measured in each spectator's local frame.
 const adults=new Set([1,3,6,7,9,11,14,15,17,19,22,23]);
-const band=new Set([3,9,17,21]);
+// The smaller silhouettes retain the bun, cap, headband or bob of each profile.
+const cutByProfile=[1,2,5,7,9,6,3,2,4,7,4,3,6,9,2,3,5,7,1,2,4,7,3,8];
 export function casting(seats,attributes,palettes) {
   const members=[], byLook=Array.from({length:profiles},()=>[]);
   for(let i=0;i<seats.length;i++){
@@ -457,14 +503,14 @@ export function casting(seats,attributes,palettes) {
     const group=club===2||r>.89?2:club;
     const [base,trim]=palettes[group][style];
     const prop=club===2?(v<.38?PHONE:NONE):v<.16?STICKS:v<.335?TOWEL:v<.438?FAN:NONE;
-    const wide=adults.has(n),seed=(v*17+r*9)%1;
-    const cut=band.has(n)?7:(wide?[3,2,6,8,3,8,2,6]:[0,1,4,5,6,9,2,4])[Math.floor(seed*8)];
+    const wide=adults.has(n);
+    const cut=cutByProfile[n];
     const height=(wide?.938:.888)+.145*((v*7+r)%1)-(n===12||n===5?.052:0);
     const build=clamp(height*(wide?1.09:.95)+.22*(r-.5),.76,1.19);
     // Offset the scarf, shirt and trouser picks to avoid uniform sets.
     const scarf=club!==2 && (v*43+idx)%1<.244;
     const member={x,y,z,row,r,v,n,club,prop,build,height,pair:0,duet:0,duetSpan:0,bank:Math.sign(x),si:Math.sin(a),co:Math.cos(a),
-      style:Float32Array.from([...rgb(skin[n%8]),build,...rgb(base),scarf?1:0,...rgb(trim),height,...rgb(locks(n)),0,
+      style:Float32Array.from([...new THREE.Color(skin[n%8]).toArray(),build,...rgb(base),scarf?1:0,...rgb(trim),height,...new THREE.Color(locks(n)).toArray(),0,
         n,0,group*8+style,cut,prop,idx%3,club,0,...pants[(idx+row)%pants.length],0]),
       bounds:new THREE.Sphere(new THREE.Vector3(x,y+1.2,z),1.48)};
     if(near && !prop && !prev.prop && prev.club===club && !prev.pair){
@@ -493,9 +539,11 @@ export class FanRows {
     const homeInk=pigment(home),awayInk=pigment(away);
     this.members=casting(seats,attributes,palettes);
     this.uniforms=uniforms;
+    this.detail=[];
     this.frustum=new THREE.Frustum();this.pv=new THREE.Matrix4();
     this.levels=[0,1,2].map(level=>{
-      const geo=fanMesh(level);
+      const splitHead=level===2 && headsReady();
+      const geo=fanMesh(level,splitHead);
       const joints={value:buffer(32)};
       const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,side:THREE.DoubleSide,
         uniforms:{joints,homeInk,awayInk,shirts:{value:shirts},faces:{value:faces},uInk:uniforms.uInk,uDim:uniforms.uDim}});
@@ -511,30 +559,40 @@ export class FanRows {
         parent.add(ink);
       }
       geo.addEventListener('dispose',()=>{joints.value.dispose();if(level===0)shirts.dispose()});
-      return {geo,joints,visible:[]};
+      const heads=splitHead?new FanHeads(parent,joints,homeInk,awayInk):null;
+      return {geo,joints,heads,visible:[]};
     });
   }
   frame(cam){
     this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     for(const l of this.levels)l.visible.length=0;
-    const lens=cam.projectionMatrix.elements[5];
+    const lens=cam.projectionMatrix.elements[5],detail=this.detail;
+    detail.length=0;
     for(const member of this.members){
       if(!this.frustum.intersectsSphere(member.bounds))continue;
       const range=cam.position.distanceToSquared(member.bounds.center);
       if(range<1.36 || (cam.userData.fanTrio && !member.row && member.x>0 &&
           Math.abs(member.z-cam.userData.fanTrio)<.93))continue;
       const size=lens*lens/range;
-      this.levels[size>.19?2:size>.050?1:0].visible.push(member);
+      // Keep detail on the nearest readable rows on the playing camera,
+      // too. Bound the cost when a long lens brings a whole bank close.
+      if(size>.0135){
+        member.projected=size;
+        detail.push(member);
+      }else this.levels[size>.0056?1:0].visible.push(member);
     }
-    for(const {geo,joints,visible} of this.levels){
+    if(detail.length>56)detail.sort((a,b)=>b.projected-a.projected);
+    for(let i=0;i<detail.length;i++)this.levels[i<56?2:1].visible.push(detail[i]);
+    for(const {geo,joints,heads,visible} of this.levels){
       const count=geo.instanceCount=visible.length;
-      if(!count)continue;
+      if(!count){heads?.frame(visible,this.uniforms.uTime.value);continue;}
       if(count>joints.value.image.height){
         joints.value.dispose();
         joints.value=buffer(THREE.MathUtils.ceilPowerOfTwo(count));
       }
       const data=joints.value.image.data;
       for(let i=0;i<count;i++)writeFan(visible[i],this.uniforms,data,i*STRIDE*4);
+      heads?.frame(visible,this.uniforms.uTime.value);
       joints.value.needsUpdate=true;
     }
   }
@@ -597,6 +655,10 @@ export function writeFan(person,u,out,start){
     glance=Math.max(check,response);
   }
   const shout=((glance<.5 || stand>.48) && charge>.38+.19*r && Math.sin(pulse*3.3+.46*n)>-.76) || five>.48 || talk>.53;
+  // Continuous mouth and lid motion on the close mesh. The four atlas
+  // frames below are kept for faces too small to resolve a blink.
+  person.call=shout?1:0;
+  person.worry=Math.max(slump,quiet*(1-.38*v));
   const blink=(time+n*.72+r*8)%(2.9+r*3)<.115;
   const frame=blink?2:shout?1:slump>.3||quiet>.38+.46*v?3:0;
   out.set(person.style,start+45*4);

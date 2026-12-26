@@ -12,6 +12,7 @@ export const hair=[
   '#422449','#272237','#713424','#2d1c1c','#c3915a','#242032','#969298','#341f23'
 ];
 export const locks=i=>hair[i%hair.length];
+export const cheekPaint=new Set([0,1,4,7,10,11,12,16,18,20]);
 export const profiles=24;
 
 function sheet(w,h) {
@@ -50,7 +51,7 @@ function clubMark(c,d){
 
 // Lid shape, height on the head, half spacing, iris, glasses, celebration,
 // fringe. Each row describes one spectator, retained through all moods.
-const cast=[
+export const cast=[
   ['doe',75,15,'#ca7b2f',0,'laugh',0],
   ['sharp',71,14,'#734a3b',0,'yell',1],
   ['cat',74,16,'#388898',1,'wink',2],
@@ -199,7 +200,7 @@ export function portraits(){
     path(c,'M126 84l1 -2',null,'#fff3d5ae',1.6);
     if(i===5||i===10||i===16)for(let j=-4;j<=4;j++)if(j)oval(c,128+j*4.5,86+2*Math.sin(j*7),.95,1,'#984135a0');
     mouth(c,i,mood);
-    if([0,1,4,7,10,11,12,16,18,20].includes(i)){
+    if(cheekPaint.has(i)){
       c.save();c.translate(128,0);c.scale(i%2?-1:1,1);
       path(c,'M14 87L29 84 28 90 13 94Z','#fff8ea');
       clubMark(c,'M14 84L30 81 29 86 13 89Z'); c.restore();
@@ -249,25 +250,35 @@ function printNumber(c,id,x,y,fill,edge){
   type(c,String(id),x,y,76,fill,edge,w);
 }
 function top(c,i,trim,edge){
+  // The opening is a mask for the wearer's skin, including the small
+  // patch between the raised neck and the ribbing of the shirt.
+  const hood=i===3||i===7, polo=i===1||i===5;
+  const v=i===0||polo;
+  const opening=hood?'M107 -2Q112 14 128 24Q144 14 149 -2Z':
+    v?'M109 -2Q113 10 128 32Q143 10 147 -2Z':'M109 -2C111 30 145 30 147 -2Z';
+  c.save();
+  c.globalCompositeOperation='destination-out';
+  path(c,opening,'#fff');c.restore();
   // Shaped neck ribbing, polo, half-zip and corded hood.
   if(i===1||i===5){
-    path(c,'M103 0L126 32L116 57L107 35L92 30Z M153 0L130 32L140 57L149 35L164 30Z',trim,edge,1.4);
+    path(c,'M101 -1H109L126 32L116 53L107 35L97 30Z M155 -1H147L130 32L140 53L149 35L159 30Z',trim,edge,1.4);
     path(c,'M94 27L110 32L115 49 M162 27L146 32L141 49',null,paper,2);
     if(i===1){
       path(c,'M125 32H131V72H125Z',edge);
       for(const y of [45,60])oval(c,128,y,1.5,2.2,paper);
     }
   }else if(i===3||i===7){
-    path(c,'M84 22Q101 27 129 50Q146 30 173 24L165 7Q149 27 128 30Q112 22 92 6Z',edge,'#151c3963',2);
-    path(c,'M91 14Q113 21 131 40L151 10 M103 12L128 31',null,'#ffffff8a',2);
+    path(c,'M97 18Q111 27 129 50Q146 30 159 18L154 -2H148Q143 13 128 23Q112 12 108 -2H102Z',edge,'#151c3963',2);
+    path(c,'M101 14Q113 21 131 40L151 10 M105 12L128 31',null,'#ffffff8a',2);
     for(const sign of [-1,1]){
       const x=128+sign*10;
       oval(c,x,42,2.4,3,'#25213d');path(c,'M'+x+' 42v'+(sign>0?30:36),null,paper,2.3);
     }
     path(c,'M91 228L104 182H151L165 228M103 186L96 217M152 186L160 217',null,'#121a3477',2);
   }else{
-    path(c,i===0?'M95 0Q108 10 128 47Q150 9 161 0L156 0Q142 7 128 33Q114 8 101 0Z':
-      'M96 0Q112 64 160 0L152 0Q122 41 103 0Z',trim,edge,1.35);
+    path(c,i===0?'M104 -2Q107 9 128 47Q149 9 152 -2H147Q143 10 128 32Q113 10 109 -2Z':
+      'M104 -2C106 45 150 45 152 -2H147C145 30 111 30 109 -2Z',trim,edge,1.1);
+    path(c,i===0?'M108 1Q114 17 128 37L148 1':'M108 1C111 32 145 32 148 1',null,'#fff7e896',1.2);
   }
 }
 function kit(c,t,i,col){
@@ -369,6 +380,8 @@ function fold(c,i){
   if(i%2){c.translate(256,0);c.scale(-1,1)}
   path(c,'M79 57Q98 77 108 89L78 71Z M175 74L147 97 168 86Z M82 168Q112 176 137 161Q105 185 94 186L73 211Z M165 151L133 207L155 186Z M162 206L105 229L158 217L169 235Z','#21152f35');
   path(c,'M84 48L104 65 88 42Z M85 161Q108 174 132 157Q112 165 82 146Z M161 200L126 217 162 206Z','#fff7e733');
+  path(c,'M89 54L104 69L86 61Z M161 52L146 74L159 62Z M91 199Q108 190 127 190L96 197L84 215Z M143 219Q159 208 170 193L163 215Z','#12143048');
+  path(c,'M86 46L101 60L88 54Z M168 160L139 196L167 170Z M88 222Q122 232 145 225Q124 238 90 229Z','#fff8eb41');
   path(c,'M93 246Q130 238 163 245 M95 240Q127 235 160 240',null,'#1d153957',1.7);
   c.restore();
 }
@@ -400,7 +413,10 @@ function rally(c,t,i,pal){
 
 // 24 shirt textures and 8 large rally designs use the existing atlas.
 export function wardrobe(home,away){
-  const c=sheet(2048,1024),palettes=[palette(home),palette(away),palette(null)];
+  // Each tile wraps all the way around a torso. Give the horizontal
+  // lettering two samples per unit while keeping one shared atlas.
+  const c=sheet(4096,1024),palettes=[palette(home),palette(away),palette(null)];
+  c.scale(2,1);
   [home,away,null].forEach((team,club)=>{
     palettes[club].forEach((col,i)=>{
       const [base,trim,edge]=col;
@@ -409,7 +425,7 @@ export function wardrobe(home,away){
       c.fillStyle=base;c.fillRect(0,0,256,256);
       if(team)kit(c,team,i,col);
       else casualTop(c,i,trim,edge);
-      top(c,i,trim,edge);fold(c,i);
+      fold(c,i);top(c,i,trim,edge);
       c.restore();
     });
   });

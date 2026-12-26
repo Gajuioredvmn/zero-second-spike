@@ -362,6 +362,22 @@ attribute vec4 aJ2,aW2; vec3 skinS(vec3 n){ vec3 r=vec3(0.); for(int k=0;k<4;k++
 uniform float uBuild; varying vec3 vN, vW, vBind, vN0, vT; varying float vDye; varying vec2 vUv; varying vec4 vX;
 ${DEFORM}
 void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; vT=hair?skinN(aT.xyz/127.):vec3(0.); vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.); }`;
+// One brush treatment for athletes and spectators, in head bind space.
+export const HAIR_INK = /* glsl */`
+      float strand=vUv.x, end=vUv.y;
+      float bed=smoothstep(.27,.37,vX.z)*smoothstep(.06,.18,end);
+      vec3 dark=alb*vec3(.47,.40,.53)+vec3(.021,.013,.033);
+      vec3 base=mix(dark,alb,light*.70+.25*bed+.10*(vX.y-.4));
+      float flick=sin(17.*strand+3.*end+vX.y*153.);
+      float shine=abs(y-1.708+.162*abs(vBind.x)+.010*flick+.034*vBind.z);
+      float glint=(1.-smoothstep(.005,.016,shine))*smoothstep(.02,.65,nl);
+      c=mix(base,mix(uH[2],alb,.26),glint*.93);
+      c=mix(c,dark,.66*(1.-smoothstep(.01,.13,min(strand,1.-strand))));
+      float brush=abs(strand-.30-.19*end+.05*sin(10.*end));
+      c+=uH[2]*.17*(1.-smoothstep(.004,.061,brush))*smoothstep(.02,.38,end)*light;
+      c+=uH[2]*.25*smoothstep(.74,.90,fr)*light;
+`;
+
 const FRAG = /* glsl */`
 precision highp float;
 ${PROFILE}
@@ -435,18 +451,7 @@ void main(){
     float stroke=dot(vBind,vec3(47.,-79.,41.));
     float pencil=(1.-smoothstep(.03,.15,abs(fract(stroke)-.5)))*(1.-smoothstep(.16,.42,fwidth(stroke)));
     if(hair){
-      float strand=vUv.x, end=vUv.y;
-      float bed=smoothstep(.27,.37,vX.z)*smoothstep(.06,.18,end);
-      vec3 dark=alb*vec3(.47,.40,.53)+vec3(.021,.013,.033);
-      vec3 base=mix(dark,alb,light*.70+.25*bed+.10*(vX.y-.4));
-      float flick=sin(17.*strand+3.*end+vX.y*153.);
-      float shine=abs(y-1.708+.162*abs(vBind.x)+.010*flick+.034*vBind.z);
-      float glint=(1.-smoothstep(.005,.016,shine))*smoothstep(.02,.65,nl);
-      c=mix(base,mix(uH[2],alb,.26),glint*.93);
-      c=mix(c,dark,.66*(1.-smoothstep(.01,.13,min(strand,1.-strand))));
-      float brush=abs(strand-.30-.19*end+.05*sin(10.*end));
-      c+=uH[2]*.17*(1.-smoothstep(.004,.061,brush))*smoothstep(.02,.38,end)*light;
-      c+=uH[2]*.25*smoothstep(.74,.90,fr)*light;
+      ${HAIR_INK}
     }else if(skin){
       c=mix(vec3(.884,.538,.430),vec3(1.,.84,.698),light);
       c=mix(c,vec3(.73,.36,.32),.4*(1.-smoothstep(-.81,-.69,nl)));
@@ -609,9 +614,19 @@ const FVERT = /* glsl */`
 ${SKIN}
 attribute vec3 aB; uniform float uLift; varying vec3 vN, vW, vBind; varying vec2 vUv; varying float vPart, vDeep;
 void main(){ vec3 p=skinP(position); vN=skinN(aN.xyz/127.); vW=p; vBind=aB; vUv=uv; vPart=aX.x; vDeep=position.z; float b=aX.x>9.5&&aX.x<10.5?-.010:aX.x>6.5&&aX.x<9.5?-.0012:aX.x>10.5||abs(aX.x-4.)<.5?.0045:aX.x>2.5&&aX.x<3.5?.030*smoothstep(1.480,1.440,position.y):0.; gl_Position=put(p,b-uLift); }`;
-const FFRAG = /* glsl */`
+export const FFRAG = /* glsl */`
 precision highp float;
-uniform float uDraw; uniform sampler2D uInkT, uHS; uniform vec3 uLight, uRim, uInkCol, uGlowCol, uSkin, uLash, uBrow, uI0, uI1, uI2, uUp, uFwd; uniform float uInk, uDim, uGlow, uFlash, uLit, uFade, uTime, uOver; uniform vec4 uFx, uEP, uHSr, uEy; uniform vec2 uLook; uniform float uMO,uXe; uniform vec2 uSh;
+uniform float uDraw; uniform sampler2D uInkT, uHS; uniform vec3 uLight, uRim, uInkCol, uGlowCol, uLash, uBrow, uI0, uI1, uI2; uniform float uInk, uDim, uGlow, uFlash, uLit, uFade, uTime, uOver; uniform vec4 uFx, uEP, uHSr, uEy; uniform vec2 uLook; uniform float uXe;
+#ifdef IN_STANDS
+varying vec3 uSkin, uFwd, uUp, vStripe;
+uniform float uPaint;
+varying vec2 uSh;
+varying float uMO;
+#else
+uniform vec3 uSkin, uFwd, uUp;
+uniform vec2 uSh;
+uniform float uMO;
+#endif
 varying vec3 vN, vW, vBind; varying vec2 vUv; varying float vPart, vDeep;
 float on(float d,float px){ return 1.-smoothstep(-px,px,d); }
 vec3 sparkle(vec2 q,float r,float k){ vec2 a=abs(q); return vec3(on(pow(a.x,.55)+pow(a.y,.55)-pow(r,.55),k)); }
@@ -646,6 +661,15 @@ void main(){
   else { float v=part<7.5?ink.r:part<8.5?ink.g:part<9.5?ink.b:ink.a; float t=part<7.5?uEy.x:part<8.5?uEy.y:part<9.5?uEy.z:0.; al=smoothstep(.5-uw,.5+uw,v+t*smoothstep(.02,.25,v))*smoothstep(.02,.14,v); if(part>7.5&&part<8.5) al*=uEy.w; if(part<7.5&&vBind.y<1.5705) al*=1.-smoothstep(.55,.85,shut); if(part<8.5) al*=1.-uXe; c=part>8.5&&part<9.5?uBrow:uLash; if(part<8.5){ c=mix(c,c*1.0+uBrow*.35,smoothstep(.62,.30,vUv.y)*.8); c=mix(c,uSkin*uSkin*vec3(.50,.19,.18),smoothstep(.018,.040,abs(ax-.0465))*(part<7.5?.62:.45)); } if(uOver>0.) al*=part<8.5?.38:.62; if(al<.01) discard; }
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,1.-max(dot(N,V),0.))*.85*step(part,3.5));
   if(uInk>.001){ float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(smoothstep(.40,.44,l)),uInk); }
+  #ifdef IN_STANDS
+    if(part<.5 && uPaint!=0. && vBind.z>.038){
+      vec2 f=vec2(vBind.x*uPaint-.058,y-1.535-(ax-.058)*.21);
+      float flag=on(max(abs(f.x+.24*f.y)-.014,abs(f.y)-.007),px);
+      c=mix(c,mix(vec3(.998,.949,.878),vStripe,smoothstep(-px,px,f.y)),flag*.92);
+    }
+    c*=1.-.115*smoothstep(5.,13.,vW.y);
+    c=mix(c,vec3(.73,.825,.94),.21*smoothstep(9.,40.,length(cameraPosition-vW)));
+  #endif
   c=mix(c,vec3(1.),uFlash); gl_FragColor=vec4(c,al*uFade);
 }`;
 const FOVERT = /* glsl */`
@@ -698,6 +722,13 @@ function crownHeight(m) {
 }
 const volume = m => m.vol = m.vol || (() => { let x = 0, z = 0; for (let i = 0; i < m.h.nv; i++) { const st = m.x[i * 4 + 3]; if (m.t[4*i+3]<0 || m.j[i * 4] !== 5 || m.w[i * 4] < 250 || m.x[i * 4] !== 7 || st !== 255 && st !== 6) continue; /* single hairs and points do not count */ if (m.p[i * 3 + 1] > 1.55) x = Math.max(x, Math.abs(m.p[i * 3])); z = Math.max(z, -m.p[i * 3 + 2] - .010); } return [clampN(x - .003, .115, .152), clampN(z - .003, .135, .168), crownHeight(m)]; })();
 const texs = {}; const tex = (n, f) => texs[n] = texs[n] || new Promise((a, b) => new THREE.TextureLoader().load('assets/' + n, t => { t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; f?.(t); a(t); }, null, b));
+// Reuse the same cached head assets without loading an athlete's body.
+export async function headAssets(styles) {
+  const [F,ink,hs,...hair]=await Promise.all([loadFace(),tex('ink.png'),tex('hairshade2.png'),
+    ...styles.map(style=>get('hair_'+style))]);
+  return {F,ink,hs,hair};
+}
+
 // One shared vertex buffer, separate index lists for clothing and skin.
 const fused = {}; function fuse(name, list) {
   return fused[name] = fused[name] || (() => {
