@@ -49,9 +49,10 @@ function whistle(ch){
     breath.material.uniforms.strength.value=cam.userData.whistle ? breath.userData.pulse : 0;
   };
   // Both strands in one dynamic mesh. The lower folds lag the head.
-  const geo=new THREE.BufferGeometry(), pos=new THREE.BufferAttribute(new Float32Array(2*4*4*3),3);
+  const rings=7, total=2*rings+4;
+  const geo=new THREE.BufferGeometry(), pos=new THREE.BufferAttribute(new Float32Array(total*4*3),3);
   const idx=[];
-  for(let j=0;j<8;j++)if(j%4)for(let i=0;i<4;i++){
+  for(let j=0;j<total;j++)if(j%rings)for(let i=0;i<4;i++){
     const k=j*4+i, n=j*4+(i+1)%4;
     idx.push(k-4,n-4,n,n,k,k-4);
   }
@@ -59,7 +60,12 @@ function whistle(ch){
   geo.setIndex(idx);
   const cord=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:ink,side:THREE.DoubleSide}));
   cord.frustumCulled=false;
-  ch.group.add(pipe,cord);
+  const lock=new Builder();
+  lock.rbox(0,0,0,.016,.022,.012,.003,ink);
+  lock.box(0,.002,.006,.013,.006,.002,'#1cd3ce');
+  const clasp=lock.mesh();
+  clasp.matrixAutoUpdate=true;
+  ch.group.add(pipe,cord,clasp);
   const point=V(), ring=V(), lip=V().fromArray(ch.face.mouth).sub(ch.bind[5]).multiplyScalar(ch.scale*ch.headFit);
   return (t,pulse)=>{
     breath.visible=pulse>.02;
@@ -76,34 +82,115 @@ function whistle(ch){
       pos.setXYZ(k++,p.x-r,p.y,p.z);
       pos.setXYZ(k++,p.x,p.y,p.z-r);
     };
+    // Both sides meet at a single slider on the polo. Only the short
+    // free lead follows the whistle as the official turns his head.
+    const base=ch.wp[3], scale=ch.scale, swing=.007*Math.sin(t*4);
     for(const s of [-1,1]){
-      const base=ch.wp[4];
-      loop(point.set(base.x,base.y,base.z+s*.072));
-      loop(point.set(base.x-.106,base.y-.096,base.z+s*.074));
-      loop(point.set(base.x-.172,base.y-.237+.012*pulse,base.z+s*.042+.01*Math.sin(t*4)));
-      loop(ring);
+      const route=(x,y,z)=>loop(point.set(s*x,y,z).multiplyScalar(scale).applyQuaternion(ch.wq[3]).add(base));
+      route(.073,.115,-.022);
+      route(.080,.119,.042);
+      route(.081,.079,.094);
+      route(.062,.025,.133);
+      route(.041,-.024,.149);
+      route(.018+s*swing,-.062,.154);
+      route(s*swing,-.081+.008*pulse,.158);
     }
+    clasp.position.copy(point);
+    clasp.quaternion.copy(ch.wq[3]);
+    loop(point);
+    const lead=(f,out)=>loop(point.set(0,0,out).applyQuaternion(ch.wq[3])
+      .addScaledVector(clasp.position,1-f).addScaledVector(ring,f));
+    lead(.31,.033);
+    lead(.64,.027);
+    loop(ring);
     pos.needsUpdate=true;
   };
 }
 
+// Keep the ordinary standing clip and the shared joint limits. Apply the
+// official's cues *before* hair, finger springs and the final collision pass.
+class OfficialMotion extends Animator {
+  choose(t,dt){
+    super.choose(t,dt);
+    const {signalSide:side,lift,blast,sweep}=this;
+    this.S.look=.82;
+    this.S.cp={
+      pitch:1.4+Math.sin(t*2)*.55-2.1*blast,
+      nod:-5.6*blast+2.4*sweep*lift,
+      tw:side*lift*(4.6-8*sweep),
+      roll:-side*lift*1.6
+    };
+    if(lift>0)this.S.add=[[side>0?6:13,0,side*lift*8]];
+  }
+
+  // Open from the elbow, clearing the rail before the arm extends. On the
+  // serve signal the upper arm stays wide as the hand sweeps across the net.
+  readyArms(){
+    const {signalSide:sd,lift:w,sweep:k,c}=this;
+    if(w<=0)return;
+    const u=sd>0?7:14, h=u+2, W=c.wp, R=c.wq;
+    const upper=V().subVectors(W[u+1],W[u]).normalize();
+    const fore=V().subVectors(W[h],W[u+1]).normalize();
+    const flex=4*w*(1-w);
+    const elbow=upper.clone().lerp(V(-.04-.56*k,-.052-.22*k,sd*(1-.27*k)),w);
+    const wrist=fore.clone().lerp(V(-.12-.74*k,.079+.31*k,sd*(1-1.46*k)),w);
+    wrist.x-=.54*flex;
+    wrist.y+=.30*flex;
+    elbow.normalize();
+    wrist.normalize();
+    R[u].premultiply(q.setFromUnitVectors(upper,elbow));
+    R[u+1].premultiply(q.setFromUnitVectors(fore,wrist));
+    R[h].premultiply(q);
+    W[u+1].copy(W[u]).addScaledVector(elbow,this.Lua);
+    W[h].copy(W[u+1]).addScaledVector(wrist,this.Lfa);
+    const palm=V(-sd*wrist.z,-.11,sd*wrist.x);
+    this.setHand(sd,wrist,palm,ss(0,.90,w),'flat');
+  }
+
+  // The whistle is held between the lips. Keep the jaw still, breathe
+  // through the mouthpiece and follow the last metres of flight with the eyes.
+  face(t,dt){
+    const {c,mi,blast,lift,eyeT}=this;
+    const gaze=V().subVectors(eyeT,c.wp[5]).applyQuaternion(q.copy(c.wq[5]).invert());
+    mi.look=[Math.atan2(gaze.x,Math.max(.12,gaze.z))/.73,
+      Math.atan2(gaze.y-.07,Math.hypot(gaze.x,gaze.z))/.60];
+    if(blast>.015)mi.next=Math.max(mi.next,.19);
+    mi.update(dt,1,{
+      MTH_Small:.42,MTH_U:.29+.27*blast,PUFF:.08+.66*blast,
+      BRW_Angry:.25+.23*lift,BRW_Close:.22+.28*blast,
+      BRW_Up:[.04+.25*blast,.14+.34*blast],EYE_Angry:.16+.15*blast,
+      ep:[1,.98,1,0]
+    });
+  }
+}
+
 export class Referee {
-  constructor(ch) { this.c = ch; this.p = { d: { m: 'referee', h: 1.74 }, key: 'referee', x: 6.42, z: 0, y: 0, vx: 0, vz: 0, yaw: YAW, s: 1, team: 0, on: true, air: null, landT: -9, down: -9, act: { k: 'idle', t0: 0 }, goal: {}, lx: () => 0 }; this.a = new Animator(ch, this.p); this.a.placeFeet(); this.sig = null; this.u = 9; this.pipe=whistle(ch); }
+  constructor(ch) { this.c = ch; this.p = { d: { m: 'referee', h: 1.74 }, key: 'referee', x: 6.42, z: 0, y: 0, vx: 0, vz: 0, yaw: YAW, s: 1, team: 0, on: true, air: null, landT: -9, down: -9, act: { k: 'idle', t0: 0 }, goal: {}, lx: () => 0 }; this.a = new OfficialMotion(ch, this.p); this.a.placeFeet(); this.sig = null; this.u = 9; this.pipe=whistle(ch); }
   // kind: 'point' = arm out to the side that won, 'serve' = beckon the server, 'whistle' = blow, then signal the winning side
   signal(kind, side = 0) { this.sig = { kind, side }; this.u = 0; }
-  arm(sd, tg, pole, w) { const c = this.c, a = this.a, u = sd > 0 ? 7 : 14, rel = q.copy(c.wq[u + 1]).invert().multiply(c.wq[u + 2]).clone(); a.bend(u, u + 1, u + 2, tg, pole, w); c.wq[u + 2].copy(c.wq[u + 1]).multiply(rel); for (const b of [u + 3, u + 4, u + 5]) a.one(b); }
   update(t, dt, ball) {
-    const c = this.c; this.a.update(t, dt, dt, { hit: null }, { x: ball.x, y: ball.y - LIFT, z: ball.z }); this.u += dt; const s = this.sig, u = this.u;
-    const blast=s && s.kind!=='point'?ss(0,.10,u)*(1-ss(.23,.48,u)):0;
-    if(blast>0){
-      q.setFromAxisAngle(V(1,0,0),-.105*blast);
-      c.wq[5].multiply(q);
+    this.u+=dt;
+    const c=this.c, a=this.a, s=this.sig, u=this.u;
+    const serve=s?.kind==='serve', point=s?.kind==='point';
+    const L=point?2.6:serve?1.05:.7;
+    a.signalSide=s?.side===0?1:-1;
+    a.blast=s&&!point?ss(0,.10,u)*(1-ss(.23,.48,u)):0;
+    a.lift=point||serve?ss(.012,.31,u)*(1-ss(L-.34,L,u)):0;
+    a.sweep=serve?ss(.29,.665,u):0;
+    // The ball can already be rolling under the stand. Meet the second
+    // referee's eyes at the whistle, then acknowledge the serving side.
+    const at=V(ball.x,ball.y-LIFT,ball.z);
+    if(s){
+      const turn=serve?1:point?ss(0,.32,u):0;
+      const weight=(point?1:ss(0,.18,u))*(1-ss(L-.26,L,u));
+      const target=V(-5.95,1.55-LIFT,.62);
+      target.lerp(V(0,(serve?1.35:1.63)-LIFT,a.signalSide*(serve?9.4:4.2)),turn);
+      at.lerp(target,weight);
     }
-    if (s) { // his left is our side of the net
-      const sd = s.side === 0 ? 1 : -1, side = V(0, 0, sd), fw = V(-1, 0, 0), S = c.wp[sd > 0 ? 7 : 14], L = s.kind === 'point' ? 2.6 : s.kind === 'serve' ? 1.05 : .7, w = ss(0, .20, u) * (1 - ss(L - .30, L, u)); if (w > .01) {
-        if (s.kind === 'point') this.arm(sd, S.clone().addScaledVector(side, .56).addScaledVector(fw, .04).add(V(0, .06, 0)), V(0, -1, 0), w);
-        else if (s.kind === 'serve') { const k = ss(.18, .62, u); this.arm(sd, S.clone().addScaledVector(side, .52 - k * .34).addScaledVector(fw, .16 + k * .10).add(V(0, .02 + k * .16, 0)), V(0, -1, 0), w); }
-      } if (u > L) this.sig = null; }
-    for (const p of c.wp) p.y += LIFT; this.pipe(t,blast); c.upload();
+    a.update(t,dt,dt,{hit:null},at);
+    if(u>L)this.sig=null;
+    for(const p of c.wp)p.y+=LIFT;
+    this.pipe(t,a.blast);
+    c.upload();
   }
 }

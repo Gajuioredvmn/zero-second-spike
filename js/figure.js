@@ -179,7 +179,35 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
     else if(uPat<2.5){ float f=fract(y*5.2+.12), z=abs(f-.5)*2., k=step(.5,f), e=ax-.108-.052*z+.030*k; vec3 g=vec3(sx,(k*2.-1.)*-.54,0.); seam(c,max(-e,y-1.33),uK[1],g,1.); seam(c,max(abs(e+.018)-.004,y-1.33),uK[2],g,1.); }
     else if(uPat>3.5){
       if(uPat<4.5){ if(part>10.5) return uK[2]; vec3 g=vec3(.35*sx,-1.,0.); float d=1.292+.35*ax-y; seam(c,d,uK[1],g,1.); seam(c,abs(d+.016)-.0040,uK[2],g,1.); float zz=p.z+.008; if(y>1.375&&ax>.165){ seam(c,abs(zz-.007)-.0035,uK[2],Z_,1.); seam(c,abs(zz+.007)-.0035,uK[2],Z_,1.); } if(p.z>0.&&ax<.03){ float w=aa(X_); c=mix(c,uK[3],on(ax-.0016,w)); c=mix(c,uK[3],on(abs(ax-.0085)-.0004,w)*.5); } seam(c,y-.872,uK[2],Y_,1.); seam(c,.505-ax,uK[2],X_,1.); return part>9.5?c*vec3(.74,.73,.80):c; }
-      if(uPat<5.5){ if(p.z>0.&&ax<.09){ float w=aa(X_); c=mix(c,uK[3],on(max(abs(ax-.0135)-.0005,max(1.275-y,abs(y-1.33)-.055)),w)*.55); c=mix(c,uK[3],on(max(abs(y-1.275)-.0005,ax-.0135),w)*.55); float l=abs(ax-(y-1.175)*.235); c=mix(c,uK[2],on(max(l-.0022,1.185-y),w)); c=mix(c,uK[2],on(max(ax-.0085,abs(y-1.172)-.016),w)); } }
+      if(uPat>5.1 && uPat<5.5){
+        // Two-colour raglan yoke, tipped cuffs and a stitched league crest.
+        // Only the actual whistle casts a cord over the first referee's shirt.
+        float d=1.447-y-.51*min(ax,.205);
+        vec3 g=vec3(-.51*sx,-1.,0.);
+        seam(c,d,uK[2],g,1.);
+        c=mix(c,uK[1],on(abs(d-.011)-.005,aa(g)));
+        c=mix(c,uK[1],on(abs(ax+.10*(y-1.39)-.246)-.004,aa(X_)));
+        if(p.z>0. && ax<.137){
+          float w=clamp(px,.00025,.005);
+          vec2 b=vec2(p.x-.088,y-1.285);
+          float shield=max(max(abs(b.x)-.028,b.y-.032),.58*abs(b.x)-b.y-.037);
+          c=mix(c,uK[2],on(shield,w));
+          c=mix(c,uK[1],on(abs(shield+.0045)-.0014,w));
+          b.y-=.004;
+          float ball=length(b);
+          c=mix(c,uK[0],on(ball-.016,w));
+          float l=abs(length(b-vec2(0.,.022))-.022);
+          float m=abs(length(b-vec2(.019,-.011))-.022);
+          float r=abs(length(b-vec2(-.019,-.011))-.022);
+          float stripe=b.x<0. && b.y>1.73*b.x?l:b.y< -1.73*abs(b.x)?r:m;
+          c=mix(c,uK[2],on(max(stripe-.0016,ball-.017),w));
+          float placket=max(ax-.012,1.284-y);
+          c=mix(c,uK[2],on(abs(placket)-.0008,w)*.62);
+          vec2 pin=vec2(ax,min(abs(y-1.353),abs(y-1.308)));
+          c=mix(c,uK[2],on(length(pin)-.004,w));
+        }
+      }
+      else if(uPat<5.5){ if(p.z>0.&&ax<.09){ float w=aa(X_); c=mix(c,uK[3],on(max(abs(ax-.0135)-.0005,max(1.275-y,abs(y-1.33)-.055)),w)*.55); c=mix(c,uK[3],on(max(abs(y-1.275)-.0005,ax-.0135),w)*.55); float l=abs(ax-(y-1.175)*.235); c=mix(c,uK[2],on(max(l-.0022,1.185-y),w)); c=mix(c,uK[2],on(max(ax-.0085,abs(y-1.172)-.016),w)); } }
       else if(uPat<6.5){ seam(c,abs(y-1.235)-.030,uK[1],Y_,1.); seam(c,abs(y-1.185)-.0065,uK[2],Y_,1.); }
       else if(uPat<7.5){ if(p.z>0.){ float w=aa(vec3(.7,.7,0.)); c=mix(c,uK[3],on(max(abs(ax-.026-.02*(1.36-y))-.0022,max(1.255-y,y-1.37)),w)); float k=max(max(.930-y,y-1.060),ax-.110+.55*max(0.,y-.985)); c=mix(c,uK[3],ln(k,.0008,w)*.8); } seam(c,y-.888,uK[2],Y_,1.); }
       else if(uPat<8.5){ float a=abs(fract(p.x*sd*11.5)-.5)/11.5-.0125,b=abs(fract(y*11.5)-.5)/11.5-.0125,w=aa(X_),v=aa(Y_); c=mix(c,uK[1],on(a,w)*.55); c=mix(c,uK[1],on(b,v)*.55); c=mix(c,uK[2],on(abs(a-.018)-.0012,w)*.6); c=mix(c,uK[2],on(abs(b-.018)-.0012,v)*.6); if(p.z>0.) c=mix(c,uK[3],on(abs(p.x)-.0009,w)*.7); }
@@ -544,7 +572,7 @@ void main(){
         c*=1.-.21*lip;
         c+=.022*(1.-smoothstep(.001,.005+px,abs(seam-.005)))*lightBand;
       }
-      if(y>.91 && y<1.394 && ax<.20){
+      if(y>.91 && y<1.394 && ax<.20 && !(uPat>5.1 && uPat<5.5 && y>1.19)){
         // Tapered compression folds between the hem and the side seam.
         float tension=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
         vec2 h=vec2(ax,y-tension*ax*.67);
@@ -646,7 +674,7 @@ void main(){
       float tone=smoothstep(.05,.13,lit);
       c=mix(alb*vec3(.89,.624,.577),alb*vec3(1.025,.979,.935),tone);
       float blush=1.-smoothstep(.006,.037,length(vec2(ax-.059,(y-1.548)*1.7)));
-      c=mix(c,vec3(.995,.477,.389),.40*blush*front);
+      c=mix(c,vec3(.995,.477,.389),mix(.40,.105,step(.19,uEy.z))*blush*front);
       c*=1.-.20*gl;
     }
     if(uFx.w>.01){ vec2 s=vec2(vBind.x-.0775,y-1.600+.030*fract(uTime*.28)); float d=length(s*vec2(1.,s.y>0.?.48:1.))-.0070; vec3 sw=mix(vec3(.66,.87,.99),vec3(1.),on(length(s-vec2(-.0016,-.001))-.0018,px)); c=mix(c,mix(vec3(.16,.33,.55),sw,on(d+.0009+px*.4,px)),on(d,px)*uFx.w*front); }
@@ -751,6 +779,9 @@ const fused = {}; function fuse(name, list) {
       const keep = [], x=at.aX.array;
       for (let i=0; i<indices.length; i+=3) {
         const j=indices[i]*4, part=x[j];
+        // The officials' wire rims are already drawn by the frame mesh.
+        // A second extruded outline hides their eyes at whistle distance.
+        if(part===8 && (name==='body_polo|ref'||name==='body_polo|neat'))continue;
         if (part===7 ? !x[j+3] : part!==8 && !x[j+1]) continue;
         keep.push(indices[i],indices[i+1],indices[i+2]);
       }
@@ -1022,9 +1053,9 @@ export class Character {
   // look: { skin, hair:[base,tip,light,ribbon], root:[from,to], eye:[dark,mid,glow], iris, shape, brow, lash, build } ; kit: { k:[8 colours], s:[3 colours], pat, print }
   constructor(model, look, kit, opt = {}) {
     this.m = { h: { ...model.h } }; const h = this.m.h, col = c => new THREE.Color(c); this.court=!!h.court; this.look = look; this.scale = (opt.height || 1.76) / 1.76; this.bind = h.j.map(a => V(...a)); this.q = Array.from({ length: NB }, Q); this.wq = Array.from({ length: NB }, Q); this.wp = Array.from({ length: NB }, () => V()); while (this.bind.length < NB) this.bind.push(V()); this.off = this.bind.slice(0, 40).map((b, i) => PARENT[i] < 0 ? b.clone() : b.clone().sub(this.bind[PARENT[i]]));
-    this.headFit = h.fit?.head ?? 1;
+    this.headFit = h.fit?.head ?? (kit.illustrated ? .87 : 1);
     for (const i of [8, 9, 15, 16]) this.off[i].x *= armScale(i - 1, h.fit);
-    this.wide = opt.wear && opt.wear !== 'body' ? .008 : 0; this.off[5].y += this.wide ? .009 : h.fit?.neck ?? .016; // a slim, visible neck
+    this.wide = kit.illustrated || (opt.wear && opt.wear !== 'body') ? .008 : 0; this.off[5].y += this.wide ? .009 : h.fit?.neck ?? .016; // a slim, visible neck
     [this.hairX, this.hairZ, this.crown = 1.763] = model.vol || [.117, .137]; this.root = V(); this.rootQ = Q(); this.hip = V(); this.B = new Float32Array(NB * 12); this.par = PARENT.slice(); this.chains = []; this.face = new Face(model.F, look.shape || {}); h.eye = this.face.eye; h.mouth = this.face.mouth;
     for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]).multiplyScalar(this.headFit); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale * this.headFit); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
     this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .64 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
@@ -1050,7 +1081,7 @@ export class Character {
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.tug = new THREE.Vector2();
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = { uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;

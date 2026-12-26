@@ -36,7 +36,9 @@ export const LOOKS = {
   xia: { style: 'halfbun', skin: '#fbdac4', hair: ['#5a3c2e', '#8a6248', '#d8b491', '#58c4ea'], root: [0.25, 1], eye: ['#0f3a46', '#2f97ac', '#b0f2f6'], shape: { eye: .060, eyeH: .005, w: .010, jaw: -.018, chin: -.002, my: .001 }, brow: .03, chestDepth: 0.027, build: -.05 },
   han: { style: 'braidtail', skin: '#edc3a0', hair: ['#141b1a', '#25322f', '#84a096', '#ffffff'], root: [0.25, 1], eye: ['#12261c', '#3f8560', '#b8eecb'], shape: { eye: .015, eyeH: -.055, tilt: .070, chin: .003, jaw: .004 }, brow: .11, line: .05, chestDepth: 0.040, build: .8, sleeve: [2, .400, .545] },
   tang: { style: 'sidetail', skin: '#fde0d3', hair: ['#643834', '#9a5e54', '#e4b4a4', '#ff5f7e'], root: [0.25, 1], eye: ['#48182e', '#b84c78', '#ffbcd2'], shape: { eye: .078, eyeH: .012, tilt: .040, w: .014, jaw: -.024, chin: -.005 }, brow: .05, chestDepth: 0.022, build: -.2 },
-  ref: { style: 'ref', skin: '#eec3a0', hair: ['#232127', '#3a383f', '#7e7c88', '#3a3a44'], root: [0.25, 1], eye: ['#1c1814', '#4a3a2c', '#a88c6c'], shape: { eye: -.17, eyeH: -.10, jaw: .085, w: .03, chin: .010, nose: .004, mw: .22, my: -.001, ear: .25 }, brow: .30, line: -.12, lashA: 0, build: .6 },
+  ref: { style:'ref', skin:'#f5caae', hair:['#202237','#393d59','#909ccb','#343556'], root:[.19,.88],
+    eye:['#29192a','#845038','#ffc574'], shape:{ eye:-.20,eyeH:-.182,tilt:.062,jaw:.16,w:.007,chin:.010,nose:.003,mw:.135,ear:.085 },
+    brow:.26, line:.036, lashA:.21, build:.85, iris:.934 },
 };
 export const KITS = {
   gale: { pat: 0, k: ['#fbfaf6', '#ff3b1f', '#1d2c63', '#1d2c63', '#22336f', '#ff3b1f', '#2a2a32', '#ff3b1f'], s: ['#ffffff', '#ff3b1f', '#f4f4f4'], lib: { k: ['#ff4527', '#ffffff', '#1d2c63', '#1d2c63', '#22336f', '#ffffff', '#2a2a32', '#ffffff'] } },
@@ -52,8 +54,9 @@ const prints = {}; export function print(no, team, name) {
   const t = new THREE.CanvasTexture(c); t.format = THREE.RGFormat; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return prints[id] = t;
 }
 export function dropPrints(team) { const n = TEAMS[team].short; for (const k in prints) if (k.split('|')[1] === n) { prints[k].dispose(); delete prints[k]; } }
-const STAFF = { ref: { k: ['#fbfbfb', '#fbfbfb', '#1d2c63', '#20232b', '#22305c', '#22305c', '#20232b', '#20232b'], s: ['#ffffff', '#22305c', '#f0f0f0'], pat: 5 } };
+// White officials' polo. Keep it distinct from both teams and the press.
+const STAFF = { ref: { k: ['#fffdfa', '#18c6cb', '#202e5d', '#182143', '#243056', '#2f4670', '#20232b', '#20232b'], s: ['#ffffff', '#22305c', '#f0f0f0'], pat: 5.25, illustrated:true } };
 export function kitOf(team, d, lib) { if (STAFF[team]) return STAFF[team]; const K = KITS[team]; return { k: lib && K.lib ? K.lib.k : K.k, s: K.s, pat: K.pat, print: print(d.no, TEAMS[team].short, d.name) }; }
-export function lookOf(key) { const l = LOOKS[key], q = l.shape || {}, cute = key !== 'ref'; return { ...l, ...(cute ? { iris: (l.iris || 1) * 1.025, shape: { ...q, eye: (q.eye || 0) * .6 + .09, eyeH: (q.eyeH || 0) * .9 + .03 } } : {}), browW: (l.brow || 0), lineW: (l.line || 0), lashW: (l.lashw || 0) }; }
+export function lookOf(key) { const l = LOOKS[key], q = l.shape || {}; return { ...l, iris: (l.iris || 1) * 1.025, shape: { ...q, eye: (q.eye || 0) * .6 + .09, eyeH: (q.eyeH || 0) * .9 + .03 }, browW: (l.brow || 0), lineW: (l.line || 0), lashW: (l.lashw || 0) }; }
 export const styleOf = key => LOOKS[key].style; export const isLibero = (team, key) => TEAMS[team].libero === key;
 export { PLAYERS };
