@@ -71,14 +71,37 @@ export class Album {
   async open(k) {
     const { $, show, snd } = this.io, t = teamOf(k); this.k = k; if (!this.booth) this.booth = this.io.booth(); this.booth.on = true; show('card'); this.io.live(this.booth); this.sheet(k); await this.io.load(t); if (this.k !== k || !this.booth.on) return; await this.booth.set(k, t, PAGE[t]); if (this.k !== k) return; snd.whoosh(.3); this.again(.7);
   }
-  leave() { this.booth?.close(); this.k = null; this.io.live(null); }
+  leave() { this.io.snd.calls.stopPreview(); this.booth?.close(); this.k = null; this.io.live(null); }
   again(wait) { const L = this.io.save.d.got[this.k] || [], M = L.length ? L : [this.k + ':photo0']; this.booth.play(M[Math.random() * M.length | 0], wait); }
   sheet(k) {
+    this.io.snd.calls.stopPreview();
     const { $, snd, save, bond } = this.io, p = PLAYERS[k], S = $('kSheet'), t = teamOf(k), all = crew(t).filter(q => this.book.has(q)), at = all.indexOf(k); S.replaceChildren(); S.scrollTop = 0; for (const [id, d] of [['kPrev', -1], ['kNext', 1]]) $(id).onclick = () => { snd.whoosh(.3); this.booth.close(); this.booth.on = true; this.open(all[(at + d + all.length) % all.length]); };
     const h = el('div', 'nm2'); h.append(el('i', '', p.no), el('h3', '', p.name)); if (t === 'gale' && k !== 'setter') { const q = el('span', 'hrt'); q.innerHTML = HEART(bond.lv(k)); h.append(q); } S.append(h, el('p', 'ln', `${TEAMS[t].name}　${p.pos}　${p.age} 歲　${Math.round(p.h * 100)} 公分`)); if (p.sp) { const q = el('p', 'sp'); q.append(el('b', '', p.sp), p.tip || ''); S.append(q); }
     const g = el('div', 'st'); for (const [q, n] of STAT) { const r = el('span', p[q] > .895 ? 'hi' : '', n), b = el('i'), u = el('u'); u.style.width = Math.round(p[q] * 100) + '%'; b.append(u); r.append(b); g.append(r); } S.append(g);
     const got = save.d.got[k] || [], M = signs(k), box = el('div', 'sgs'); S.append(el('h4', '', `慶祝手勢 ${got.length}／${M.length}`), box); M.forEach((id, i) => { const ok = got.includes(id), b = el('button', ok ? '' : 'no', ok ? i + 1 : '？'); if (ok) b.onclick = () => { snd.tap(); for (const e of box.children) e.classList.toggle('on', e === b); this.booth.play(id); }; box.append(b); });
-    const W = snd.ix?.txt || {}, L = Object.keys(W).filter(n => n.slice(n.indexOf('_') + 1, n.lastIndexOf('_')) === k && /^(ln|good|sp|bo|sub|win|co|big|more|ok|saved)_/.test(n)); if (L.length) { const n = L.filter(q => save.d.heard[q]).length, w = el('div', 'wds'); S.append(el('h4', '', `聽過的話 ${n}／${L.length}`), w); for (const q of L) { const ok = save.d.heard[q], b = el('button', ok ? '' : 'no', ok ? W[q] : '……'); if (ok) b.onclick = () => { snd.start(); const l = snd.word(q, 1); if (l && this.booth.a) this.booth.a.mi.talk(l); }; w.append(b); } }
-    S.append(el('p', 'hint', '她得分時比過的手勢、說過的話，都會記在這裡。'));
+    // Audition the actual point and rally clips without putting the
+    // dialogue on screen. The player's collection survives a new voice pack.
+    const events={mine:'接發',reach:'救球',saved:'救起',ask:'要球',hit:'進攻',block:'攔網',
+      good:'得分',tip:'提醒吊球',ace:'發球得分',rally:'長回合',pressure:'關鍵分',win:'獲勝',
+      out:'出界',set:'舉球',cover:'補位',serve:'發球',remind:'下一球',regret:'失誤',rest:'休息',party:'賽後'};
+    if(TEAMS[t].cap===k)events.tactics='戰術提醒';
+    const w=el('div','wds');
+    S.append(el('h4','','球員語音'),w);
+    for(const [group,title] of Object.entries(events)){
+      const b=el('button','','▶ '+title);
+      const heard=Object.keys(save.d.heard).some(n=>n.startsWith(group+'_'+k+'_'));
+      if(heard)b.style.borderColor='var(--coral)';
+      b.onclick=async()=>{
+        snd.start();
+        if(this.clipButton)this.clipButton.classList.remove('on');
+        this.clipButton=b; b.classList.add('on');
+        await snd.calls.load(k);
+        if(this.k!==k || this.clipButton!==b)return;
+        const lip=snd.calls.audition(k,group);
+        if(lip && this.booth?.a)this.booth.a.mi.talk(lip);
+      };
+      w.append(b);
+    }
+    S.append(el('p','hint','點選情境試聽，再按一次換下一句。'));
   }
 }

@@ -1,6 +1,7 @@
 // Manga direction on top of the camera work: portrait cut-ins for hitters and blockers, and the scenes after a point.
 import * as THREE from './vendor/three.module.min.js';
-import { TEAMS, SP_COL, LINES, FITS } from './config.js';
+import { TEAMS, SP_COL } from './config.js';
+import { reaction } from './court-voice.js';
 import { PANEL } from './camera.js';
 import { CAM, PAGES, SHOTS, TEAM, Deck } from './joy.js';
 import { photoBeat } from './encore.js';
@@ -30,42 +31,6 @@ export const SIGNATURE = {
   c_violet:'fistpalm', c_spark:'twoguns', c_libero:'pinkyswear'
 };
 
-// Text reactions for a point won under pressure and for a rally kept
-// alive by a teammate. Recorded lines keep their original clip indices.
-export const REACTION = {
-  ace: ['追得上。再給我一球！','剛剛那球救得太漂亮了！'],
-  setter: ['別急，跟著我的手。','這一分，從那個一傳就贏了。'],
-  quick: ['再早一點，我也追得到！','妳撈起來的球，我才捨不得丟！'],
-  lefty: ['右邊還空著。','我看見妳補到我身後了。'],
-  elegant: ['先吸口氣，差一點點了。','這個高度，剛剛好。'],
-  tower: ['直線我封。妳們顧斜線。','聽到妳喊，我就敢跳。'],
-  libero: ['後面交給我！','嘿嘿，地板還碰不到它。'],
-  xia: ['手還在抖……好，再來！','妳剛才有看到嗎？我做到了！'],
-  han: ['這次我等她先動。','補得好。換我了。'],
-  tang: ['猜猜下一顆是真是假？','有接到我的暗號耶！'],
-  i_goggle: ['她的攔網慢了半步。','那個落點跟我們練的一樣。'],
-  i_cannon: ['再高一點！我還有力氣！','妳們扛住了，這球算我的！'],
-  i_wall: ['手靠過來，縫給我封死。','剛才那一下，兩個人剛剛好！'],
-  i_violet: ['別怕，我在妳旁邊。','謝謝妳幫我接第二下。'],
-  i_wave: ['來，拍一下，重新開始！','大家都碰到了耶！'],
-  i_giant: ['還差一球。守住。','後場站得好。'],
-  i_libero: ['我、我來接！','還好……手有伸到底。'],
-  b_shadow: ['看我肩膀，別看球。','剛才那個掩護，連我都被騙了。'],
-  b_wave: ['風向要變了。跟上喔。','這一球，傳得好輕。'],
-  b_spark: ['眨眼就追平囉！','我都飛起來了妳才傳！'],
-  b_violet: ['看好，下一次會更快。','這球的節奏，我喜歡。'],
-  b_cannon: ['快快快，手還熱著！','太好了！接力成功！'],
-  b_wall: ['她一轉肩，我就跟！','有妳在後面，我敢往前！'],
-  b_libero: ['短球……這次我會到！','呼，差一根手指！'],
-  c_shadow: ['讓她再猜一次。','妳先跑，我就知道了。'],
-  c_queen: ['比分我知道。球給我。','這一分，先謝後排。'],
-  c_giant: ['上面很安靜，我聽得見。','妳叫我那一聲，好清楚。'],
-  c_goggle: ['她又換重心了。','果然，第三拍就露出空檔。'],
-  c_violet: ['想拿這局，先過我。','那一球都救得起來，服了！'],
-  c_spark: ['等她落地，再出手。','剛才的假跑，漂亮。'],
-  c_libero: ['我記住她那條斜線了。','算對了，果然是這裡。'],
-};
-
 export class Film {
   constructor(g, snd, memo = {}) { this.g = g; this.snd = snd; this.said = {}; this.memo = memo; this.deal(); }
   get tall() { return this.g.fx.W < this.g.fx.H; }
@@ -79,7 +44,7 @@ export class Film {
   face(p, right, o = {}) {
     if (this.g.dr) return;
     const g = this.g, fx = g.fx, c = g.ch.get(p), T = this.tall, i = right ? 1 : 0, hot = HOT[this.id(p)], x = T ? (right ? .855 : .145) : (right ? .895 : .105), y = T ? .652 : .505, up = fx.panelUp(i); if (up && up.tag === p.key) return; if (up) fx.dropPanel(i, 0);
-    const W = [[p.d.name, x, y, { h: T ? .140 : .125, c: hot, rot: right ? .05 : -.06 }]]; if (o.t) W.push([o.t, T ? (right ? .885 : .115) : (right ? .945 : .055), T ? .772 : .765, { h: T ? .098 : .090, c: '#fffaf0', rot: right ? .05 : -.05, late: .05 }]);
+    const W = [[p.d.name, x, y, { h: T ? .140 : .125, c: hot, rot: right ? .05 : -.06 }]];
     fx.panel(i, this.slot(p, right), o.life || 2.4, PANEL.bust(c, right ? 1 : -1, this.col(p), o.cam), { from: right ? 'right' : 'left', drift: [right ? -.012 : .012, 0], words: W, tag: p.key, delay: o.delay || 0 }); this.g.quiet(); if (!o.mute) this.snd.whoosh(.32);
   }
   // One face at a time, for as long as the moment lasts. It slides in at the top of a tall page, or on the side of a wide one where the ring is not,
@@ -176,33 +141,22 @@ export class Film {
   leap(p) { const m = this.g.m, h = m.hit, x = h?.pc?.x ?? m.blk?.o?.pc?.x; if (x !== undefined && Math.abs(p.x - x) > 1.5) return; const us = !p.team; const q = this.g.fx.panels[2]; this.face(p, !us, { t: '攔網', life: 1.6, delay: this.tall && q && q.l > 0 ? q.l - .06 : 0, cam: { a: .36, up: -.10, fov: 22 } }); }
   // a spectacular save
   save(p, dive) {
-    if (dive) { const T = this.tall; this.g.quiet(); this.g.fx.word('撈起來！！', { sx: T ? .5 : .70, sy: T ? .70 : .74 }, { h: T ? .20 : .18, c: HOT[this.id(p)], rot: -.06, life: .62, dx: 0, dy: 0 }); this.g.fx.word(p.d.name, { sx: T ? .24 : .52, sy: T ? .775 : .86 }, { h: .12, c: '#fffaf0', rot: -.06, life: .60, dx: 0, dy: 0, late: .05 }); return; } // the camera itself is on her
+    if (dive) { const T = this.tall; this.g.quiet(); this.g.fx.word('救球', { sx: T ? .5 : .70, sy: T ? .70 : .74 }, { h: T ? .20 : .18, c: HOT[this.id(p)], rot: -.06, life: .62, dx: 0, dy: 0 }); this.g.fx.word(p.d.name, { sx: T ? .24 : .52, sy: T ? .775 : .86 }, { h: .12, c: '#fffaf0', rot: -.06, life: .60, dx: 0, dy: 0, late: .05 }); return; } // the camera itself is on her
     this.face(p, !!p.team, { t: dive ? '撈起來！' : '接住！', life: .72, cam: { a: .30, up: .0, fov: 21 }, mute: 1 }); }
   // the wall says no: one broad strip across the page
   stuff(p, victim) {
     if (p.team) { this.g.fx.dropPanel(1, 0); this.face(p, true, { t: '封殺！！', life: .95, cam: { a: .3, up: -.1, fov: 22 } }); return; } // the ball is falling on our side: keep the court in view
     const g = this.g, fx = g.fx, T = this.tall, us = !p.team, hot = HOT[this.id(p)]; fx.dropPanel(0, 0); fx.dropPanel(1, 0); const f = q => us ? q : q.map(a => [1 - a[0], a[1]]).reverse();
-    fx.panel(0, f(T ? [[-.02, .815], [1.02, .860], [1.02, .640], [-.02, .575]] : [[-.01, .93], [.60, .96], [.50, .40], [-.01, .36]]), 1.6, PANEL.bust(g.ch.get(p), us ? -1 : 1, this.col(p), { a: .30, fov: T ? 19 : 23, up: -.10, y: .0 }), { from: us ? 'left' : 'right', drift: [us ? .03 : -.03, 0], quick: .13, words: [['封殺！！', T ? .5 : us ? .30 : .70, T ? .600 : .44, { h: T ? .24 : .24, c: hot, rot: us ? .05 : -.05 }], [p.d.name, T ? (us ? .17 : .83) : (us ? .085 : .915), T ? .780 : .60, { h: T ? .15 : .13, c: '#fffaf0' }]] });
+    fx.panel(0, f(T ? [[-.02, .815], [1.02, .860], [1.02, .640], [-.02, .575]] : [[-.01, .93], [.60, .96], [.50, .40], [-.01, .36]]), 1.6, PANEL.bust(g.ch.get(p), us ? -1 : 1, this.col(p), { a: .30, fov: T ? 19 : 23, up: -.10, y: .0 }), { from: us ? 'left' : 'right', drift: [us ? .03 : -.03, 0], quick: .13, words: [['攔網得分', T ? .5 : us ? .30 : .70, T ? .600 : .44, { h: T ? .24 : .24, c: hot, rot: us ? .05 : -.05 }], [p.d.name, T ? (us ? .17 : .83) : (us ? .085 : .915), T ? .780 : .60, { h: T ? .15 : .13, c: '#fffaf0' }]] });
     if (victim) fx.panel(1, f(T ? [[.56, .565], [1.02, .590], [1.02, .425], [.60, .425]] : [[.74, .60], [.99, .62], [.99, .28], [.76, .28]]), 1.3, PANEL.bust(g.ch.get(victim), us ? 1 : -1, '#7fb4d8', { a: .35, fov: 19 }), { from: us ? 'right' : 'left', delay: .26 });
   }
 
   // ---------- after the point ----------
-  line(p, at, d = 1.5, pos) {
-    const {score}=this.g.m, L=LINES[p.key]||[], F=FITS[p.key];
-    const valid=L.map((_,i)=>i).filter(i=>!F||F[i]==='*'||F[i].includes(this.why));
-    const notes=REACTION[p.key];
-    const behind=score[p.team]<=score[1-p.team];
-    const atRisk=behind || Math.max(...score)>=this.g.m.opt.target-1;
-    const prev=this.lastRemark??={};
-    const text=notes?.[atRisk?0:1];
-    if(text && (!valid.length || (atRisk || this.longRally) && prev[p.key]!==text)){
-      const remark=prev[p.key]=text===prev[p.key]?notes[atRisk?1:0]:text;
-      this.when(at,()=>this.g.say(remark,d,pos));
-    }else if(valid.length){
-      const i=valid.length>1?this.pick(valid,'ln'+p.key):valid[0];
-      prev[p.key]=L[i];
-      this.when(at,()=>{this.g.say(L[i],d,pos);this.snd.line?.(p.key,i,p.team);});
-    }
+  line(p, at, e) {
+    const {score,opt}=this.g.m;
+    const tight=score[p.team]<=score[1-p.team] || Math.max(...score)>=opt.target-1;
+    const group=reaction(e,tight);
+    this.when(at,()=>this.snd.speak?.(group,p,{must:1,pair:2.55}));
   }
   loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L[0]; }
   when(sec, fn) { const g = this.g, m = g.m, r = m.rally; g.later(sec, () => { if (m.state === 'point' && m.rally === r && !m.skip && !g.gone) fn(); }); }
@@ -281,10 +235,10 @@ export class Film {
     this.when(lead, () => {
       const wait = late || (!pg && !CAM[k].cut ? .28 : .02); this.play(p, card, J, wait, { T: J.T }); m.go(p, clamp(p.x + p.vx * .12, -4.3, 4.3), p.z + p.vz * .12, 3); const x0 = p.goal.x, z0 = p.goal.z, w = (t, fn) => this.when(t + wait, fn); p.goal.face = J.run ? 'dir' : 'cam'; for (const [t, sx, sz, v] of J.go || []) w(t, () => m.go(p, clamp(x0 + sx * sg, -4.3, 4.3), sg * clamp(Math.abs(z0) + sz, 1.0, 8.6), v, { face: J.run ? 'dir' : 'cam' }));
       for (const [t, H] of J.h || []) w(t + 2 * Math.sqrt(2 * H / 9.8), () => { s.land(clamp(.25 + H, 0, .8), g.pan(p)); fx.bits.dust(p.x, p.z, 4, .7); }); for (const t of J.thud || []) w(t, () => { s.boom(.42); fx.shake = Math.max(fx.shake, .5); fx.ring(p.x, .02, p.z + .3 * sg, 1.5, .34, '#fffaf0'); fx.bits.dust(p.x, p.z + .3 * sg, 9, 1.2); });
-      if (!p.team) this.when(pg ? 1.7 : 1.35, () => g.shoot?.(e.over ? 'end' : 'point', p.d.name + (e.over ? '拿下最後一分' : e.special && p.d.sp ? `的${p.d.sp}` : e.why === 'stuff' ? '攔網得分' : e.ace ? '發球得分' : '得分')));
+      if (!p.team) this.when(pg ? 1.7 : 1.35, () => g.shoot?.(e.over ? 'end' : 'point', p.d.name + (e.over ? '拿下最後一分' : e.why === 'stuff' ? '攔網得分' : e.ace ? '發球得分' : '得分')));
       s.whoosh(.5); if (pg) this.page(k, p, dur, card); else g.dir.shot('cel', { p, K: CAM[k], T: dur, m: 0 });
     });
-    this.line(p, at + (pg === 'u' && k !== 'photo' ? .62 : .8), 2.6, k === 'splash' ? (T ? [.71, .118] : [.40, .13]) : undefined); return dur;
+    this.line(p, at + (pg === 'u' && k !== 'photo' ? .62 : .8), e); return dur;
   }
   // whole pages out of the book
   page(k, p, dur, card) {

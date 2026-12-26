@@ -1,13 +1,14 @@
+import { CourtVoice } from './court-voice.js';
 // Sound: recorded instruments, a hall full of voices and court noises, played from three sprites and four music stems.
-// Files: sfx (court), voice (players and announcer), stand (crowd, chants, endings), m_* (music, all in step at 172 bpm).
+// Files: sfx (court), voice (announcer and coaches), stand (crowd, chants, endings), m_* (music, all in step at 172 bpm).
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a), DIR = 'assets/snd/';
-const FILE = { voice: 'voice6', sfx: 'sfx3', drama: 'drama2', bench: 'bench2' }; // renamed whenever the sprite changes, so an old copy can never meet a new index
+const FILE = { voice: 'voice7', sfx: 'sfx3', drama: 'drama2', bench: 'bench3' }; // renamed whenever the sprite changes, so an old copy can never meet a new index
 const BPM = 172, BAR = 240 / BPM, CLICK = .05;
 
 export class Sound {
-  constructor() { this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
+  constructor() { this.calls = new CourtVoice(this); this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
   // fetching starts at once, decoding after the first tap
-  load() { if (this.idx) return; this.idx = fetch(DIR + 'index8.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'stand', 'm_title', 'voice', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
+  load() { if (this.idx) return; this.idx = fetch(DIR + 'index9.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'stand', 'm_title', 'voice', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
   // the lines of the substitutes, the coach in a time-out and the practice court: fetched only when one of these is about to be used
   more() { if (this.moreP) return this.moreP; return this.moreP = Promise.resolve(this.idx).then(() => fetch(DIR + FILE.bench + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw.bench = b; this.lc = null; this.decode('bench'); }).catch(() => { this.moreP = null; }); }
   start() { // must be called from a tap
@@ -111,23 +112,16 @@ export class Sound {
   tap() { this.s('tap', .9, { fix: 1 }); } go() { this.s('go', .95, { fix: 1 }); } card(v = .8) { this.s('card', v, { fix: 1 }); }
   whistle(long) { this.s(long ? 'whistle_l' : 'whistle_s', .62, { fix: 1, pan: .25, must: 1 }); } whistleEnd() { this.s('whistle_e', .7, { fix: 1, pan: .25, must: 1 }); }
   // --- voices ---
-  // Every player has a voice of her own, and each line was acted for one kind of moment: kind_player_number.
+  // Staff clips are indexed by kind and speaker.
   lines(k, who) { const C = this.lc = this.lc || {}, q = who ? `${k}_${who}_` : k + '_'; if (!C[q] && this.ix?.voice) C[q] = [...Object.keys(this.ix.voice), ...(this.moreP ? Object.keys(this.ix.bench || {}) : [])].filter(n => n.startsWith(q)); return C[q] || []; }
-  // p: the player; team-mates never talk over each other unless it must be heard
-  speak(k, p, o = {}) {
-    const t = performance.now(), w = p.team ? 'b' : 'a'; if (!this.ok() || (o.p != null && Math.random() > o.p) || t + (o.at || 0) * 1000 < (this.busy[w] || 0) && !o.must) return 0; let L, own = 0; if (p.team && (L = this.lines(k, p.key)).length) own = 1; else if (p.team) { const m = 'r' + (1 + [...p.key].reduce((a, c) => a + c.charCodeAt(0), 0) % 4); L = this.lines('r' + k, m); if (!L.length) L = this.lines('r' + k); } else { L = this.lines(k, p.key); if (!L.length && o.any) L = this.lines(k); }
-    if (!L.length) return 0; let n = o.n != null ? L.find(q => q.endsWith('_' + o.n)) : null; if (!n) { const S = this.saidL = this.saidL || {}, F = L.filter(q => q !== S[k + p.key]); n = (F.length ? F : L)[Math.random() * (F.length || L.length) | 0]; S[k + p.key] = n; }
-    const d = this.play('voice', n, (o.v || 1) * (own ? .66 : p.team ? .46 : .92), { pan: (o.pan || 0) * .6, fix: 1, at: o.at, lp: p.team && !own ? 9000 : 0, must: o.must }); if (d) this.onLip?.(p, this.lip(n), o.at || 0); if (d) this.busy[w] = Math.max(this.busy[w] || 0, t + (o.at || 0) * 1000 + Math.min(d, 1.1) * 1000 + 60); return d;
-  }
-  // the scorer's own words; the rivals' stars are close enough to be heard clearly
-  line(key, i, team) { if (!this.ok()) return 0; let n = `ln_${key}_${i}`; if (!this.ix?.voice?.[n]) n = `good_${key}_${i}`; const d = this.play('voice', n, team ? .74 : 1, { fix: 1, must: 1 }); if (d) { this.busy[team ? 'b' : 'a'] = performance.now() + d * 1000 + 60; this.onLip?.(key, this.lip(n), 0); } return d; }
-  // the rival captain calls out what she has noticed (see Brain.talk)
-  captain(v, p) { const n = `cap${v}_${p.key}_0`; if (!this.ok()) return 0; const d = this.play('voice', n, .92, { fix: 1, must: 1, at: .05 }); if (d) { this.busy.b = performance.now() + d * 1000 + 100; this.onLip?.(p, this.lip(n), .05); } return d; }
+  // Player clips are never borrowed from another member of the team.
+  speak(k, p, o = {}) { return this.calls.call(k,p,o); }
+  captain(v, p) { return this.calls.captain(v,p); }
   // what the mouth does during a line: a vowel and a loudness every 60 ms
   lip(n) { const t = this.ix?.lip?.[n], C = this.lipC = this.lipC || {}; if (!t) return null; return C[n] = C[n] || (t.match(/../g) || []).map(q => [q[0], +q[1] / 9]); }
   // shouts from the bench: go, good, bad
   coach(kind, who, o = {}) { const t = performance.now(); if (!this.ok() || t < (this.busy.c || 0)) return null; const L = this.lines('coach' + kind, who); if (!L.length) return null; const S = this.saidL = this.saidL || {}, F = L.filter(q => q !== S[kind + who]), n = (F.length ? F : L)[Math.random() * (F.length || L.length) | 0]; S[kind + who] = n; const d = this.play('voice', n, o.v || .55, { pan: o.pan ?? -.45, fix: 1, at: o.at, lp: 9000 }); if (!d) return null; this.busy.c = t + ((o.at || 0) + d) * 1000 + 900; return { d, lip: this.lip(n) }; }
-  pa(k, at = 0) { const c = this.ctx; if (!this.ok()) return; const t = Math.max(c.currentTime + at, this.paT || 0), e = this.has('voice', 'pa_' + k) || this.has('bench', 'pa_' + k); if (!e || t - c.currentTime > 4) return; this.play('voice', 'pa_' + k, .72, { at: t - c.currentTime, fix: 1, must: 1 }); this.paT = t + e[1] * .8; }
+  pa(k, at = 0, level = .72) { const c = this.ctx; if (!this.ok()) return; const t = Math.max(c.currentTime + at, this.paT || 0), e = this.has('voice', 'pa_' + k) || this.has('bench', 'pa_' + k); if (!e || t - c.currentTime > 4) return; this.play('voice', 'pa_' + k, level, { at: t - c.currentTime, fix: 1, must: 1 }); this.paT = t + e[1] + .055; }
   // one recorded line, whatever it is; returns what the mouth does
   word(n, v = .9, at = 0) { const d = this.play('voice', n, v, { fix: 1, must: 1, at }); this.wordT = d; return d ? this.lip(n) || [] : null; }
   // --- stands ---

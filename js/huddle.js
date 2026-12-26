@@ -28,21 +28,29 @@ export class Huddle {
   }
   start(e) {
     const { g, io } = this, m = g.m, { $, snd } = io; this.on = true; this.t = 0; this.ours = e.team === 0; this.step = 'in'; this.w = []; this.first = this.us.rot.map(p => p.key); snd.more(); snd.whistle(); io.show('huddle'); $('huddle').className = 'scr'; const x = g.staff.of('coach', 0)[0]; this.coach = x;
+    // Keep the possible substitutes loaded together until we leave the match.
+    snd.calls.cast([...m.players, ...io.squad.off(this.first).map(key => ({ key }))]);
     const B = m.brain[1], was = B.expect(1, 0), seen = B.n >= 4, adv = this.advice(); if (this.ours) B.forget(.5); else { B.focus = 4; } const now = B.expect(1, 0);
     // his first words, then the ones that matter
     snd.pa('to_' + (this.ours ? 'gale' : g.away), 1.1);
-    if (this.ours) this.after(.35, () => this.speak(0, 'time_coach_0')); else this.after(.35, () => { const L = snd.word('time_coachb_0', .62); const y = g.staff.of('coach', 1)[0]; if (L && y) y.mi.talk(L); }); this.after(this.ours ? 2.9 : 2.2, () => { if (this.step === 'in') this.step = 'talk'; this.speak(adv[1], 'time_coach_' + adv[0]); this.after(1.9, () => this.yes()); });
+    if (this.ours) this.after(.35, () => this.speak(0, 'time_coach_0')); else this.after(.35, () => { const L = snd.word('time_coachb_0', .62); const y = g.staff.of('coach', 1)[0]; if (L && y) y.mi.talk(L); }); this.after(this.ours ? 2.9 : 2.2, () => { if (this.step === 'in') this.step = 'talk'; this.speak(adv[1], 'time_coach_' + adv[0]); this.after(Math.max(1.9, (snd.wordT || 0) + .08), () => this.yes()); });
     for (const p of m.players) { p.err_ = false; this.deal(p, .2 + Math.random() * .5); }
+    this.after(7.3, () => {
+      if(this.step==='talk'){
+        const bench=this.us.all.filter(p=>!p.on);
+        if(bench.length)snd.speak('rest',bench[Math.floor(Math.random()*bench.length)],{v:.78});
+      }
+    });
     // ---- the page ----
     $('hHead').textContent = this.ours ? '暫停' : '對手喊暫停'; $('hSay').classList.add('hide'); const E = $('hEye'); E.replaceChildren(); E.classList.toggle('none', !seen); const t = this.el('b', '', seen ? '對手在等' : '對手還沒看出你愛托給誰'); E.append(t); if (seen) { const most = ['L', 'Q', 'R', 'P'].reduce((a, b) => was[b] > was[a] ? b : a), bars = []; for (const k of ['L', 'Q', 'R', 'P']) { const s = this.el('span', k === most ? 'most' : '', OPTION_NAME[k]), i = this.el('i'), u = this.el('u'); u.style.width = Math.round(was[k] * 100) + '%'; i.append(u); s.append(i); E.append(s); bars.push([u, k]); } if (this.ours) this.after(3.4, () => { for (const [u, k] of bars) u.style.width = Math.round(now[k] * 100) + '%'; t.textContent = '忘掉一半'; }); }
-    const bd = this.board = new Board({ six: this.first, slots: this.us.rot.map(p => p.slot), off: io.squad.off(this.first), form: m.opt.form, left: m.subs, free: false, at: io.at, tick: () => snd.tap(), snd: () => snd.card(.8), pick: k => this.info(k), undo: (a, b) => this.first.some((k, i) => k === a && bd.six[i] === b || k === b && bd.six[i] === a), swap: (out, inn) => { bd.left = m.subs - this.diff().length; this.ready(inn); if (snd.speak('ok', { key: inn, team: 0 }, { must: 1 })) ; } }); $('hBoard').replaceChildren(bd.el); this.info(null);
+    const bd = this.board = new Board({ six: this.first, slots: this.us.rot.map(p => p.slot), off: io.squad.off(this.first), form: m.opt.form, left: m.subs, free: false, at: io.at, tick: () => snd.tap(), snd: () => snd.card(.8), pick: k => this.info(k), undo: (a, b) => this.first.some((k, i) => k === a && bd.six[i] === b || k === b && bd.six[i] === a), swap: (out, inn) => { bd.left = m.subs - this.diff().length; this.ready(inn); snd.speak('ok', { key: inn, team: 0 }, { must: 1 }); } }); $('hBoard').replaceChildren(bd.el); this.info(null);
     g.dir.hold = 0; g.dir.queue = []; g.dir.shot('free', { force: true, fn: (P, L, d, t) => this.view(P, L, d, t) }); $('hGo').onclick = () => { snd.start(); snd.go(); this.leave(); };
   }
   diff() { return this.board.six.map((k, i) => [this.first[i], k]).filter(([a, b]) => a !== b); }
   info(k) { const e = this.io.$('hInfo'), n = this.board.left; e.replaceChildren(); if (!k) { if (n > 0) e.append(this.el('b', '', `還能換 ${n} 人`), this.el('br'), '點場邊的人，再點要換下來的人'); else e.append('這場不能再換人了'); return; } const p = PLAYERS[k], s = this.el('em', '', p.sp); e.append(this.el('b', '', p.name), p.pos, this.el('br')); if (p.good) e.append(p.good); else e.append(s); }
   // her figure in the jersey is made while the coach is still talking
   ready(k) { return this.made[k] = this.made[k] || this.io.figure(k, 'gale').then(c => { c.group.visible = false; return c; }); }
-  speak(words, line) { const { $, snd } = this.io, e = $('hSay'); if (words) { e.textContent = words; e.classList.remove('hide', 'in'); void e.offsetWidth; e.classList.add('in'); } const L = snd.word(line, .95); if (L && this.coach) this.coach.mi.talk(L); }
+  speak(words, line) { const { snd } = this.io; const L = snd.word(line, .95); if (L && this.coach) this.coach.mi.talk(L); }
   deal(p, delay = 0, L = EAR) { const an = this.g.an.get(p); if (!an) return; let i = (Math.random() * L.length) | 0; if (L === EAR) { const side = this.g.m.players.filter(q => q.team === p.team && q !== p && Math.abs(q.arc - p.arc) === 1).map(q => this.g.an.get(q)?.ear_); for (let n = 0; n < 8 && (i === an.ear_ || side.includes(i) || !i && side.some(j => j > 3)); n++) i = (i + 1) % L.length; an.ear_ = i; } /* no two with their elbows out next to each other */ const x = this.g.staff.of('coach', p.team)[0]; an.card = { nm: 'ear' + i + Math.random(), J: L[i], t0: this.g.m.t + delay, T: 99, at: x ? x.c : null }; an.earT = this.g.m.t + delay + 5 + Math.random() * 4; }
   yes() { if (this.step !== 'talk') return; const { snd } = this.io; for (const p of this.us.all) this.deal(p, Math.random() * .22, YES); snd.speak('ok', this.us.rot[1 + (Math.random() * 5 | 0)], { must: 1, at: .1, any: 1 }); this.g.m.at(this.g.m.t + 1.9, () => { if (this.step === 'talk') for (const p of this.us.all) this.deal(p, Math.random() * .5); }, 'ear'); }
   // one slow, unbroken move: with them to the bench, round behind their backs, then along their faces as he sees them

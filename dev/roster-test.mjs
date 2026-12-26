@@ -17,7 +17,7 @@ THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
 
 import { FORM } from '../js/ink7.js';
-import { REACTION } from '../js/film.js';
+import { CUES } from '../js/remarks.js';
 import {createHash} from 'node:crypto';
 import { MINE } from '../js/own.js';
 import { PLAYERS, TEAMS } from '../js/config.js';
@@ -25,7 +25,7 @@ const keys=Object.keys(PLAYERS), uniforms=new Set(), forms=new Set();
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
 for(const key of keys) {
   const l=lookOf(key), rig=await loadModel(l.style);
-  assert(rig.h.court && FORM[key] && MINE[key]?.length && REACTION[key]?.length===2,key);
+  assert(rig.h.court && FORM[key] && MINE[key]?.length && CUES[key]?.pressure.length===8 && CUES[key]?.rally.length===8,key);
   uniforms.add(createHash('sha256').update(rig.geo.getAttribute('position').array.subarray(0,62000)).digest('hex'));
   forms.add(FORM[key].join(','));
   // Both mirror directions, including an early interruption by the toss.
