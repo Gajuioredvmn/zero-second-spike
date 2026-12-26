@@ -52,13 +52,19 @@ export function portraits(key) {
     // Clear the waist on the way into and out of the photo.
     if (key === 'han' && j < 2) start = 'ch.u.fist ch.u.fist';
     if (key === 'i_violet' && j === 0) start = 'rb.c.fist:30,0,24 rb.c.fist:30,0,24';
-    // Let her left hand arc outside the jersey when the finger heart
-    // comes down to her hip. Keep the other players' poses unchanged.
-    const second = key === 'i_cannon' && j === 2 ? 'bf.T.shaka rb.c.soft:140,20,18 /.32 | 1.94 - hip' : poses[b];
+    // Give the lowering hand a path around the front panel. Relax the
+    // fingers as the elbow opens, then form the fist at the waist.
+    let second=poses[b], reset='';
+    if(key==='han' && j===0) second='bf.u.thumb ck.u.fist:0,0,12';
+    if(key==='i_cannon') {
+      if(j===2) second='bf.T.shaka rb.c.soft:140,20,18 /.32 | 1.94 - hip';
+      if(j===1) reset='2.50 - rb.c.soft:110,60,32 /.28 |';
+      if(j===3) reset='2.50 rb.c.soft:154,60,44 - /.28 |';
+    }
     const J = sign(`0 ${start} d.045 p6 w${turn} @grin |
       .38 ${poses[a]} /.32 d0 p0 t${tilt} n-4 ${bounce} @${smile} |
       1.62 ${second} /.36 w${-turn} t${-tilt} n3 @${finish} |
-      2.78 ${start} /.42 t0 w0 p3 n5 @smile =3.45`);
+      ${reset} 2.78 ${start} /.42 t0 w0 p3 n5 @smile =3.45`);
     return Object.assign(J, { portrait: a, finish: b });
   });
 }
