@@ -351,11 +351,15 @@ export class Animator {
       const mix = (a.q0 === ARM.cheek ? 1-a.e : 0) + (a.q1 === ARM.cheek ? a.e : 0);
       const w = ss(.06,.33,u) * (waiting ? 1-ss(1.1,1.35,u) : mix);
       if (!(w > 0)) continue;
-      const j = sd > 0 ? 7 : 14, q = c.wq[5], dy = .010*Math.sin(u*8.5 + sd*.3);
-      const F = V(sd*.59,.92,-.18).normalize().applyQuaternion(q);
-      const N = V(-sd*.83,.18,-.58).normalize().applyQuaternion(q);
-      const at = V(sd*.073,.012+dy,.077).multiplyScalar(c.scale*c.headFit)
+      const j = sd > 0 ? 7 : 14, q = c.wq[5], dy = .005*Math.sin(u*8.5 + sd*.3);
+      // Turn the wrist out so the fingers reach the cheek while the
+      // base of the thumb stays in front of the collar. Approach from
+      // the outside when raising the other hand from the hip.
+      const F = V(sd*.86,.92,-.27).normalize().applyQuaternion(q);
+      const N = V(-sd*.91,.16,-.36).normalize().applyQuaternion(q);
+      const at = V(sd*.079,.020+dy,.086).multiplyScalar(c.scale*c.headFit)
         .applyQuaternion(q).add(c.wp[5]).addScaledVector(N,-.011*c.scale).addScaledVector(F,-.076*c.scale);
+      if (w < 1) at.addScaledVector(V(sd*.13,.025,.215).applyQuaternion(c.wq[3]),c.scale*(1-w));
       this.bend(j,j+1,j+2,at,null,w);
       this.setHand(sd,F,N,w,.14);
     }
