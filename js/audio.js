@@ -19,6 +19,34 @@ export class Sound {
   setOn(v) { this.on = v; if (this.ctx) this.master.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .03); }
   setMusic(v) { this.music = v; if (this.ctx) this.mus.gain.setTargetAtTime(v ? .47 : 0, this.ctx.currentTime, .05); }
   ok() { return this.ctx && this.ctx.state === 'running'; }
+  // A short air intake follows real pressure. Fade on cancellation too.
+  windUp(k, brace = false) {
+    if (!k && !this.wind) return;
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime;
+    if (!k) {
+      const {source, gain} = this.wind;
+      gain.gain.setTargetAtTime(0, t, .009);
+      source.stop(t + .05);
+      this.wind = null;
+      return;
+    }
+    if (!this.wind) {
+      const span = this.has('sfx', 'whoosh_0');
+      if (!span || !this.ok()) return;
+      const source = c.createBufferSource(), gain = c.createGain();
+      source.buffer = this.buf.sfx;
+      source.connect(gain).connect(this.sfx);
+      gain.gain.value = 0;
+      source.playbackRate.value = .56;
+      source.start(t, Math.max(0, span[0] + this.off.sfx), span[1]);
+      this.wind = {source, gain};
+    }
+    const {source, gain} = this.wind;
+    source.playbackRate.setTargetAtTime(.56 + k * (brace ? .50 : 1.08), t, .022);
+    gain.gain.setTargetAtTime((brace ? .30 : .58) * Math.sqrt(k), t, .018);
+  }
   // --- one-shots ---
   has(f, k) { return this.buf[f] && this.ix?.[f]?.[k]; }
   play(f, k, v = 1, o = {}) {
