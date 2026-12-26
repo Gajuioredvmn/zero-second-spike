@@ -57,12 +57,80 @@ class Bits {
   update(dt) { const A = this.a.array, B = this.b.array, C = this.c.array; this.s.forEach((s, i) => { const o = i * 4; if (s.l <= 0) { B[o + 1] = 0; return; } s.l -= dt; const k = Math.exp(-s.d * dt); s.vx *= k; s.vy = s.vy * k - s.g * dt; s.vz *= k; s.x += s.vx * dt; s.y = Math.max(.03, s.y + s.vy * dt); s.z += s.vz * dt; s.size += s.gr * dt * s.size; s.r += s.rs * dt; const u = Math.max(0, s.l / s.L); A[o] = s.x; A[o + 1] = s.y; A[o + 2] = s.z; A[o + 3] = s.size * (s.k === 1 ? u : 1); B[o] = s.r; B[o + 1] = u; B[o + 2] = s.sx; B[o + 3] = s.sy; C[o] = s.c[0]; C[o + 1] = s.c[1]; C[o + 2] = s.c[2]; C[o + 3] = s.k; }); this.a.needsUpdate = this.b.needsUpdate = this.c.needsUpdate = true; }
 }
 
+// Only ink is drawn in this pass. No previous frames or scene samples:
+// the palm, ball, net and all the other players retain their own edges.
+function pressureInk() {
+  const mat = new THREE.ShaderMaterial({
+    depthWrite:false, depthTest:false, transparent:true,
+    uniforms:{focus:{value:new THREE.Vector2()}, body:{value:new THREE.Vector2()}, extent:{value:new THREE.Vector2()},
+      amount:{value:0}, age:{value:0}, impact:{value:0}, guard:{value:0}},
+    vertexShader:`varying vec2 coord;
+      void main(){ coord=uv; gl_Position=vec4(position.xy,0.,1.); }`,
+    fragmentShader:`precision highp float;
+      varying vec2 coord;
+      uniform vec2 focus,extent,body;
+      uniform float amount,age,impact,guard;
+      float randInk(float i){ return fract(sin(97.37*i+3.14)*4375.513); }
+      void main(){
+        vec2 d=(coord-focus)*extent;
+        float r=length(d);
+        if(r<.118) discard;
+        float border=2.*max(abs(coord.x-.5),abs(coord.y-.5));
+        float aperture=smoothstep(.135,.31,r);
+        // Keep a clear path from the contact down the swinging arm.
+        vec2 arm=(body-focus)*extent;
+        float along=clamp(dot(d,arm)/max(dot(arm,arm),.0001),0.,1.);
+        float clearArm=smoothstep(.045,.20,length(d-arm*along));
+        float a=atan(d.y,d.x)/6.283185+.5;
+        float f=1.-age;
+        vec3 navy=vec3(.060,.084,.201), paper=vec3(1.,.985,.925);
+        vec3 accent=mix(vec3(1.,.754,.108),vec3(.22,1.,.94),guard);
+        // Uneven, stationary pen nibs converge while the player draws back.
+        // On impact the strokes move out as a single pressure wave.
+        float vignette=smoothstep(.28,1.04,border)*aperture;
+        float dots=step(.74,fract(gl_FragCoord.x/5.+floor(gl_FragCoord.y/5.)*.5))
+                  *step(.62,fract(gl_FragCoord.y/5.));
+        float alpha=(.40+.15*dots)*vignette*mix(1.,f*f,impact);
+        vec3 color=navy;
+        for(int layer=0;layer<2;layer++){
+          float n=layer==0 ? 84. : 178.;
+          float id=floor(a*n)+float(layer)*181.;
+          float j=randInk(id), s=randInk(id+177.);
+          float angle=abs(fract(a*n)-.5);
+          float inner=.20+.35*s+.28*(1.-amount);
+          float start=mix(inner,.124+.058*s+age*(.61+.32*j),impact);
+          float lengthInk=mix(.36+.85*j,.09+s*.51,impact);
+          float u=clamp((r-start)/lengthInk,0.,1.);
+          float pen=mix(.38,.17,float(layer))*pow(4.*u*(1.-u),.85);
+          float ink=(1.-smoothstep(pen,pen+.045,angle))*step(.22,j)*step(.002,u)*step(u,.999);
+          ink*=mix(.32+.54*vignette,.98*f,impact);
+          vec3 col=j<.43 ? navy : j<.81 ? paper : accent;
+          color=mix(color,col,ink/max(.001,ink+alpha*(1.-ink)));
+          alpha+=ink*(1.-alpha);
+        }
+        if(impact>.5){
+          float tip=.147+.29*age+.008*sin(a*62.83);
+          float stripe=(1.-smoothstep(.003,.010,abs(r-tip)))*smoothstep(.24,.55,randInk(floor(a*31.)));
+          color=mix(color,paper,stripe);
+          alpha=max(alpha,stripe*f*f*.91);
+        }
+        gl_FragColor=vec4(color,alpha*amount*mix(1.,.64,guard)*mix(.28,1.,clearArm));
+      }`
+  });
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);
+  mesh.frustumCulled=false;
+  mesh.renderOrder=1.1;
+  mesh.visible=false;
+  return mesh;
+}
+
 export class FX {
   constructor(scene, renderer) {
     this.scene = scene; this.r = renderer; this.trail = new Trail(scene); this.arm = new Trail(scene, 18); this.arm.life = .14; this.bits = new Bits(scene); this.rings = []; this.words = []; this.panels = []; this.t = 0; this.ink = 0; this.shake = 0; this.dim = 0; this.dimWant = 0; this.night = 0; this.nightWant = 0; this.lines = { k: 0, want: 0, x: .5, y: .5, r: .35, c: new THREE.Color('#0d0a14'), w: 0 }; this.flash = 0;
     const rg = new THREE.PlaneGeometry(2, 2); for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(rg, new THREE.ShaderMaterial({ uniforms: { ...shared, uP: { value: 0 }, uC: { value: new THREE.Color('#fff') }, uS: { value: i }, uJag: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 vU; void main(){ vU=position.xy; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform float uP,uS,uInk,uJag; uniform vec3 uC; float h(float n){return fract(sin(n*91.7+uS*7.)*43758.5);} void main(){ float r=length(vU), a=atan(vU.y,vU.x)/6.2832+.5; float sp=h(floor(a*36.)); float o=mix(.95,.55+.45*sp,uJag); float R=uP*o, w=(1.-uP)*(.20+.25*uJag*sp)+.012; float k=smoothstep(R+.012,R,r)*smoothstep(R-w-.012,R-w,r); if(k<.02||uP>=1.) discard; vec3 c=mix(vec3(1.),uC,smoothstep(.1,.9,uJag)*.65+.35); if(uInk>.5){ if(uJag<.5) discard; float q=max(R-r,abs(fract(a*36.)-.5)>.40?0.:.03); c=vec3(q<.030?0.:1.); } gl_FragColor=vec4(c,k*(1.-uP*uP*.6)); }` })); m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, l: 0, L: 1, s: 1 }); }
     // screen-space layer
     this.o = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10); this.lu = { ...shared, uC: { value: this.lines.c }, uCen: { value: new THREE.Vector2(.5, .5) }, uK: { value: 0 }, uR: { value: .35 }, uAsp: { value: 1.7 }, uW: { value: 0 }, uFl: { value: 0 }, uFc: { value: new THREE.Color('#fff') }, uVg: { value: 0 }, uWh: { value: 0 }, uWd: { value: 1 }, uNg: { value: 0 }, uNc: { value: new THREE.Vector2(.5, .55) } };
+    this.pressInk=pressureInk(); this.o.add(this.pressInk);
     this.fl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: this.lu, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec3 uC,uFc; uniform vec2 uCen; uniform float uK,uR,uAsp,uTime,uW,uFl,uInk,uVg,uWh,uWd,uNg; uniform vec2 uNc; float h(float n){return fract(sin(n*127.1)*43758.5453);} void main(){ vec2 p=(vU-uCen)*vec2(uAsp,1.); float r=length(p), a=atan(p.y,p.x)/6.28318+.5; float f=floor(uTime*10.); float al=0.; for(int i=0;i<2;i++){ float n=i==0?96.:210.; float id=floor(a*n); float fr=fract(a*n)-.5; float s=h(id+f*17.3+float(i)*91.); float st=uR*(1.05+.9*h(id*3.1+f*5.7+float(i)*13.)); float w=(r-st)*(i==0?.62:.42)*step(.45,s); al=max(al,step(abs(fr),w)*step(st,r)); } float k=al*uK; vec3 c=mix(vec3(1.),uC,.0); k*=.86; if(uInk>.5) c=vec3(0.); float vg=uVg*smoothstep(.45,1.05,length((vU-.5)*vec2(1.,.9))*1.35); vec4 o=vec4(c,k); o=mix(o,vec4(1.,1.,1.,1.),vg*(1.-k)); if(uWh>.01){ float y=vU.y*64., id=floor(y), q=h(id*1.7+floor(uTime*40.)), ln=smoothstep(.0,.35,.5-abs(fract(y)-.5)), sw=fract(vU.x*(.35+.5*q)-uWd*uTime*(5.+6.*q)+q*9.), a=uWh*mix(.55,1.,ln)*mix(.50,1.,smoothstep(.15,.6,sw)*smoothstep(1.,.7,sw)); vec3 wc=mix(vec3(.80,.93,.98),vec3(1.),step(.4,q)); o=vec4(mix(o.rgb*o.a,wc,a),max(o.a,a)); if(o.a>.001&&uK<.02&&uFl<.01) o.rgb=wc; } if(uNg>.004){ float nr=length((vU-uNc)*vec2(uAsp,1.)); float na=uNg*mix(.10,.74,smoothstep(.10,.62,nr))*mix(1.12,.80,smoothstep(.95,.05,vU.y)); vec3 nc=vec3(.045,.050,.115); o=vec4(mix(nc,o.rgb,o.a),1.-(1.-o.a)*(1.-min(na,.9))); } o=mix(o,vec4(uFc,1.),uFl); if(o.a<.01) discard; gl_FragColor=o; }` })); this.fl.renderOrder = 1; this.o.add(this.fl);
     // speed: strokes that stream past along the way somebody runs (they all come out of the point she is heading for); she herself stays clear
     this.tu = { uT: { value: 0 }, uA: { value: 0 }, uAsp: { value: 1 }, uV: { value: new THREE.Vector2() }, uF: { value: new THREE.Vector2() }, uD: { value: 1 }, uP: { value: ['#ffffff', '#ffd23e', '#ff5436', '#1b2547'].map(c => new THREE.Color(c)) } }; this.tun = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: this.tu, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec2 uV,uF; uniform float uT,uA,uAsp,uD; uniform vec3 uP[4]; float h(float n){ return fract(sin(n*91.7)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -128,6 +196,38 @@ export class FX {
   placeMark(q, cam) { const h = q.c.wp[5], u = 1 - q.l / q.L, z = Math.min(1, u * q.L / .13), pop = z < 1 ? 1 + 2.2 * (z - 1) ** 3 + 1.2 * (z - 1) ** 2 : 1, out = Math.min(1, q.l / .12); let up = q.up, side = q.side, s = q.s * pop * out, rot = 0; if (q.k === 'sweat') up -= u * .13; else if (q.k === 'note') { up += u * .16; rot = Math.sin(u * 11) * .22; } else if (q.k === 'spark') { s *= .72 + .28 * Math.sin(u * 26); rot = u * 1.4; } else if (q.k === 'anger') s *= 1 + .10 * Math.sin(u * 40); const R = this.v1 = this.v1 || V(), U = this.v2 = this.v2 || V(); R.set(1, 0, 0).applyQuaternion(cam.quaternion); U.set(0, 1, 0).applyQuaternion(cam.quaternion); q.m.position.copy(h).addScaledVector(U, .08 + up).addScaledVector(R, side * q.sd); q.m.quaternion.copy(cam.quaternion); if (rot) q.m.rotateZ(rot); q.m.scale.setScalar(Math.max(.001, s)); q.m.visible = q.late <= 0; }
   // a very fast pan: streaks race across the screen while the picture behind them changes
   whip(dir = 1) { this.wh = { t: 0, d: dir }; }
+  pressure(m, cam, b, meet, dt, players) {
+    const mesh=this.pressInk, u=mesh.material.uniforms;
+    mesh.visible=false;
+    if (!m) { this.burst=null; return; }
+    if (meet && meet!==this.lastMeet && meet.time===m.t && (meet.charge || meet.brace)) {
+      this.lastMeet=meet;
+      this.burst={elapsed:0,p:meet.p,k:meet.charge || meet.brace,guard:!!meet.brace};
+    }
+    const burst=this.burst, beat=m.beat, guard=burst ? burst.guard : !!beat?.bracing;
+    const k=burst ? burst.k : beat?.load || beat?.bracing || m.hit?.charge;
+    if (!k) return;
+    if (burst) {
+      // Track compression during hit-stop, then leave the stroke at contact.
+      if (!burst.at || meet?.time===m.t) burst.at={x:b.x,y:b.y,z:b.z};
+      u.age.value=Math.min(1,burst.elapsed/.225);
+      burst.elapsed+=dt;
+      if (burst.elapsed>=.225) this.burst=null;
+    } else u.age.value=0;
+    const pt=burst?.at || (guard ? beat.who.act.p : m.hit?.pc) || b;
+    const v=projectLens((this.pressPoint??=V()).copy(pt).project(cam),cam);
+    if (Math.abs(v.z)>1 || Math.abs(v.x)>1.5 || Math.abs(v.y)>1.5) return;
+    u.focus.value.set(.5+.5*v.x,.5+.5*v.y);
+    const spine=players.get(burst?.p || beat?.who || m.hit?.p)?.wp[2];
+    const body=spine ? projectLens(this.pressPoint.copy(spine).project(cam),cam) : v;
+    u.body.value.set(.5+.5*body.x,.5+.5*body.y);
+    const size=Math.min(this.W,this.H);
+    u.extent.value.set(this.W/size,this.H/size);
+    u.amount.value=Math.sqrt(k);
+    u.impact.value=burst ? 1 : 0;
+    u.guard.value=guard ? 1 : 0;
+    mesh.visible=true;
+  }
   update(dt, sdt, cam, ball, simT) {
     this.bend=cam.userData.bend;
     this.t += dt; shared.uTime.value = this.t; this.ink = Math.max(0, this.ink - dt); shared.uInk.value = this.ink > 0 ? 1 : 0; this.shake *= Math.exp(-dt * 9); this.dim += (this.dimWant - this.dim) * Math.min(1, dt * 7); shared.uDim.value = this.dim; this.flash = Math.max(0, this.flash - dt * 7); { const T = this.tu, k = T.uA.value + (this.rushW - T.uA.value) * (1 - Math.exp(-dt * (this.rushW > T.uA.value ? 13 : 9))); T.uA.value = k; T.uT.value += dt; this.tun.visible = k > .015; } const L = this.lines; L.k += (L.want - L.k) * Math.min(1, dt * 16); this.lu.uK.value = L.k; this.lu.uCen.value.set(L.x, L.y); this.lu.uR.value = L.r; this.lu.uW.value = L.w; this.lu.uFl.value = this.flash; if (this.flash <= 0) this.lu.uFc.value.set('#fff'); this.lu.uVg.value = this.dim * .55; this.night += (this.nightWant - this.night) * (1 - Math.exp(-dt * (this.nightWant > this.night ? 4.5 : 9))); this.lu.uNg.value = this.night; let wk = 0; if (this.wh) { this.wh.t += dt; const q = this.wh.t / .20; wk = q >= 1 ? 0 : Math.sin(Math.PI * q); this.lu.uWd.value = this.wh.d; if (q >= 1) this.wh = null; } this.lu.uWh.value = wk; this.fl.visible = L.k > .02 || this.flash > .01 || this.dim > .02 || wk > .01 || this.night > .01; if (this.snap.a > 0) { this.snap.a = Math.max(0, this.snap.a - dt / .42); const u = this.snap.a; this.snap.m.material.opacity = u * u * (3 - 2 * u); this.snap.m.visible = u > 0; }

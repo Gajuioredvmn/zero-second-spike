@@ -259,7 +259,7 @@ export class Director {
     if (shot && !m.over && m.state!=='point') {
       const h=shot.hit;
       const power=h.zero || h.gold || h.mix || shot.heavy || h.hg==='p';
-      const strength=rise ? (power ? .39 : shot.fast ? .21 : .30) : .14;
+      const strength=rise ? (power ? .39 : shot.fast ? .21 : .30)+.12*(shot.draw||0) : .14;
       const t=m.t-h.th;
       if (m.hit===h || m.freeze>0) target=strength*ss(-.33,-.055,t);
     }
@@ -487,7 +487,7 @@ export class Director {
         shot.draw=lerp(shot.draw||0,load,1-Math.exp(-dt*12));
         const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc-.43*shot.draw*lift*(1-chase);
         const eye=v2.set(p.x+Math.sin(az)*radius,
-          1.37+p.y*.32+.47*snap-6*tempo,p.z+Math.cos(az)*radius);
+          1.37+p.y*.32+.47*snap-6*tempo-.26*shot.draw*(1-chase),p.z+Math.cos(az)*radius);
         // On a first-tempo quick the setter still owns the base camera
         // through set stop. Carry that framing across the handoff, rather
         // than moving the timing ring from one side of the net to the other.

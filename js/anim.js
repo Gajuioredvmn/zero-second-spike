@@ -781,17 +781,29 @@ export class Animator {
         }
       }
     }
+    if(m.beat?.bracing && m.beat.who===this.p && this.p.act.style==='plat') {
+      // Gather behind the platform, blend out before forearm contact.
+      const set=m.beat.bracing*(1-ss(-.16,-.052,t-this.p.act.tc));
+      S.pitch+=6*set;
+      S.nod=(S.nod || 0)-4*set;
+      (S.add??=[]).push([6,0,5*set],[13,0,-5*set]);
+    }
     if(!this.sw || this.sw.tip) return;
     const k=this.sw.charge=m.hit?.p===this.p ? m.beat?.load || m.hit.charge || 0 : this.p.act.charge || 0;
     if(!k) return;
     const {d,sd}=this.sw;
     // Wind up through the ribs and waist. Blend fully back to the
     // authored reach BEFORE the arm and wrist solve the actual contact.
-    const arch=ss(-.36,-.14,d)*(1-ss(-.126,-.025,d))*k;
-    const snap=ss(.028,.105,d)*(1-ss(.13,.305,d))*k;
-    S.pitch+=-9*arch+11*snap;
-    (S.add??=[]).push([2,0,sd*(4*arch-5*snap),sd*(9*arch-7*snap)],
-      [4,5*arch-4*snap,0,-sd*5*arch]);
+    const draw=Math.sqrt(k)*(m.hit?.float ? .48 : 1);
+    const arch=ss(-.38,-.165,d)*(1-ss(-.095,-.023,d))*draw;
+    const turn=ss(-.32,-.145,d)*(1-ss(-.112,-.028,d))*draw;
+    const snap=ss(.027,.10,d)*(1-ss(.125,.32,d))*k;
+    S.pitch+=-17*arch+16*snap;
+    // Lead the release from the waist. The raised shoulder follows,
+    // then the wrist takes over in the unchanged contact solve.
+    (S.add??=[]).push([1,0,sd*(3*turn-3*snap),sd*(6*turn-5*snap)],
+      [2,0,sd*(5*arch-4*snap),sd*(11*arch-6*snap)],
+      [4,10*arch-6*snap,0,-sd*10*turn]);
   }
 
   update(t, dt, rdt, m, ball) {
