@@ -17,11 +17,33 @@ export class Arena {
         float h(float n){ return fract(sin(n*12.9898)*43758.5453); }
         void main(){ vec2 p=vW.xz; float ax=abs(p.x), az=abs(p.y); vec3 V=normalize(cameraPosition-vW);
           // maple boards run along the hall, with quiet seams that fade before they could shimmer
-          float bw=.42, id=floor(p.x/bw), sh=h(id)*6., sg=floor((p.y+sh)/2.6); vec3 wood=uW*(.985+.03*h(id*3.1+sg*7.7)); float fd=1.-smoothstep(9.,20.,length(cameraPosition-vW)); wood*=1.-.07*fd*max(cov(fract(p.x/bw)*bw-.0,.004),cov(fract((p.y+sh)/2.6)*2.6,.004));
+          float bw=.42, id=floor(p.x/bw), sh=h(id)*6., sg=floor((p.y+sh)/2.6); vec3 wood=uW*(.985+.03*h(id*3.1+sg*7.7)); float fd=1.-smoothstep(9.,20.,length(cameraPosition-vW)); wood*=1.-.075*fd*max(cov((fract(p.x/bw+.5)-.5)*bw,.004),cov((fract((p.y+sh)/2.6+.5)-.5)*2.6,.004));
+          float grain=sin(87.*p.x+2.4*sin(.88*p.y+sh)+3.*id);
+          wood*=1.+(.012*grain+.008*sin(p.x*157.+grain))*fd*(1.-smoothstep(.004,.021,fwidth(p.x)));
           float f=max(fwidth(ax),fwidth(az)), in_=clamp((4.5-ax)/f+.5,0.,1.)*clamp((9.-az)/f+.5,0.,1.); vec3 crt=mix(uA,uB,clamp((3.-az)/f+.5,0.,1.)); crt*=1.+.014*sin(p.y*2.0944); vec3 c=mix(wood,crt,in_);
-          float L=0.; if(ax<4.52) L=max(L,max(cov(az-8.975,.026),max(cov(p.y,.026),cov(az-2.975,.026)))); if(az<9.02) L=max(L,cov(ax-4.475,.026)); if(ax>4.62&&ax<6.4) L=max(L,cov(az-2.975,.026)*step(fract((ax-4.62)/.35),.43)); c=mix(c,vec3(1.),L*step(az,9.03)); { vec2 k=abs(vec2(p.x+8.4,az-12.5)); float wm=max(cov(k.x-1.55,.026)*step(k.y,1.576),cov(k.y-1.55,.026)*step(k.x,1.576)); c=mix(c,vec3(1.,.47,.36),wm*.9); }
-          // window light lying softly on the varnish
-          vec3 R=reflect(-V,vec3(0.,1.,0.)); vec3 P=vW+R*(6.8/max(R.y,.06)); float fr=pow(1.-V.y,3.); float w1=smoothstep(1.1,.3,abs(fract(P.z/5.)-.5)*5.-.9)*smoothstep(11.,17.,abs(P.x)); c+=vec3(1.)*w1*fr*.20; c+=vec3(1.)*fr*.07;
+          float L=0.; if(ax<4.52) L=max(L,max(cov(az-8.975,.026),max(cov(p.y,.026),cov(az-2.975,.026)))); if(az<9.02) L=max(L,cov(ax-4.475,.026)); if(ax>4.62&&ax<6.4) L=max(L,cov(az-2.975,.026)*step(fract((ax-4.62)/.35),.43)); L=max(L,cov(ax-4.475,.026)*(1.-smoothstep(.073,.077,abs(az-9.275))));
+          c=mix(c,vec3(1.),L*step(az,9.36)); { vec2 k=abs(vec2(p.x+8.4,az-12.5)); float wm=max(cov(k.x-1.55,.026)*step(k.y,1.576),cov(k.y-1.55,.026)*step(k.x,1.576)); c=mix(c,vec3(1.,.47,.36),wm*.9); }
+          // Reflect the four actual rows of fixtures through a broad varnish
+          // lobe. Footprint filtering keeps the distant rows from flashing.
+          vec3 R=reflect(-V,vec3(0.,1.,0.));
+          vec2 Q=p+R.xz*(9.82/max(R.y,.04));
+          vec2 d=abs(mod(Q+vec2(0.,2.5),vec2(7.,5.))-vec2(3.5,2.5));
+          vec2 blur=clamp(fwidth(Q),vec2(.01),vec2(1.5));
+          vec2 band=1.-smoothstep(vec2(.47,.09),vec2(1.12,.49)+blur,d);
+          float lamp=band.x*band.y*(1.-smoothstep(11.35,12.4,abs(Q.x)))*(1.-smoothstep(15.3,16.2,abs(Q.y)));
+          float fr=pow(max(0.,1.-V.y),3.);
+          vec2 windowPoint=p+R.xz*(6.85/max(R.y,.04));
+          vec2 frame=abs(mod(windowPoint+1.6,3.2)-1.6);
+          float wash=smoothstep(11.,17.,abs(windowPoint.x))*(1.-smoothstep(19.,27.,abs(windowPoint.x)))*(1.-smoothstep(1.,1.72,frame.y));
+          float sheen=(.058+.058*fr)*lamp+.16*wash*fr+.04*fr;
+          c+=vec3(.90,.965,1.)*sheen*(1.-.75*L);
+          // Pool of light over the playing area, cooler falloff at the
+          // advertising boards. The net tape casts a soft line across it.
+          float rim=smoothstep(4.,10.7,ax)+smoothstep(9.,16.,az);
+          c*=1.-vec3(.104,.085,.046)*rim;
+          float shade=(1.-smoothstep(.015,.135,abs(p.y-.36)))*(1.-smoothstep(4.76,4.96,ax));
+          float base=1.-smoothstep(.16,.51,length(vec2(ax-5.35,az)));
+          c*=1.-(.077*shade+.22*base)*(1.-.7*L);
           c=mix(c,c*vec3(.90,.94,.97),smoothstep(10.,17.,ax)*.5); c=air(c,vW); c=focus(c,uDim); float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(1.)*mix(1.,.0,L*.0),uInk); gl_FragColor=vec4(c,1.); }` })); m.rotation.x = -Math.PI / 2; m.updateMatrix(); m.matrixAutoUpdate = false; m.renderOrder = 0; this.g.add(m); this.floorM = m;
     const nm = (txt, z, r) => { const t = canvas(2048, 384, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = `300px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e2a25a'; g.fillText(txt, w / 2, h / 2 + 12); }); const q = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 7.4 * 384 / 2048), propMat({ map: t, transparent: true, flat: 1, depthWrite: false, opacity: .85 })); q.rotation.set(-Math.PI / 2, 0, r); q.position.set(0, .004, z); q.renderOrder = 0; this.g.add(q); }; nm(this.home.name, 13.2, 0); nm(this.away.name, -13.2, Math.PI);
   }
@@ -46,9 +68,27 @@ export class Arena {
     const R = '#8fb4c6', tilt = Math.atan2(DY, DX), len = Math.hypot(DY, DX) * (ROWS - 1); for (const s of [-1, 1]) { for (const a of AISLE) { for (let i = 0; i < ROWS; i += 2) b.cyl(s * (X0 + i * DX), rowY(i) + .47, a, .018, .94, R, .018, 8); b.cyl(s * (X0 + (ROWS - 1) * DX / 2), rowY((ROWS - 1) / 2) + .95, a, .022, len, R, .022, 8, new THREE.Euler(0, 0, -s * (Math.PI / 2 - tilt))); } for (const a of AISLEZ) { for (let i = 0; i < ROWS; i += 2) b.cyl(a, rowY(i) + .47, s * (Z0 + i * DX), .018, .94, R, .018, 8); b.cyl(a, rowY((ROWS - 1) / 2) + .95, s * (Z0 + (ROWS - 1) * DX / 2), .022, len, R, .022, 8, new THREE.Euler(s * (Math.PI / 2 - tilt), 0, 0)); } }
     // the last row has a walkway behind it with a rail that the banners hang from
     for (const s of [-1, 1]) { b.box(s * (FAR - .02), rowY(ROWS - 1) + 1.02, 0, .05, .05, W2, R); b.box(0, rowY(ROWS - 1) + 1.02, s * (FARZ - .02), 2 * FAR, .05, .05, R); }
+    for(const side of [-1,1]){
+      for(const z of [-7.5,7.5])b.box(side*(FAR-.02),6.22,z,.065,.068,7.74,R);
+      b.box(0,6.28,side*(FARZ-.02),8.74,.068,.065,R);
+    }
     // roof trusses and lamps
     for (let z = -20; z <= 20; z += 5) { b.box(0, 10.6, z, 36, .20, .20, W); b.box(0, 9.95, z, 36, .10, .10, W); for (let x = -16; x <= 16; x += 2) b.box(x, 10.28, z, .06, .62, .06, W); } for (const x of [-10.5, -3.5, 3.5, 10.5]) b.box(x, 10.6, 0, .16, .16, 44, W);
     for (const s of [-1, 1]) for (const q of [-1, 1]) { b.box(s * (FAR - .05), 1.15, q * 21.4, .25, 2.3, 1.7, '#8fb9c9'); b.box(s * (FAR - .2), 2.55, q * 21.4, .10, .30, .8, '#37c98a'); }
+    // Recessed fixture housings, hangers and the underside of the roof.
+    // Batch them with the static stands instead of adding draw calls.
+    for(const z of [-15,-10,-5,0,5,10,15]){
+      for(let i=-8;i<8;i++){
+        const x=i*2;
+        b.rod([x,10.56,z],[x+1,10.0,z],.033,'#abc0d1',5);
+        b.rod([x+1,10.0,z],[x+2,10.56,z],.033,'#abc0d1',5);
+      }
+      for(const x of [-10.5,-3.5,3.5,10.5]){
+        b.box(x,9.952,z,1.63,.116,.61,'#798fa6');
+        b.box(x,9.893,z,1.58,.03,.57,'#c8dbe9');
+      }
+    }
+    for(let x=-16;x<=16;x+=2)b.box(x,11.24,0,.08,.11,44,'#c9dbe6');
     this.g.add(b.mesh()); const L = new Builder(); for (const x of [-10.5, -3.5, 3.5, 10.5]) for (let z = -15; z <= 15; z += 5) L.box(x, 9.86, z, 1.5, .08, .5, '#fffef6'); this.g.add(L.mesh({ emit: 1, flat: 1 }));
     // cases behind the light boards, padded on top
     const bb = new Builder(); for (const s of [-1, 1]) { bb.box(s * 10.75, .445, 0, .26, .89, 31.9, '#e9f0f5'); bb.box(0, .445, s * 16.15, 21.5, .89, .26, '#e9f0f5'); bb.box(s * 10.75, .915, 0, .32, .07, 32.0, '#2f6fb0'); bb.box(0, .915, s * 16.15, 21.6, .07, .32, '#2f6fb0'); } this.g.add(bb.mesh());
@@ -57,16 +97,100 @@ export class Arena {
     const nx = 38, ny = 8; this.nx = nx; this.ny = ny; const g = new THREE.PlaneGeometry(9.6, 1, nx, ny); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + NET - .5); this.np = p; this.nz = new Float32Array(p.count); this.nv = new Float32Array(p.count);
     const m = this.netM = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, transparent: true, side: THREE.DoubleSide, depthWrite: false, vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU=uv*vec2(9.6,1.); vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
       fragmentShader: `precision highp float; varying vec2 vU; varying vec3 vW; uniform float uInk,uDim; ${GL}
-        void main(){ float mx=abs(fract(vU.x*10.)-.5)*.1, my=abs(fract(vU.y*10.)-.5)*.1; float k=max(cov(.05-mx,.0032),cov(.05-my,.0032)); float near=smoothstep(1.2,3.5,length(cameraPosition-vW)); vec4 o=vec4(.18,.30,.38,k*mix(.22,.62,near)); float f=max(fwidth(vU.y),1e-5), t=clamp((vU.y-.93)/f+.5,0.,1.)+clamp((.045-vU.y)/f+.5,0.,1.); t=max(t,cov(abs(vU.x-4.8)-4.5,.026)); o=mix(o,vec4(1.,1.,1.,1.),clamp(t,0.,1.)); o.rgb=mix(o.rgb,vec3(t>.5?1.:.1),uInk); if(o.a<.01) discard; gl_FragColor=o; }` })); m.renderOrder = 6; m.frustumCulled = false; this.g.add(m);
+        void main(){
+          // 10 cm mesh. Filter both threads in unwrapped coordinates so
+          // running parallel to the tape doesn't create a moving moire.
+          vec2 dist=abs(fract(vU*10.+.5)-.5)*.1;
+          vec2 px=max(fwidth(vU),vec2(.0001));
+          vec2 line=min(clamp((.0026-dist)/px+.5,0.,1.),.0052/px);
+          line=mix(line,vec2(.052),smoothstep(.036,.094,px));
+          float nearNet=1.-smoothstep(.8,3.8,length(cameraPosition-vW));
+          float knot=(1.-smoothstep(.003,.0065,length(dist)))*nearNet;
+          vec4 o=vec4(.095,.19,.26,(1.-(1.-line.x)*(1.-line.y))*mix(.72,.38,nearNet));
+          o.a=max(o.a,.65*knot);
+          float t=clamp((vU.y-.93)/px.y+.5,0.,1.)+clamp((.045-vU.y)/px.y+.5,0.,1.);
+          t=max(t,cov(abs(vU.x-4.8)-4.5,.026));
+          float edge=min(abs(vU.y-.932),abs(vU.y-.044));
+          float stitch=cov(abs(vU.y-.488)-.452,.0009)*(1.-smoothstep(.002,.006,px.y));
+          vec3 tape=mix(vec3(.68,.76,.82),vec3(1.,.997,.968),smoothstep(.0,.024,edge));
+          tape-=vec3(.19,.15,.12)*stitch;
+          o=mix(o,vec4(tape,1.),clamp(t,0.,1.));
+          o.rgb=mix(o.rgb,vec3(t>.5?1.:.1),uInk);
+          if(o.a<.01)discard;
+          gl_FragColor=o;
+        }
+` })); m.renderOrder = 6; m.frustumCulled = false; this.g.add(m);
     const b = new Builder(); for (const s of [-1, 1]) for (let i = 0; i < 9; i++) b.cyl(s * 4.5, NET - 1 + .1 + i * .2, 0, .010, .2, i % 2 ? '#ffffff' : '#ff4a3a', .010, 8); for (const s of [-1, 1]) { b.cyl(s * 5.06, NET - .03, 0, .006, .56, '#ffffff', .006, 6, new THREE.Euler(0, 0, Math.PI / 2)); b.cyl(s * 5.06, NET - .97, 0, .006, .56, '#ffffff', .006, 6, new THREE.Euler(0, 0, Math.PI / 2)); } this.g.add(b.mesh());
   }
   pushNet(x, y, v) { const p = this.np; for (let i = 0; i < p.count; i++) { const dx = p.getX(i) - x, dy = p.getY(i) - y, d = dx * dx + dy * dy * 1.4; this.nv[i] += v * Math.exp(-d * 5); } }
   banners() {
     // cheering banners tied to the rail above the last row
-    const y = 5.74, ban = (txt, x, z, w, ry, bg, fg) => { const tx = canvas(1536, 192, (c, W, H) => { c.fillStyle = bg; c.fillRect(0, 0, W, H); c.fillStyle = fg; c.font = `142px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, W / 2, H / 2 + 8); }); const b = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 8), propMat({ map: tx, flat: 1 })); b.position.set(x, y, z); b.rotation.y = ry; this.g.add(b); }; const H = this.home, A = this.away, ab = A.id === 'iron' ? '#ffffff' : A.col.main, af = A.id === 'iron' ? '#2b2d34' : A.col.acc; ban('颶風過境 一球不留', FAR - .06, 7.5, 7.6, -Math.PI / 2, '#ff5a3c', '#ffffff'); ban('全力以赴 飛到最後', -FAR + .06, 7.5, 7.6, Math.PI / 2, '#ffffff', '#ff5a3c'); ban(A.id === 'iron' ? '鐵壁當前 寸步不讓' : A.id === 'bolt' ? '快過閃電 使命必達' : '王座只有一個', FAR - .06, -7.5, 7.6, -Math.PI / 2, ab, af); ban(A.name, -FAR + .06, -7.5, 7.6, Math.PI / 2, ab, af); ban('企業女子排球聯賽', 0, -FARZ + .06, 8.6, 0, '#22407f', '#ffffff');
+    // The top seam is fixed to a rail. A little slack at the bottom
+    // catches the window light, even when seen along the sideline.
+    const ban=(txt,x,z,w,ry,bg,fg)=>{
+      const cloth=canvas(1536,192,(c,W,H)=>{
+        c.fillStyle=bg;
+        c.fillRect(0,0,W,H);
+        c.fillStyle=fg;
+        for(const side of [-1,1]){
+          c.save();
+          c.translate(side<0?0:W,0);
+          c.scale(-side,1);
+          c.transform(1,0,-.38,1,0,0);
+          for(let i=0;i<3;i++){
+            c.globalAlpha=.86-.28*i;
+            c.fillRect(72+i*48,0,36,H);
+          }
+          c.restore();
+        }
+        c.font='134px '+FONT;
+        c.textAlign='center';
+        c.textBaseline='middle';
+        c.fillText(txt,W/2,H/2+5,W-408);
+        const light=c.createLinearGradient(0,0,W,26);
+        for(let i=0;i<=64;i++){
+          const k=.042*Math.sin(i*.83)+.028*Math.cos(i*1.65);
+          light.addColorStop(i/64,k<0?'rgba(10,26,66,'+(-k)+')':'rgba(255,255,255,'+k+')');
+        }
+        c.fillStyle=light;
+        c.fillRect(0,0,W,H);
+        c.strokeStyle='rgba(10,28,56,.30)';
+        c.lineWidth=4;
+        c.strokeRect(2,2,W-4,H-4);
+        c.fillStyle='#d7e1eb';
+        for(let i=12;i<W;i+=252){
+          c.beginPath();
+          c.arc(i,10,5,0,Math.PI*2);
+          c.fill();
+          c.stroke();
+        }
+      });
+      const mesh=new THREE.PlaneGeometry(w,w/8,36,2),pos=mesh.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const u=pos.getX(i)/w+.5, v=.5-pos.getY(i)*8/w;
+        pos.setZ(i,v*(.072+.046*Math.sin(53*u)+.024*Math.sin(19*u)));
+        pos.setY(i,pos.getY(i)-v*.042*Math.sin(Math.PI*u));
+      }
+      mesh.computeVertexNormals();
+      const flag=new THREE.Mesh(mesh,propMat({map:cloth,flat:1}));
+      flag.position.set(x,5.74,z);
+      flag.rotation.y=ry;
+      this.g.add(flag);
+    };
+    const A=this.away, ab=A.id==='iron'?'#ffffff':A.col.main, af=A.id==='iron'?'#2b2d34':A.col.acc;
+    ban('颶風過境 一球不留', FAR-.06,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
+    ban('全力以赴 飛到最後',-FAR+.06,7.5,7.6,Math.PI/2,'#ffffff','#ff5a3c');
+    ban(A.id==='iron'?'鐵壁當前 寸步不讓':A.id==='bolt'?'快過閃電 使命必達':'王座只有一個', FAR-.06,-7.5,7.6,-Math.PI/2,ab,af);
+    ban(A.name,-FAR+.06,-7.5,7.6,Math.PI/2,ab,af);
+    ban('企業女子排球聯賽',0,-FARZ+.06,8.6,0,'#22407f','#ffffff');
+    ban(this.home.name,0,FARZ-.06,8.6,Math.PI,'#ff5a3c','#ffffff');
   }
   screen() { // four-sided scoreboard hung from the roof truss
-    this.sc = document.createElement('canvas'); this.sc.width = 768; this.sc.height = 384; this.stx = new THREE.CanvasTexture(this.sc); this.stx.colorSpace = THREE.NoColorSpace; const m = propMat({ map: this.stx, emit: 1, flat: 1 }); const y = 8.25; for (const [x, z, r] of [[0, 1.7, 0], [0, -1.7, Math.PI], [2.4, 0, Math.PI / 2], [-2.4, 0, -Math.PI / 2]]) { const w = r % Math.PI ? 3.2 : 4.6, p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.1), m); p.position.set(x, y, z); p.rotation.y = r; this.g.add(p); } const b = new Builder(); b.box(0, y, 0, 4.7, 2.3, 3.3, '#ffffff'); for (const x of [-2, 2]) for (const z of [-1.3, 1.3]) b.cyl(x, y + 1.6, z, .025, 1.0, '#c9d8e2'); this.g.add(b.mesh()); this.setScore([0, 0], 0);
+    this.sc = document.createElement('canvas'); this.sc.width = 768; this.sc.height = 384; this.stx = new THREE.CanvasTexture(this.sc); this.stx.colorSpace = THREE.NoColorSpace; const m = propMat({ map: this.stx, emit: 1, flat: 1 }); const y = 8.25; for (const [x, z, r] of [[0, 1.7, 0], [0, -1.7, Math.PI], [2.4, 0, Math.PI / 2], [-2.4, 0, -Math.PI / 2]]) { const w = r % Math.PI ? 3.2 : 4.6, p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.1), m); p.position.set(x, y, z); p.rotation.y = r; this.g.add(p); } const b = new Builder(); b.box(0, y, 0, 4.7, 2.3, 3.3, '#243f5c');
+    for(const side of [-1,1])b.box(0,y+side*1.11,0,4.84,.065,3.48,'#7494ad');
+    b.box(0,7.095,0,4.36,.06,2.93,'#3c5770');
+    b.box(0,7.055,0,3.96,.04,2.54,'#18324f');
+    for (const x of [-2, 2]) for (const z of [-1.3, 1.3]) b.cyl(x, y + 1.6, z, .025, 1.0, '#c9d8e2'); this.g.add(b.mesh()); this.setScore([0, 0], 0);
   }
   setScore(s, serving) { this.props.flip(s); const g = this.sc.getContext('2d'), W = 768, H = 384; g.fillStyle = '#17325c'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff5a3c'; g.fillRect(0, 0, W / 2, 98); g.fillStyle = this.away.col.main; g.fillRect(W / 2, 0, W / 2, 98); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `60px ${FONT}`; g.fillStyle = '#fff'; g.fillText(this.home.short, W / 4, 53); g.fillStyle = this.away.col.acc; g.fillText(this.away.short, W * .75, 53); g.font = '236px "Vn",sans-serif'; g.fillStyle = '#fff'; g.fillText(s[0], W / 4, 252); g.fillText(s[1], W * .75, 252); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(serving ? W - 40 : 40, 130, 15, 0, 7); g.fill(); this.stx.needsUpdate = true; }
   update(dt) {
