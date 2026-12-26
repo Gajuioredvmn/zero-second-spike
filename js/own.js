@@ -73,7 +73,7 @@ const W = {
   libero: { keep: ['rollup', 'cheeks'], // a little bell, a swallow close to the ground
     ring: '0 hang hang d.12 @smile | .4 hi.u.five hang ^.17 d0 @yah | 1.2 hi.u.five hip +wag12x1.6 @laugh | 2.5 hip hang @warm',
     bell: '0 hi.t.grip hip @smile | .3 hi.t.grip hip +wag28x2.4 t5 @open | 1.4 hi.t.grip hi.t.grip +wagM28x2.8 t-5 @laugh | 2.5 bf.w.grip hip +wag22x3 u14 t8 @star',
-    swallow: '0 sh.a.flat hip d.06 @focus | .45 sd.X.flat hip /.5 r-10 u18 @smile | 1.1 sh.a.flat hip /.5 r9 u-14 d.12 @open | 1.8 up.t.flat hip /.35 r0 u0 d0 n-10 ^.12 @cheer | 2.6 hip hip @haha',
+    swallow: '0 sh.a.flat hip d.06 @focus | .45 sd.X.flat hip /.5 r-10 u18 @smile | 1.1 sh.a.flat:12,0,18 hip /.5 r9 u-14 d.12 @open | 1.8 up.t.flat hip /.35 r0 u0 d0 n-10 ^.12 @cheer | 2.6 hip hip @haha',
     jingle: '0 up.u.five up.u.five @open | .25 up.u.five up.u.five +flutB20x5 +sway6x1.2 @haha | 1.3 fl.d.five fl.d.five /.9 +flutB20x5 n8 @smile | 2.4 bf.o.five bf.o.five /.16 n0 t7 +flutB16x6 @star',
     floor: '0 lo.d.flat lo.d.flat d.22 p18 n-12 @grit | .5 lo.d.flat lo.d.flat d.26 p22 +pumpM.05x3 @burn | 1.4 up.u.five up.u.five /.13 d0 p-6 n-8 ^.24 @yah | 2.4 bf.u.two bf.u.two t7 @tongue',
     tiny: '0 bf.f.pinch hip t8 @smirk | .6 fc.f.pinch hip p5 +push.015x2 @tongue | 1.4 up.T.five up.T.five /.14 p-6 n-8 ^.14 @roar | 2.4 fc.f.pinch hip t-7 p3 @wink',
