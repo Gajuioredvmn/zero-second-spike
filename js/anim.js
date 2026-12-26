@@ -1524,18 +1524,28 @@ export class Animator {
     // Delay the automatic blink until the ball has left the fingertips.
     if(this.court && S.ik && (S.ik.w>.05 || S.ik.f>.35 || S.ik.j>.35)){mi.bl=-1;mi.next=Math.max(mi.next,.18)}
     const cue=this.court && !this.force && SIGNATURE[this.p.key];
-    let expression;
+    let expression, effort;
     if (cue) {
       const a=this.p.air && this.airA || this.p.act;
       const block=a.k==='blk' && this.p.air;
       const d=block ? t-(a.bt ?? this.air0.t0+this.airL*.5) :
         (a.k==='hit' || a.k==='serve') && this.sw ? this.sw.d : t-a.tc;
-      if (cue.play===a.k && !a.none && !a.decoy && d>-.40 && d<.175) {
-        expression=d < -cue.beat ? cue.ready : cue.release;
+      if (!a.none && !a.decoy && d>-.4 && d<.26 &&
+          (block || ['hit','serve','recv','set'].includes(a.k))) {
+        // Read the ball, brace, then let go of the breath. The eyebrow
+        // leads the mouth. Follow the same swing clock as the hitting hand.
+        const hard=(a.k==='hit' || a.k==='serve') && !a.tip;
+        const beat=cue.beat;
+        const load=ss(-.36,-.08,d)*(1-ss(-beat,.09,d));
+        const strike=ss(-beat-.06,-.01,d)*(1-ss(.02,.16,d));
+        const release=ss(-beat,.03,d)*(1-ss(.09,.26,d));
+        const weight=hard ? 1 : block || a.style==='dive' ? .8 : a.k==='set' ? .42 : .6;
+        effort={load,strike,release,weight,side:cue.rake,voice:cue.release};
+        if (cue.play===a.k && d<.175) expression=d < -beat ? cue.ready : cue.release;
         mi.bl=-1; mi.next=Math.max(mi.next,.18);
       }
     }
-    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, this.near ?? 1, expression);
+    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort ? 1 : this.near ?? 1, expression, effort);
   }
   feel(t) {
     const p = this.p, T = this.T_, a = p.act, A = p.air && this.airA ? this.airA : a, k = A.k, m = this.m, S = this.S; if (S.pray) return ['pray', 'proud'];

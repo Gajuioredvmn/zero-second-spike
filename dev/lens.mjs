@@ -1,0 +1,58 @@
+// node dev/lens.mjs — input overlays and continuous, two-sided replay.
+import assert from 'node:assert/strict';
+import { PerspectiveCamera, Vector3 } from '../js/vendor/three.module.min.js';
+import { projectLens } from '../js/lens.js';
+import { Replay } from '../js/replay.js';
+import { Director } from '../js/camera.js';
+
+for (const aspect of [.45,9/16,1,16/9]) {
+  const cam=new PerspectiveCamera(55,aspect);
+  for (const k of [0,.14,.21,.30,.39]) {
+    cam.userData.bend=k;
+    for (let i=-10;i<=10;i++) for (let j=-10;j<=10;j++) {
+      const v=new Vector3(i/10,j/10,.75), out=projectLens(v.clone(),cam);
+      const r2=((aspect*out.x)**2+out.y**2)/(1+aspect**2);
+      const f=1-k*(1-r2);
+      assert(Math.hypot(out.x*f-v.x,out.y*f-v.y)<.0001);
+      assert.equal(out.z,v.z);
+    }
+  }
+  for (const s of [-1,1]) for (const fps of [20,60,120]) {
+    const star={s}, rep=new Replay(new Map());
+    rep.keys=[star];
+    for (let j=0;j<=90;j++) {
+      const t=j*.01, u=Math.max(0,t-.4);
+      rep.f.push({t,p:[new Vector3(1,2,1.1*s)],x:1.3-7*u,y:3-4*u,z:s*(.8-18*u)});
+    }
+    assert(rep.start(star,.4,'hit',1));
+    let prev,peak=0;
+    const ball={};
+    while (rep.update(1/fps,cam,ball)) {
+      if (prev) {
+        assert(cam.position.distanceTo(prev.position)<25/fps);
+        assert(cam.quaternion.angleTo(prev.quaternion)<4/fps);
+      }
+      peak=Math.max(peak,cam.userData.bend);
+      prev=cam.clone();
+    }
+    assert(peak>.31);
+    assert.equal(cam.userData.bend,0);
+  }
+}
+
+// Changes of shot do not cancel the operator's angular velocity limit.
+for (const fps of [20,30,60,120]) {
+  const cam=new PerspectiveCamera(60,.5625);
+  cam.position.set(0,2,6);
+  const ball=new Vector3(0,2,0), m={state:'set',human:0,t:1,ball};
+  const d=new Director(cam,m,{},new Map());
+  for (const name of ['serveUs','rally','dig','set','hitter','fly','square']) {
+    d.name=name;
+    const prev=cam.clone();
+    cam.position.x+=name==='hitter' ? -2 : .3;
+    cam.lookAt(ball);
+    d.continuity(1/fps,false,ball);
+    assert(cam.position.distanceTo(prev.position)<=12/fps+1e-6 || name==='serveUs');
+  }
+}
+console.log('Lens projection, camera handoffs and continuous replay OK');

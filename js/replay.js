@@ -30,6 +30,29 @@ function sampleRig(c, rig) {
   return rig;
 }
 
+// The facial weights are produced by Mimic on the live clock. Re-use them
+// without evaluating the blink timer or talk queue during slow motion.
+const features=['uFx','uEP','uLook','uSh'];
+function readFace(c,frame) {
+  frame.w=c.face.live;
+  for (const k of features) (frame[k] ??= c.fu[k].value.clone()).copy(c.fu[k].value);
+  frame.mo=c.fu.uMO.value;
+  frame.xe=c.fu.uXe.value;
+}
+function showFace(c,a,b,t) {
+  if (!a.w || !b.w) return;
+  const w={};
+  for (const n of new Set([...Object.keys(a.w),...Object.keys(b.w)])) {
+    const l=a.w[n],r=b.w[n];
+    w[n]=[lerp(l?.[0]||0,r?.[0]||0,t),lerp(l?.[1]||0,r?.[1]||0,t)];
+  }
+  for (const k of features) c.fu[k].value.lerpVectors(a[k],b[k],t);
+  c.fu.uMO.value=lerp(a.mo,b.mo,t);
+  c.fu.uXe.value=t<.5 ? a.xe : b.xe;
+  const look=c.fu.uLook.value;
+  c.face.apply(w,look.x*.0062/.33,look.y*.0042/.33);
+}
+
 const STEP = 1 / 75, SPAN = 2.2;
 
 export class Replay {
@@ -38,6 +61,7 @@ export class Replay {
     if (this.on || t <= this.last || (!ball.contact && t - this.last < STEP)) return;
     this.last = t;
     const o = this.pool.pop() || {
+      faces: this.ch.map(()=>({})),
       fists: this.ch.map(() => [{}, {}]),
       fingers: this.ch.map(c => c.u.uFg.value.map(v => v.clone())),
       support: this.ch.map(c => c.support.clone()),
@@ -48,6 +72,7 @@ export class Replay {
     };
     o.contact = !!ball.contact; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz;
     this.ch.forEach((c, i) => {
+      readFace(c,o.faces[i]);
       c.u.uFg.value.forEach((v, j) => o.fingers[i][j].copy(v));
       for (let k=0; k<2; k++) {
         const f = c.fists?.[k];
@@ -67,11 +92,38 @@ export class Replay {
   clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; }
   // star: the player to follow, tc: moment of contact
   start(star, tc, kind, dir) { if (this.f.length < 12 || tc - this.f[0].t < .12) return false; this.on = true; this.star = this.keys.indexOf(star); this.sp = star; this.tc = tc; this.kind = kind; this.t = Math.max(this.f[0].t + .01, tc - .40); this.end = Math.min(this.f[this.f.length - 1].t, tc + (kind === 'stuff' ? .42 : .46)); this.rt = 0; this.dir = dir || 1; this.hit = false; this.shot = kind === 'stuff' ? 2 : 0; this.cut = true; return true; }
+  // No control axis to protect on replay. Scout all 360 degrees using
+  // the recorded positions at contact. Prefer a clear view of the face
+  // and the hitting shoulder, then arc towards the actual flight.
+  scout() {
+    const [a,b]=this.sample(this.tc), p=a.p[this.star], s=this.sp.s;
+    const end=this.sample(this.tc+.11)[1];
+    const exit=Math.atan2(b.x-end.x,s*(b.z-end.z));
+    const hand=this.sp.d?.lefty ? -1 : 1;
+    let best=Infinity;
+    for (let i=-18;i<18;i++) {
+      const theta=i*Math.PI/18,x=Math.sin(theta),z=s*Math.cos(theta);
+      const ex=p.x+2.88*x, ez=p.z+2.88*z;
+      if (Math.abs(ex)>8 || Math.abs(ez)>14) continue;
+      let cost=2.4*Math.abs(Math.cos(theta)+.82)+.16*hand*x-.09*this.dir*x;
+      for (const q of a.p) {
+        if (q===p) continue;
+        const dx=q.x-p.x,dz=q.z-p.z,along=dx*x+dz*z;
+        if (along>0 && along<3) cost+=ss(.68,.14,Math.abs(dx*z-dz*x))*ss(p.y-.8,p.y,q.y);
+      }
+      if (cost<best) {
+        best=cost;
+        this.entry=theta;
+        this.arc=clamp(Math.atan2(Math.sin(exit-theta),Math.cos(exit-theta)),-2.62,2.62);
+      }
+    }
+  }
   sample(t) { const F = this.f; let i = 0; while (i < F.length - 2 && F[i + 1].t < t) i++; const a = F[i], b = F[i + 1] || a, u = clamp((t - a.t) / Math.max(1e-5, b.t - a.t), 0, 1); return [a, b, u]; }
   update(dt, cam, ballOut) { // returns false when finished
     this.rt += dt; const near = Math.abs(this.t - this.tc), sp = this.t < this.tc ? lerp(.16, .55, ss(.02, .30, near)) : lerp(.16, .85, ss(.02, .16, near)); this.t += dt * sp; if (this.t >= this.end) { this.on = false; return false; }
     const [a, b, u] = this.sample(this.t);
     this.ch.forEach((c, i) => {
+      showFace(c,a.faces[i],b.faces[i],u);
       c.u.uFg.value.forEach((v, j) => v.lerpVectors(a.fingers[i][j], b.fingers[i][j], u));
       for (let k=0; k<2; k++) {
         const p = a.fists[i][k], q = b.fists[i][k];
@@ -106,10 +158,22 @@ export class Replay {
       ballOut.x = point.x; ballOut.y = point.y; ballOut.z = point.z;
     }
     const p = V().lerpVectors(a.p[this.star], b.p[this.star], u), s = this.sp.s, D = this.dir; let P = V(), L = V(), fov = 40; const after = this.t - this.tc;
+    cam.userData.bend=0;
     if (this.kind === 'stuff') { const q = this.rt; P.set(p.x + D * 3.0, 2.95 - q * .12, -s * 1.5); L.set(p.x, 2.35, 0); fov = 38; }
-    else if (after < .035) { // from above the net, face to face with the hitter, drifting past her
-      const q = this.rt; P.set(p.x + D * (1.25 - q * .26), Math.max(2.72, p.y + .30) + q * .07, s * Math.max(p.z * s - 2.5, -.95)); L.copy(p); L.y += .10; fov = 41; this.ph = 0; }
-    else { if (this.ph === 0) { this.cut = true; this.ph = 1; } const bx = ballOut; P.set(bx.x * .8 + D * 1.1, Math.max(.5, bx.y + .25), bx.z + s * 2.3); L.set(bx.x, bx.y - .05, bx.z - s * 1.5); fov = 58; }
-    if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(D * -.09, 1, 0); cam.lookAt(this.L); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const h = !this.hit && this.t >= this.tc; if (h) this.hit = true; this.justHit = h; return true;
+    else {
+      // Carry the orbit through impact and pick up the outgoing ball
+      // without switching cameras. Stay above the tape on the far side.
+      if (this.cut) this.scout();
+      const turn=ss(-.39,.105,after), chase=ss(-.025,.23,after);
+      const angle=this.entry+this.arc*turn, distance=2.88-.48*Math.sin(turn*Math.PI);
+      P.set(p.x+distance*Math.sin(angle),Math.max(2.86,p.y+.40),p.z+s*distance*Math.cos(angle));
+      L.copy(p); L.y+=.19;
+      const ball=V().copy(ballOut);
+      L.lerp(ball,.34*turn+.66*chase);
+      P.lerp(ball.add(V(D*1.05,.38,s*3.1)),chase);
+      fov=lerp(46,60,chase);
+      cam.userData.bend=.32*ss(-.28,-.045,after)*(1-ss(0,.16,after));
+    }
+    if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(D * -.09, 1, 0); cam.lookAt(this.L); cam.up.set(0,1,0); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const h = !this.hit && this.t >= this.tc; if (h) this.hit = true; this.justHit = h; return true;
   }
 }

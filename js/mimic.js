@@ -64,7 +64,7 @@ export class Mimic {
   talk(v, dt = .06) { this.talkQ = { v, dt, t: 0 }; }
   hush() { this.talkQ = null; }
   // eyes: point in the world, or null for straight ahead
-  update(dt, near = 1, expression) {
+  update(dt, near = 1, expression, effort) {
     this.t += dt; this.until -= dt; if (this.until <= 0 && this.name !== this.base) { this.prio = 0; this.name = this.base; this.goal = MOODS[this.base] || MOODS.calm; this.str = 1; }
     this.acc += dt; if (near < 1 && this.acc < (near < .4 ? .10 : .05)) return; dt = Math.min(this.acc, .1); this.acc = 0; // far away faces need not move sixty times a second
     const G = MOODS[expression] || this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
@@ -75,6 +75,26 @@ export class Mimic {
     // the eyes: a goal in the world, small darting jumps, and lids that go along
     if ((this.jt -= dt) < 0) { const f = this.name === 'focus' || this.name === 'glare' ? .4 : 1; this.jx = (Math.random() - .5) * .30 * f; this.jy = (Math.random() - .5) * .18 * f; this.jt = .35 + Math.random() * 1.3; } let ex = this.jx + (G.gz ? G.gz[0] * this.str : 0), ey = this.jy + (G.gz ? G.gz[1] * this.str : 0); if (this.look) { ex = ex * .35 + this.look[0]; ey = ey * .35 + this.look[1]; } ex = Math.max(-1, Math.min(1, ex)); ey = Math.max(-1, Math.min(1, ey)); const s = 1 - Math.exp(-dt * 24); this.gx += (ex - this.gx) * s; this.gy += (ey - this.gy) * s;
     const breath = Math.sin(this.t * 1.7) * .035; let sum = 0; const add = (n, v) => { const q = w[n]; w[n] = q === undefined ? v : Array.isArray(q) ? [q[0] + v, q[1] + v] : q + v; }; add('BRW_Up', breath + Math.max(0, this.gy) * .25); if (this.gy < 0) add('EYE_Close', -this.gy * .20); if (this.sleepy) add('EYE_Close', this.sleepy);
+    if (effort) {
+      const {load,strike,release,weight,side,voice}=effort;
+      const loud=['yah','roar','kiai','cheer'].includes(voice);
+      const press=weight*(.23*load+.12*strike);
+      add('BRW_Close',press);
+      add('BRW_Down',.13*load);
+      add('CHEEK',.19*strike*weight);
+      const squint=.17*strike*weight;
+      const lids=w.EYE_Close ?? 0;
+      // Even a shout with closed eyes needs a clear view of the ball.
+      w.EYE_Close=[-1,1].map((sign,i)=>Math.min(.30,
+        (Array.isArray(lids)?lids[i]:lids)+squint*(1+sign*.36*side)));
+      if (!talk) {
+        const exhale=release*weight;
+        add('MTH_Small',load*.24);
+        add(loud?'MTH_A':'MTH_U',exhale*(loud?.18:.28));
+        add('JAW',exhale*.18);
+        add('MTH_Side',.13*side*strike);
+      }
+    }
     const out = {}; for (const n in w) if (!S[n]) S[n] = [0, 0, 0, 0]; for (const n in S) { const q = S[n], g = w[n], a = g === undefined ? 0 : (Array.isArray(g) ? g[0] : g) * k, c = g === undefined ? 0 : (Array.isArray(g) ? g[1] : g) * k; let [om, ze] = SPEED(n); if (talk && MOUTH(n)) om = 40; const ns = Math.ceil(dt / .0085), h = dt / ns; for (let i = 0; i < ns; i++) { q[2] += ((a - q[0]) * om * om - 2 * ze * om * q[2]) * h; q[0] += q[2] * h; q[3] += ((c - q[1]) * om * om - 2 * ze * om * q[3]) * h; q[1] += q[3] * h; } if (g === undefined && Math.abs(q[0]) + Math.abs(q[1]) + (Math.abs(q[2]) + Math.abs(q[3])) * .02 < .004) { delete S[n]; continue; } if (!(Math.abs(q[0]) + Math.abs(q[1]) < 6)) q.fill(0); out[n] = [q[0], q[1]]; }
     if (out.X_EyeExtra_On || out.EYE_Extra) { const x = i => (out.EYE_Extra?.[i] || 0) > .70 ? 1 : 0; out.X_EyeExtra_On = [x(0), x(1)]; } // the drawn > < is there or it is not, never half
     // lids that are already shut do not shut twice
@@ -83,6 +103,9 @@ export class Mimic {
     const L = this.c.look?.iris || 1, u = this.c.fu; u.uFx.value.set(...this.fx); u.uEP.value.set(L * this.ep[0], this.ep[1], this.ep[2], this.ep[3]); u.uLook.value.set(this.gx * .33, this.gy * .33); const mo = ['MTH_A', 'MTH_I', 'MTH_U', 'MTH_E', 'MTH_O', 'MTH_Joy', 'MTH_Surprised', 'MTH_Sorrow']; for (const n of mo) if (out[n]) sum += Math.max(0, out[n][0], out[n][1]); u.uMO.value = Math.min(1, sum);
     u.uSh.value.set(Math.min(1, shut(0) + out.EYE_Close[0]), Math.min(1, shut(1) + out.EYE_Close[1]));
     u.uXe.value = Math.min(1, Math.max(0, out.X_EyeExtra_On ? Math.max(...out.X_EyeExtra_On) : 0)); const wide = Math.max(0, ...['MTH_A', 'MTH_Joy', 'MTH_Surprised'].map(n => out[n] ? Math.max(...out[n]) : 0)); if (wide > .2) out.TEETH = [Math.min(1, wide), Math.min(1, wide)];
+    // Immutable per sample. Replay retains the small weight map, not
+    // a copy of the deformed vertex buffer.
+    this.F.live=out;
     this.F.apply(out, this.gx * .0062, this.gy * .0042);
   }
 }
