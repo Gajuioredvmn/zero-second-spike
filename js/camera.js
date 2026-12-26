@@ -291,6 +291,9 @@ export class Director {
   // player commits, so a new input ring cannot drag the whole court along.
   courtView(dt,tall,ball) {
     const {cam,m,name}=this;
+    // Keep a single preference throughout the rally. The standard camera
+    // uses the original shoulder rail and the full signature orbit.
+    if (!this.court && !reduceMotion()) return false;
     const live=LIVE.has(name) || (name==='free' && this.o.flight);
     if (!live || m.human!==0 || m.opt?.drill || this.free || (this.only && this.only!=='square') ||
         m.state==='timeout' || (m.state==='point' && !this.court)) {
@@ -300,7 +303,7 @@ export class Director {
     const first=!this.court;
     const s=this.court ??= {
       eye:V(),vel:V(),aim:V(),pan:V(),previous:V(),q:new THREE.Quaternion(),
-      f:0,bend:0,reduced:!!reduceMotion()
+      f:0,bend:0
     };
     const active=m.beat && !m.beat.done;
     const h=m.hit, ownServe=m.serving===0 && (m.state==='preServe' || m.state==='serveWait' ||
@@ -310,7 +313,7 @@ export class Director {
     // Hold through hit stop and the bounce. The spectators' insert and
     // next celebration can play without a second dash to the far baseline.
     const hold=finish || (!active && !first && m.freeze>0 && m.attackInfo && !h);
-    const scale=s.reduced ? .22 : 1;
+    const scale=.22;
     const mark=this.mark;
     const x=clamp(mark?.x ?? ball.x,-4.7,4.7);
     const followX=Math.sign(x)*Math.max(0,Math.abs(x)-1.25);

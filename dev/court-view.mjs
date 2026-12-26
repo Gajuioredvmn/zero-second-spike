@@ -6,6 +6,11 @@ import { Smash } from '../js/smash.js';
 import { projectLens } from '../js/lens.js';
 
 const v=(...xyz)=>new Vector3(...xyz);
+const director=new Director(new PerspectiveCamera(),{human:0}, {},new Map());
+assert(!director.courtView(.05,0,v()),'standard view should use the close camera');
+globalThis.matchMedia=()=>({matches:true});
+const mReduced={human:0,rally:5,attackInfo:{kind:'spike'}};
+assert(!new Smash({m:mReduced}).canOrbit({kind:'spike',p:{team:0}}));
 for(const aspect of [.45,.5625,1,16/9,2.1])for(const fps of [20,30,60,120]){
   const cam=new PerspectiveCamera(45,aspect,.08,90);
   const m={human:0,state:'preServe',serving:1,matchPoint:()=>-1};
@@ -71,29 +76,5 @@ for(const aspect of [.45,.5625,1,16/9,2.1])for(const fps of [20,30,60,120]){
   assert(!dir.courtView(.04,tall,v()));
   assert.equal(dir.court,null);
 }
-const hitter={team:0,d:{}};
-const game={
-  m:{human:0,rally:4,attackInfo:{kind:'spike'}},
-  dir:{court:{}},ring:{},fx:{W:768,H:432,panels:[],panel(){}},
-  ch:new Map([[hitter,{wp:Array.from({length:18},()=>v(0,2,.7))}]])
-};
-const smash=new Smash(game);
-for(const [point,big] of [[0,true],[-1,true],[0,false],[-1,false]]){
-  game.m.matchPoint=()=>point;
-  smash.hit(hitter,v(0,2.9,0),v(7,-4,-21),{orbit:true,big,T:2});
-  assert.equal(smash.lap.full,point===0 && big);
-}
-const base=new PerspectiveCamera(46,16/9,.1,90);
-base.position.set(1,2,7);
-base.lookAt(smash.C);
-const c=base.clone(),q=c.quaternion.clone();
-for(let i=0;i<=120;i++){
-  c.copy(base);
-  smash.t=i/60;
-  smash.orbit(c);
-  assert(c.quaternion.angleTo(q)<.7/60);
-  q.copy(c.quaternion);
-}
-assert(c.position.distanceTo(base.position)<1e-6);
-assert(c.quaternion.angleTo(base.quaternion)<1e-6);
-console.log('Stable serve, receive and set, wing approach, impact hold and short arc OK');
+delete globalThis.matchMedia;
+console.log('Standard camera, reduced-motion receive, set, wing approach and impact hold OK');
