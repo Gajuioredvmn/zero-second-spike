@@ -94,6 +94,7 @@ class Game {
   // red and blue button: what each would do right now, and which one is asked for ('r', 'b', 'y' = red turned to gold, '*' = free choice, '' = nothing)
   setAct(red, blue, want) {
     const k = red + '|' + blue + '|' + want; if (this.uiHit === k) return; this.uiHit = k; const h = $('hit'), t = $('tip'); h.querySelector('span').textContent = red; t.querySelector('span').textContent = blue; h.style.fontSize = red.length > 1 ? '33px' : ''; h.classList.toggle('gold', want[0] === 'y'); h.classList.toggle('rest', want === 'b' || !want); t.classList.toggle('rest', want !== 'b' && want !== '*' && want !== 'y*' && want !== 'ry' && want !== 'rb'); t.classList.toggle('none', !blue); t.classList.toggle('gold', want === 'ry');
+    $('hud').classList.toggle('tossReady', red === '發' && blue === '飄' && want === '*');
   }
   // the four characters fill up like ink rising in a glass
   beatUI() { const m = this.m, B = $('beats').children, q = Math.round(m.heat * 100); if (this.hs === q) return; this.hs = q; for (let i = 0; i < 4; i++) { const v = clamp(m.heat * 4 - i, 0, 1); B[i].style.setProperty('--v', Math.round(v * 100) + '%'); B[i].className = v >= .999 ? 'on' : ''; } $('beats').classList.toggle('hot', m.heat >= .999); }
@@ -155,6 +156,7 @@ class Game {
       case 'serve': case 'attack':
         if (e.charge) {
           this.ring.visible=false;
+          if (!demo) snd.s('boom', .56*e.charge, {fix:1, rate:1.14});
           const q=e.pos, n=V(cam.position.x-q.x,cam.position.y-q.y,cam.position.z-q.z);
           fx.ring(q.x,q.y,q.z,.38+.36*e.charge,.18,'#fff5d2',{n});
           fx.ring(q.x,q.y,q.z,.26+.23*e.charge,.125,'#ffbe4a',{n});
@@ -287,6 +289,7 @@ class Game {
     const m = this.m, fx = this.fx, b = this.repB || this.display || m.ball; if (dt && !this.repB) { this.dir.free = false; this.dir.update(dt, sdt, b); this.smash.frame(cam); const cut = this.dir.fade || this.fx.cut; if (this.dir.fade) { this.dir.fade = false; this.softCut(); } if (this.smash.fl) this.landT = 1;  this.dir.unblock(dt, cam, this.dir.name === 'line' ? this.lu && this.lu.L[this.lu.i] : this.dir.name === 'team' ? null : this.dir.o.p, this.arena.posts, cut); } else if (dt) { this.dir.free = true; this.dir.unblock(dt, cam, this.rep.sp, this.arena.posts, this.rep.rt < .05); } staffView.y = H * renderer.getPixelRatio(); this.staff.update(sdt || dt * .3, dt, b, cam, this.dir.seeT, this.dir.seeC); this.ballV.m.visible = this.ballV.l.visible = this.ballV.sh.visible = !this.lu && screen !== 'vs'; this.ballV.update(b, this.repB ? dt * .3 : sdt, cam.position.distanceTo(V(b.x, b.y, b.z)), dt); this.ballV.u.uHot.value = lerp(this.ballV.u.uHot.value, b.tier > 1 ? .9 : 0, .3); const h = m.hit; if (h && h.jumped && !this.demo) { const a = this.an.get(h.p), hp = a.hand(!h.p.d.lefty), sw = !h.p.act.tip && h.p.act.swing && m.t > h.p.act.swing - .055; fx.arm.set(sw ? 1 : 0, 0, .106, .094); fx.arm.push(hp.x, hp.y, hp.z, m.t); } else fx.arm.set(0);
     if (dt) { this.ghosts.clear(); if (!this.demo && !this.repB) for (const p of m.players) { if(p.on) { const c=this.ch.get(p), sw=this.an.get(p).sw; this.ghosts.swing(c,sw,sdt); this.speed.swing(c,sw,sdt,cam); } } const live = !this.repB && !['point', 'preServe', 'serveWait'].includes(m.state); if (live && sdt > 0) for (const p of m.players) { if (!p.on) continue; const v = Math.hypot(p.vx, p.vz), a = p.act, dive = a.k === 'recv' && a.style === 'dive' && (p.down > m.t || m.t > (a.tc ?? 9e9) - .30), go = a.k === 'hit' && a.run || a.k === 'recv' || a.k === 'set' || a.k === 'blk'; if (v > (go ? 2.9 : 3.9)) this.speed.emit(p, p.vx, p.vz, sdt, { rate: (go ? 13 : 7) * (p === m.hit?.p || dive ? 1.9 : 1), low: dive, wide: dive || p === m.hit?.p ? 1.35 : 1, pal: this.pal[p.team] }); }
       this.rush(live && !this.demo); this.speed.update(sdt,dt); this.skids.update(sdt, fx.bits); this.shell(); }
+    fx.pressure(this.demo || this.repB || this.stop || this.smash.on ? null : m, cam, b, this.inkMeet, dt, this.ch);
     if (dt) fx.update(dt, this.repB ? dt * .4 : sdt, cam, b, this.repB ? this.rep.rt : m.t); if (this.arena.floorM) { } renderer.info.reset(); if (this.smash.on) this.smash.update(dt); const low = !this.repB && this.smash.floor(cam, dt, H, W); if (this.landT && !low) { this.landT = 0; this.dir.cutNow = true; } if (low) for (const p of m.players) { const c = this.ch.get(p); c.fade(cam.position.distanceTo(c.wp[0]) < 1.6 ? 0 : 1, 9); } if (dt && !this.repB) this.focus.update(dt, this.lens(dt)); fx.renderPanels(); renderer.setRenderTarget(null); this.seeAll(); if (fx.covered()) { renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.setClearColor(0, 1); } else { if (this.focus.full) renderer.clear(); else renderer.render(this.scene, cam); if (!this.repB && !low) this.focus.render(renderer, cam); } fx.drawOverlay(); if (this.ph && dt) this.develop(); if (dt) this.dir.keep();
   }
   // ---------- the touch: what every press looks like ----------
@@ -334,7 +337,7 @@ class Game {
     const m = this.m, bt = m.beat, R = this.ring, us = bt && !bt.done && this.smash.mode !== 'hold', col = us ? m.colour(bt) : ''; this.beatUI(); $('beats').classList.toggle('off', m.state === 'point'); $('beats').style.visibility=this.smash.on?'hidden':'';
     // one rule: the ring has the colour of the button
     const sv = bt?.kind === 'hit' && m.hit?.opt === 'SV', mine = m.state === 'serveWait' && m.serving === 0, mix = us && bt.kind === 'set' && m.setPlan && this.way() && m.canMix(m.setPlan, this.way()); if (us) this.setAct(col === 'y' ? '魂' : sv ? '發' : { recv: '接', set: '托', jump: '跳', hit: '扣', block: '攔' }[bt.kind], sv ? (m.hit.float ? '飄' : '') : bt.kind === 'set' ? (mix ? '合' : bt.alt ? '襲' : bt.dump ? '騙' : '') : { recv: '撲', hit: '吊', block: '退' }[bt.kind] || '', bt.kind === 'set' ? (mix ? 'rb' : bt.alt ? 'ry' : col) : bt.both ? 'y*' : col); else if (mine) this.setAct('發', '飄', '*'); else if (m.state === 'point') this.setAct('快轉', '', ''); else this.setAct('', '', '');
-    if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。搖桿往球的方向推，手會伸得更長。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。咚、咚，第三拍按下去，球就會乖乖飛到舉球員頭上。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '搖桿往左、往右給兩邊，往下給後排。<br>什麼都不推，直接按，就是<b>快攻</b>：連按兩下，啪啪！'); if (bt.kind === 'jump') this.tut('jump2', '起跳，然後扣下去！', '先按一次起跳，再按一次扣球。扣的時候可以用搖桿選落點。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>賭一把。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
+    if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。搖桿往球的方向推，手會伸得更長。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。咚、咚，第三拍按下去，球就會乖乖飛到舉球員頭上。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '搖桿往左、往右給兩邊，往下給後排。<br>什麼都不推，直接按，就是<b>快攻</b>：連按兩下，啪啪！'); if (bt.kind === 'jump') this.tut('jump2', '起跳，然後扣下去！', '點一下跳，再點一下扣。也可以按跳後一直按住，對圈放開重扣。黃條滿格就鎖定方向。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>賭一把。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
     if (this === G_) charge.show(us && !this.repB ? activeMatch() : null);
     // the ring sits on the spot where the ball will be met; it closes at an even speed, whatever time does
     if (us && col !== this.colL) { this.colL = col; R.material.uniforms.uC.value.set({ r: '#ff4a2b', b: '#1f6dff', y: '#ffb800' }[col]); $('cue').className = col; if (bt.kind === 'hit' && col !== 'y' && m.hit?.wall && bt.sw && m.t >= bt.sw.t) snd.tap(); if (bt.kind === 'block' && bt.sw && m.t >= bt.sw.t) { snd.tap(); navigator.vibrate?.(18); if (bt.sw.p) fx_mark(this, bt.sw.p); } } if (!us) this.colL = '';
@@ -343,6 +346,15 @@ class Game {
       // it closes at the same speed for every touch: two and a half beats, drawn a little early because a screen, an eye and a thumb all take a moment
       const lv_ = m.opt.level, real = m.realLeft(bt), left = real - m.cal, gold = col === 'y', lead = BEAT * (gold ? 3.6 : lv_ === 'easy' ? 3 : lv_ === 'hard' ? 1.75 : 2.5), u = clamp(left / lead, -.4, 1), px = Math.min(W, H) * (gold ? .112 : .088), un = R.material.uniforms, on_ = Math.abs(left) < m.win.g;
       if (this.shakeR > 0) this.shakeR -= dt; R.position.set(sx * W + (this.shakeR > 0 ? Math.sin(this.shakeR * 70) * this.shakeR * W * .10 : 0), sy * H, 3); R.scale.set(px * 7, px * 7, 1); un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = bt.load && on_ ? .58 : left > lead ? .7 : 1; un.uN.value += ((on_ ? 1 : 0) - un.uN.value) * (1 - Math.exp(-dt * 45)); un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
+      if (!meter.hidden) {
+        const edge = sx * W + px * 1.7;
+        // The tossed ball comes down through the top of the serve ring.
+        const beside = sv || bt.kind === 'recv';
+        const leftEdge = sx * W - px * 1.7;
+        const x = !beside ? clamp(edge - 18, 108, W - 48) :
+          (sv && leftEdge >= 119 || edge + 126 >= W) ? Math.max(108, leftEdge - 10) : edge + 119;
+        meter.style.transform = `translate(${x}px,${Math.max(19, (1 - sy) * H - px * 1.7 + 3)}px)`;
+      }
       // the same ring around the button, for whoever looks at her thumb
       const on = $(col === 'b' ? 'ringT' : 'ringB'), off = $(col === 'b' ? 'ringB' : 'ringT'), r_ = String(clamp(57 + u * 52, 34, 112).toFixed(1)); for (const c of on.children) c.setAttribute('r', r_); on.style.opacity = u < 1 && (lv_ !== 'hard' || this.tutT > 0) ? 1 : 0; off.style.opacity = 0; if (this.nowB !== (on_ ? B : null)) { this.nowB?.classList.remove('now'); this.nowB = on_ ? B : null; this.nowB?.classList.add('now'); }
       if (dt) this.count(bt, real, gold, B);
@@ -387,22 +399,43 @@ const pad = $('pad'), knob = $('knob'), stickE = $('stick');
 const m_soft = bt => bt.kind === 'set' || bt.kind === 'jump' ? .60 : .85;
 const subFrame = () => G_?.tF ? clamp((performance.now() - G_.tF) / 1000, 0, .034) : 0;
 const activeMatch = () => G_ && !G_.demo && !G_.stop && !paused && screen === 'play' ? G_.m : null;
-const gauge = $('chargeBadge'), cueText = gauge.querySelector('b');
+const gauge = $('chargeBadge'), cueText = gauge.querySelector('b'), meter = $('pressMeter');
 gauge.remove();
 gauge.hidden = false;
-const charge = new Charge(press, (b, kind, k) => {
+const charge = new Charge(press, (b, kind, k, pressed = false) => {
+  const button = b && $(b), prev = gauge.parentNode;
+  if (prev && prev !== button) prev.classList.remove('pressing');
   if (!b) {
-    if (gauge.parentNode) gauge.remove();
+    if (prev) gauge.remove();
+    if (!meter.hidden) {
+      meter.hidden = true;
+      snd.windUp(0);
+    }
     return;
   }
-  const brace = kind === 'brace', locked = !brace && k === 1;
+  const brace = kind === 'brace', launch = kind === 'launch', locked = !brace && k === 1;
   const state = locked ? 'locked' : kind;
-  const cue = brace ? (k ? '繼續按住' : '長按穩接') : (k ? '對圈放開' : '長按加速');
-  if (gauge.parentNode !== $(b)) $(b).append(gauge);
+  const cue = launch ? '跳後按住' : brace ? (pressed ? '繼續按住' : '長按穩接') : (pressed ? '對圈放開' : '長按加速');
+  if (prev !== button) button.append(gauge);
   if (gauge.dataset.state !== state) gauge.dataset.state = state;
   if (cueText.textContent !== cue) cueText.textContent = cue;
+  button.classList.toggle('pressing', pressed);
+  gauge.classList.toggle('pressed', pressed);
   gauge.classList.toggle('held', k > 0);
-  if (k) gauge.style.setProperty('--fill', Math.floor(360*k)+'deg');
+  meter.hidden = !pressed;
+  if (pressed) {
+    gauge.style.setProperty('--fill', Math.floor(360*k)+'deg');
+    meter.style.setProperty('--pct', Math.floor(100*k)+'%');
+    meter.classList.toggle('guard', brace);
+    meter.classList.toggle('full', k === 1);
+    snd.windUp(k, brace);
+    const h = charge.hold;
+    if (k === 1 && !h.clicked) {
+      h.clicked = true;
+      snd.s('tap', brace ? .38 : .58, {fix:1, rate:brace ? .84 : 1.35});
+      navigator.vibrate?.(brace ? 12 : 22);
+    }
+  }
 });
 function beginPress(id, b) {
   const m = activeMatch();
