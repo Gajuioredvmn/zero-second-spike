@@ -41,6 +41,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #stick::before{content:"";position:absolute;inset:9px;background:conic-gradient(from -18deg,#fff 0 36deg,transparent 0 90deg,#fff 0 126deg,transparent 0 180deg,#fff 0 216deg,transparent 0 270deg,#fff 0 306deg,transparent 0);-webkit-mask:radial-gradient(circle,transparent 0 46px,#000 47px 51px,transparent 52px);mask:radial-gradient(circle,transparent 0 46px,#000 47px 51px,transparent 52px)}
 #knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px}#knob svg,.act svg.ball{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 4px 5px rgba(20,48,92,.30))}
 .chargeArc{--ink:#ffda44;position:absolute;inset:-5px;pointer-events:none;z-index:2}
+.chargeArc[data-state=tip] .chargeTag{padding-left:8px}
 .chargeArc[data-state=brace]{--ink:#61ffec}
 .chargeArc.held::before{content:"";position:absolute;border-radius:50%;inset:-10px;background:conic-gradient(var(--ink) var(--fill),#1c285591 0);mask:radial-gradient(closest-side,transparent 84%,black 86%)}
 .chargeTag{position:absolute;left:50%;top:-5px;display:flex;align-items:center;height:29px;padding:0 8px 0 0;border:2px solid white;border-radius:7px;background:var(--navy);color:#fff;transform:translateX(-50%) rotate(-4deg);box-shadow:0 2px 0 #152650,0 4px 7px #0b163e46}
@@ -49,7 +50,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .tossReady #tip .tossHint{color:#ffda44}
 .chargeTag b{font:400 15px/1 var(--b);white-space:nowrap}
 .chargeTag svg{display:none;width:30px;height:30px;margin:0 3px 0 -4px;overflow:visible;fill:var(--ink);stroke:var(--navy);stroke-width:2;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #fff)}
-.chargeArc[data-state=launch] .bolt,.chargeArc[data-state=power] .bolt,.chargeArc[data-state=brace] .guard,.chargeArc[data-state=locked] .lock{display:block}
+.chargeArc[data-state=approach] .bolt,.chargeArc[data-state=launch] .bolt,.chargeArc[data-state=power] .bolt,.chargeArc[data-state=brace] .guard,.chargeArc[data-state=locked] .lock{display:block}
 /* Keep the fill in the player's line of sight, clear of the ball and the pressing thumb. */
 #pressMeter{--ink:#ffdb39;position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 2px 0 #172045) drop-shadow(0 0 2px #18254b77)}
 #pressMeter.guard{--ink:#52ffeb}
@@ -245,8 +246,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #cPan.cinema{display:block;position:relative;overflow:hidden;background:#10182c}
 .cinema canvas,.cinema:after{position:absolute;inset:0;width:100%;height:100%}
 .cinema:after{content:"";background:linear-gradient(180deg,#08152a21,transparent 22%,transparent 54%,#081530d9);pointer-events:none}
-.cinema div{position:absolute;z-index:1;bottom:14%;left:6%;width:88%;text-align:center;font:700 clamp(18px,4.8cqmin,32px)/1.45 var(--n,sans-serif);text-shadow:0 2px 5px #09102f,0 0 10px #102244;text-wrap:balance}
-.cinema div.aside{color:#ffebad}
+.cinema div{position:absolute;z-index:1;bottom:14%;left:6%;width:88%;text-align:center;font:700 clamp(16px,4.7cqmin,29px)/1.45 var(--n,sans-serif);text-shadow:0 2px 5px #09102f,0 0 10px #102244;text-wrap:balance}
+.cinema div:before{content:attr(data-speaker);display:block;color:#ffdf87;font-size:.82em;letter-spacing:.13em;margin-bottom:.24em}
 .cinema small{position:absolute;bottom:4%;left:5%;z-index:1;font:700 12px sans-serif;letter-spacing:3px}
 #comic #cGo{font-size:18px;padding:9px 18px;bottom:calc(18px + var(--sb))}
 </style>
@@ -300,7 +301,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <div id="six" class="scr hide"><div class="hd"><button class="back" id="sBack">返回</button><h2>誰先上場</h2><p>點兩個人，她們就換位置。<br>有球的人先發球。</p></div><div id="sBoard"></div><div id="sCard"></div><div class="row"><button class="go alt" id="sTurn">轉一位</button><button class="go alt" id="sReset">原班人馬</button><button class="go" id="sOk">就這樣</button></div></div>
   <div id="huddle" class="scr hide"><div id="hTop"><h2 id="hHead"></h2><div id="hSay" class="hide"></div></div><div id="hSwap"></div><div class="sheet"><div id="hEye"></div><div id="hBoard"></div><div class="row"><p id="hInfo"></p><button class="go" id="hGo">上場</button></div></div></div>
   <div id="comic" class="scr hide"><div class="hd"><h2 id="cHead"></h2><button class="back" id="cSkip">跳過</button></div><div id="cPan"></div><button class="go hide" id="cGo">繼續</button></div>
-  <div id="how" class="scr dim hide"><h2>圈圈什麼顏色，就按什麼顏色</h2><p class="lead">聽到「咚、咚」，第三拍對圈點按，出手前都能改方向。<br>跳發先點「發」拋球。看到閃電，按「跳」後繼續按住，對圈放開就能重扣或強發。也可以分開按，長按「扣」或「飄」蓄力。黃條滿格就鎖定方向。<br>盾牌代表重球。按住到觸球比較穩，最高判「好」。想拚「完美」就對圈點按。</p><div class="cards three"><div><b class="ringD r"></b><p><b>紅圈，按紅鈕</b><br>接球、托球、起跳、扣球、攔網。</p></div><div><b class="ringD b"></b><p><b>藍圈，按藍鈕</b><br>飛撲救遠球；對方攔網封死時輕輕吊過去；對手假裝要扣時留在地面等。</p></div><div><b class="ringD y"></b><p><b>金圈，按紅鈕</b><br>按得準會蓋上「一球入魂」四個字，集滿後下一次扣球就是必殺球。</p></div></div><div class="cards two"><div><b class="big">搖桿</b><p>托球選人：左、右，往下是後排。扣球選落點。對手舉球時推左右，攔網先靠過去。救球推向球，手伸更長。</p></div><div><b class="big">神速快攻</b><p>一傳到位時，托球不推搖桿，連按兩下：球還沒看清楚，人已經打完了。</p></div><div><b class="big">對手會學</b><p>老是托給同一個人，她的旗子上會出現<b>眼睛</b>：對手在等她。換人托，她們就撲空。</p></div><div><b class="big">對手會騙</b><p>厲害的對手會臨時變招，圈圈跟著變色。變成什麼顏色，就按什麼顏色。</p></div></div><p class="lead">鍵盤：方向鍵或 WASD 是搖桿，空白鍵是紅鈕，Shift 是藍鈕。</p><button class="go alt" id="hOk">知道了</button><small id="ver">版本 6.2</small></div>
+  <div id="how" class="scr dim hide"><h2>圈圈什麼顏色，就按什麼顏色</h2><p class="lead">聽到「咚、咚」，第三拍對圈點按，出手前都能改方向。<br>殺球看到「跳」或「扣」就按住紅鈕到擊球。黃條滿格鎖方向，對圈放開能拚完美。藍圈改點「吊」。<br>跳發先點「發」拋球，再按住「跳」，對圈放開。飄球直接按住「飄」，對圈放開。<br>盾牌代表重球。按住到觸球比較穩，最高判「好」。想拚「完美」就對圈點按。</p><div class="cards three"><div><b class="ringD r"></b><p><b>紅圈，按紅鈕</b><br>接球、托球、起跳、扣球、攔網。</p></div><div><b class="ringD b"></b><p><b>藍圈，按藍鈕</b><br>飛撲救遠球；對方攔網封死時輕輕吊過去；對手假裝要扣時留在地面等。</p></div><div><b class="ringD y"></b><p><b>金圈，按紅鈕</b><br>按得準會蓋上「一球入魂」四個字，集滿後下一次扣球就是必殺球。</p></div></div><div class="cards two"><div><b class="big">搖桿</b><p>托球選人：左、右，往下是後排。扣球選落點。對手舉球時推左右，攔網先靠過去。救球推向球，手伸更長。</p></div><div><b class="big">神速快攻</b><p>一傳到位時，托球不推搖桿，連按兩下：球還沒看清楚，人已經打完了。</p></div><div><b class="big">對手會學</b><p>老是托給同一個人，她的旗子上會出現<b>眼睛</b>：對手在等她。換人托，她們就撲空。</p></div><div><b class="big">對手會騙</b><p>厲害的對手會臨時變招，圈圈跟著變色。變成什麼顏色，就按什麼顏色。</p></div></div><p class="lead">鍵盤：方向鍵或 WASD 是搖桿，空白鍵是紅鈕，Shift 是藍鈕。</p><button class="go alt" id="hOk">知道了</button><small id="ver">版本 6.2</small></div>
   <div id="pause" class="scr dim hide"><h2>暫停</h2><button class="go" id="uGo">繼續</button><div class="row"><button class="go alt" id="uSnd">聲音：開</button><button class="go alt" id="uMus">音樂：開</button></div><div class="row"><button class="go alt" id="uHow">怎麼玩</button><button class="go alt" id="uEnd">離開比賽</button></div></div>
   <div id="res" class="scr hide"></div>
   <div id="tut" class="hide"><div></div></div>

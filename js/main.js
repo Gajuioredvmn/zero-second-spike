@@ -336,9 +336,9 @@ class Game {
     if (this.tutT > 0) this.tutT -= dt; // right after an explanation the button itself shows the ring too
     const m = this.m, bt = m.beat, R = this.ring, us = bt && !bt.done && this.smash.mode !== 'hold', col = us ? m.colour(bt) : ''; this.beatUI(); $('beats').classList.toggle('off', m.state === 'point'); $('beats').style.visibility=this.smash.on?'hidden':'';
     // one rule: the ring has the colour of the button
-    const sv = bt?.kind === 'hit' && m.hit?.opt === 'SV', mine = m.state === 'serveWait' && m.serving === 0, mix = us && bt.kind === 'set' && m.setPlan && this.way() && m.canMix(m.setPlan, this.way()); if (us) this.setAct(col === 'y' ? '魂' : sv ? '發' : { recv: '接', set: '托', jump: '跳', hit: '扣', block: '攔' }[bt.kind], sv ? (m.hit.float ? '飄' : '') : bt.kind === 'set' ? (mix ? '合' : bt.alt ? '襲' : bt.dump ? '騙' : '') : { recv: '撲', hit: '吊', block: '退' }[bt.kind] || '', bt.kind === 'set' ? (mix ? 'rb' : bt.alt ? 'ry' : col) : bt.both ? 'y*' : col); else if (mine) this.setAct('發', '飄', '*'); else if (m.state === 'point') this.setAct('快轉', '', ''); else this.setAct('', '', '');
-    if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。搖桿往球的方向推，手會伸得更長。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。咚、咚，第三拍按下去，球就會乖乖飛到舉球員頭上。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '搖桿往左、往右給兩邊，往下給後排。<br>什麼都不推，直接按，就是<b>快攻</b>：連按兩下，啪啪！'); if (bt.kind === 'jump') this.tut('jump2', '起跳，然後扣下去！', '點一下跳，再點一下扣。也可以按跳後一直按住，對圈放開重扣。黃條滿格就鎖定方向。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>賭一把。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
-    if (this === G_) charge.show(us && !this.repB ? activeMatch() : null);
+    const sv = bt?.kind === 'hit' && m.hit?.opt === 'SV', mine = m.state === 'serveWait' && m.serving === 0, mix = us && bt.kind === 'set' && m.setPlan && this.way() && m.canMix(m.setPlan, this.way()); if (us) this.setAct(col === 'y' ? '魂' : sv ? '發' : { recv: '接', set: '托', jump: '跳', hit: '扣', block: '攔' }[bt.kind], sv ? (m.hit.float ? '飄' : '') : bt.kind === 'set' ? (mix ? '合' : bt.alt ? '襲' : bt.dump ? '騙' : '') : { recv: '撲', hit: '吊', block: '退' }[bt.kind] || '', bt.kind === 'set' ? (mix ? 'rb' : bt.alt ? 'ry' : col) : bt.both ? 'y*' : col); else if (mine) this.setAct('發', '飄', '*'); else if (this === G_ && charge.waiting(activeMatch())) this.setAct('扣', '', 'r'); else if (m.state === 'point') this.setAct('快轉', '', ''); else this.setAct('', '', '');
+    if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。搖桿往球的方向推，手會伸得更長。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。咚、咚，第三拍按下去，球就會乖乖飛到舉球員頭上。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '搖桿往左、往右給兩邊，往下給後排。<br>什麼都不推，直接按，就是<b>快攻</b>：連按兩下，啪啪！'); if (bt.kind === 'jump' && m.hit?.opt !== 'SV') this.tut('jump2', '起跳，然後扣下去！', '看見「跳」或「扣」，按住紅鈕到擊球。滿格鎖方向，轉藍圈就改點「吊」。想拚完美就對圈放開，或分開點跳、點扣。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>賭一把。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
+    if (this === G_) charge.show(!this.repB && this.smash.mode !== 'hold' ? activeMatch() : null);
     // the ring sits on the spot where the ball will be met; it closes at an even speed, whatever time does
     if (us && col !== this.colL) { this.colL = col; R.material.uniforms.uC.value.set({ r: '#ff4a2b', b: '#1f6dff', y: '#ffb800' }[col]); $('cue').className = col; if (bt.kind === 'hit' && col !== 'y' && m.hit?.wall && bt.sw && m.t >= bt.sw.t) snd.tap(); if (bt.kind === 'block' && bt.sw && m.t >= bt.sw.t) { snd.tap(); navigator.vibrate?.(18); if (bt.sw.p) fx_mark(this, bt.sw.p); } } if (!us) this.colL = '';
     const wait = us && bt.kind === 'set' && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
@@ -415,14 +415,17 @@ const charge = new Charge(press, (b, kind, k, pressed = false) => {
   }
   const brace = kind === 'brace', launch = kind === 'launch', locked = !brace && k === 1;
   const state = locked ? 'locked' : kind;
-  const cue = launch ? '跳後按住' : brace ? (pressed ? '繼續按住' : '長按穩接') : (pressed ? '對圈放開' : '長按加速');
+  const spike = G_?.m.state === 'set';
+  const cue = kind === 'tip' ? '點按吊球' : kind === 'approach' ? '按住助跑' : launch ? (spike ? '按住重扣' : '跳後按住') :
+    spike && kind === 'power' ? (charge.hold?.committed ? '已鎖定' : pressed ? '按住到底' : '按住重扣') :
+    brace ? (pressed ? '繼續按住' : '長按穩接') : (pressed ? '對圈放開' : '長按加速');
   if (prev !== button) button.append(gauge);
   if (gauge.dataset.state !== state) gauge.dataset.state = state;
   if (cueText.textContent !== cue) cueText.textContent = cue;
   button.classList.toggle('pressing', pressed);
   gauge.classList.toggle('pressed', pressed);
   gauge.classList.toggle('held', k > 0);
-  meter.hidden = !pressed;
+  meter.hidden = !pressed || kind === 'approach';
   if (pressed) {
     gauge.style.setProperty('--fill', Math.floor(360*k)+'deg');
     meter.style.setProperty('--pct', Math.floor(100*k)+'%');
@@ -441,10 +444,16 @@ function beginPress(id, b) {
   const m = activeMatch();
   if (!m) return press(b);
   snd.start();
-  return charge.down(m, id, b, subFrame(), input);
+  const held = charge.down(m, id, b, subFrame(), input);
+  if (held && (charge.run || charge.hold?.spike)) {
+    // The initial touch and the full lock have different accents.
+    snd.s('tap', .20, {fix:1, rate:.88});
+    if (typeof id === 'number') navigator.vibrate?.(8);
+  }
+  return held;
 }
 addEventListener('blur', () => charge.cancel());
-function press(b, sub = subFrame(), power = 0, aim = input) { snd.start(); if (!G_ || G_.demo || paused || screen !== 'play') return; if (G_.stop) return; const e = $(b === 'tip' ? 'tip' : 'hit'); e.classList.add('dn'); setTimeout(() => e.classList.remove('dn'), 90); G_.m.stick.x = aim.x; G_.m.stick.y = aim.y; const n = G_.m.ev.length; G_.m.press(b, sub, power); for (const q of G_.m.ev.slice(n)) if (q.type === 'judge' || q.type === 'early') G_.feel(q, b); }
+function press(b, sub = subFrame(), power = 0, aim = input, assisted = false) { snd.start(); if (!G_ || G_.demo || paused || screen !== 'play') return; if (G_.stop) return; const e = $(b === 'tip' ? 'tip' : 'hit'); e.classList.add('dn'); setTimeout(() => e.classList.remove('dn'), 90); G_.m.stick.x = aim.x; G_.m.stick.y = aim.y; const n = G_.m.ev.length; G_.m.press(b, sub, power, assisted); for (const q of G_.m.ev.slice(n)) if (q.type === 'judge' || q.type === 'early') G_.feel(q, b); }
 const ballK = knob.firstElementChild; const setKnob = () => { knob.style.transform = `translate(${input.x * 38}px,${-input.y * 38}px)`; ballK.style.transform = `rotate(${input.x * 115}deg)`; };
 pad.addEventListener('pointerdown', e => { snd.start(); const [x, y] = toStage(e); if (screen !== 'play') return; if (G_ && !G_.demo && G_.m.state === 'point') { press('hit'); return; } if (x < W * .46 && e.pointerType !== 'mouse') { if (input.id !== null) return; input.id = e.pointerId; input.ox = x; input.oy = y; pad.setPointerCapture?.(e.pointerId); const r = 64; stickE.style.left = clamp(x - r, 4, W * .5) + 'px'; stickE.style.bottom = clamp(H - y - r, 4, H) + 'px'; } else { const q = $('tip').getBoundingClientRect(), cx = (q.left + q.right) / 2, cy = (q.top + q.bottom) / 2; if (beginPress(e.pointerId, e.button === 2 || Math.hypot(e.clientX - cx, e.clientY - cy) < Math.max(q.width, q.height) * .62 ? 'tip' : 'hit')) pad.setPointerCapture?.(e.pointerId); } });
 pad.addEventListener('pointermove', e => { if (e.pointerId !== input.id) { if (e.pointerType === 'mouse' && G_ && !G_.demo) { const [x, y] = toStage(e); const nx = (x / W - .5) * 2.6, ny = -(y / H - .46) * 2.8, l = Math.hypot(nx, ny); input.mx = l > 1 ? nx / l : nx; input.my = l > 1 ? ny / l : ny; } return; } const [x, y] = toStage(e); let dx = (x - input.ox) / 46, dy = -(y - input.oy) / 46; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; if (l > 1.5) { input.ox = x - dx * 46 * 1.5; input.oy = y + dy * 46 * 1.5; } } input.x = dx; input.y = dy; setKnob(); });
