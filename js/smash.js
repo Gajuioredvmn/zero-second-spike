@@ -254,13 +254,20 @@ export class Smash {
     const front=V(0,0,1).applyQuaternion(c.rootQ);
     const side=V().crossVectors(UP,front).normalize();
     const hand=c.wp[sd>0?9:16];
-    const focus=this.C.clone().lerp(hand,.32-.13*push);
+    // A same-frame block can already put the ball well beyond the
+    // hitter's hand. Keep the rebound in the panel instead of framing
+    // empty space midway between two players.
+    const centre=this.g.ballV.m.position;
+    const halfHeight=.218-.035*push;
+    const margin=halfHeight-1.18*BALL_R;
+    const fraction=Math.min(.32-.13*push,margin/Math.max(.001,centre.distanceTo(hand)));
+    const focus=centre.clone().lerp(hand,fraction);
     cam.position.copy(focus).addScaledVector(front,.86).addScaledVector(side,-sd*(1.42-.17*push));
     cam.position.y+=.10+.17*(this.rake-.68);
     cam.up.set(-.38*this.rake*sd,1,0);
     cam.lookAt(focus);
     cam.aspect=W/H;
-    cam.fov=2*Math.atan((.218-.035*push)/cam.position.distanceTo(focus))*180/Math.PI;
+    cam.fov=2*Math.atan(halfHeight/cam.position.distanceTo(focus))*180/Math.PI;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     return cam;

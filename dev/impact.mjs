@@ -59,6 +59,19 @@ const fx={
 const g={ballV,fx,display:b,ring:{visible:true},ch:new Map([[p,{}]])};
 const area=q=>Math.abs(q.reduce((sum,[x,y],i)=>sum+x*q[(i+1)%4][1]-y*q[(i+1)%4][0],0))*.5;
 const smash=new Smash(g);
+// The blocker redirects the visible ball within the same frame as a spike.
+// Even if the hitter is now far from it, the insert should still show the ball.
+for (const sd of [-1,1]) for(const time of [0,.07,.31]) {
+  const centre=ballV.m.position;
+  const wrist=centre.clone().add(V(.65*sd,-1.25,1.3));
+  const c={rootQ:new THREE.Quaternion(),wp:{9:wrist,16:wrist}};
+  Object.assign(smash,{c,sd,t:time,T:.35,rake:.72,C:wrist.clone()});
+  const cam=smash.look(360,160);
+  for(const dir of [V(0,1,0),V(0,-1,0),V(1,0,0),V(-1,0,0)]) {
+    const edge=centre.clone().addScaledVector(dir.applyQuaternion(cam.quaternion),BALL_R).project(cam);
+    assert(Math.abs(edge.y)<1 && Math.abs(edge.x)<1 && Math.abs(edge.z)<1);
+  }
+}
 for(const [w,h] of [[360,800],[412,824],[768,1024],[844,390],[1280,720]]){
   fx.W=w; fx.H=h;
   smash.hit(p,b,V(6,-12,18),{T:.35});
