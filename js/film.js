@@ -93,7 +93,64 @@ export class Film {
   }
   shutIn(sec) { this.shutT = sec; }
   shut(sec = .12) { this.shutT = 0; this.g.fx.dropPanel(2, sec); $_('beats').classList.remove('low'); }
-  tick(dt) { if (this.run) this.run.fn(); if (this.shutT > 0 && (this.shutT -= dt) <= 0) this.shut(); if (this.g.pz) this.g.pz *= 1; }
+  // After a dead ball only. A comic already on screen has priority.
+  reaction(){
+    const {m,fx,ref,arena,demo,dr,repB}=this.g;
+    if(demo || dr)return;
+    if(repB || m.state!=='point' || m.skip){
+      if(fx.panels[1]?.tag==='arena')fx.dropPanel(1,0);
+      return;
+    }
+    if(this.shutT>0)return;
+    const sig=ref?.sig;
+    if(sig?.kind!=='whistle' || sig===this.reacted)return;
+    if(fx.panelUp(0) || fx.panelUp(1) || fx.panelUp(2))return;
+    this.reacted=sig;
+    const pts=m.score[0]+m.score[1];
+    if(pts>2 && !m.over && pts%3!==1)return;
+    const fans=!!this.lastOfficial;
+    this.lastOfficial=!fans;
+    const shape=this.tall?[[.23,.834],[.98,.856],[.98,.685],[.18,.663]]:
+      [[.705,.822],[.985,.864],[.985,.537],[.678,.495]];
+    fx.panel(1,shape,.86,this.sidelight(fans,arena.stands.rw),{from:'right',quick:.095,line:false,tag:'arena'});
+  }
+  sidelight(fans,winner){
+    const {ref,scene,arena}=this.g, c=ref.c, side=winner?-1:1;
+    const shot=(cam,u)=>{
+      shot.cam=cam;
+      if(fans){
+        const z=side*8.3;
+        cam.position.set(7.5+.54*u,1.54+.09*u,z-side*(1.3-.42*u));
+        cam.lookAt(12.76,2.62,z);
+        cam.fov=30;
+      }else{
+        const h=c.wp[5], k=clamp((u-.33)*1.6,0,1), reach=k*k*(3-2*k);
+        cam.position.set(h.x-.92-.30*reach,h.y+.015,side*(.44-.24*u));
+        cam.lookAt(h.x,h.y+.038-.094*reach,side*(.015+.23*reach));
+        cam.fov=35+6*reach;
+      }
+    };
+    // Render only what the inset needs. Restore visibility before the
+    // gameplay camera culls its own actors and posts.
+    shot.paint=r=>{
+      const hidden=[], was=c.group.visible, px=c.px, seen=c.seen;
+      try{
+        for(const o of scene.children)if(o.visible && o!==arena.g && o!==c.group){
+          o.visible=false;
+          hidden.push(o);
+        }
+        c.group.visible=!fans;
+        if(!fans)c.view(960,true);
+        r.render(scene,shot.cam);
+      }finally{
+        for(const o of hidden)o.visible=true;
+        c.group.visible=was;
+        if(!fans)c.view(px,seen);
+      }
+    };
+    return shot;
+  }
+  tick(dt) { this.reaction(); if (this.run) this.run.fn(); if (this.shutT > 0 && (this.shutT -= dt) <= 0) this.shut(); if (this.g.pz) this.g.pz *= 1; }
   // hitter goes up
   jump(p, opt, full) { const us = !p.team; this.face(p, !us, { t: KIND[opt] || '', delay: full ? .50 : 0, life: 2.6, cam: { a: .42, up: -.05, fov: 21 } }); }
   // the first blocker who goes up near the ball answers from the other side
