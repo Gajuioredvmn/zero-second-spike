@@ -56,3 +56,19 @@ for (const fps of [20,30,60,120]) {
   }
 }
 console.log('Lens projection, camera handoffs and continuous replay OK');
+
+// A reception has a freeze of its own. It must not resume the spike orbit.
+{
+  const ball=new Vector3(0,1,-8);
+  Object.assign(ball,{vx:9,vz:4});
+  const m={t:1.9,attackInfo:{p:{team:0},t:1},freeze:.05,state:'pass',ball};
+  const cam=new PerspectiveCamera(60,.5625);
+  cam.position.set(0,2,6);
+  cam.lookAt(ball);
+  const d=new Director(cam,m,{},new Map());
+  d.name='free';
+  d.o={flight:true};
+  const before=cam.position.clone();
+  d.continuity(.05,false,ball);
+  assert(cam.position.distanceTo(before)<1e-6);
+}

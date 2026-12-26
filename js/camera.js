@@ -302,12 +302,13 @@ export class Director {
     // While the hand and ball are still together, travel on a short arc
     // around that contact, lining up the outgoing lane before it accelerates.
     if (!this.mark && m.attackInfo?.p?.team===0 && !m.attackInfo.serve &&
-        (special || this.name==='soul') && (m.freeze>0 || a.stop===m.t)) {
+        (special || this.name==='soul') && m.t-m.attackInfo.t<.075 && (m.freeze>0 || a.stop===m.t)) {
       a.stop=m.t;
       const lane=Math.atan2(-m.ball.vx,-m.ball.vz);
       const offset=v1.copy(a.eye).sub(ball);
       const want=clamp(lane,-.95,.95)-Math.atan2(offset.x,offset.z);
-      const turn=clamp(want*(1-Math.exp(-5.75*step)),-1.53*step,1.53*step);
+      const limit=step*Math.min(1.53,12/Math.max(.1,offset.length()));
+      const turn=clamp(want*(1-Math.exp(-5.75*step)),-limit,limit);
       const q=qB.setFromAxisAngle(AY,turn);
       cam.position.copy(offset.applyQuaternion(q)).add(ball);
       cam.quaternion.copy(a.q).premultiply(q);
