@@ -78,11 +78,13 @@ class GrandstandLens {
   render(r,scene,cam,bowl){
     const target=r.getRenderTarget(), bg=scene.background, auto=r.autoClear;
     const size=target?this.size.set(target.width,target.height):r.getDrawingBufferSize(this.size);
-    const scl=Math.min(.86,1100/Math.max(size.x,size.y));
+    const scl=Math.min(1,1100/Math.max(size.x,size.y));
     const w=Math.max(1,Math.round(size.x*scl)),h=Math.max(1,Math.round(size.y*scl));
     this.rt.setSize(w,h);
     this.u.stepUV.value.set(1/w,1/h);
-    this.u.stop.value=cam.userData.aperture*Math.min(w,h)*.0076;
+    // Keep shirts and raised hands legible behind a moving ball. Scale
+    // defocus with the short edge and cap it on narrow telephoto shots.
+    this.u.stop.value=Math.min(1.18,cam.userData.aperture)*Math.min(w,h)*.00225;
     this.u.range.value.set(cam.near,cam.far);
     this.u.plane.value=cam.userData.focusDistance??(Math.abs(cam.position.z)*.55+4.);
     try{
@@ -144,7 +146,7 @@ export class Arena {
   render(r,scene,cam){
     if(this.stands?.ppl?.visible && this.g.visible){
       cam.updateMatrixWorld();
-      this.stands.lower.frame(cam);
+      this.stands.fans.frame(cam);
     }
     if(!cam.userData.aperture || !this.bowl.visible || !this.g.visible)return r.render(scene,cam);
     const lens=r.getRenderTarget() ? (this.insertLens??=new GrandstandLens()) : (this.optics??=new GrandstandLens());

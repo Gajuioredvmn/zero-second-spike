@@ -1,0 +1,68 @@
+// node dev/fan-rows.mjs — all tiers use the same crowd, also off the main camera.
+import assert from 'node:assert/strict';
+import * as T from '../js/vendor/three.module.min.js';
+import { Stands,ROWS,Supporters } from '../js/stands.js';
+import { casting,fanMesh,writeFan } from '../js/supporter.js';
+import { profiles } from '../js/fan-art.js';
+
+const seats=Stands.prototype.places.call({});
+const section=q=>Stands.prototype.section.call({hostSide:0},q);
+const palettes=Array.from({length:3},()=>Array(8).fill(['#ffffff','#172349']));
+const traits=new Float32Array(seats.length*4);
+let seed=43;
+const next=()=>(seed=seed*16807%2147483647)/2147483647;
+seats.forEach((q,i)=>traits.set([next(),next()<.13?2:section(q),i%16,next()],i*4));
+const fans=casting(seats,traits,palettes);
+assert.equal(fans.length,seats.length);
+assert.equal(new Set(fans.map(f=>f.n)).size,profiles);
+for(const filter of [f=>f.row<2,f=>f.row>=2&&f.row<ROWS,f=>f.row>=ROWS]){
+  assert.equal(new Set(fans.filter(filter).map(f=>f.prop)).size,5);
+}
+const tris=[];
+for(let l=0;l<3;l++){
+  const mesh=fanMesh(l),a=mesh.attributes;
+  assert(a.normal.array.every(Number.isFinite));
+  assert(mesh.index.array.every(i=>i<a.position.count));
+  assert.equal(a.uv.count,a.position.count);
+  assert.equal(a.part.count,a.position.count);
+  assert.equal(new Set(a.part.array.filter((_,i)=>i%2===0)).size,l?15:13);
+  tris.push(mesh.index.count/3);
+}
+assert(tris[0]<260 && tris[1]<1400 && tris[2]<3400);
+const s=new Supporters('iron'), cam=new T.PerspectiveCamera();
+const u={uCall:{value:s.call},uBreak:{value:s.reaction},uWatch:{value:s.watch},
+  uTime:{value:4},uOrigin:{value:1},uWave:{value:new T.Vector2()},uCheer:{value:new T.Vector2(.16,.16)},
+  uBanks:{value:new T.Vector4()},uHush:{value:0}};
+const data=new Float32Array(52*4);
+function at(b,dx=0,dy=0,dz=0){
+  const p=b*12;
+  return new T.Vector3(...[p,p+4,p+8].map(i=>data[i]*dx+data[i+1]*dy+data[i+2]*dz+data[i+3]));
+}
+const seen=new Set();
+for(const win of [0,1]){
+  s.event({type:'floor',pos:{x:1}});
+  s.event({type:'point',win,rally:8});
+  for(const sec of [0,.2,.41,.72,1.6,2.6,4.65]){
+    s.age=sec;s.frame(0,{state:'point',serving:win,ball:{x:.3,y:3,z:2}},sec*2.86,cam);
+    u.uTime.value=4+sec;
+    for(const fan of fans){
+      writeFan(fan,u,data,0);
+      assert(data.every(Number.isFinite));
+      if(sec===1.6 && fan.club===win){
+        assert(at(0).y-fan.y>.8);
+        seen.add(fan.row);
+      }
+      if(sec===4.65 || fan.club===1-win)assert(at(0).y-fan.y<.53);
+      for(const side of [0,1]){
+        const b=2+side*6;
+        assert(at(b,0,1).distanceTo(at(b+1))<1e-5);
+        assert(at(b+1,0,1).distanceTo(at(b+2))<1e-5);
+        if(fan.prop===2 || fan.prop===4){
+          assert(at(14,side,0,fan.prop===4?.027:0).distanceTo(at(b+2,0,.5))<.038);
+        }
+      }
+    }
+  }
+}
+assert.equal(seen.size,new Set(fans.map(f=>f.row)).size);
+console.log(fans.length,'seat positions. Both teams, all tiers, wrist alignment and grips OK. Triangles:',tris);

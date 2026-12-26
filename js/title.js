@@ -58,8 +58,9 @@ export class Title {
     }
     this.cam.up.set(sd * .05, 1, 0); this.cam.fov = f * (tall ? 1.08 : 1); this.cam.lookAt(L); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld(); this.dir.unblock(dt, this.cam, p, this.arena.posts, this.cut); if (this.cut) { this.fx.cut = true; this.cut = false; }
     const b = displayBall(meet ? touchBall(m.ball,c,meet,BALL_R) : m.ball, this.ch.values());
+    this.arena.stands.support.frame(sdt + dt * .25, m, null, this.cam);
     this.arena.update(sdt + dt * .25); this.ballV.update(b, sdt, P.distanceTo(V(b.x, b.y, b.z))); this.fx.trail.set(S.w === 'hit' && d > 0 ? .9 : 0, 1, .10, .16); this.fx.update(dt, sdt + dt * .15, this.cam, b, m.t);
-    const r = this.r; r.info.reset(); r.setRenderTarget(null); r.render(this.scene, this.cam); this.fx.drawOverlay();
+    const r = this.r; r.info.reset(); r.setRenderTarget(null); this.arena.render(r, this.scene, this.cam); this.fx.drawOverlay();
   }
   dispose() { this.cam.clearViewOffset(); clearScene(this.scene); this.fx.free(); for (const c of this.body.values()) c.free(); this.ready = false; }
 }

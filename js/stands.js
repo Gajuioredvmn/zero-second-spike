@@ -1,5 +1,6 @@
-// The stands: seats, aisles, a crowd of real figures (photographed from the same characters that play), flags, banners and the light boards round the court.
+// One articulated crowd for all tiers, including the upper galleries.
 import * as THREE from './vendor/three.module.min.js';
+import { portraits } from './fan-art.js';
 import { FanRows } from './supporter.js';
 import { shared } from './figure.js';
 
@@ -18,7 +19,10 @@ for(const side of [-1,1]){
 export const deckHeight=i=>6.46+i*.52;
 const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
 const AIR = `vec3 air(vec3 c,vec3 w){ float d=length(cameraPosition-w); return mix(c,vec3(.80,.905,.955),smoothstep(8.,37.,d)*.48); } vec3 focus(vec3 c,float k){ float l=dot(c,vec3(.3,.55,.15)); return mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),k); }`;
-let CR = null, CD = null; export const crowdNow = () => CD; export const loadCrowd = () => CR = CR || Promise.all([fetch('assets/crowd.json').then(r => r.json()), new Promise((a, b) => new THREE.TextureLoader().load('assets/crowd.webp', t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.premultiplyAlpha = false; a(t); }, null, b))]).then(([j, t]) => { const n = j.np * j.nj * 3, d = new Float32Array(n * 2 * 4); for (let i = 0; i < n; i++) { const [u, v, w, h, x, y] = j.r.slice(i * 6, i * 6 + 6); d.set([u / j.w, v / j.h, w / j.w, h / j.h], i * 4); d.set([x / j.ppm, y / j.ppm, w / j.ppm, h / j.ppm], (n + i) * 4); } const q = new THREE.DataTexture(d, n, 2, THREE.RGBAFormat, THREE.FloatType); q.needsUpdate = true; return CD = { j, t, q }; });
+// Build one reusable atlas. No network fetch or per-match repaint.
+let faces;
+export const crowdNow=()=>faces;
+export const loadCrowd=async()=>faces ??= portraits();
 
 // One clock for the stands and the mix. The four recordings have two
 // eight-beat phrases apiece. Keep the same club until the next phrase.
@@ -33,6 +37,7 @@ export class Supporters {
     this.power=0;
     this.winner=-1;
     this.pan=0;
+    this.watch=new THREE.Vector3();
   }
   event(e,m) {
     switch(e.type) {
@@ -84,6 +89,9 @@ export class Supporters {
     }
   }
   frame(dt,m,beat,camera) {
+    if(m.ball && Number.isFinite(m.ball.x+m.ball.y+m.ball.z)){
+      this.watch.lerp(m.ball,1-Math.exp(-dt*6.5));
+    }
     this.beat=beat ?? (this.beat+dt*172/60);
     const n=Math.floor(this.beat/8);
     if(n!==this.phrase){
@@ -129,93 +137,29 @@ export class Stands {
   seats() {
     const P = this.places(), g = new THREE.InstancedBufferGeometry(), p = [], n = [], ix = []; const box = (x, y, z, w, h, d, tilt = 0) => { const b = new THREE.BoxGeometry(w, h, d); b.rotateX(tilt); b.translate(x, y, z); const o = p.length / 3; p.push(...b.attributes.position.array); n.push(...b.attributes.normal.array); for (const k of b.index.array) ix.push(o + k); }; box(0, .42, .02, .50, .055, .42); box(0, .66, -.24, .50, .40, .045, -.12); box(0, .20, -.05, .06, .42, .20);
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix); const a = new Float32Array(P.length * 4), c = new Float32Array(P.length * 3), H = [col('#ff7a5e'), col('#ff8f74')], A = [col(this.away.id === 'iron' ? '#ffcf52' : this.away.col.main).lerp(col('#fff'), .22), col(this.away.id === 'iron' ? '#ffd970' : this.away.col.main).lerp(col('#fff'), .34)]; P.forEach((q, i) => { a.set(q.slice(0, 4), i * 4); const s = this.section(q) ? A : H, k = s[(q[4] + Math.round(q[5] / .6)) & 1]; c.set([k.r, k.g, k.b], i * 3); }); g.setAttribute('iP', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(c, 3)); g.instanceCount = P.length;
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, vertexShader: 'attribute vec4 iP; attribute vec3 iC; varying vec3 vC,vN,vW; void main(){ float c=cos(iP.w),s=sin(iP.w); vec3 p=position; vec3 w=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c)+iP.xyz; vN=vec3(normal.x*c+normal.z*s,normal.y,-normal.x*s+normal.z*c); vC=iC; vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }', fragmentShader: `precision highp float; varying vec3 vC,vN,vW; uniform vec3 uLight; uniform float uInk,uDim; ${AIR} void main(){ float l=dot(normalize(vN),uLight); vec3 c=vC*mix(vec3(.86,.88,.96),vec3(1.),smoothstep(-.05,.30,l)); c=air(c,vW); c=focus(c,uDim); c=mix(c,vec3(.95),uInk); gl_FragColor=vec4(c,1.); }` })); m.frustumCulled = false; this.g.add(m);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, vertexShader: 'attribute vec4 iP; attribute vec3 iC; varying vec3 vC,vN,vW; void main(){ float c=cos(iP.w),s=sin(iP.w); vec3 p=position; vec3 w=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c)+iP.xyz; vN=vec3(normal.x*c+normal.z*s,normal.y,-normal.x*s+normal.z*c); vC=iC*(.62+.38*smoothstep(.32,.87,p.y))*(.87+.13*smoothstep(.04,.24,abs(p.x))); vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }', fragmentShader: `precision highp float; varying vec3 vC,vN,vW; uniform vec3 uLight; uniform float uInk,uDim; ${AIR} void main(){ float l=dot(normalize(vN),uLight); vec3 c=vC*mix(vec3(.86,.88,.96),vec3(1.),smoothstep(-.05,.30,l)); c=air(c,vW); c=focus(c,uDim); c=mix(c,vec3(.95),uInk); gl_FragColor=vec4(c,1.); }` })); m.frustumCulled = false; this.g.add(m);
   }
   people() {
-    const { j, t, q } = this.C, P = this.places().filter(() => rnd() < .90), g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1); b.translate(.5, .5, 0); g.index = b.index; g.setAttribute('position', b.attributes.position); const a = new Float32Array(P.length * 4), c = new Float32Array(P.length * 4); let last = -1; P.forEach((s, i) => { let k; do { k = Math.floor(rnd() * j.np); } while (k === last); last = k; const side = rnd()<.12 ? 2 : this.section(s); a.set([s[0], s[1], s[2] + 0, s[3]], i * 4); c.set([rnd(), side, k, rnd()], i * 4); }); g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = P.length; this.count = P.length;
-    const H = this.home, A = this.away, iron = A.id === 'iron'; const u = this.u = { ...shared, uMap: { value: t }, uQ: { value: q }, uN: { value: new THREE.Vector2(j.nj, j.np * j.nj * 3) }, uCheer: { value: new THREE.Vector3(.2, .2, .2) }, uSad: { value: new THREE.Vector3() }, uTense: { value: 0 }, uWave: { value: new THREE.Vector2(0, 0) }, uHA: { value: col('#ff5236') }, uHB: { value: col('#ffffff') }, uAA: { value: col(iron ? '#ffc21a' : A.col.main) }, uAB: { value: col(iron ? '#2b2d34' : A.col.acc) } };
-    u.uCall={value:this.support.call};
-    u.uBreak={value:this.support.reaction};
-    u.uOrigin={value:0};
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, alphaToCoverage: true, side: THREE.DoubleSide,
-      vertexShader: `precision highp float; precision highp sampler2D; attribute vec4 iA,iB; uniform sampler2D uQ; uniform vec2 uN,uWave; uniform vec3 uCheer,uSad; uniform float uTime,uTense,uOrigin; uniform vec4 uCall,uBreak; varying vec2 vU; varying vec3 vW; varying vec4 vI;
-        float h1(float n){ return fract(sin(n*78.233)*43758.5453); }
-        void main(){
-          if(iA.y<1.4){gl_Position=vec4(2.,2.,2.,1.);return;}
-          float r=iB.x, side=iB.y, t=uTime; float lv=side<.5?uCheer.x:side<1.5?uCheer.y:max(uCheer.x,uCheer.y)*.72, sd=side<.5?uSad.x:side<1.5?uSad.y:0.;
-          float along=(abs(iA.x)>11.?iA.z:iA.x+30.)*.115; float wv=uWave.x*smoothstep(.62,1.,sin(along-uWave.y)); lv=max(lv,wv);
-          float beat=floor(t*(4.2+r*.8)+r*9.), slow=floor(t*.42+r*31.), k=h1(slow+r*57.); float pose, hop=0.; float two=mod(beat,2.);
-          if(sd>.15+.75*iB.w) pose=8.; else if(lv>.36+.60*r){ float it=step(.42,iB.w); two=mod(floor(t*(2.1+r*.7)+r*9.),2.); pose=it>.5?6.+two:4.+two; hop=abs(sin((t*(2.1+r*.7)+r*9.)*3.14159))*(.05+.10*lv); }
-          else if(lv>.14+.42*iB.w) pose=2.+two; else if(uTense>.18+.8*r) pose=k>.86?9.:1.; else pose=k>.90?9.:k>.80?2.+two:k>.62?1.:0.;
-          // Match the two shouts and the answering claps in the team recording.
-          // Aisles divide the bank. Each row has its own small propagation delay.
-          float bank=sign(iA.x), row=iA.y*.036, lag=row+.14*iB.w+.045*r;
-          float lead=1.-step(.5,abs(bank-uCall.y));
-          float voice=1.-step(.5,abs(side-uCall.x));
-          float phase=uCall.z-.24*lag;
-          float chant=uCall.w*voice;
-          float answer=smoothstep(3.7,4.1,phase);
-          float calling=chant*mix(lead,1.-lead,answer);
-          float accent=max(0.,sin(phase*3.14159+1.15-r*.38));
-          float hit=uBreak.y-lag-.18*step(.5,abs(bank-uOrigin));
-          float win=1.-step(.5,abs(side-uBreak.z));
-          float big=step(.8,uBreak.w);
-          float ovation=smoothstep(.11,.57,hit)*(1.-smoothstep(1.06+big*.8,2.1+big*1.5,hit));
-          float part=side>1.5 ? mix(.28,.91,big) : mix(.0,.31*big,1.-win)+win;
-          float rise=ovation*part*min(1.,uBreak.w*1.43);
-          float waiting=uBreak.x;
-          lv*=1.-waiting;
-          if(waiting>.5){
-            pose=r<.82?1.:9.;
-            hop=0.;
-          }else if(uBreak.y<.68 || ovation>.01){
-            // Lean, stand, then throw both arms up in staggered banks.
-            hop=0.;
-            if(hit<.105)pose=1.;
-            else if(rise>.10+.76*r){
-              pose=rise>.66 && iB.w>.21 ? 6.+two : 4.+two;
-              hop=max(0.,sin((hit-.14)*(10.+r*3.)))*rise*.145;
-            }else if(win>.5 || side>1.5)pose=2.+two;
-            else pose=8.;
-          }else if(calling>.13+.36*r){
-            pose=answer>.5 ? 2.+mod(floor(phase*2.+r*.27),2.) :
-              (iB.w>.55 ? 6. : 4.)+step(.48,accent);
-            hop=answer>.5 ? 0. : .085*accent*calling;
-            lv=max(lv,calling);
-          }else if(chant>.16 && sd<.16){
-            pose=r<.57 ? 2.+mod(floor(phase*2.+r*.4),2.) : 1.;
-            hop=0.;
-          }
-          // Under the overhang, jump with arms at shoulder height.
-          if(iA.y>2.99 && iA.y<4. && pose>=6. && pose<8.)pose-=2.;
-          vec2 d=cameraPosition.xz-iA.xz; float dl=max(length(d),.01); d/=dl; float f=iA.w; float an=atan(d.x*cos(f)-d.y*sin(f),d.x*sin(f)+d.y*cos(f)); float aa=abs(an), sv=aa<.31?0.:aa<.93?1.:2.; float id=(iB.z*uN.x+pose)*3.+sv; vec4 uvr=texelFetch(uQ,ivec2(int(id+.5),0),0), ps=texelFetch(uQ,ivec2(int(id+.5),1),0);
-          float mir=an<0.?-1.:1.; if(sv<.5) mir=h1(r*13.)>.5?1.:-1.; vec2 e=vec2(ps.x+position.x*ps.z,ps.y+position.y*ps.w); float sway=sin(t*1.7+r*40.)*.012;
-          float yell=max(rise,smoothstep(.34,.98,lv)*(1.-sd));
-          if(uBreak.y<.68 || ovation>.01){
-            float lift=smoothstep(.02+.76*r,.32+.76*r,rise);
-            if(pose>=4. && pose<8.)e.y-=.36*(1.-lift);
-            else if(win>.5 || side>1.5)e.y+=.16*lift;
-          }
-          sway*=1.-waiting*.85;
-          float surge=sin(t*(8.+1.8*r)+r*18.+.29*iA.y);
-          sway+=yell*.047*surge;
-          hop+=yell*(.025+.045*iB.w)*max(0.,surge);
-          e.x+=sway*e.y; e.x*=mir; vec3 rt=vec3(d.y,0.,-d.x); vec3 w=iA.xyz+rt*e.x+vec3(0.,e.y+hop,0.); w.xz+=d*.05; float up=step(3.5,pose)*step(pose,7.5); w.xz+=vec2(sin(f),cos(f))*(.04+up*.27); vU=vec2(uvr.x+position.x*uvr.z,uvr.y+(1.-position.y)*uvr.w); vW=w; vI=vec4(side,r,iB.z,iB.w); gl_Position=dl<2.4?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.); }`,
-      fragmentShader: `precision highp float; varying vec2 vU; varying vec3 vW; varying vec4 vI; uniform sampler2D uMap; uniform vec3 uHA,uHB,uAA,uAB; uniform float uInk,uDim; ${AIR}
-        vec3 pal(float r){ return r<.2?vec3(.98,.98,.97):r<.4?vec3(.62,.82,.93):r<.55?vec3(1.,.85,.48):r<.7?vec3(.74,.90,.76):r<.85?vec3(1.,.72,.74):vec3(.80,.76,.95); }
-        void main(){
-          // Only the spectator atlas loses fine detail with depth. Keep the
-          // ball, outlines, net, timing indicators and faces on court sharp.
-          float farSeat=smoothstep(10.,33.,length(cameraPosition-vW));
-          vec4 t=texture2D(uMap,vU,.72*farSeat);
-          float a=(t.a-.45)/max(fwidth(t.a),.0001)+.5; if(a<.02) discard; vec3 c=t.rgb; float k1=smoothstep(.16,.40,min(c.r,c.b)-c.g), k2=smoothstep(.16,.40,c.g-max(c.r,c.b)); float fan=vI.x<1.5?step(vI.w,.84):0.; vec3 A=vI.x<.5?uHA:uAA, B=vI.x<.5?uHB:uAB; vec3 m1=mix(pal(vI.y),A,fan), m2=vI.x<1.5?B:vec3(1.); float v1=max(c.r,c.b), v2=c.g; vec3 s=vec3(.74,.71,.86); c=mix(c,mix(m1*s,m1,smoothstep(.78,.92,v1))*smoothstep(.0,.55,v1),k1); c=mix(c,mix(m2*s,m2,smoothstep(.72,.90,v2))*smoothstep(.0,.55,v2),k2);
-          float roof=smoothstep(14.5,16.6,abs(vW.x))*(1.-smoothstep(3.8,5.3,vW.y));
-          roof=max(roof,smoothstep(9.8,10.8,vW.y));
-          c*=mix(vec3(1.),vec3(.59,.68,.81),roof);
-          c=mix(c,vec3(.88,.95,.98),.035+.055*farSeat); c=air(c,vW); c=focus(c,uDim); float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(.80+.2*smoothstep(.3,.5,l)),uInk); gl_FragColor=vec4(c,clamp(a,0.,1.)); }` })); m.frustumCulled = false; m.renderOrder = .5; this.g.add(this.ppl = m);
-    this.lower=new FanRows(m,P,c,u,A);
+    const P=this.places().filter(()=>rnd()<.90), traits=new Float32Array(P.length*4);
+    let last=-1;
+    P.forEach((seat,i)=>{
+      let k;
+      do { k=Math.floor(rnd()*16); } while(k===last);
+      last=k;
+      const club=rnd()<.12?2:this.section(seat);
+      traits.set([rnd(),club,k,rnd()],4*i);
+    });
+    const u=this.u={...shared,
+      uCheer:{value:new THREE.Vector2(.2,.2)}, uSad:{value:new THREE.Vector2()},
+      uWave:{value:new THREE.Vector2()},uTense:{value:0},
+      uCall:{value:this.support.call},uBreak:{value:this.support.reaction},uOrigin:{value:0},
+      uWatch:{value:this.support.watch},uBanks:{value:new THREE.Vector4()},uHush:{value:0}};
+    this.ppl=new THREE.Group();
+    this.g.add(this.ppl);
+    this.count=P.length;
+    this.fans=new FanRows(this.ppl,P,traits,u,this.home,this.away,this.C);
     // the flicker of cameras up in the rows
-    const n = 26, fp = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const s = P[Math.floor(rnd() * P.length)]; fp.set([s[0] - Math.sign(s[0]) * (Math.abs(s[0]) > 11 ? .3 : 0), s[1] + 1.05, s[2] - (Math.abs(s[2]) > 17 ? Math.sign(s[2]) * .3 : 0), rnd() * 50], i * 4); } const fg = new THREE.InstancedBufferGeometry(), fb = new THREE.PlaneGeometry(1, 1); fg.index = fb.index; fg.setAttribute('position', fb.attributes.position); fg.setAttribute('iF', new THREE.InstancedBufferAttribute(fp, 4)); fg.instanceCount = n; this.fu = { ...shared, uR: { value: 0 } }; const fm = new THREE.Mesh(fg, new THREE.ShaderMaterial({ uniforms: this.fu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 iF; uniform float uTime,uR; varying vec2 vU; varying float vA; float h(float n){ return fract(sin(n*12.9898)*43758.5); } void main(){ float s=uTime*2.6+iF.w, f=fract(s); vA=step(h(floor(s)+iF.w),uR)*smoothstep(.22,.0,f); vU=position.xy*2.; vec4 v=viewMatrix*vec4(iF.xyz,1.); v.xy+=position.xy*(.55+.5*vA); gl_Position=vA>.01?projectionMatrix*v:vec4(2.,2.,2.,1.); }', fragmentShader: 'precision mediump float; varying vec2 vU; varying float vA; uniform float uInk; void main(){ vec2 a=abs(vU); float s=max(0.,1.-length(vU))*.6+max(0.,1.-(pow(a.x,.5)+pow(a.y,.5)))*2.2; gl_FragColor=vec4(vec3(1.,.99,.94)*s*vA*(1.-uInk),1.); }' })); fm.frustumCulled = false; fm.renderOrder = 7; this.g.add(fm);
+    const n = 26, fp = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const s = P[Math.floor(rnd() * P.length)]; fp.set([s[0] - Math.sign(s[0]) * (Math.abs(s[0]) > 11 ? .3 : 0), s[1] + 1.05, s[2] - (Math.abs(s[2]) > 17 ? Math.sign(s[2]) * .3 : 0), rnd() * 50], i * 4); } const fg = new THREE.InstancedBufferGeometry(), fb = new THREE.PlaneGeometry(1, 1); fg.index = fb.index; fg.setAttribute('position', fb.attributes.position); fg.setAttribute('iF', new THREE.InstancedBufferAttribute(fp, 4)); fg.instanceCount = n; this.fu = { ...shared, uR: { value: 0 } }; const fm = new THREE.Mesh(fg, new THREE.ShaderMaterial({ uniforms: this.fu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 iF; uniform float uTime,uR; varying vec2 vU; varying float vA; float h(float n){ return fract(sin(n*12.9898)*43758.5); } void main(){ float s=uTime*2.6+iF.w, f=fract(s); vA=step(h(floor(s)+iF.w),uR)*smoothstep(.22,.0,f); vU=position.xy*2.; vec4 v=viewMatrix*vec4(iF.xyz,1.); v.xy+=position.xy*(.55+.5*vA); gl_Position=vA>.01?projectionMatrix*v:vec4(2.,2.,2.,1.); }', fragmentShader: 'precision mediump float; varying vec2 vU; varying float vA; uniform float uInk; void main(){ vec2 a=abs(vU); float s=max(0.,1.-length(vU))*.6+max(0.,1.-(pow(a.x,.5)+pow(a.y,.5)))*2.2; gl_FragColor=vec4(vec3(1.,.99,.94)*s*vA*(1.-uInk),1.); }' })); fm.frustumCulled = false; fm.renderOrder = 7; this.ppl.add(fm);
   }
   flags() { // big supporters' flags that are really being waved, and long banners from the roof
     const mk = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; return t; }; const H = this.home, A = this.away, iron = A.id === 'iron', ab = iron ? '#ffc21a' : A.col.main, af = iron ? '#22242b' : A.col.acc;
@@ -246,8 +190,18 @@ export class Stands {
   }
   update(dt) {
     const M = this.mood, u = this.u, k = Math.min(1, dt * 3.2); const C = u.uCheer.value, S = u.uSad.value; C.x += (M.cheer[0] - C.x) * k; C.y += (M.cheer[1] - C.y) * k; S.x += (M.sad[0] - S.x) * k; S.y += (M.sad[1] - S.y) * k; u.uTense.value += (M.tense - u.uTense.value) * Math.min(1, dt * 1.6); u.uWave.value.x += ((M.wave > 0 ? 1 : 0) - u.uWave.value.x) * Math.min(1, dt * 2); u.uWave.value.y += dt * 2.3; M.wave -= dt; for (const i of [0, 1]) { M.sad[i] *= Math.exp(-dt * .42); } this.fu.uR.value += (M.flash - this.fu.uR.value) * Math.min(1, dt * 8); M.flash *= Math.exp(-dt * 1.4);
+    // Blend chant hand-offs and the hush once per frame. A second
+    // inset camera must not advance anyone's pose.
+    const call=u.uCall.value, side=call.z<4?call.y:-call.y;
+    const lead=call.x*2+(side>0?1:0), banks=u.uBanks.value;
+    const rate=1-Math.exp(-dt*8);
+    for(let i=0;i<4;i++){
+      const v=banks.getComponent(i);
+      banks.setComponent(i,v+((i===lead?call.w:0)-v)*rate);
+    }
+    u.uHush.value+=(u.uBreak.value.x-u.uHush.value)*(1-Math.exp(-dt*11));
     for (const f of this.fl) { const {call,quiet}=this.support;
-      const lead=call.w && f.t===call.x && Math.sign(f.s.parent.position.x)===call.y;
+      const lead=call.w && f.t===call.x && Math.sign(f.s.parent.position.x)===side;
       const e=quiet ? 0 : Math.max(lead ? call.w : 0,f.t ? C.y : C.x); f.k += (Math.max(quiet ? .04 : .25, Math.min(1, e * 1.4)) - f.k) * Math.min(1, dt * 2); f.ph += dt * (1.1 + f.k * 1.7); f.s.rotation.z = Math.sin(f.ph) * (.16 + .42 * f.k) + .12; f.u.uAmp.value = .7 + f.k * .7; }
     const b = this.bu; this.adT += dt; if (this.adT > 6.5) { this.adT = 0; this.ad++; } b.uOff.value += (this.ad / 8 - b.uOff.value) * Math.min(1, dt * 3.4); if (this.ev) { const e = this.ev; e.t += dt; b.uIn.value = Math.min(1, e.t / .55); b.uOut.value = Math.max(0, Math.min(1, (e.t - e.sec) / .55)); b.uRun.value += dt * .055; b.uPulse.value = Math.max(0, Math.sin(e.t * 9)); if (e.t > e.sec + .6) { this.ev = null; b.uIn.value = b.uOut.value = 0; } }
   }
