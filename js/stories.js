@@ -1,58 +1,91 @@
-// What happens between the matches. t: title; p: four panels. fr: middle of the picture (metres) and how many metres of it are visible from top to bottom; who: k player, x place, yaw turned (degrees), s pose (signs.js), f face,
-// at what she looks at; bg room; ink marks [name, whose head, ...]; say balloons (w whose, x/y 0..1); sfx big words.
+// Four exchanges per album entry. Both players stay in the same room.
+// Times in the gesture tracks are relative to the start of a line.
+const actions = {
+  ask:   ['fl.D.soft hang.soft t-5 p5', 'fc.D.read hang.soft n-4 p2', 'fl.P.soft hang.soft t2'],
+  own:   ['lo.n.soft hang.soft n6', 'ch.i.soft hang.soft n-2 p4', 'rb.P.soft hang.soft n3'],
+  offer: ['rb.P.soft hang.soft w-5', 'fc.D.soft hang.soft w4 n-4', 'fl.D.soft hang.soft n1'],
+  high:  ['fl.P.soft hang.soft p3', 'fh.i.read hang.soft n-7 w6', 'fc.P.soft hang.soft n1 w2'],
+  two:   ['rb.P.soft hang.soft t4', 'fc.i.two hang.soft n-2 p3', 'fl.P.soft hang.soft n2'],
+  line:  ['fl.P.soft hang.soft w-7', 'fr.p.read hang.soft w6 p6', 'fl.p.soft hang.soft w1 p2'],
+  close: ['fl.P.soft lo.n.soft p4', 'fc.i.read fc.i.read n-3', 'fl.P.soft rb.P.soft n2'],
+  short: ['fl.P.soft lo.n.soft p4', 'fc.d.soft hang.soft p7 n7', 'fl.d.soft hang.soft p2 n2'],
+  call:  ['hang.soft hang.soft n5', 'bf.i.read hang.soft n-4 p6', 'fc.P.soft hang.soft p2'],
+  promise:['fl.P.soft hang.soft p5', 'ct.i.fist hang.soft n-3 p2', 'rb.i.fist hang.soft n2'],
+  shy:   ['hang.soft hang.soft n10', 'rb.i.soft hang.soft n6 t5', 'lo.n.soft hang.soft n-1 t1'],
+  grin:  ['lo.n.soft hang.soft t-4', 'cu.i.soft hang.soft p7 t4', 'fl.P.soft hang.soft p3 t-1'],
+  nod:   ['hang.soft rb.P.soft n-2', 'lo.n.soft rb.P.soft n9 p4', 'hang.soft lo.n.soft n-3 p1'],
+};
+const wait = ['hang.soft lo.n.soft', 'lo.n.soft hang.soft', 'rb.P.soft hang.soft', 'fl.P.soft hang.soft'];
+
+function scene(t, bg, pair, beats) {
+  const p = beats.map(([w,text,move,face,listen], i) => {
+    const who = pair.map((k,j) => {
+      const active = j===w, side = j ? -1 : 1;
+      const [start,gesture,end] = active ? actions[move] : [
+        wait[(i+j)%4], wait[(i+j+1)%4]+' n5 p3', wait[(i+j+1)%4]+' n-1 p1'
+      ];
+      return {k, x:-side*.39, yaw:side*(j?36:42), z:j?-.035:.035,
+        f:active?face:listen, s:'0 '+start, gesture, end,
+        at:[side*.39,1.61,.12], seed:(k.charCodeAt(0)*.037+j*.41)%1};
+    });
+    return {bg,who,fr:[0,1.42,1.2],say:[{w,t:text,x:w ? .33 : .67,y:.66,max:.56,s:.84}],duration:Math.max(2.05,1.04+.105*text.length)};
+  });
+  return {t,p};
+}
+
 export const STORIES = {
-  open: { t: '開季第一天', p: [
-    { bg: ['plain', '#ff9a6b'], fr: [.28, 1.66, .80], who: [{ k: 'ace', x: 0, yaw: 8, s: '0 up.u.fist hip n-5 p-3', f: 'roar' }], ink: [['focus', 0]], say: [{ w: 0, t: '今年一定\n要拿冠軍！', k: 'loud', x: .76, y: .36 }] },
-    { bg: 'gym', fr: [-.26, 1.56, .72], who: [{ k: 'setter', x: 0, yaw: -10, s: '0 fc.u.one hip t7 n3', f: 'smirk' }], say: [{ w: 0, t: '那先決定，\n誰要擦地板？', x: .25, y: .34 }] },
-    { bg: ['plain', '#cfe6ef'], fr: [0, 1.52, .84], who: [{ k: 'ace', x: -.52, yaw: -40, s: '0 back back n-8 t-5', f: 'oh', at: [-3, 2.0, .6] }, { k: 'quick', x: .02, yaw: 14, s: '0 nape hip n-10', f: 'phew', at: [.6, 2.6, 1] }, { k: 'libero', x: .52, yaw: 42, s: '0 back back n4 t6', f: 'shy', at: [3, 1.2, .5] }], ink: [['sweat', 0, -1], ['sweat', 1, 1], ['sweat', 2, 1]], say: [{ t: '……', k: 'low', s: 1.7, x: .5, y: .13 }] },
-    { bg: 'gym', fr: [.27, 1.64, .90], who: [{ k: 'tower', x: 0, yaw: 6, s: '0 crA crB n3', f: 'calm', t: 1.4 }], ink: [['shine', 0]], say: [{ w: 0, t: '我擦好了。', x: .77, y: .26 }, { t: '早上五點擦的', k: 'low', x: .77, y: .60 }] },
-  ] },
-  d1: { t: '猜猜看', p: [
-    { bg: ['plain', '#ffd6e3'], fr: [.26, 1.52, .74], who: [{ k: 'tang', x: 0, yaw: 6, s: '0 fc.C.fist fc.C.fist p4 t6', f: 'grin' }], say: [{ w: 0, t: '猜猜看，\n糖在左手還右手？', x: .77, y: .30 }] },
-    { bg: ['plain', '#bfe3d6'], fr: [-.28, 1.62, .88], who: [{ k: 'han', x: 0, yaw: -8, s: '0 crA crB n2', f: 'bored', t: 1.4 }], say: [{ w: 0, t: '都沒有。', x: .24, y: .32 }] },
-    { bg: ['plain', '#ffd6e3'], fr: [.22, 1.56, .78], who: [{ k: 'tang', x: 0, yaw: 4, s: '0 fc.D.five fc.D.five p3 n3', f: 'shock', at: [0, 1.25, .8] }], ink: [['shock', 0], ['sweats', 0]], say: [{ w: 0, t: '騙人！\n真的沒有！', k: 'loud', x: .78, y: .34 }] },
-    { bg: ['plain', '#bfe3d6'], fr: [-.24, 1.70, .72], who: [{ k: 'han', x: 0, yaw: -12, s: '0 mo.i.one hip t4', f: 'smirk' }], ink: [['candy', 0, 1.6, .9]], say: [{ w: 0, t: '很甜。', x: .22, y: .34 }] },
-  ] },
-  d2: { t: '全隊最快', p: [
-    { bg: ['plain', '#ffe08a'], fr: [.24, 1.50, .80], who: [{ k: 'quick', x: 0, yaw: 22, s: '0 pump pump p10 n-6', f: 'yah' }], ink: [['speed', 0]], say: [{ w: 0, t: '吃飯、換衣服、熱身，\n三分鐘解決！', x: .73, y: .24, max: .52 }] },
-    { bg: 'locker', fr: [-.26, 1.60, .72], who: [{ k: 'elegant', x: 0, yaw: -10, s: '0 ck.i.flat hip t6', f: 'warm' }], say: [{ w: 0, t: '小羽，\n今天休息。', x: .24, y: .34 }] },
-    { bg: ['plain', '#dfe6f4'], fr: [0, 1.50, .74], who: [{ k: 'quick', x: 0, yaw: 0, s: '0 hang hang n6 p4', f: 'blank' }], ink: [['gloom', 0], ['sweat', 0, 1]] },
-    { bg: 'locker', fr: [.02, 1.52, .78], who: [{ k: 'quick', x: -.30, yaw: 10, s: '0 hang hang n20 t16 p8', f: 'relief' }, { k: 'elegant', x: .34, yaw: -24, s: '0 mo.a.flat hip t5', f: 'laugh', at: [-.3, 1.5, .4] }], ink: [['zzz', 0]], say: [{ w: 1, t: '睡著也是第一名。', x: .72, y: .13, max: .6 }] },
-  ] },
-  d3: { t: '長高了沒', p: [
-    { bg: 'locker', fr: [.02, 1.58, .92], who: [{ k: 'libero', x: -.28, yaw: 14, s: '0 tt.a.flat hip n-8', f: 'star', at: [.4, 1.85, .4] }, { k: 'tower', x: .34, yaw: -16, s: '0 hip hip n10', f: 'calm', at: [-.3, 1.5, .5] }], say: [{ w: 0, t: '我是不是\n長高了？', x: .15, y: .20, max: .4 }] },
-    { bg: ['plain', '#d9e2f2'], fr: [.24, 1.72, .72], who: [{ k: 'tower', x: 0, yaw: 4, s: '0 fc.u.pinch hip n4', f: 'focus' }], say: [{ w: 0, t: '有。', x: .74, y: .22 }, { w: 0, t: '兩公釐。', x: .80, y: .62 }] },
-    { bg: ['plain', '#ffe08a'], fr: [0, 1.62, .92], who: [{ k: 'libero', x: 0, yaw: 0, s: '0 up.T.five up.T.five n-10 p-4', f: 'haha' }], ink: [['rays', 0], ['shine', 0]], sfx: [{ t: '耶！', x: .17, y: .40, s: 50, r: -12 }] },
-    { bg: 'locker', fr: [.02, 1.66, .88], who: [{ k: 'lefty', x: -.36, yaw: 20, s: '0 crA crB n2 t4', f: 'smirk', t: 1.4, at: [.4, 1.8, .4] }, { k: 'tower', x: .34, yaw: -14, s: '0 hip hip n4', f: 'calm' }], say: [{ w: 0, t: '真的嗎？', x: .15, y: .16 }, { w: 1, t: '是頭髮。', x: .85, y: .74 }] },
-  ] },
-  d4: { t: '海風', p: [
-    { bg: 'street', fr: [.24, 1.56, .74], who: [{ k: 'xia', x: 0, yaw: 10, s: '0 er.c.cup hip t8 n-4', f: 'relief' }], say: [{ w: 0, t: '你聽，\n是海風的聲音。', x: .75, y: .28 }] },
-    { bg: ['plain', '#bfe6f5'], fr: [-.24, 1.62, .72], who: [{ k: 'ace', x: 0, yaw: -8, s: '0 er.c.cup er.c.cup n6', f: 'focus' }], say: [{ w: 0, t: '真的耶……', x: .22, y: .30 }] },
-    { bg: 'gym', fr: [.26, 1.62, .84], who: [{ k: 'setter', x: 0, yaw: 6, s: '0 up.u.one hip n-6', f: 'bored' }], say: [{ w: 0, t: '那是冷氣。', x: .74, y: .42 }] },
-    { bg: ['plain', '#ffe9b0'], fr: [.02, 1.56, .78], who: [{ k: 'xia', x: -.30, yaw: 12, s: '0 ov.a.flat hip n-8', f: 'haha' }, { k: 'ace', x: .34, yaw: -8, s: '0 ey.c.flat ey.c.flat n12', f: 'shy' }], ink: [['sweat', 1, 1]], say: [{ w: 0, t: '冷氣也很舒服呀！', x: .30, y: .12, max: .6 }] },
-  ] },
-  d5: { t: '左手的弱點', p: [
-    { bg: ['plain', '#e4d6fb'], fr: [.24, 1.66, .74], who: [{ k: 'lefty', x: 0, yaw: 8, s: '0 fc.U.five hip n4', f: 'cool' }], say: [{ w: 0, t: '我的左手，\n今天狀況很好。', x: .76, y: .30 }] },
-    { bg: ['plain', '#c5ece8'], fr: [-.26, 1.56, .72], who: [{ k: 'setter', x: 0, yaw: -10, s: '0 ch.c.fist hip t6', f: 'smirk' }], say: [{ w: 0, t: '那來猜拳，\n輸的請飲料。', x: .24, y: .32 }] },
-    { bg: ['plain', '#ffb79a'], fr: [.02, 1.54, .82], who: [{ k: 'lefty', x: -.40, yaw: 48, s: '0 fr.f.two hip p8', f: 'kiai', at: [.6, 1.5, .1] }, { k: 'setter', x: .44, yaw: -48, s: '0 fr.f.fist hip p8', f: 'grin', at: [-.6, 1.6, .1] }], ink: [['focus', 0]], sfx: [{ t: '猜！', x: .5, y: .22, s: 52, r: -6 }] },
-    { bg: ['plain', '#dfe6f4'], fr: [.22, 1.62, .74], who: [{ k: 'lefty', x: 0, yaw: 6, s: '0 fc.U.two hip n14', f: 'bitter', at: [0, 1.2, .5] }], ink: [['gloom', 0]], say: [{ w: 0, t: '……右手\n比較會猜拳。', x: .77, y: .62 }] },
-  ] },
-  eve: { t: '冠軍戰前一晚', p: [
-    { bg: 'night', fr: [.20, 1.46, .72], who: [{ k: 'libero', x: 0, yaw: 6, s: '0 ck.i.flat ck.i.flat n8', f: 'worry' }], say: [{ w: 0, t: '睡不著……', x: .77, y: .30 }] },
-    { bg: 'night', fr: [.22, 1.60, .74], who: [{ k: 'elegant', x: 0, yaw: 6, s: '0 fc.u.one hip t6', f: 'warm' }], say: [{ w: 0, t: '數球吧，數到\n一百就睡著了。', x: .78, y: .30, max: .44 }] },
-    { bg: 'night', fr: [0, 1.56, 1.16], who: [{ k: 'ace', x: -.58, yaw: 18, s: '0 rb.c.fist rb.c.fist p14 d.12 n-10', f: 'roar' }, { k: 'libero', x: 0, yaw: 0, s: '0 up.u.fist hip n-6', f: 'yah' }, { k: 'quick', x: .56, yaw: -18, s: '0 yes yes p10 n-8', f: 'kiai' }], ink: [['speed', 0]], say: [{ w: 0, t: '九十八！', k: 'loud', s: .8, x: .17, y: .13 }, { w: 2, t: '九十九！', k: 'loud', s: .8, x: .83, y: .13 }] },
-    { bg: 'night', fr: [.22, 1.60, .72], who: [{ k: 'elegant', x: 0, yaw: 0, s: '0 hip hip n6', f: 'smug' }], ink: [['gloom', 0], ['vein', 0]], say: [{ w: 0, t: '是在\n心裡數。', x: .78, y: .34 }] },
-  ] },
-  cup: { t: '總冠軍', p: [
-    { bg: ['plain', '#ffc832'], fr: [0, 1.74, .98], who: [{ k: 'ace', x: 0, yaw: 0, s: '0 up.T.fist up.T.fist n-8 p-5', f: 'haha' }], ink: [['rays', 0], ['shine', 0]], sfx: [{ t: '冠軍！', x: .20, y: .72, s: 43, r: -9 }] },
-    { bg: 'gym', fr: [-.26, 1.56, .72], who: [{ k: 'setter', x: 0, yaw: -10, s: '0 fc.u.one hip t7 n3', f: 'smirk' }], say: [{ w: 0, t: '那麼，\n誰要擦獎盃？', x: .25, y: .34 }] },
-    { bg: ['plain', '#cfe6ef'], fr: [0, 1.54, .86], who: [{ k: 'ace', x: -.56, yaw: -30, s: '0 back back n-8', f: 'oh', at: [-3, 2, .6] }, { k: 'quick', x: 0, yaw: 10, s: '0 nape hip n-10', f: 'phew', at: [.6, 2.6, 1] }, { k: 'libero', x: .56, yaw: 40, s: '0 back back n4 t6', f: 'shy', at: [3, 1.2, .5] }], ink: [['sweat', 0, -1], ['sweat', 1, 1], ['sweat', 2, 1]], say: [{ t: '……', k: 'low', s: 1.7, x: .5, y: .13 }] },
-    { bg: ['plain', '#ffe9a8'], fr: [.27, 1.64, .90], who: [{ k: 'tower', x: 0, yaw: 6, s: '0 crA crB n3', f: 'warm', t: 1.4 }], ink: [['shine', 0]], say: [{ w: 0, t: '我擦好了。', x: .77, y: .30 }] },
-  ] },
-  next: { t: '明年見', p: [
-    { bg: ['plain', '#dfe6f4'], fr: [-.22, 1.60, .74], who: [{ k: 'ace', x: 0, yaw: -6, s: '0 hang hang n20 p6', f: 'bitter', at: [0, 1.0, .6] }], ink: [['gloom', 0]], say: [{ w: 0, t: '就差一點……', x: .23, y: .60 }] },
-    { bg: 'locker', fr: [.24, 1.70, .74], who: [{ k: 'tower', x: 0, yaw: 4, s: '0 hip hip n6', f: 'calm' }], say: [{ w: 0, t: '先吃飯。', x: .76, y: .32 }] },
-    { bg: ['plain', '#ffd6e3'], fr: [0, 1.54, .86], who: [{ k: 'tang', x: -.46, yaw: 12, s: '0 up.u.pinch hip t6', f: 'haha' }, { k: 'quick', x: .16, yaw: -20, s: '0 fc.x.flat fc.x.flat n-4', f: 'kiai', at: [-.5, 1.6, .3] }, { k: 'libero', x: .66, yaw: -26, s: '0 fr.p.flat fr.p.flat n-6', f: 'roar', at: [-.5, 1.6, .3] }], ink: [['candy', 0, -1.3, -1.6]], say: [{ w: 0, t: '吃糖也可以！', x: .20, y: .13, max: .5 }, { w: 1, t: '不行！', k: 'loud', s: .85, x: .74, y: .15 }] },
-    { bg: ['plain', '#ff9a6b'], fr: [.24, 1.64, .80], who: [{ k: 'ace', x: 0, yaw: 6, s: '0 yes hip p5 n-4', f: 'burn' }], ink: [['focus', 0]], say: [{ w: 0, t: '明天早上五點，\n球場見！', k: 'loud', s: .85, x: .73, y: .34, max: .5 }] },
-  ] },
+  open: scene('第一球給我', 'gym', ['ace','setter'], [
+    [0,'曜晴，第一球給我。','own','bold','think'],
+    [1,'鐵壁兩個人都在等妳耶。','two','smirk','focus'],
+    [0,'那我把她們帶走。妳看中間。','line','grin','oh'],
+    [1,'懂了。妳喊大聲點，我給小羽。','nod','warm','grin'],
+  ]),
+  d1: scene('中間那一球', 'locker', ['libero','quick'], [
+    [1,'剛才那顆短球，我也衝過去了。','shy','worry','calm'],
+    [0,'我聽見妳喊，才敢收手啊。','offer','warm','oh'],
+    [1,'那下次我喊「短」，後面交給妳？','short','focus','grin'],
+    [0,'好。妳只管往前，我在妳背後。','own','bold','relief'],
+  ]),
+  d2: scene('慢半拍', 'gym', ['tower','han'], [
+    [1,'閃電一跑快攻，妳怎麼還蹲著？','ask','think','calm'],
+    [0,'上一次我跟著跳，球從旁邊飛走了。','line','bitter','focus'],
+    [1,'所以妳在等舉球員的手？','high','oh','warm'],
+    [0,'嗯。球離手，我再封她的斜線。','close','bold','grin'],
+  ]),
+  d3: scene('左手這一側', 'locker', ['lefty','setter'], [
+    [0,'右邊那顆，可以再往標竿一點嗎？','line','focus','think'],
+    [1,'我怕太開，妳追不到。','short','worry','warm'],
+    [0,'我左手打呀。多半步，才有直線。','offer','smirk','oh'],
+    [1,'好，熱身先給妳三球。妳說停我才停。','promise','grin','grin'],
+  ]),
+  d4: scene('替補席的眼睛', 'gym', ['xia','ace'], [
+    [0,'阿颯，鐵壁的手又往裡收了。','close','focus','think'],
+    [1,'難怪我一直看不到縫。妳在哪裡看見的？','ask','oh','grin'],
+    [0,'板凳最旁邊。沿著邊線看，超清楚。','line','grin','warm'],
+    [1,'下次妳上去打，換我在那裡提醒妳。','offer','warm','shy'],
+  ]),
+  d5: scene('聽得見', 'locker', ['tang','elegant'], [
+    [0,'我在場邊喊破喉嚨，妳聽得到嗎？','call','worry','warm'],
+    [1,'「後面空了！」連喊了兩次。','two','smirk','oh'],
+    [0,'那妳怎麼還往前打？','ask','think','grin'],
+    [1,'她們也聽到了呀。全往後退了。','grin','laugh','haha'],
+  ]),
+  eve: scene('決賽前夜', 'night', ['ace','setter'], [
+    [0,'要是明天第一球就被攔下來呢？','shy','worry','calm'],
+    [1,'妳還記得開季第一球怎麼說的嗎？','ask','warm','think'],
+    [0,'「第一球給我。」','own','shy','warm'],
+    [1,'那就再喊一次。第二球我也給妳。','two','bold','relief'],
+  ]),
+  cup: scene('最後一球之後', 'gym', ['setter','ace'], [
+    [1,'哨音都響了，我還在找下一球。','ask','oh','grin'],
+    [0,'我也是，手都舉起來了。','high','laugh','warm'],
+    [1,'曜晴，這次真的拿到了。','promise','relief','relief'],
+    [0,'嗯。走，去抱抱大家！','call','grin','haha'],
+  ]),
+  next: scene('下一次開季', 'locker', ['ace','setter'], [
+    [0,'我一直在想，最後那球換條線呢？','shy','bitter','worry'],
+    [1,'明天陪妳再練。今天先把肩膀冰敷好。','offer','warm','relief'],
+    [0,'那下個賽季，第一球……','own','shy','smirk'],
+    [1,'知道啦。給妳。','nod','grin','warm'],
+  ]),
 };
