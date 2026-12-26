@@ -14,7 +14,27 @@ const v1 = V(), v2 = V(), v3_ = V(), qA = new THREE.Quaternion(), qB = new THREE
 const follow = (x, v, goal, w, dt) => { const e = Math.exp(-w * dt); for (const k of ['x', 'y', 'z']) { const d = x[k] - goal[k], c = v[k] + w * d; x[k] = goal[k] + (d + c * dt) * e; v[k] = (v[k] - w * c * dt) * e; } };
 // a list of values over a move: K(list, when each is reached, 0..1, easing)
 const along = (L, T, u, e) => { if (!Array.isArray(L)) return L; const n = L.length; let i = 0; const at = j => T ? T[j] : j / (n - 1); if (u <= at(0)) return L[0]; while (i < n - 2 && u > at(i + 1)) i++; let x = clamp((u - at(i)) / Math.max(1e-4, at(i + 1) - at(i)), 0, 1); x = e === 'out' ? 1 - (1 - x) ** 3 : e === 'lin' ? x : x * x * (3 - 2 * x); return L[i] + (L[i + 1] - L[i]) * x; };
+const FLY_IN=2.5;
 export class Director {
+  // Line-up time is held at zero until the camera reaches the first player.
+  arrival(){
+    if(this.name!=='line')return false;
+    if(!this.o.started){
+      this.o.started=true;
+      if(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)this.t=-FLY_IN;
+    }
+    return this.t<0;
+  }
+  arrivalFrame(c){
+    const k=ss(-FLY_IN,0,this.t);
+    const eye=v1.set(-7.85,5.8,13.9).lerp(c.position,k);
+    eye.x+=1.4*Math.sin(Math.PI*k);
+    const at=v2.set(0,this.portrait()?2.1:2.65,0).lerp(this.l,k);
+    c.position.copy(eye);
+    c.lookAt(at);
+    c.quaternion.slerp(this.q,ss(.73,1,k));
+    c.fov=lerp(this.portrait()?71:47,c.fov,k);
+  }
   constructor(cam, m, fx, chars) { this.cam = cam; this.m = m; this.fx = fx; this.ch = chars; this.p = V(0, 5, 17); this.pv = V(); this.l = V(0, 1.6, 0); this.lv = V(); this.f = 44; this.fv = 0; this.roll = 0; this.ax = 0; this.ay = 0; this.w = 3; this.q = new THREE.Quaternion(); this.wp = V(); this.wl = V(); this.wf = 44; this.wr = 0; this.wx = 0; this.wy = 0; this.k = 3; this.name = 'rally'; this.t = 0; this.o = {}; this.kick = 0; this.hold = 0; this.queue = []; this.bx = 0; this.bz = 0; this.cuts = 0; this.old = { p: V(), q: new THREE.Quaternion(), f: 44, ok: false }; }
   shot(name, o = {}, cut = false) { if (this.only && LIVE.has(name) && name !== this.only) return; if (this.hold > 0 && !o.force) return; const was = LIVE.has(this.name), is = LIVE.has(name); this.name = name; this.o = o; this.t = 0; this.hold = o.hold || 0; if (!was || !is) this.join = true; }
   // a run of shots after a point; stops when the next rally begins
@@ -215,6 +235,7 @@ export class Director {
     if (this.rise && m.hit===this.rise.hit) this.rise.lens=c.fov;
     this.zoom(dt);
     this.continuity(dt,cut,displayBall || b);
+    if(this.name==='line' && this.t<0)this.arrivalFrame(c);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
   // The dolly has its own momentum. Keep it going across a change of
