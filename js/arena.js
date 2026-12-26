@@ -31,6 +31,83 @@ const COURTS = {
   }
 };
 
+// A separate color/depth layer for stadium architecture and distant fans.
+// Resolve it first so a thin finger, the mesh and the ball never get
+// included in the defocus kernel, even while crossing a bright window.
+class GrandstandLens {
+  constructor(){
+    const depth=new THREE.DepthTexture(1,1);
+    this.rt=new THREE.WebGLRenderTarget(1,1,{depthTexture:depth});
+    this.size=new THREE.Vector2();
+    this.u={box:{value:this.rt.texture},zMap:{value:depth},stepUV:{value:new THREE.Vector2()},
+      range:{value:new THREE.Vector2()},stop:{value:0},plane:{value:0}};
+    this.screen=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+      uniforms:this.u,depthFunc:THREE.AlwaysDepth,toneMapped:false,
+      vertexShader:`varying vec2 uv0;
+        void main(){uv0=uv; gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader:`varying vec2 uv0;
+        uniform sampler2D box,zMap;
+        uniform vec2 stepUV,range;
+        uniform float stop,plane;
+        void main(){
+          float z=texture2D(zMap,uv0).r;
+          gl_FragDepth=z;
+          float d=range.x/(1.-z*(1.-range.x/range.y));
+          float farSeat=smoothstep(plane,plane+10.,d);
+          float radius=stop*farSeat;
+          vec3 c=texture2D(box,uv0).rgb;
+          if(radius>.08){
+            vec3 col=c;
+            vec2 ray=vec2(1.,0.);
+            for(int i=0;i<12;i++){
+              ray=mat2(-.7374,.6755,-.6755,-.7374)*ray;
+              vec2 shift=ray*sqrt((float(i)+.5)/12.)*radius*stepUV;
+              col+=texture2D(box,uv0+shift).rgb;
+            }
+            c=mix(c,col/13.,smoothstep(.08,.48,radius));
+          }
+          // Keep the crowd in the shade behind the bright court.
+          float edge=smoothstep(.13,.56,dot(uv0-.5,uv0-.5));
+          c*=mix(vec3(1.),vec3(.79,.85,.94),farSeat*.78+edge*.36);
+          gl_FragColor=vec4(c,1.);
+        }`
+    }));
+    this.screen.frustumCulled=false;
+  }
+  render(r,scene,cam,bowl){
+    const target=r.getRenderTarget(), bg=scene.background, auto=r.autoClear;
+    const size=target?this.size.set(target.width,target.height):r.getDrawingBufferSize(this.size);
+    const scl=Math.min(.86,1100/Math.max(size.x,size.y));
+    const w=Math.max(1,Math.round(size.x*scl)),h=Math.max(1,Math.round(size.y*scl));
+    this.rt.setSize(w,h);
+    this.u.stepUV.value.set(1/w,1/h);
+    this.u.stop.value=cam.userData.aperture*Math.min(w,h)*.0076;
+    this.u.range.value.set(cam.near,cam.far);
+    this.u.plane.value=cam.userData.focusDistance??(Math.abs(cam.position.z)*.55+4.);
+    try{
+      r.setRenderTarget(this.rt);
+      r.autoClear=true;
+      r.render(bowl,cam);
+      r.setRenderTarget(target);
+      r.render(this.screen,cam);
+      bowl.visible=false;
+      scene.background=null;
+      r.autoClear=false;
+      r.render(scene,cam);
+    }finally{
+      r.setRenderTarget(target);
+      scene.background=bg;
+      bowl.visible=true;
+      r.autoClear=auto;
+    }
+  }
+  dispose(){
+    this.rt.dispose();
+    this.screen.geometry.dispose();
+    this.screen.material.dispose();
+  }
+}
+
 export class Arena {
   static hostFor(rival,options,season,plan){
     if(options.drill || options.demo)return 'gale';
@@ -43,7 +120,30 @@ export class Arena {
     this.host=hostId===away.id ? away : home;
     this.venue=COURTS[this.host.id];
     this.pulse={value:2};
-    this.g = new THREE.Group(); scene.add(this.g); this.home = home; this.away = away; this.cheer = [.2, .2]; this.t = 0; this.floor(); this.windows(); this.structure(); this.net(); this.stands = new Stands(this.g, home, away, crowdNow(), this.host); this.mood = this.stands.mood; this.cheer = this.stands.chant; this.led = this.stands.led; this.banners(); this.props = courtProps(home, away, BALL_R); this.g.add(this.props.g); this.screen();
+    this.g = new THREE.Group(); scene.add(this.g); this.home = home; this.away = away; this.cheer = [.2, .2]; this.t = 0; this.floor();
+    const sharp=new Set(this.g.children);
+    this.windows();
+    this.structure();
+    this.posts.forEach(p=>sharp.add(p.m));
+    this.bowl=new THREE.Group();
+    for(const obj of [...this.g.children])if(!sharp.has(obj))this.bowl.add(obj);
+    this.net();
+    this.stands=new Stands(this.bowl,home,away,crowdNow(),this.host);
+    this.mood=this.stands.mood; this.cheer=this.stands.chant; this.led=this.stands.led;
+    this.props=courtProps(home,away,BALL_R);
+    this.g.add(this.props.g);
+    this.g.add(this.bowl);
+    this.banners();
+    this.screen();
+    this.floorM.geometry.addEventListener('dispose',()=>{
+      this.optics?.dispose();
+      this.insertLens?.dispose();
+    });
+  }
+  render(r,scene,cam){
+    if(!cam.userData.aperture || !this.bowl.visible || !this.g.visible)return r.render(scene,cam);
+    const lens=r.getRenderTarget() ? (this.insertLens??=new GrandstandLens()) : (this.optics??=new GrandstandLens());
+    lens.render(r,scene,cam,this.bowl);
   }
   floor() { // everything on the floor is computed, not painted, so lines never blur
     const m = new THREE.Mesh(new THREE.PlaneGeometry(34, 46), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
@@ -479,7 +579,7 @@ export class Arena {
       const flag=new THREE.Mesh(mesh,propMat({map:cloth,flat:1}));
       flag.position.set(x,Math.abs(z)<10?deckHeight(0)+.22:5.74,z);
       flag.rotation.y=ry;
-      this.g.add(flag);
+      this.bowl.add(flag);
     };
     const A=this.away, ab=A.id==='iron'?'#ffffff':A.col.main, af=A.id==='iron'?'#2b2d34':A.col.acc;
     ban('颶風過境 一球不留', 15.22,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
@@ -494,11 +594,11 @@ export class Arena {
     }
   }
   screen() { // four-sided scoreboard hung from the roof truss
-    this.sc = document.createElement('canvas'); this.sc.width = 768; this.sc.height = 384; this.stx = new THREE.CanvasTexture(this.sc); this.stx.colorSpace = THREE.NoColorSpace; const m = propMat({ map: this.stx, emit: 1, flat: 1 }); const y = 8.25; for (const [x, z, r] of [[0, 1.7, 0], [0, -1.7, Math.PI], [2.4, 0, Math.PI / 2], [-2.4, 0, -Math.PI / 2]]) { const w = r % Math.PI ? 3.2 : 4.6, p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.1), m); p.position.set(x, y, z); p.rotation.y = r; this.g.add(p); } const b = new Builder(); b.box(0, y, 0, 4.7, 2.3, 3.3, '#243f5c');
+    this.sc = document.createElement('canvas'); this.sc.width = 768; this.sc.height = 384; this.stx = new THREE.CanvasTexture(this.sc); this.stx.colorSpace = THREE.NoColorSpace; const m = propMat({ map: this.stx, emit: 1, flat: 1 }); const y = 8.25; for (const [x, z, r] of [[0, 1.7, 0], [0, -1.7, Math.PI], [2.4, 0, Math.PI / 2], [-2.4, 0, -Math.PI / 2]]) { const w = r % Math.PI ? 3.2 : 4.6, p = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.1), m); p.position.set(x, y, z); p.rotation.y = r; this.bowl.add(p); } const b = new Builder(); b.box(0, y, 0, 4.7, 2.3, 3.3, '#243f5c');
     for(const side of [-1,1])b.box(0,y+side*1.11,0,4.84,.065,3.48,this.venue.paint);
     b.box(0,7.095,0,4.36,.06,2.93,'#3c5770');
     b.box(0,7.055,0,3.96,.04,2.54,'#18324f');
-    for (const x of [-2, 2]) for (const z of [-1.3, 1.3]) b.cyl(x, y + 1.6, z, .025, 1.0, '#c9d8e2'); this.g.add(b.mesh()); this.setScore([0, 0], 0);
+    for (const x of [-2, 2]) for (const z of [-1.3, 1.3]) b.cyl(x, y + 1.6, z, .025, 1.0, '#c9d8e2'); this.bowl.add(b.mesh()); this.setScore([0, 0], 0);
   }
   setScore(s, serving) {
     const points=s[this.host===this.home?0:1];
