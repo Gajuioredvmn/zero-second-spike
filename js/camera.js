@@ -2,6 +2,7 @@
 // always looking from our side toward the net, so "left" on the stick is always left on screen, and it keeps whatever matters next (the ring, the landing
 // spot, a face) at the same place in the picture: the eye can rest while everything around it rushes by. Power comes from being low and close with a wide
 // lens, from pushing in, and from time itself; not from switching. Only a story on the far side of the net gets its own view, faded in softly.
+import { NET } from './config.js';
 import { SIGNATURE, LOOK as MOVE } from './arts.js';
 import * as THREE from './vendor/three.module.min.js';
 
@@ -25,7 +26,7 @@ const crane=path([
   [-4.56,1.92,7.27],[-4.08,1.42,7.92]
 ]);
 const sight=path([
-  [0,2.58,0],[0,1.83,0],[0,1.80,0],[.35,2.04,-.48],[1.5,1.99,-.58],
+  [0,6.32,0],[0,4.78,0],[0,2.89,0],[.35,2.04,-.48],[1.5,1.99,-.58],
   [.88,1.84,-.67],[.11,1.87,-1.36],[-.72,1.74,-.61],[-2.11,1.34,1.57],
   [-3.41,1.35,4.6],[-3.72,1.29,5.4]
 ]);
@@ -48,7 +49,7 @@ export class Director {
     const rail=ss(.26,.42,k)*(1-ss(.61,.76,k));
     c.rotateZ(.035*Math.sin(2*Math.PI*k)-.045*rail);
     c.quaternion.slerp(this.q,join);
-    c.fov=lerp((tall?77:52)+(tall?6:9)*rail,c.fov,ss(.73,1,k));
+    c.fov=lerp((tall?77:52)+(tall?8:14)*(1-ss(.08,.30,k))+(tall?6:9)*rail,c.fov,ss(.73,1,k));
     c.userData.aperture=.21+rail*.94+.58*join;
   }
   // Only track back on reception. stT changes on the ready whistle, so
@@ -67,7 +68,7 @@ export class Director {
     if(t<0 || t>=1.39){this.netStart=null;return;}
     const k=ss(.12,1.39,t), side=m.rally%2?1:-1;
     const eye=v1.set(side*(1.03-.58*t),2.006+.14*t,.81+.44*t);
-    const aim=v2.set(-side*.56,1.39,-5.7);
+    const aim=v2.set(-side*.56,2.96,-5.7);
     // Ease back over the blockers' heads, with the server in view.
     eye.lerp(c.position,k);
     eye.y+=1.38*Math.sin(Math.PI*k);
@@ -75,8 +76,8 @@ export class Director {
     c.position.copy(eye);
     c.lookAt(aim);
     c.quaternion.slerp(qA,k);
-    c.fov=lerp(this.portrait()?79:58,c.fov,k);
-    c.userData.aperture=lerp(1.15,c.userData.aperture,k);
+    c.fov=lerp(this.portrait()?84:66,c.fov,k);
+    c.userData.aperture=lerp(.68,c.userData.aperture,k);
   }
   constructor(cam, m, fx, chars) { this.cam = cam; this.m = m; this.fx = fx; this.ch = chars; this.p = V(0, 5, 17); this.pv = V(); this.l = V(0, 1.6, 0); this.lv = V(); this.f = 44; this.fv = 0; this.roll = 0; this.ax = 0; this.ay = 0; this.w = 3; this.q = new THREE.Quaternion(); this.wp = V(); this.wl = V(); this.wf = 44; this.wr = 0; this.wx = 0; this.wy = 0; this.k = 3; this.name = 'rally'; this.t = 0; this.o = {}; this.kick = 0; this.hold = 0; this.queue = []; this.bx = 0; this.bz = 0; this.cuts = 0; this.old = { p: V(), q: new THREE.Quaternion(), f: 44, ok: false }; }
   shot(name, o = {}, cut = false) { if (this.only && LIVE.has(name) && name !== this.only) return; if (this.hold > 0 && !o.force) return; const was = LIVE.has(this.name), is = LIVE.has(name); this.name = name; this.o = o; this.t = 0; this.hold = o.hold || 0; if (!was || !is) this.join = true; }
@@ -272,13 +273,14 @@ export class Director {
     const cut=this.cutNow;
     if (this.cutNow) { this.q.copy(qA); this.cutNow = false; } else { const an = this.q.angleTo(qA), mx = turn * Math.max(dt, 1e-4); if (an > mx) this.q.slerp(qA, mx / an); else this.q.copy(qA); } c.quaternion.copy(this.q);
     { const Z = this.zo || 0, on = LIVE.has(this.name) && m.beat && !m.beat.done; v1.copy(this.wl).sub(c.position).applyQuaternion(qB.copy(this.q).invert()); let need = 0; if (on && v1.z < -.5) { const x = Math.abs(v1.x / v1.z) / c.aspect / .82, y = Math.abs(v1.y / v1.z) / .86; need = clamp(Math.atan(Math.max(x, y)) * 114.6 - c.fov, 0, 30); } this.zo = need > Z ? Z + Math.min((need - Z) * (1 - Math.exp(-dt * 13)), 130 * dt) : need + (Z - need) * Math.exp(-4.5 * dt); if (this.zo > .05) c.fov = clamp(c.fov + this.zo, 12, 104); } // whoever has lost sight of the ball opens the lens until it is found
+    this.netClose=0;
     this.attackFrame(dt,tall,displayBall);
     this.mark=null;
     this.readNet(dt,tall,displayBall || b);
     if (this.rise && m.hit===this.rise.hit) this.rise.lens=c.fov;
     this.zoom(dt);
     this.continuity(dt,cut,displayBall || b);
-    c.userData.aperture=this.name==='line' || m.state==='point' ? .79 : .48;
+    c.userData.aperture=this.name==='line' || m.state==='point' ? .79 : .48+.62*this.netClose;
     if(this.name==='line' && this.t<0)this.arrivalFrame(c);
     else this.netView(c);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
@@ -316,6 +318,16 @@ export class Director {
       P.x=lerp(P.x,m.ball.x+.12*m.ball.vx,.76*run);
     }
     this.wf-=dolly.push*14;
+    // Before service the eye can take in the full height of the far end.
+    // Feed the normal camera springs so the toss brings the gaze down
+    // without any change to the timing window or the landing marker.
+    if(!m.opt?.drill && !this.only && !reduceMotion() &&
+       (serve || name==='rally') && (m.state==='preServe' || m.state==='serveWait')){
+      const own=m.serving===0;
+      this.wy=own ? .085 : -.025;
+      this.wf+=own ? 5 : 9;
+      L.y+=own ? .38 : .58;
+    }
   }
 
   // Check the sightline along the entire approach, including the last
@@ -462,11 +474,20 @@ export class Director {
     if (incoming && (name==='theirs' || name==='square')) {
       if (this.duel?.hit!==h) {
         const angle=this.angleFor(h,ball);
-        this.duel={hit:h,side:Math.sign(angle)||1,angle,weight:0};
+        this.duel={hit:h,side:Math.sign(angle)||1,angle,weight:0,
+          rail:0,canRide:!this.only && !m.opt?.drill && !reduceMotion()};
       }
       const shot=this.duel;
       const jumping=m.blk?.list?.some(p=>p.team===0 && p.air && p.act.k==='blk');
       const close=jumping && !active;
+      // Start with the public blocking cue. Move past the outside shoulder
+      // only if the player actually jumps. A feint keeps the wide defence.
+      if(shot.canRide){
+        const cue=active && beat.kind==='block';
+        const enter=ss(-.96,-.26,m.t-h.th);
+        const aim=jumping ? 1 : cue ? .83 : 0;
+        shot.rail+=(aim*enter-shot.rail)*(1-Math.exp(-dt*(jumping?15:9)));
+      }
       const build=ss(-.83,-.26,m.t-h.th);
       const goal=close ? .48 : name==='square' ? .14 : .26;
       shot.weight+=(build*goal-shot.weight)*(1-Math.exp(-dt*(close?12:6)));
@@ -497,6 +518,22 @@ export class Director {
         cam.rotateZ(-side*.039*w);
         cam.fov=lerp(cam.fov,lerp(42,56,tall),w);
         cam.fov=Math.max(cam.fov,lerp(41,70,tall)*widen*(1-fade));
+        // Stay on our half. The near hand and the far wrist separate as
+        // the camera travels up the net. Do not anticipate the return.
+        const rail=shot.rail*(1-fade);
+        if(rail>0 && (!active || beat.kind==='block')){
+          const high=ss(-.32,-.03,m.t-shot.hit.th);
+          const wing=Math.abs(C.x)>1.45?Math.sign(C.x):side;
+          const offset=wing*lerp(1.56,1.04,tall);
+          const eye=v1.set(C.x+offset,NET-.61+.37*high,1.55+.35*tall);
+          const at=v2.set(C.x,NET+.065+.105*high,-.30);
+          cam.position.lerp(eye,rail);
+          m4.lookAt(cam.position,at,UP);
+          cam.quaternion.slerp(qA.setFromRotationMatrix(m4),rail);
+          cam.rotateZ(-wing*.044*rail);
+          cam.fov=lerp(cam.fov,lerp(49,73,tall),rail);
+          this.netClose=rail;
+        }
         if (fade>=1) this.duel=null;
       }
     }
@@ -567,7 +604,8 @@ export class Director {
       if (this.rise?.hit!==h) {
         const p=h.p, fast=h.opt==='Q', heavy=p.key==='ace';
         const angle=this.angleFor(h,ball);
-        this.rise={hit:h,p,fast,heavy,age:0,angle,side:Math.sign(angle)||1};
+        this.rise={hit:h,p,fast,heavy,age:0,angle,side:Math.sign(angle)||1,
+          canRide:!m.opt?.drill && !reduceMotion()};
       }
     }
     const shot=this.rise;
@@ -584,6 +622,7 @@ export class Director {
           cam.position.copy(hold.eye);
           cam.quaternion.copy(hold.q);
           cam.fov=hold.fov;
+          this.netClose=hold.netClose??0;
           if (m.freeze>0) this.followSave(tall);
           return;
         }
@@ -617,6 +656,19 @@ export class Director {
         const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc-(.28+.32*snap)*bow;
         const eye=v2.set(p.x+Math.sin(angle)*radius,
           1.37+p.y*.32+.47*snap-6*tempo-.37*bow,p.z+Math.cos(angle)*radius);
+        // See the tape past the swinging shoulder, with the contact above
+        // it. A pipe starts further from the net, so keep its real depth.
+        const rail=shot.canRide ? ss(-.40,-.064,m.t-hit.th)*(1-chase) : 0;
+        if(rail>0){
+          const wing=Math.abs(C.x)>1.5?Math.sign(C.x):side;
+          const shoulder=lerp(1.56,1.03,tall)+.14*bow;
+          eye.x=lerp(eye.x,C.x+wing*shoulder,rail);
+          eye.y=lerp(eye.y,NET-.65+.33*snap-.08*bow,rail);
+          eye.z=lerp(eye.z,Math.max(C.z+1.38,p.z+1.12)+.29*tall,rail);
+          at.x=lerp(at.x,C.x,rail);
+          at.y=lerp(at.y,NET+.12+.095*snap,rail);
+          at.z=lerp(at.z,C.z-.14,rail);
+        }
         // On a first-tempo quick the setter still owns the base camera
         // through set stop. Carry that framing across the handoff, rather
         // than moving the timing ring from one side of the net to the other.
@@ -628,6 +680,7 @@ export class Director {
           eye.z+=.72*lift;
         }
         const strength=open*drive;
+        this.netClose=rail*strength;
         // Interpolate the gaze point with the eye. Interpolating two
         // rotations instead swings the ring out to the edge mid-travel.
         const look=v3_.set(0,0,-cam.position.distanceTo(at)).applyQuaternion(cam.quaternion)
@@ -637,7 +690,7 @@ export class Director {
         m4.lookAt(cam.position,look,up);
         cam.quaternion.setFromRotationMatrix(m4);
         cam.rotateZ(side*(.018+.072*lift+.028*snap)*strength*rake/.68*(1-chase));
-        cam.fov=lerp(cam.fov,lerp(45,60,tall)-lift*4-snap*1+chase*9,strength);
+        cam.fov=lerp(cam.fov,lerp(45,60,tall)-lift*4-snap+chase*9+rail*lerp(13,18,tall),strength);
         // Reframe both the ball and contact through the jump-to-hit
         // handoff. Ease the zoom in real time, even during slow motion.
         if (h===hit) {
@@ -650,6 +703,7 @@ export class Director {
           pose.eye.copy(cam.position);
           pose.q.copy(cam.quaternion);
           pose.fov=cam.fov;
+          pose.netClose=this.netClose;
         } else if (!(m.freeze>0)) {
           // The base camera already moved toward the defence under the
           // insert. Ease out of the held framing before it takes over.
