@@ -216,7 +216,7 @@ float panelGrade(float d) {
   return smoothstep(.053,.070,d)+smoothstep(.070,.101,d);
 }
 vec2 panelUV(vec2 xy, float grade, float rest) {
-  vec2 span=vec2(.093+.003*grade,xy.y<rest ? .132 : .136);
+  vec2 span=vec2(.095+.003*grade,xy.y<rest ? .138 : .136);
   return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(.076+.004*grade,rest))/span;
 }
 `;
@@ -225,6 +225,7 @@ ${PROFILE}
 attribute vec4 aDrape;
 uniform vec3 uCloth;
 uniform vec2 uTug;
+uniform vec4 uCut; // waist width and depth, hip ease, quad volume
 uniform float uRest;
 uniform float uDrift;
 uniform vec2 uSupport; // local left and right support travel in metres
@@ -278,15 +279,24 @@ void fitJersey(inout vec3 p,inout vec3 n){
     p.xy+=vec2(uDrift,travel)*mask;
     n=normalize(n+vec3(0.,travel*mask*3.*n.z,0.));
   }
-  // Taper the torso under the cloth. Keep the ease in the drape,
-  // the loose hem over the shorts and the rib cage above it.
-  if(uRest>0. && (aX.x==1. || (aX.x>=28. && aX.x<=30.))) {
-    float h=(position.y-1.063)/.178, w=max(0.,1.-h*h);
-    vec2 taper=vec2(.119,.074);
-    vec2 scale=1.-taper*w*w;
+  // The same three C1 curves shape the skin, shorts and shirt. Apply
+  // the inverse transpose to normals so the ink follows each turn.
+  if(uRest>0. && position.y>.53 && position.y<1.26 &&
+     (aX.x<=2. || aX.x==10. || aX.x==20. || aX.x==21. || (aX.x>=28. && aX.x<=30.))) {
+    vec3 span=vec3(.193,.168,.136);
+    vec3 h=(position.y-vec3(1.063,.811,.677))/span;
+    vec3 w=max(vec3(0.),1.-h*h);
+    vec3 slope=-4.*h*w/span;
+    vec3 sx=vec3(-uCut.x,uCut.z,.68*uCut.w);
+    vec3 sz=vec3(-uCut.y,.84*uCut.z,uCut.w);
+    // Return gently inside the short hem, with room above the kneepad.
+    float cuff=(position.y-.686)/.104;
+    float rim=max(0.,1.-cuff*cuff);
+    vec2 trim=vec2(.040,.023);
+    vec2 scale=1.+vec2(dot(sx,w*w),dot(sz,w*w))-trim*rim*rim;
     p.xz+=position.xz*(scale-1.);
     n.xz/=scale;
-    n.y-=dot(n.xz,position.xz*taper)*(4.*h*w/.178);
+    n.y-=dot(n.xz*position.xz,vec2(dot(sx,slope),dot(sz,slope))+trim*(4.*cuff*rim/.104));
     n=normalize(n);
   }
   if(uFit.x<=0. || (aX.x!=1. && (aX.x<28. || aX.x>30.)) || position.z<=.015) return;
@@ -299,15 +309,15 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float t=dot(uv,uv), a=max(0.,1.-t);
     // Let fabric bridge the centre seam differently from the round outer
     // edge. Both slopes meet at u=0 and flatten at the pinned boundary.
-    vec2 k=vec2(.68+.82*a*a*a,1.5+1.12*t);
+    vec2 k=vec2(.698+.922*a*a*a,1.62+.86*t);
     float inner=min(uv.x,0.)*min(uv.x,0.);
     float cap=1.+dot(vec2(inner,t-inner),k);
     p.z+=d*a*a*cap;
-    float h=position.y<uRest ? .132 : .136;
+    float h=position.y<uRest ? .138 : .136;
     // Analytical negative gradient for both the fill and the ink pass.
-    float dk=1.12*(t-inner)-2.46*inner*a*a;
+    float dk=.86*(t-inner)-2.766*inner*a*a;
     if(uv.x>=0.) k.x=k.y;
-    vec2 gradient=2.*d*a*(2.*cap-a*(k+dk))*uv/vec2(.093+.003*grade,h);
+    vec2 gradient=2.*d*a*(2.*cap-a*(k+dk))*uv/vec2(.095+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
@@ -478,7 +488,7 @@ void main(){
         // underside with a soft exit into the looser fabric over the waist.
         vec2 uv=panelUV(vBind.xy,volume,uRest);
         float u=uv.x, v=uv.y;
-        float arc=length(vec2((u+.031)*1.40,(v-.018)*1.38));
+        float arc=length(vec2((u+.028)*1.30,(v-.016)*1.47));
         float lower=1.-smoothstep(-.35,.06,v);
         float span=smoothstep(.004,.039,ax)*(1.-smoothstep(.127,.158,ax));
         float fold=1.-smoothstep(.055,.39+aa*4.,abs(arc-1.));
@@ -486,8 +496,8 @@ void main(){
         float valley=(1.-smoothstep(.000,.05,ax))*(1.-smoothstep(.016,.093,abs(rise-.011)));
         float edge=smoothstep(.58,.91,arc)*(1.-smoothstep(.95,1.22,arc));
         float turn=edge*smoothstep(-.23,.79,.32*abs(u)-v)*span;
-        c=mix(c,shade*.80,panel*min(.70,.39*occlusion+.32*valley+.21*turn));
-        vec2 spot=vec2((u+.125)*1.42,(v-.095)*1.46);
+        c=mix(c,shade*.80,panel*min(.65,.36*occlusion+.23*valley+.29*turn));
+        vec2 spot=vec2((u+.075)*1.26,(v-.128)*1.52);
         float hi=1.-smoothstep(.02,.68,dot(spot,spot));
         c+=panel*hi*(alb*.089+vec3(.015,.015,.022));
 
@@ -498,7 +508,12 @@ void main(){
         float dist=(arc-.974)*.078;
         float feather=max(.0005,.71*aa);
         float ink=(1.-smoothstep(.0002,.00175*taper+feather,abs(dist)))*taper;
-        c=mix(c,c*vec3(.32,.28,.44)+vec3(.022,.017,.035),panel*lower*zoom*ink*.48);
+        c=mix(c,c*vec3(.32,.28,.44)+vec3(.022,.017,.035),panel*lower*zoom*ink*.35);
+        // The turn under the ribs flows down to the darker side panel.
+        float rib=1.-smoothstep(.040,.149,abs(y-1.075));
+        float turnSide=smoothstep(.065,.146,ax);
+        c=mix(c,shade*.84,rib*turnSide*.38);
+        c+=rib*panel*(1.-turnSide)*.016;
         // Offset oblique tension folds originate near the armhole.
         float seam=rise+.104-(ax-.092)*(.84+.82*pull);
         float pinch=smoothstep(.030,.093,ax)*(1.-smoothstep(.115,.147,ax));
@@ -510,6 +525,19 @@ void main(){
         float draw=panel*smoothstep(.025,.23,abs(drag))*smoothstep(.012,.09,ax);
         c=mix(c,shade,draw*(1.-smoothstep(.001,.006+aa,abs(line)))*.58);
         c+=.059*draw*(1.-smoothstep(.001,.006+aa,abs(line-.009)));
+      }
+      // Soft side light bends around each thigh, while a little ambient
+      // occlusion seats the shirt hem over the waistband.
+      if(uRest>0. && part==21.) {
+        float lightBand=1.-smoothstep(.018,.103,abs(ax-.097));
+        float leg=smoothstep(.54,.682,y)*(1.-smoothstep(.78,.898,y));
+        c=mix(c,mix(shade,alb,.27+.73*smoothstep(-.71,.73,nl)),leg*.68);
+        c+=leg*lightBand*(vec3(.022,.023,.032)+.078*alb)*smoothstep(-.31,.60,nl);
+        c*=1.-.19*smoothstep(.845,.92,y);
+        float seam=y-.707+ax*.031-.008*lightBand;
+        float lip=1.-smoothstep(.001,.004+px,abs(seam));
+        c*=1.-.21*lip;
+        c+=.022*(1.-smoothstep(.001,.005+px,abs(seam-.005)))*lightBand;
       }
       if(y>.91 && y<1.394 && ax<.20){
         // Tapered compression folds between the hem and the side seam.
@@ -940,6 +968,17 @@ function fullness(look) {
   const d = look.chestDepth || 0;
   return d < .036 ? 0 : .60 + .40 * clampN((d-.036)/.013,0,1);
 }
+// Use each player's existing frame and jersey measurements. The two
+// factors are independent: a broad frame can have either cut of shirt.
+export function courtCut(look) {
+  const frame=clampN(((look.build||0)+.4)/1.4,0,1);
+  const fit=clampN(((look.chestDepth||0)-.005)/.044,0,1);
+  const waist=.044+.022*(1-frame)+.012*fit;
+  return new THREE.Vector4(.119+.881*waist,.074+.64*waist,
+    .025+.017*frame+.019*fit,.016+.044*frame);
+}
+const band=(y,centre,span)=>Math.max(0,1-((y-centre)/span)**2)**2;
+
 export function courtDepth(look) {
   return look.chestDepth ? .051 + .365 * look.chestDepth + .032 * fullness(look) : 0;
 }
@@ -972,13 +1011,15 @@ export class Character {
     // Bind-space centre of the contour. Only the weighted front moves.
     this.fit = new THREE.Vector2(this.depth, this.court ? 1.282 - .18 * (this.depth - .032 * this.fullness) : 1.26 - .37 * this.depth);
     this.restFit = this.court ? this.fit.y : 0;
+    this.cut = this.court ? courtCut(look) : null;
+    this.section = new THREE.Vector2();
     this.support = new THREE.Vector2();
     this.bank = this.bankSpeed = this.bankOffset = this.bankRate = 0;
     this.sideX = this.sideZ = this.sideVX = this.sideVZ = this.drift = this.driftRate = 0;
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.tug = new THREE.Vector2();
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = { uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
@@ -1022,7 +1063,13 @@ export class Character {
       // Allow for the front panel spanning the fitted contours between ribs and waist.
       if (this.uniform && t4.z > 0) r += .007 * clampN(1 - Math.abs(y - 1.22) / .14, 0, 1);
       // The turned hem projects past the waist profile as a hand rises from the hip.
-      if (this.uniform && y < 1.02) r += .010 * clampN(1 - Math.abs(y - .89) / .13, 0, 1);
+      if (this.uniform && y < 1.02) {
+        const section=this.cutAt(y);
+        // The flared hem and shaped shorts overlap. Use the outermost
+        // surface rather than adding their thickness twice.
+        r+=Math.max(.010*clampN(1-Math.abs(y-.89)/.13,0,1),
+          trunkAt(y,1)*(section.x-1),trunkAt(y,2)*(section.y-1));
+      }
       if (this.uniform && y > .855 && y < 1.205) r += .032 * this.cloth.z * Math.sin(Math.PI * (y - .855) / .35);
       const w = this.wide || 0, A = trunkAt(y, 1) * this.jerseyStretch(y,t4.z) + Math.abs(this.u.uDrift.value) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
       if (q < 1) { let gx = Math.sign(x) * u ** (pw - 1) / A, gz = Math.sign(z) * v ** (pw - 1) / B; const g = Math.hypot(gx, gz), far = .10 - .065 * clampN((y - 1.38) / .05, 0, 1), d = q > .05 ? Math.min((1 - q) * q ** (pw - 1) / g, far) : far; /* near the neck nobody is pushed far */ if (q > .05) { gx /= g; gz /= g; } else { gx = x < 0 ? -1 : 1; gz = 0; } const f = d * s * (1 - clampN((y - 1.425) / .03, 0, 1)) * clampN((y - .80) / .06, 0, 1); o.set(gx * f, 0, gz * f).applyQuaternion(this.wq[b]); } }
@@ -1340,12 +1387,12 @@ export class Character {
     // The collision envelope spans both moving sides and the pinned edges.
     const lo=this.restFit+Math.min(0,this.support.x,this.support.y);
     const hi=this.restFit+Math.max(0,this.support.x,this.support.y);
-    const h=y<lo ? (y-lo)/.132 : y>hi ? (y-hi)/.136 : 0;
+    const h=y<lo ? (y-lo)/.138 : y>hi ? (y-hi)/.136 : 0;
     return this.panelDepth(h*h,0);
   }
   panelDepth(t,inner=t) {
     const a=Math.max(0,1-t);
-    return this.fit.x*a*a*(1+inner*(.68+.82*a*a*a)+(t-inner)*(1.5+1.12*t));
+    return this.fit.x*a*a*(1+inner*(.698+.922*a*a*a)+(t-inner)*(1.62+.86*t));
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -1355,18 +1402,23 @@ export class Character {
       return this.jerseyDepth(y)*Math.max(0,1-u*u)**2*(.81+3.95*u*u);
     }
     const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070)+THREE.MathUtils.smoothstep(this.fit.x,.070,.101);
-    const u=(Math.sqrt(x*x+.018**2)-.076-.004*grade)/(.093+.003*grade);
-    const v=(y-this.restFit)/(y<this.restFit ? .132 : .136);
+    const u=(Math.sqrt(x*x+.018**2)-.076-.004*grade)/(.095+.003*grade);
+    const v=(y-this.restFit)/(y<this.restFit ? .138 : .136);
     const t=u*u+v*v;
     return this.panelDepth(t,Math.min(u,0)**2);
   }
-  waistTaper(y) {
-    return this.restFit ? Math.max(0,1-((y-1.063)/.178)**2)**2 : 0;
+  // Lateral and front/rear multipliers in bind space, as in fitJersey.
+  cutAt(y,out=this.section) {
+    if (!this.cut) return out.set(1,1);
+    const {x:width,y:depth,z:hipEase,w:quad}=this.cut;
+    const waist=band(y,1.063,.193), hip=hipEase*band(y,.811,.168), leg=quad*band(y,.677,.136);
+    const cuff=band(y,.686,.104);
+    return out.set(1-width*waist+hip+.68*leg-.040*cuff,1-depth*waist+.84*hip+leg-.023*cuff);
   }
   jerseyStretch(y,z) {
     if (!this.restFit || !this.fit.x || z<=.026) return 1;
     const t=clampN((z-.026)/.059,0,1);
-    const v=(y-this.restFit)/(y<this.restFit ? .132 : .136);
+    const v=(y-this.restFit)/(y<this.restFit ? .138 : .136);
     return 1+.162*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
   }
   updateFit(dt) {
