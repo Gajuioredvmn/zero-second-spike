@@ -178,10 +178,53 @@ const things = {
 // ---------------- the whole crew ----------------
 export class Staff {
   constructor(scene, arena) { this.scene = scene; this.arena = arena; this.L = []; this.fl = []; for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0 } }, vertexShader: 'varying vec2 vU; uniform float uA; void main(){ vU=position.xy*2.; vec4 v=modelViewMatrix*vec4(0.,0.,0.,1.); v.xy+=position.xy*(1.0+.8*uA); gl_Position=projectionMatrix*v; }', fragmentShader: 'precision highp float; varying vec2 vU; uniform float uA; void main(){ vec2 a=abs(vU); float s=max(0.,1.-length(vU))*.7+max(0.,1.-(pow(a.x,.5)+pow(a.y,.5)))*2.6; gl_FragColor=vec4(vec3(1.,.99,.94)*s*uA,1.); }' })); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; m.userData.keep = 1; scene.add(m); this.fl.push(m); } this.phase = 'wait'; this.t = 0; this.fr = 0; this.next = 2; this.say = []; this.snd = null; }
-  async build(home, away) {
-    for (const o of cast(home, away)) { const [style, look, h] = who(o), m = await loadModel(style, o.wear); const c = new Character(m, look, o.kit, { height: h }); if (!LIB.sit) build(c); const e = new Extra(c, o); this.scene.add(c.group); if (o.item) { e.item = things[o.item](); e.item.m.traverse(q => { q.matrixAutoUpdate = true; q.frustumCulled = false; }); this.scene.add(e.item.m); } if (o.sit) c.shadow.visible = false; for (let i = 0; i < 12; i++) e.update(1 / 30, true); this.L.push(e); } this.G = [new Mascot(home.id, 9.35, 5.3, -Math.PI / 2 - .12, 0), new Mascot(away.id, 9.35, -5.3, -Math.PI / 2 + .12, 1)]; for (const g of this.G) { this.scene.add(g.g); g.update(1 / 60); } return this;
+  // Three articulated front-row supporters for the courtside broadcast
+  // camera. Reuse the models already loaded for the officials' table.
+  async fanRow(){
+    this.fans=new THREE.Group();
+    this.fans.visible=false;
+    this.scene.add(this.fans);
+    this.front=[];
+    for(const [i,id] of ['line1','desk1','ph1'].entries()){
+      const [style,look,h]=who({who:id});
+      const model=await loadModel(style,'body_polo');
+      const hair=[['#261c27','#422939','#874556'],['#623720','#a45729','#ed9650'],['#24253a','#36375d','#7e87ba']][i];
+      const c=new Character(model,{...look,hair:[...hair,'#fff']},kit('#fff','#fff','#fff','#22243e',5),{height:h});
+      const e=new Extra(c,{x:11.15,y:.56,z:0,yaw:-Math.PI/2,idle:'stand',lim:.33});
+      c.shadow.visible=false;
+      c.view(295,true);
+      e.near=true;
+      this.fans.add(c.group);
+      this.front.push(e);
+    }
   }
-  dispose() { for (const e of this.L) e.c.free(); }
+  cheerRow(team,t,dt){
+    const z=(team?-1:1)*8.1, id=team?this.arena.away.id:'gale';
+    const color=id==='gale'?'#f63824':id==='iron'?'#ffbc13':this.arena.away.col.main;
+    const edge=id==='iron'?'#29283d':'#fff';
+    this.front.forEach((e,i)=>{
+      if(t<=dt+.0001){
+        e.z=z+(i-1)*.69;
+        e.yaw=-Math.PI/2+.115*(i-1);
+        const shirt=e.c.u.uK.value;
+        shirt[0].set(i===0?edge:color);
+        shirt[1].set(i===0?color:edge);
+        shirt[2].set(i===0?color:edge);
+        e.go(i===1?'fistLow':'stand',0);
+        e.update(.02,true);
+        e.play([
+          [[['clapA','clapB',3.55],['upA','upB',1.72],'call'][i],1.5,['laugh','cheer','roar'][i],.23]
+        ]);
+      }
+      e.y=.56+(i===1?.136*Math.max(0,Math.sin(t*13.4-1.8)):.01*Math.sin(t*16+i));
+      e.gz=V(1.5,1.55,z-1.4+Math.sin(6*t+i));
+      e.update(dt,true);
+    });
+  }
+  async build(home, away) {
+    for (const o of cast(home, away)) { const [style, look, h] = who(o), m = await loadModel(style, o.wear); const c = new Character(m, look, o.kit, { height: h }); if (!LIB.sit) build(c); const e = new Extra(c, o); this.scene.add(c.group); if (o.item) { e.item = things[o.item](); e.item.m.traverse(q => { q.matrixAutoUpdate = true; q.frustumCulled = false; }); this.scene.add(e.item.m); } if (o.sit) c.shadow.visible = false; for (let i = 0; i < 12; i++) e.update(1 / 30, true); this.L.push(e); } this.G = [new Mascot(home.id, 9.35, 5.3, -Math.PI / 2 - .12, 0), new Mascot(away.id, 9.35, -5.3, -Math.PI / 2 + .12, 1)]; for (const g of this.G) { this.scene.add(g.g); g.update(1 / 60); } await this.fanRow(); return this;
+  }
+  dispose() { for (const e of [...this.L,...(this.front||[])]) e.c.free(); }
   // somebody else sits down on that chair: the one who has just come off, in her tracksuit
   async seat(old, key) { const e = this.L.find(x => x.role === 'sub' && x.o.key === old); if (!e) return; const o = { ...e.o, key, who: key }, [style, look, h] = who(o), c = new Character(await loadModel(style, o.wear), look, o.kit, { height: h }), n = new Extra(c, o); n.o.rest = e.rest0 || o.rest; if (this.phase === 'talk') { n.rest0 = n.o.rest; n.breakStart = n.t; n.o.rest = UPON; n.idle(); } for (let i = 0; i < 6; i++) n.update(1 / 30, true); this.L[this.L.indexOf(e)] = n; this.scene.remove(e.c.group); e.c.free(); this.scene.add(c.group); c.shadow.visible = false; }
   hide(key, v) { const e = this.L.find(x => x.role === 'sub' && x.o.key === key); if (e) e.away = v; } // she is on the court now

@@ -18,6 +18,36 @@ function whistle(ch){
   b.rod([-.018,-.003,.048],[.018,-.003,.048],.005,'#fff6c9',10);
   const pipe=b.mesh();
   pipe.matrixAutoUpdate=true;
+  // Three ink ticks flare from the port only in the close whistle shot.
+  const breath=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false,depthTest:false,uniforms:{strength:{value:0}},
+    vertexShader:`varying vec2 uv0;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
+        uv0=position.xy;
+        uv0.x*=cameraPosition.z<0.?1.:-1.;
+        p.xy+=position.xy*vec2(.087,.072);
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`varying vec2 uv0;
+      uniform float strength;
+      void main(){
+        float x=uv0.x, y=abs(uv0.y);
+        float r=length(uv0);
+        float d=min(y,abs(y*.8-x*.6));
+        float width=.05*(1.-r*.75);
+        float a=smoothstep(.20,.29,r)*(1.-smoothstep(.77,.87,r));
+        if(x<=0. || a<=0. || d>width+.038)discard;
+        vec3 c=mix(vec3(1.,.99,.8),vec3(.48,.21,.025),smoothstep(width-.012,width+.018,d));
+        gl_FragColor=vec4(c,a*strength*(1.-smoothstep(width+.018,width+.038,d)));
+      }`
+  }));
+  breath.renderOrder=16;
+  breath.position.set(0,.001,.05);
+  pipe.add(breath);
+  breath.onBeforeRender=(_r,_s,cam)=>{
+    breath.material.uniforms.strength.value=cam.userData.whistle ? breath.userData.pulse : 0;
+  };
   // Both strands in one dynamic mesh. The lower folds lag the head.
   const geo=new THREE.BufferGeometry(), pos=new THREE.BufferAttribute(new Float32Array(2*4*4*3),3);
   const idx=[];
@@ -32,6 +62,8 @@ function whistle(ch){
   ch.group.add(pipe,cord);
   const point=V(), ring=V(), lip=V().fromArray(ch.face.mouth).sub(ch.bind[5]).multiplyScalar(ch.scale*ch.headFit);
   return (t,pulse)=>{
+    breath.visible=pulse>.02;
+    breath.userData.pulse=pulse;
     pipe.position.copy(lip).applyQuaternion(ch.wq[5]).add(ch.wp[5]);
     pipe.quaternion.copy(ch.wq[5]);
     pipe.rotateX(.34-.26*pulse+.024*Math.sin(4*t));

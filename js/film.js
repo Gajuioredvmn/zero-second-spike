@@ -110,28 +110,35 @@ export class Film {
     if(pts>2 && !m.over && pts%3!==1)return;
     const fans=!!this.lastOfficial;
     this.lastOfficial=!fans;
-    const shape=this.tall?[[.23,.834],[.98,.856],[.98,.685],[.18,.663]]:
-      [[.705,.822],[.985,.864],[.985,.537],[.678,.495]];
-    fx.panel(1,shape,.86,this.sidelight(fans,arena.stands.rw),{from:'right',quick:.095,line:false,tag:'arena'});
+    const shape=this.tall?[[-.014,.812],[1.014,.852],[1.014,.446],[-.014,.405]]:
+      [[.571,.802],[.982,.848],[.982,.25],[.495,.18]];
+    fx.panel(1,shape,.97,this.sidelight(fans,arena.stands.rw),{from:'right',quick:.115,line:false,tag:'arena'});
   }
   sidelight(fans,winner){
-    const {ref,scene,arena}=this.g, c=ref.c, side=winner?-1:1;
-    const shot=(cam,u)=>{
+    const {ref,scene,arena,staff}=this.g, c=ref.c, side=winner?-1:1;
+    let previous=0;
+    const shot=(cam,u,elapsed=u*.97)=>{
       shot.cam=cam;
+      const wide=clamp(cam.aspect-1,0,1);
       if(fans){
-        const z=side*8.3;
-        cam.position.set(7.5+.54*u,1.54+.09*u,z-side*(1.3-.42*u));
-        cam.lookAt(12.76,2.62,z);
-        cam.fov=30;
+        const z=side*8.1;
+        cam.position.set(9.16+.24*u,1.83+.14*u,z-side*(.38-.56*u));
+        cam.lookAt(11.15,2.02+.087*Math.sin(u*3),z);
+        cam.fov=51-13*wide-4*u;
+        if(staff?.front){
+          staff.cheerRow(winner,elapsed,Math.max(.001,elapsed-previous));
+          previous=elapsed;
+        }
       }else{
-        const h=c.wp[5], k=clamp((u-.33)*1.6,0,1), reach=k*k*(3-2*k);
-        cam.position.set(h.x-.92-.30*reach,h.y+.015,side*(.44-.24*u));
-        cam.lookAt(h.x,h.y+.038-.094*reach,side*(.015+.23*reach));
-        cam.fov=35+6*reach;
+        const h=c.wp[5], k=clamp((u-.21)*1.67,0,1), reach=k*k*(3-2*k);
+        cam.position.set(h.x-.69-.59*reach,h.y-.054-.039*reach,side*(.39-.24*u));
+        cam.lookAt(h.x-.031*(1-reach),h.y+.029-.145*reach,side*(-.026+.273*reach));
+        cam.fov=37+(10-7*wide)*reach;
       }
+      cam.userData.whistle=!fans;
+      cam.userData.aperture=fans?1.33:1.95;
+      cam.userData.focusDistance=fans?1.8:.7;
     };
-    // Render only what the inset needs. Restore visibility before the
-    // gameplay camera culls its own actors and posts.
     shot.paint=r=>{
       const hidden=[], was=c.group.visible, px=c.px, seen=c.seen;
       try{
@@ -140,9 +147,11 @@ export class Film {
           hidden.push(o);
         }
         c.group.visible=!fans;
+        if(staff?.fans)staff.fans.visible=fans;
         if(!fans)c.view(960,true);
-        r.render(scene,shot.cam);
+        arena.render(r,scene,shot.cam);
       }finally{
+        if(staff?.fans)staff.fans.visible=false;
         for(const o of hidden)o.visible=true;
         c.group.visible=was;
         if(!fans)c.view(px,seen);
