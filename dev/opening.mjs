@@ -12,6 +12,7 @@ await loadMotion();
 import { Match } from '../js/sim.js';
 const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
 // Hold both sides of the opening serve long enough to cover a full idle cycle.
+const reference=[];
 for (const fps of [30,60,120]) for (const serving of [0,1]) {
   const m = new Match({ human: 0, seed: 1, level: 'normal', away: 'iron', target: 3 });
   const p = m.players.find(q => q.key === 'quick'), look = lookOf(p.key);
@@ -41,8 +42,13 @@ for (const fps of [30,60,120]) for (const serving of [0,1]) {
       prev.set(j,{pos,rot});
     }
   }
-  assert(peak < .06, "opening arm speed relative to hips (m/s)");
-  assert(turn < .5, "opening joint speed (rad/s)");
+  // She should shift her arms, but not snap from one pose to the next.
+  // At 30 Hz this permits 10 mm and ~3 degrees per frame.
+  assert(peak>.06 && peak<.30, "opening arm speed relative to hips (m/s)");
+  assert(turn>0 && turn<1.5, "opening joint speed (rad/s)");
+  const base=reference[serving]??={peak,turn};
+  assert(Math.abs(peak/base.peak-1)<.05, "frame-rate dependent wrist speed");
+  assert(Math.abs(turn/base.turn-1)<.05, "frame-rate dependent joint speed");
   console.log(fps,serving,peak,turn);
 }
 

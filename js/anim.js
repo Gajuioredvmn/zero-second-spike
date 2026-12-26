@@ -12,7 +12,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { displayBall } from './contact.js';
 import { BALL_R, G, CHEER, FLAIR } from './config.js';
 import { CLIP, newPose, copyPose, sample, mix, Inertia } from './motion.js';
-import { POSE, READY, WAIT, WAY } from './ways.js';
+import { POSE, READY, WAIT, WAY, restBeat } from './ways.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -263,7 +263,9 @@ export class Animator {
     const elapsed=calm ? m.t-(this.prepareAt ??= m.t) : 0;
     const arm=front ? (p.x*p.s>0 ? 1 : -1) : side;
     const start=.12+this.seed*.55+(p.d.no%3)*.14;
-    const cue=calm ? ss(start,start+.32,elapsed)*(1-ss(start+.55,start+.97,elapsed)) : 0;
+    // One caller per side. Do not conduct an eleven-player wave.
+    const caller=own ? 2+turn%3 : [6,5,1][turn%3];
+    const cue=calm && p.slotNow===caller ? ss(start,start+.32,elapsed)*(1-ss(start+.55,start+.97,elapsed)) : 0;
     const call=cue*(front||setter||libero ? 1 : .48);
     const split=toss ? ss(.12,.52,load)*(1-ss(.54,1,load)) : 0;
     const follow=ss(.06,.6,Math.abs(read))*(front ? .5 : 1);
@@ -283,6 +285,120 @@ export class Animator {
         [libero ? .032 : 0, stagger ? .113 : .042];
       S.spread[0]+=rest*(W.f===1 ? .047 : W.f===2 ? -.067 : -.038);
       S.spread[1]+=rest*(W.f===2 ? .090 : .036);
+    }
+  }
+
+  // A little slack in the stance between touches. Shoulders, wrist and
+  // fingertips settle at different times; weight goes through the foot locks.
+  offBall(S,dt) {
+    const p=this.p, m=this.m, cue=S.guard;
+    const holding=p.act.k==='serveIdle' && S.hold && !S.carry;
+    if ((!cue && !holding) || !m || m.over || !p.on || p.air || S.ik || S.cp || S.solo ||
+        p.act.k==='blkReady' || p.act.k==='recv' || m.beat?.who===p) {
+      this.restWeight=0;
+      return;
+    }
+    const calm=m.state==='preServe' || m.state==='serveWait';
+    const b=m.ball;
+    const space=calm ? 1 : b ? ss(2.15,4.9,Math.hypot(b.x-p.x,b.z-p.z)) : 0;
+    const available=space*(1-ss(.08,.52,Math.hypot(p.vx,p.vz)));
+    const limit=calm ? 1 : .31;
+    const prior=this.restWeight||0;
+    const w=this.restWeight=prior+clamp(limit-prior,-dt*6,dt*3.8);
+    if (!available || !w) return;
+    const beat=restBeat(p.key,this.t,this.seed);
+    if (!beat) return;
+    const {kind,u}=beat;
+    const side=holding || kind==='roll' ? (this.left?1:-1) : beat.side;
+    const amp=beat.amount*w*available*(holding ? .68*(1-(S.pray||S.dribW||0)) :
+      calm ? 1-.94*cue.call : 1-cue.split);
+    if (amp<=0) return;
+    const pulse=(a,b,c,d)=>amp*ss(a,b,u)*(1-ss(c,d,u));
+    const lead=pulse(0,.30,.39,.84), trail=pulse(.12,.46,.60,1);
+    const settle=pulse(.41,.61,.66,.98);
+    const pose=S.cp={};
+    const move=S.rest={kind,side,u,amp,raise:0,out:0,reach:0,palm:0,wrist:0};
+    switch(kind) {
+      case 'rock': // settle over one knee, let the far arm counterbalance
+        pose.shift=side*.048*trail;
+        pose.roll=side*(3.2*trail-1.4*lead);
+        pose.tw=side*4*lead;
+        S.drop+=.038*lead-.012*settle;
+        if (!holding) move.side=-side;
+        move.out=.078*trail;
+        move.raise=.046*lead;
+        move.palm=.34*trail;
+        break;
+      case 'dip': { // two unequal flexions, no foot slide or jump
+        const spring=pulse(0,.17,.21,.45)+.56*pulse(.44,.59,.62,.95);
+        S.drop+=.061*spring;
+        pose.pitch=5*spring;
+        pose.shift=side*.021*(lead-settle);
+        move.raise=.066*spring;
+        move.reach=.046*lead;
+        move.wrist=-.44*trail;
+        break;
+      }
+      case 'roll': {
+        const lift=pulse(0,.27,.32,.72);
+        const back=trail-.55*lead;
+        pose.tw=side*7*back;
+        pose.tilt=-side*4*lead;
+        (S.add??=[]).push([side>0?6:13,0,side*10*lift,side*6*back]);
+        move.raise=.068*lead-.032*settle;
+        move.out=.073*trail;
+        move.reach=-.047*back;
+        move.palm=-.47*trail;
+        break;
+      }
+      case 'loose': { // shake out a wrist, with a much smaller return
+        const flick=pulse(.13,.27,.31,.49)-.72*pulse(.43,.55,.58,.72)+.32*settle;
+        move.raise=.113*lead-.029*settle;
+        move.out=.066*trail;
+        move.palm=.83*flick;
+        move.wrist=-1.12*flick;
+        pose.roll=-side*2*lead;
+        break;
+      }
+      case 'fingers':
+        move.reach=.050*lead;
+        move.out=.041*trail;
+        move.raise=.104*lead;
+        move.palm=.74*trail;
+        move.wrist=.65*lead-.36*settle;
+        break;
+      case 'neck':
+        pose.tilt=side*10*lead;
+        pose.nod=6*trail-3*lead;
+        pose.roll=side*2.7*trail;
+        pose.lift=.055*settle;
+        move.raise=-.054*trail;
+        break;
+      case 'exhale':
+        pose.lift=.083*lead;
+        pose.pitch=-5*lead+4*settle;
+        pose.nod=-4*lead+5*settle;
+        S.drop+=.036*settle;
+        move.out=.042*lead;
+        move.raise=-.065*settle;
+        break;
+      case 'look': {
+        // Only look away from a stationary ball. Pick someone in view,
+        // not a world-space left/right offset or a player behind her.
+        if (!calm || holding) break;
+        let best=Infinity;
+        for (const mate of m.players||[]) {
+          if (!mate.on || mate===p || mate.team!==p.team) continue;
+          const dx=mate.x-p.x, dz=mate.z-p.z;
+          const angle=wrap(Math.atan2(dx,dz)-p.yaw);
+          if (Math.abs(angle)>1.86 || Math.abs(angle)<.22) continue;
+          const cost=dx*dx+dz*dz+(side*angle<0?6:0);
+          if (cost<best) { best=cost; move.mate=mate; pose.tw=Math.sign(angle)*8*trail; }
+        }
+        move.glance=pulse(0,.22,.48,.85);
+        pose.nod=4*settle;
+        break;
+      }
     }
   }
 
@@ -316,6 +432,16 @@ export class Animator {
         target.lerp(V(x+.023*breathe,y+.037*breathe,z+.026*settle),w);
         wrist=lerp(wrist,angle+.15*breathe,w);
         palm=lerp(palm,turn,w);
+        // A high guard is a preparation, not something to hold for the
+        // entire wait. Let one elbow drop, then rejoin the toss together.
+        const release=ss(-.24,-.08,y)*w;
+        if (release) {
+          const loose=ss(-.88,.72,active ? shift : -settle);
+          const ease=release*(active ? .18+.65*loose : .48+.47*loose);
+          target.lerp(V(.078,-.314,.238),ease);
+          wrist=lerp(wrist,-.69,ease);
+          palm=lerp(palm,.36,ease);
+        }
       }
       // Lead with an open palm, relax the other hand and let the elbow
       // trail the change of weight. Never steer a hand during contact IK.
@@ -329,6 +455,20 @@ export class Animator {
         wrist=lerp(wrist,present?1.05:-.22,signal);
         palm=lerp(palm,present?-.08:.45,signal);
       }
+      const move=S.rest;
+      if (move) {
+        const gain=sd===move.side ? 1 : move.kind==='exhale' ? .86 : move.kind==='dip' ? .58 : 0;
+        target.x+=move.out*gain;
+        target.y+=move.raise*gain;
+        target.z+=move.reach*gain;
+        wrist+=move.wrist*gain;
+        palm+=move.palm*gain;
+      }
+      // As a hand falls beside a bent knee, let the elbow open before
+      // the fingertips get trapped between the thigh and the jersey.
+      const lowHand=ss(-.22,-.38,target.y)*(1-ss(.255,.345,target.z));
+      target.x+=lowHand*Math.max(0,.132-target.x);
+      target.z+=lowHand*Math.max(0,.135-target.z);
       const r=state.arms[j]??={pos:target.clone(),up:wrist,open:palm};
       const k=1-Math.exp(-dt*(sd===cue.arm ? 14 : 10));
       r.pos.lerp(target,k);
@@ -609,6 +749,17 @@ export class Animator {
         const g = U[o + i], late = (M.up ? i : 4 - i) * .020, S_ = t - M.t < late && M.was ? M.was : H, T = S_ ? S_.g[i] : null, A = add && T ? add[i] : null, f = fl && T && i < 4 ? (own ? fl[0] : fl[1]) * D2R * Math.sin(t * fl[2] * TAU - i * 1.15) : 0, ls = T ? 0 : life, n1 = this.seed * 40 + o * 3 + i * 2.1;
         let x = (T ? T[0] * w : 0) + f, y = (T ? T[1] * w : 0) + f * .6, z = T ? (T[2] || 0) * w : 0; if (A && i < 4) { x += A[0] * D2R * w; y += A[1] * D2R * w; z += A[2] * D2R * w; } else if (A) { x += A[2] * 1.1 * D2R * w; y += A[2] * .9 * D2R * w; }
         if (ls > .01 && i < 4) { x += D2R * ls * ([-7, -1, 4, 8][i] + 4.5 * Math.sin(t * (.9 + i * .17) + n1)); y += D2R * ls * ([-9, 0, 5, 8][i] + 6 * Math.sin(t * (.7 + i * .21) + n1 * 1.7)); z += D2R * ls * 2.2 * Math.sin(t * .6 + n1); } else if (ls > .01) y += D2R * ls * 5 * Math.sin(t * .8 + n1);
+        const move=this.S.rest;
+        if (move && move.side===sd && i<4 && T && !c.joined &&
+            (move.kind==='fingers' || move.kind==='loose')) {
+          const u=move.u-.033*(3-i);
+          const flex=ss(.04,.21,u)*(1-ss(.24,.43,u));
+          const release=ss(.34,.51,u)*(1-ss(.61,.88,u));
+          const amount=move.amp*w*(move.kind==='loose'?.53:1);
+          x+=amount*(.36*flex-.15*release);
+          y+=amount*(.49*flex-.18*release);
+          z+=amount*(1.5-i)*.048*release;
+        }
         // A relaxed hand should keep its full silhouette. Do not stack
         // idle curling on the motion clip or alter a deliberate fist/grip.
         if (!T && ls > .01 && !c.joined && i<4) { x *= .40; y *= .32; z *= .72; }
@@ -844,6 +995,7 @@ export class Animator {
     // target pose, and restart the blending spring when a different movement begins
     sample(L.c, L.t, T, L.m); if (!same) { sample(U.c, U.t, this.U, U.m); mix(T, T, this.U, 1, 1); } S.con = T.con;
     this.contactPose(S, U, L);
+    if (this.court && m && !m.hold) this.offBall(S,dt);
     const kL = L.c.name + (L.m ? '-' : ''), kU = U.c.name + (U.m ? '-' : ''), jump = (cur, last, cl) => { if (cl.loop) return false; const d = cur - last; return d < -.05 || d > dt * 3 + .09; }, nL = kL !== this.kL || jump(L.t, this.tL, L.c), nU = kU !== this.kU || jump(U.t, this.tU, U.c);
     if (this.snap) { this.In.start(T, T, .1, 0, true); this.snap = false; } else if ((nL || nU) && dt > 0) { const e = Math.min(dt, .02), N = this.NV; sample(L.c, L.t - e, N, L.m); if (!same) { sample(U.c, U.t - e, this.U, U.m); mix(N, N, this.U, 1, 1); } const h = this.In; if (nL && nU) h.start(T, N, S.half); else h.start(T, N, S.half, nU ? 1 : 2); }
     this.kL = kL; this.kU = kU; this.tL = L.t; this.tU = U.t; this.In.apply(T, dt); this.In.shown(T, dt);
@@ -1187,7 +1339,8 @@ export class Animator {
       // On release the contact target can disappear in one simulation
       // step. Limit the follow-through in metres per second of game time.
       const hit = this.airA?.k === 'hit' && this.p.air;
-      const limit = hit ? (this.airA.done ? 12 : 16) * dt : Infinity;
+      const waiting=this.S.guard?.rest===1 && !this.S.ik;
+      const limit = hit ? (this.airA.done ? 12 : 16) * dt : waiting ? 1.32*dt : Infinity;
       const distance = delta.length();
       if ((turn && distance < .30) || distance > limit) {
         const fraction = Math.min(turn ? (pair ? -.22 * ss(.45, .95, c.joined) : .01) : 1, limit / distance);
@@ -1228,6 +1381,10 @@ export class Animator {
         const j=k?14:7,h=history[k];
         const d=h.delta.subVectors(c.wp[j+2],c.wp[j]).sub(h.position);
         const speed=h.velocity.length();
+        // A resting wrist already eases towards its target in readyArms
+        // and is speed-limited in guardWrist. Pinning it a second time
+        // on reversals stores up a jump when the elbow clears the shirt.
+        if(dt>0 && this.S.guard?.rest===1 && !this.S.ik && !locked) continue;
         if(dt>0 && (speed<.00008 || d.dot(h.velocity)>-.46*d.length()*speed)) continue;
         if(d.lengthSq()<1e-10) continue;
         // Reversing a fully extended arm also changes the IK pole.
@@ -1334,7 +1491,26 @@ export class Animator {
 
   // ---------- eyes on the ball ----------
   look(dt, ball, S, t) {
+    // The server is behind her own team. Watch the opposite lane between
+    // glances instead of craning backwards towards a ball by someone's hip.
+    if (S.guard && this.p.team===this.m.serving &&
+        (this.m.state==='preServe' || this.m.state==='serveWait')) {
+      ball=(this.laneEye??=V()).set(this.p.x*.64,1.52,-this.p.s*3.5);
+    }
     const c = this.c, p = this.p, k = p.act.k, cd = (k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined, tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.pray) S.nod = 15 * S.pray; if (S.nod) { hx = S.nod * D2R; w = .8; }
+    const glance=S.rest;
+    if (glance?.mate && glance.glance>0 && tg) {
+      const q=glance.mate, amount=glance.glance;
+      // Blend directions, so distance to the server cannot drown out a glance.
+      const gaze=this.eyeT=this.mateEye??=V();
+      gaze.copy(tg).sub(c.wp[5]).normalize();
+      gaze.lerp(v1.set(q.x,q.y+q.d.h*.91,q.z).sub(c.wp[5]).normalize(),amount);
+      v1.copy(gaze).applyQuaternion(q1.copy(c.wq[3]).invert());
+      gaze.add(c.wp[5]);
+      hy=clamp(Math.atan2(v1.x,Math.max(.12,v1.z)),-1.05,1.05);
+      hx=clamp(-Math.atan2(v1.y,Math.hypot(v1.x,v1.z)),-.85,.60);
+      w=lerp(w,.78,amount);
+    }
     // A ball tucked at the hip is not a gaze target. Look down the
     // running lane, then release the gaze as she stops at the baseline.
     if (this.m?.state === 'preServe' && this.m.ball?.held === p) {

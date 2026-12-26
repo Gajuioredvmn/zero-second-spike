@@ -8,6 +8,7 @@ import { Builder, BENCH, TABLE, TVCAM, spareBalls } from './props.js';
 import { BALL_R, PLAYERS } from './config.js';
 import { lookOf, styleOf } from './looks.js';
 import { Mascot } from './mascot.js';
+import { restBeat } from './ways.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, pick = L => L[Math.random() * L.length | 0], R = (a, b) => a + Math.random() * (b - a);
 const PAR = { 7: 6, 8: 7, 9: 8, 14: 13, 15: 14, 16: 15, 20: 0, 21: 20, 22: 21, 24: 0, 25: 24, 26: 25 }, CH = { 7: 8, 8: 9, 14: 15, 15: 16, 20: 21, 21: 22, 24: 25, 25: 26, 9: 10, 16: 17 }, Z1 = V(0, 0, 1), t1 = V(), t2 = V(), q1 = Q(), q2 = Q(), E1 = new THREE.Euler();
@@ -101,6 +102,28 @@ class Extra {
     this.eval(this.tg, this.th); const w = ss(0, 1, this.w), S = c.scale; if (w < 1) { for (let b = 0; b < 28; b++) nl(this.cur, b, this.from, this.tg, w); for (let i = 0; i < 3; i++) this.ch[i] = this.fh[i] + (this.th[i] - this.fh[i]) * w; } else { this.cur.set(this.tg); for (let i = 0; i < 3; i++) this.ch[i] = this.th[i]; }
     const signal=this.signal && this.relay();
     for (let b = 0; b < 28; b++) c.q[b].fromArray(this.cur, b * 4);
+    if (this.role==='sub') {
+      // A seated player can shift on the chair, never lift its planted
+      // feet. Let queued cheers, the coach and a neighbour take priority.
+      const idle=this.sit && !this.end && !this.away && !this.to && !signal && !this.wait;
+      this.restWeight=clamp((this.restWeight||0)+d*(idle?3:-8),0,1);
+      const beat=this.restWeight && restBeat(this.o.key,this.t*.78,this.k);
+      if (beat) {
+        const {side,kind,u}=beat;
+        const amp=this.restWeight*beat.amount;
+        const first=amp*ss(0,.28,u)*(1-ss(.43,.79,u));
+        const last=amp*ss(.25,.55,u)*(1-ss(.64,1,u));
+        if (kind==='roll' || kind==='loose' || kind==='fingers') {
+          c.q[side>0?6:13].premultiply(q1.setFromEuler(E1.set(0,.065*side*last,.11*side*first)));
+          c.q[side>0?9:16].multiply(q1.setFromEuler(E1.set(.16*(first-last),0,0)));
+        } else if (kind==='neck' || kind==='look') {
+          c.q[4].multiply(q1.setFromEuler(E1.set(.085*last,side*.19*first,side*.12*last)));
+        } else {
+          c.q[1].multiply(q1.setFromEuler(E1.set((kind==='exhale'?-.06:.08)*first,0,side*.07*last)));
+          c.q[2].multiply(q1.setFromEuler(E1.set(.046*last,-side*.08*first,0)));
+        }
+      }
+    }
     if (signal?.nod) c.q[4].multiply(q1.setFromEuler(E1.set(signal.nod,0,0)));
     const br = Math.sin(this.t * 1.9 + this.k * 9), sw = Math.sin(this.t * .61 + this.k * 20); c.q[2].multiply(q1.setFromEuler(E1.set(br * .012, sw * .02, sw * .010))); c.q[1].multiply(q1.setFromEuler(E1.set(sw * .008, 0, -sw * .010)));
     // somebody who stands up steps forward from the chair

@@ -86,3 +86,54 @@ export const WAY = {
   c_spark:  { f: 2, r: ['clasp', -.015, 7, -14, .020, 2.0, 0, 0], w: ['cross', 'head', 'open'], n: 'wide', k: 'loose', j: { split: 12 } },
   c_libero: { r: ['low', .115, 10, 6, .008, 2.5, 2.2, 1.0], w: ['knees', 'tie', 'up'], n: 'up', k: 'rub', j: {} },
 };
+
+// Between plays: preferred impulse, two alternatives and seconds between
+// starts. The player keeps her own clock across changes of ball ownership.
+// These modulate the existing stance, not the match or the animation queue.
+const RHYTHM = {
+  ace:      ['roll',    'dip',     'loose',   3.34],
+  setter:   ['look',    'fingers', 'rock',    3.67],
+  quick:    ['dip',     'loose',   'look',    2.87],
+  lefty:    ['loose',   'neck',    'roll',    4.12],
+  elegant:  ['exhale',  'fingers', 'neck',    4.51],
+  tower:    ['neck',    'rock',    'exhale',  4.64],
+  libero:   ['rock',    'dip',     'look',    2.79],
+  xia:      ['loose',   'dip',     'exhale',  3.15],
+  han:      ['roll',    'exhale',  'neck',    4.33],
+  tang:     ['dip',     'look',    'fingers', 2.68],
+  i_goggle: ['fingers', 'look',    'neck',    3.71],
+  i_cannon: ['roll',    'rock',    'dip',     3.58],
+  i_wall:   ['rock',    'roll',    'fingers', 3.97],
+  i_violet: ['neck',    'loose',   'look',    4.22],
+  i_wave:   ['dip',     'roll',    'rock',    3.05],
+  i_giant:  ['exhale',  'neck',    'roll',    4.76],
+  i_libero: ['fingers', 'rock',    'exhale',  3.28],
+  b_shadow: ['look',    'roll',    'exhale',  3.84],
+  b_wave:   ['neck',    'exhale',  'loose',   4.47],
+  b_spark:  ['dip',     'fingers', 'roll',    2.59],
+  b_violet: ['loose',   'look',    'neck',    3.99],
+  b_cannon: ['rock',    'loose',   'dip',     2.99],
+  b_wall:   ['roll',    'fingers', 'look',    3.19],
+  b_libero: ['rock',    'exhale',  'fingers', 3.07],
+  c_shadow: ['look',    'neck',    'fingers', 4.17],
+  c_queen:  ['exhale',  'roll',    'look',    4.56],
+  c_giant:  ['rock',    'neck',    'loose',   4.38],
+  c_goggle: ['fingers', 'exhale',  'look',    3.63],
+  c_violet: ['roll',    'loose',   'rock',    3.41],
+  c_spark:  ['loose',   'rock',    'fingers', 3.52],
+  c_libero: ['look',    'dip',     'rock',    2.94],
+};
+const LENGTH = {roll:1.65, dip:1.35, look:1.42, loose:1.56, fingers:1.62, neck:2.04, exhale:2.25, rock:2.14};
+export function restBeat(key, t, seed) {
+  const choices=RHYTHM[key];
+  if (!choices) return;
+  const period=choices[3], phase=t/period + (period*17.41+seed*.63)%1;
+  const n=Math.floor(phase);
+  // No frame counters or draws from the gameplay/expressions random stream.
+  const bits=Math.imul(n+Math.round(period*100),0x9e3779b1)>>>0;
+  const kind=choices[n%2 ? 1+((bits>>>29)&1) : 0];
+  const len=Math.min(period*.80,LENGTH[kind]*(.76+.06*period+((bits>>>8)&15)*.011));
+  const u=((phase-n)*period-(period-len)*(.08+.80*(bits&255)/255))/len;
+  if (u<=0 || u>=1) return;
+  return {kind,u,side:(bits&0x10000)?1:-1,amount:.8+((bits>>>20)&15)*.02};
+}
