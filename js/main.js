@@ -261,6 +261,7 @@ class Game {
   lineUp() { const m = this.m, L = m.teams[0].all, n = L.length, x0 = -3.6, dx = 1.2, z = 5.4; this.lu = { L, n, i: -1, T: n * .82, t: 0, z }; show('vs'); $('hud').classList.add('hide'); $('vs').replaceChildren(); L.forEach((p, i) => { p.on = true; p.x = p.goal.x = x0 + i * dx; p.z = p.goal.z = z; p.vx = p.vz = 0; p.yaw = 0; p.goal.face = 0; p.act = { k: 'pose', t0: 0, v: i }; this.an.get(p).placeFeet(); }); for (const p of m.teams[1].all) { p.on = true; } m.hold = true; m.state = 'intro'; this.dir.hold = 0; this.dir.shot('line', { n, T: this.lu.T, x0, dx, z }, true); }
   lineTick(dt) {
     const u = this.lu;
+    if (!u.skip && this.dir.arrival()) return;
     u.t += dt;
     const i = Math.min(u.n - 1, Math.floor(u.t / u.T * u.n));
     if (i !== u.i) {
