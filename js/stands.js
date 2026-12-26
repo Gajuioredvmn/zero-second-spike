@@ -1,5 +1,6 @@
 // The stands: seats, aisles, a crowd of real figures (photographed from the same characters that play), flags, banners and the light boards round the court.
 import * as THREE from './vendor/three.module.min.js';
+import { FanRows } from './supporter.js';
 import { shared } from './figure.js';
 
 const col = c => new THREE.Color(c), FONT = '"Vb",sans-serif';
@@ -139,7 +140,9 @@ export class Stands {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, alphaToCoverage: true, side: THREE.DoubleSide,
       vertexShader: `precision highp float; precision highp sampler2D; attribute vec4 iA,iB; uniform sampler2D uQ; uniform vec2 uN,uWave; uniform vec3 uCheer,uSad; uniform float uTime,uTense,uOrigin; uniform vec4 uCall,uBreak; varying vec2 vU; varying vec3 vW; varying vec4 vI;
         float h1(float n){ return fract(sin(n*78.233)*43758.5453); }
-        void main(){ float r=iB.x, side=iB.y, t=uTime; float lv=side<.5?uCheer.x:side<1.5?uCheer.y:max(uCheer.x,uCheer.y)*.72, sd=side<.5?uSad.x:side<1.5?uSad.y:0.;
+        void main(){
+          if(iA.y<1.4){gl_Position=vec4(2.,2.,2.,1.);return;}
+          float r=iB.x, side=iB.y, t=uTime; float lv=side<.5?uCheer.x:side<1.5?uCheer.y:max(uCheer.x,uCheer.y)*.72, sd=side<.5?uSad.x:side<1.5?uSad.y:0.;
           float along=(abs(iA.x)>11.?iA.z:iA.x+30.)*.115; float wv=uWave.x*smoothstep(.62,1.,sin(along-uWave.y)); lv=max(lv,wv);
           float beat=floor(t*(4.2+r*.8)+r*9.), slow=floor(t*.42+r*31.), k=h1(slow+r*57.); float pose, hop=0.; float two=mod(beat,2.);
           if(sd>.15+.75*iB.w) pose=8.; else if(lv>.36+.60*r){ float it=step(.42,iB.w); two=mod(floor(t*(2.1+r*.7)+r*9.),2.); pose=it>.5?6.+two:4.+two; hop=abs(sin((t*(2.1+r*.7)+r*9.)*3.14159))*(.05+.10*lv); }
@@ -210,6 +213,7 @@ export class Stands {
           roof=max(roof,smoothstep(9.8,10.8,vW.y));
           c*=mix(vec3(1.),vec3(.59,.68,.81),roof);
           c=mix(c,vec3(.88,.95,.98),.035+.055*farSeat); c=air(c,vW); c=focus(c,uDim); float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(.80+.2*smoothstep(.3,.5,l)),uInk); gl_FragColor=vec4(c,clamp(a,0.,1.)); }` })); m.frustumCulled = false; m.renderOrder = .5; this.g.add(this.ppl = m);
+    this.lower=new FanRows(m,P,c,u,A);
     // the flicker of cameras up in the rows
     const n = 26, fp = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const s = P[Math.floor(rnd() * P.length)]; fp.set([s[0] - Math.sign(s[0]) * (Math.abs(s[0]) > 11 ? .3 : 0), s[1] + 1.05, s[2] - (Math.abs(s[2]) > 17 ? Math.sign(s[2]) * .3 : 0), rnd() * 50], i * 4); } const fg = new THREE.InstancedBufferGeometry(), fb = new THREE.PlaneGeometry(1, 1); fg.index = fb.index; fg.setAttribute('position', fb.attributes.position); fg.setAttribute('iF', new THREE.InstancedBufferAttribute(fp, 4)); fg.instanceCount = n; this.fu = { ...shared, uR: { value: 0 } }; const fm = new THREE.Mesh(fg, new THREE.ShaderMaterial({ uniforms: this.fu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 iF; uniform float uTime,uR; varying vec2 vU; varying float vA; float h(float n){ return fract(sin(n*12.9898)*43758.5); } void main(){ float s=uTime*2.6+iF.w, f=fract(s); vA=step(h(floor(s)+iF.w),uR)*smoothstep(.22,.0,f); vU=position.xy*2.; vec4 v=viewMatrix*vec4(iF.xyz,1.); v.xy+=position.xy*(.55+.5*vA); gl_Position=vA>.01?projectionMatrix*v:vec4(2.,2.,2.,1.); }', fragmentShader: 'precision mediump float; varying vec2 vU; varying float vA; uniform float uInk; void main(){ vec2 a=abs(vU); float s=max(0.,1.-length(vU))*.6+max(0.,1.-(pow(a.x,.5)+pow(a.y,.5)))*2.2; gl_FragColor=vec4(vec3(1.,.99,.94)*s*vA*(1.-uInk),1.); }' })); fm.frustumCulled = false; fm.renderOrder = 7; this.g.add(fm);
   }

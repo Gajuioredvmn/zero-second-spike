@@ -142,6 +142,10 @@ export class Arena {
     });
   }
   render(r,scene,cam){
+    if(this.stands?.ppl?.visible && this.g.visible){
+      cam.updateMatrixWorld();
+      this.stands.lower.frame(cam);
+    }
     if(!cam.userData.aperture || !this.bowl.visible || !this.g.visible)return r.render(scene,cam);
     const lens=r.getRenderTarget() ? (this.insertLens??=new GrandstandLens()) : (this.optics??=new GrandstandLens());
     lens.render(r,scene,cam,this.bowl);

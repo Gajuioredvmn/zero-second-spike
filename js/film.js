@@ -144,6 +144,7 @@ export class Film {
         cam.lookAt(h.x-.031*(1-reach),h.y+.029-.145*reach,side*(-.026+.273*reach));
         cam.fov=37+(10-7*wide)*reach;
       }
+      cam.userData.fanTrio=fans && !bank && staff?.front ? side*8.1 : 0;
       cam.userData.whistle=!fans;
       cam.userData.aperture=bank?.32:fans?1.33:1.95;
       cam.userData.focusDistance=bank?5.8:fans?1.8:.7;
