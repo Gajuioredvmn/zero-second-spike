@@ -39,3 +39,37 @@ s.beforeStrike(hit,.96,.5);
 assert.equal(calls.length,2);
 assert(calls[0][0]<.2 && calls[0][1]===2 && calls[1][0]===1 && Math.abs(calls[1][1]-2.124)<1e-6);
 console.log('Ball/marker framing and pre-strike audio OK');
+
+// The live camera must not teleport when the save shot starts or ends.
+// Run against a static ball to isolate the transition from framing safeguards.
+for (const fps of [20,30,60,120]) {
+  const cam=new PerspectiveCamera(60,.5625,.08,90);
+  cam.position.set(0,2,7);
+  const ball=new Vector3(0,2,-4);
+  const m={state:'set',t:1};
+  const dir=new Director(cam,m,{},new Map());
+  dir.name='fly';
+  dir.continuity(1/fps,false,ball);
+  const last=cam.clone();
+  for (let i=0;i<fps;i++) {
+    const sign=i<fps/2 ? 1 : -1;
+    cam.position.set(sign*1.3,2,3);
+    cam.lookAt(ball);
+    cam.fov=sign>0 ? 80 : 57;
+    dir.continuity(1/fps,false,ball);
+    assert(cam.position.distanceTo(last.position)<=12/fps+1e-6);
+    assert(cam.quaternion.angleTo(last.quaternion)<=1.75/fps+1e-6);
+    assert(Math.abs(cam.fov-last.fov)<=85/fps+1e-6);
+    last.copy(cam);
+  }
+  dir.rise={heldAt:m.t,contact:{}};
+  cam.position.set(4,1,1);
+  cam.rotateY(.8);
+  cam.fov=90;
+  dir.continuity(1/fps,false,ball);
+  assert(cam.position.equals(last.position) && cam.fov===last.fov);
+  assert(cam.quaternion.angleTo(last.quaternion)<1e-6);
+  dir.continuity(1/fps,true,ball);
+  assert.equal(dir.track,null);
+}
+console.log('Live camera travel, turn, lens and impact hold OK');

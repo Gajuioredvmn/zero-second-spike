@@ -63,6 +63,6 @@ export class Arts {
   constructor(g) { this.g=g; }
   view(e) {
     const P0 = this.g.m.ball.path, tl = P0.tDown(BALL_R), B = P0.at(tl), A = { ...e.pos }, d = V(B.x - A.x, 0, B.z - A.z).normalize(), sd = A.x > 0 ? -1 : 1, W = { break: [3.6, 1.95, .55, .50, 50, .30], flash: [3.9, 2.35, .70, .55, 48, .26], curve: [4.2, 4.60, .20, .62, 50, .16], drift: [4.0, 3.10, .45, .58, 50, .22], moon: [3.7, 2.15, .75, .42, 52, .30], high: [3.7, 1.15, .75, .40, 54, .34], trick: [3.8, 2.75, .85, .55, 50, .24] }[e.art] || [3.8, 2.4, .6, .5, 50, .26];
-    return (P, L, D, t) => { const tall = D.portrait() ? 1 : 0, back = W[0] + tall * .5 - Math.min(t, 1) * .35; P.set(clamp(A.x - d.x * back + sd * W[2], -7.4, 7.4), W[1] + tall * .35, A.z - d.z * back); L.set(A.x + (B.x - A.x) * W[3], A.y + (.2 - A.y) * W[3] * .9, A.z + (B.z - A.z) * W[3]); D.wy = W[5] * (tall ? 1 : .6); D.wf = W[4]; D.k = 5; D.wr = sd * .05; };
+    return (P, L, D, t) => { D.o.flight = true; const tall = D.portrait() ? 1 : 0, back = W[0] + tall * .5 - Math.min(t, 1) * .35; P.set(clamp(A.x - d.x * back * .55 + sd * W[2], -7.4, 7.4), W[1] + tall * .35, A.z + Math.max(.8,-d.z) * back); L.set(A.x + (B.x - A.x) * W[3], A.y + (.2 - A.y) * W[3] * .9, A.z + (B.z - A.z) * W[3]); D.wy = W[5] * (tall ? 1 : .6); D.wf = W[4]; D.k = 5; D.wr = sd * .05; };
   }
 }
