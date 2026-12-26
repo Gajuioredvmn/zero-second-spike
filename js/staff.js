@@ -103,9 +103,10 @@ class Extra {
     const signal=this.signal && this.relay();
     for (let b = 0; b < 28; b++) c.q[b].fromArray(this.cur, b * 4);
     if (this.role==='sub') {
-      // A seated player can shift on the chair, never lift its planted
-      // feet. Let queued cheers, the coach and a neighbour take priority.
-      const idle=this.sit && !this.end && !this.away && !this.to && !signal && !this.wait;
+      // Keep the feet planted. During a timeout let the opening applause
+      // finish before the reserves shift weight and listen from their chairs.
+      const listening=this.rest0 && this.t-this.breakStart>2.95;
+      const idle=this.sit && (listening || !this.end) && !this.away && !this.to && !signal && !(this.wait>0);
       this.restWeight=clamp((this.restWeight||0)+d*(idle?3:-8),0,1);
       const beat=this.restWeight && restBeat(this.o.key,this.t*.78,this.k);
       if (beat) {
@@ -182,12 +183,12 @@ export class Staff {
   }
   dispose() { for (const e of this.L) e.c.free(); }
   // somebody else sits down on that chair: the one who has just come off, in her tracksuit
-  async seat(old, key) { const e = this.L.find(x => x.role === 'sub' && x.o.key === old); if (!e) return; const o = { ...e.o, key, who: key }, [style, look, h] = who(o), c = new Character(await loadModel(style, o.wear), look, o.kit, { height: h }), n = new Extra(c, o); n.o.rest = e.rest0 || o.rest; if (this.phase === 'talk') { n.rest0 = n.o.rest; n.o.rest = UPON; n.idle(); } for (let i = 0; i < 6; i++) n.update(1 / 30, true); this.L[this.L.indexOf(e)] = n; this.scene.remove(e.c.group); e.c.free(); this.scene.add(c.group); c.shadow.visible = false; }
+  async seat(old, key) { const e = this.L.find(x => x.role === 'sub' && x.o.key === old); if (!e) return; const o = { ...e.o, key, who: key }, [style, look, h] = who(o), c = new Character(await loadModel(style, o.wear), look, o.kit, { height: h }), n = new Extra(c, o); n.o.rest = e.rest0 || o.rest; if (this.phase === 'talk') { n.rest0 = n.o.rest; n.breakStart = n.t; n.o.rest = UPON; n.idle(); } for (let i = 0; i < 6; i++) n.update(1 / 30, true); this.L[this.L.indexOf(e)] = n; this.scene.remove(e.c.group); e.c.free(); this.scene.add(c.group); c.shadow.visible = false; }
   hide(key, v) { const e = this.L.find(x => x.role === 'sub' && x.o.key === key); if (e) e.away = v; } // she is on the court now
   // ---- a break: the coach turns his back to the court and talks, the bench gets up ----
   talk(m) {
     this.phase = 'talk'; for (const s of [0, 1]) { const C = m.teams[s].coachAt, x = this.of('coach', s)[0]; if (!x || !C) continue; x.to = { x: C.x, z: C.z, yaw: -Math.PI / 2 }; x.rest0 = x.rest0 || x.o.rest; x.o.rest = ['board', 'board', 'point', 'call1', ['clapA', 'clapB', 2.6]]; x.gz = V(C.x - 1.4, 1.52, C.z); x.gzT = 1e9; x.bring = 1; x.play([[['clapA', 'clapB', 3.2], 1.2, 'hurry', .25], ['board', 3.0, 'focus', .3], ['point', 1.5, 'hurry', .25], ['board', 2.6, 'focus', .3], ['fist', 1.2, 'roar', .2], ['board', 3, 'focus', .3]]);
-      for (const y of this.of('sub', s)) { y.rest0 = y.rest0 || y.o.rest; y.o.rest = UPON; y.gz = V(C.x, 1.55, C.z); y.gzT = 1e9; y.play([[['clapA', 'clapB', R(2.6, 3.2)], R(1.6, 2.4), pick(['hurry', 'bold', 'smile']), .35], [pick(UPON), R(3, 6), 'focus', .5]], R(.1, .6)); } }
+      for (const y of this.of('sub', s)) { y.rest0 = y.rest0 || y.o.rest; y.breakStart = y.t; y.o.rest = UPON; y.gz = V(C.x, 1.55, C.z); y.gzT = 1e9; y.play([[['clapA', 'clapB', R(2.6, 3.2)], R(1.6, 2.4), pick(['hurry', 'bold', 'smile']), .35], [pick(UPON), R(3, 6), 'focus', .5]], R(.1, .6)); } }
   }
   untalk() { if (this.phase !== 'talk') return; this.phase = 'wait'; for (const x of this.L) if (x.rest0) { x.o.rest = x.rest0; x.rest0 = null; x.gz = null; x.bring = 0; if (x.role === 'coach') { x.to = { x: x.o.x, z: x.o.z, yaw: x.o.yaw }; x.play([[['clapA', 'clapB', 3.0], 1.6, 'bold', .25], ['fold', 2, 'focus', .5]]); } else x.play([[['clapA', 'clapB', R(2.8, 3.4)], R(1.2, 2.2), 'cheer', .25], ['sit', 3, 'focus', .5]], R(0, .3)); } }
   // the coach opens his mouth: sound, lips and pose belong together
@@ -246,7 +247,9 @@ export class Staff {
       if (e.next && e.t > e.next && !e.q.length && !e.end) { e.next = e.t + R(4, 10); if (this.phase !== 'point') { e.go(pick(e.o.rest), .6); if (e.role === 'sub' && Math.random() < .35) { const n = this.of('sub', e.side).find(o => o !== e && Math.abs(o.z - e.z) < .9); if (n && this.phase === 'wait') { e.gz = V(n.x, 1.25, n.z); n.gz = V(e.x, 1.25, e.z); e.gzT = n.gzT = e.t + 2.4; n.gzT = n.t + 2.4; e.mi.set(pick(['open', 'smile', 'laugh']), 2.2, 2); n.mi.set(pick(['smile', 'easy', 'grin']), 2.2, 2); } } } } if (e.gz && e.t > e.gzT) e.gz = null;
       // nobody blocks the picture
       let want = 1; const cx = x - c.x, cy = 1.15 - c.y, cz = z - c.z; if (Math.hypot(cx, cz) < 1.05 + (cine ? .5 : 0)) want = 0; else if (T && cine) { const u = (cx * tx + cy * ty + cz * tz) / L2; if (u > .03 && u < .90) { const k = Math.hypot(cx - tx * u, cz - tz * u); if (k < .52) want = 0; } } const ch = e.c; if (e.away || this.few && !(e.side === 0 && /coach|aide|sub/.test(e.role) || e.role === 'ball' && e.hz > 0)) want = 0; ch.fade(want, dtR || .016); if (e.item) e.item.m.visible = seen && ch.fd > .5 && (!e.o.shy || !!e.bring); ch.group.visible = seen && ch.fd > 0; ch.shadow.visible = seen && !e.o.sit && ch.fd > .5 && px > 60;
-      ch.view(px, true); if (px < (shared_.lite ? 320 : 110)) ch.line.visible = false; if (shared_.lite) ch.shadow.visible = false; e.near = px > 520 ? 1 : px > 260 ? .6 : .3; const every = (px > 300 ? 1 : px > 150 ? 2 : 3) * (shared_.lite ? 2 : 1); e.update(dt, seen && (!!e.signal || (this.fr + e.n) % every === 0));
+      ch.view(px, true); if (px < (shared_.lite ? 320 : 110)) ch.line.visible = false; if (shared_.lite) ch.shadow.visible = false; e.near = px > 520 ? 1 : px > 260 ? .6 : .3; const every = (px > 300 ? 1 : px > 150 ? 2 : 3) * (shared_.lite ? 2 : 1);
+      const nearBench=this.phase==='talk' && e.side===0 && (e.role==='coach' || e.role==='sub');
+      e.update(dt, seen && (nearBench || !!e.signal || (this.fr + e.n) % every === 0));
     }
   }
 }

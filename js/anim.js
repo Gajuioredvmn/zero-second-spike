@@ -38,6 +38,28 @@ const TEMPER = {
 };
 const NATURE = { ace: 'hot', setter: 'clever', quick: 'sunny', lefty: 'cool', elegant: 'gentle', tower: 'stoic', libero: 'sunny', xia: 'sunny', han: 'cool', tang: 'prank', i_goggle: 'clever', i_cannon: 'fierce', i_wall: 'fierce', i_violet: 'gentle', i_wave: 'sunny', i_giant: 'stoic', i_libero: 'shy', b_shadow: 'cool', b_wave: 'dreamy', b_spark: 'prank', b_violet: 'queen', b_cannon: 'sunny', b_wall: 'hot', b_libero: 'shy', c_shadow: 'stoic', c_queen: 'queen', c_giant: 'dreamy', c_goggle: 'clever', c_violet: 'fierce', c_spark: 'cool', c_libero: 'clever', referee: 'stoic' };
 
+// Favourite gestures while listening, tempo, knee bend, supporting
+// hand at the waist, and how she answers a call.
+const LISTEN = {
+  hot:   [['roll','wipe','explain','rest'],.95, .87,1,   'fist'],
+  clever:[['explain','neck','fingers','loose'],1.04,.55,.87,'double'],
+  sunny: [['rest','fingers','roll','wipe'],.88,1,.28,'double'],
+  cool:  [['neck','loose','wipe','roll'],1.11,.53,.96,'nod'],
+  gentle:[['fingers','rest','neck','explain'],1.07,.72,.17,'nod'],
+  stoic: [['rest','roll','loose','neck'],1.17,.8,.77,'nod'],
+  fierce:[['wipe','roll','explain','fingers'],.91,.92,.84,'fist'],
+  queen: [['explain','wipe','neck','roll'],1.13,.55,1,'nod'],
+  dreamy:[['loose','neck','rest','fingers'],1.18,.62,.27,'nod'],
+  shy:   [['fingers','loose','neck','rest'],1.02,.78,.15,'double'],
+  prank: [['loose','explain','wipe','rest'],.86,.88,.74,'double']
+};
+const LISTEN_ARM={
+  wipe:['head',.115,.107,.178,-.89,.38,-.05,-.06,-.24,-.97,.9,-.48,.12,'soft'],
+  explain:['chest',.19,-.14,.29,-.33,.26,.90,.08,.96,-.26,.47,-.78,-.42,'read'],
+  fingers:['chest',.175,-.19,.234,-.43,-.18,.89,-.72,.57,-.21,.48,-.8,-.52,'soft'],
+  neck:ARM.hip
+};
+
 // the outer arm on its way over the inner one
 const CROSSF = ARM.crossA.map((v, i) => i === 1 ? v + .12 : i === 2 ? v + .05 : i === 3 ? v + .15 : v);
 // roughly how far it is from one place to another
@@ -163,7 +185,14 @@ export class Animator {
       case 'five': this.five(act, t, a); return;
       case 'joy': { const q = this.card; if (q && t >= q.t0 && t < q.t0 + q.T) { const J = q.J, u = t - q.t0; this.play(S, q, J, u); if (v < 1.1 || S.hy > .01) { if (J.clip) act(J.clip, Math.min(J.c0 + u * J.cr, J.c1 - .01), { half: .13, look: this.camP ? .5 : 0 }); else act('idle2', this.t * .9 + this.seed * 9, { half: .15, look: q.look ?? .55, stand: true }); S.u.m = S.l.m = J.clip ? this.seed > .5 : false; S.re = true; return; } this.exM = 2; break; } if (q && t < q.t0) { S.pose = 'fist'; this.cardE = null; if (v < 1.1) { act('bounce', this.t * 1.1 + this.seed * 5, { half: .16, look: .4, stand: true }); S.re = true; return; } this.exM = 2; break; } if (v < 1.1) { this.cheer(act, t, a); return; } this.exM = 2; this.exE = a.v > .4 ? 2 : 0; break; }
       case 'comfort': if (v < .8) { this.comfort(act, t, a); return; } this.exM = 5; break;
-      case 'talk': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .30, look: .75, stand: true }); S.re = true; return; } break; } // round the coach
+      case 'talk': { const q = this.card;
+        if (this.m?.state==='timeout' && q?.nm?.startsWith('ear') && v<1.1 && Number.isInteger(p.arc) &&
+            Math.hypot(p.goal.x-p.x,p.goal.z-p.z)<.38) {
+          this.listen(S,q,t);
+          act('idle2',this.t*(.77+.23*this.seed)+this.seed*9,{half:.24,look:.85,stand:true});
+          S.re=true; return;
+        }
+        if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .30, look: .75, stand: true }); S.re = true; return; } break; } // round the coach
       case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
       case 'pose': this.posing(act, t, a); return;
       case 'serveIdle': { this.feetUnder(S, base, v, dt, null); S.hold = 1; if (S.loco) { S.carry = 1; S.look = .3; this.sA = null; return; }
@@ -703,6 +732,96 @@ export class Animator {
   // run along the approach line, then open up to the net in the air
   runYaw(a, w, v) { const p = this.p, net = p.s > 0 ? Math.PI : 0; if (v > 1.2 && !p.air) { const cd = (a.k === 'serve' ? 0 : a.how === 'slide' ? -55 * D2R : -21 * D2R) * (this.left ? -1 : 1); this.rd = clamp(wrap(Math.atan2(p.vx, p.vz) - cd - net), -.95, .95); } return net + (this.rd || 0) * w + (a.dirYaw || 0) * (1 - w); }
 
+  // The break is one continuous performance. EAR cards get re-dealt (and
+  // sometimes postdated) by the tactics screen. Keep the feet and both
+  // wrists in the same performance through those edits and the team reply.
+  listen(S, q, t) {
+    const p=this.p, m=this.m, team=m.teams[p.team].all;
+    const style=LISTEN[NATURE[p.key]] || LISTEN.stoic;
+    const [moves,pace,weight,base,agree]=style;
+    if (!this.listening || this.listening.start!==m.stT) {
+      this.listening={start:m.stT,stop:t,reply:-99,side:this.seed>.5?1:-1};
+    }
+    const state=this.listening, age=t-state.stop, clock=t-state.start;
+    // A brief affirmative card comes with the coach's call. Only the
+    // emphatic players lift a fist; others look up, breathe in or nod.
+    if (q.J.T===3 && q!==state.last) state.reply=q.t0+.38*this.seed;
+    state.last=q;
+    const h=state.side, rate=pace*(.93+.14*this.seed), elapsed=age/rate;
+    const pulse=(x,a,b,c,d)=>ss(a,b,x)*(1-ss(c,d,x));
+    const enter=ss(0,.51,age), respond=t-state.reply;
+    const yes=pulse(respond,0,.22,.32,.72);
+    const nod=pulse(respond,.06,.27,.31,.56)+.58*pulse(respond,.51,.72,.76,1.02);
+    // Effort decays as she gets her breath back. The shoulders release
+    // after the ribs and the free hand follows a little later.
+    const tired=Math.exp(-age/5.4), phase=TAU*(elapsed*.39+.36*(1-tired)+this.seed);
+    const inhale=Math.sin(phase), exhale=Math.sin(phase-.62), depth=.54+.62*tired;
+    const cycle=3.68+this.seed*.65;
+    const n=Math.floor(elapsed/cycle), u=elapsed-n*cycle;
+    // Even with the same temperament, the libero and middle catch
+    // their breath differently. Rotate the sequence on the next break.
+    const shift=(p.role==='L'?2:p.role==='S'?1:0)+Math.floor(m.stT/30);
+    const move=moves[(n+shift)%moves.length], side=(this.left?1:-1)*(n%2?-1:1);
+    const settle=ss(.08,1.28,u), bias=h*(n%2?-1:1)*(2*settle-1);
+    const ease=pulse(u,.16,.91,2.08,3.36), follow=pulse(u,.40,1.22,2.29,3.58);
+    const lean=move==='rest'?ease:0, shrug=move==='roll'?ease:0;
+    const focus=pulse(u,1.03,1.59,2.08,2.80);
+    // One neighbouring pair at a time. Eyes go first; the other player
+    // answers a beat later and both return to the same coach.
+    const turn=(clock-3.25)/2.26, pair=Math.floor(turn), first=(pair*5+2+p.team)%(team.length-1);
+    const other=p.arc===first?first+1:p.arc===first+1?first:-1;
+    const mate=other>=0 && pair>=0 ? team.find(a=>a.arc===other && a.act.k==='talk') : null;
+    const glance=mate ? .80*pulse((turn-pair)*2.26-(p.arc===first?0:.28),0,.54,1.02,1.76) : 0;
+    const face=glance*Math.sign(p.arc-other);
+    const answer=mate && p.arc===first+1 ? pulse((turn-pair)*2.26,.83,1.05,1.12,1.40) : 0;
+    const dip=pulse(u,1.32,1.58,1.64,1.98);
+    const drop=weight*(.014+.022*ease+.05*lean)+.008*(1-exhale)*depth;
+    S.drop=drop*enter; S.drr=12;
+    S.spread=[.045+weight*.029,.032+.07*this.seed];
+    S.cp={
+      shift:enter*(.044*bias*(1-.54*lean)+.008*h*inhale),
+      ahead:enter*.021*(follow-lean), hinge:enter*(17*lean+3*ease),
+      pitch:enter*(2+6*tired+9*lean+4*follow-2.9*depth*inhale-5*yes),
+      roll:enter*(3.1*bias+side*(shrug*4.1-follow*1.8)),
+      tw:enter*(5*bias+side*(4*ease-6*follow)+11*face),
+      lift:enter*(.024*depth*exhale+.045*shrug+.025*yes),
+      nod:enter*(1.6*exhale-8*lean+4.5*dip+6*answer+(agree==='double'?12*nod:10*yes)-3*focus),
+      tilt:enter*(2.4*bias+side*(move==='neck'?11:3)*focus-4*face),
+      turn:enter*(side*4*(ease-follow)+4*face)
+    };
+    S.rest={mate,glance,side,kind:move,u:u/3.4,amp:enter};
+    const arm=(from,to,e,delay=0)=>({q0:from,q1:to,e,
+      y:.012*depth*Math.sin(phase-delay)*enter, x:0,z:0,wp:0,wag:0});
+    const lift=pulse(u,.25,1.13,1.84,2.84);
+    const active=arm(ARM.hang,LISTEN_ARM[move]||ARM.hang,lift);
+    const otherArm=arm(ARM.hang,ARM.hip,base*follow,.6*ease);
+    if (move==='rest') {
+      active.q1=otherArm.q1=POSE.knees.a;
+      active.e=pulse(u,.45,1,1.98,2.87);
+      otherArm.e=pulse(u,.58,1.21,2.04,3.04);
+    } else if (move==='roll' || move==='loose') {
+      active.x=.046*ease; active.z=.072*(ease-follow);
+      active.y+=.068*ease-.037*follow;
+      active.wp=lift*15*Math.sin(u*8);
+    } else if (move==='wipe') {
+      active.x=lift*(.047-.102*focus); active.y+=.02*focus;
+    } else if (move==='fingers' || move==='explain') {
+      active.y+=.045*dip; active.wp=lift*(16*dip-8);
+      active.z=.036*focus;
+    }
+    if (agree==='fist' && move!=='wipe' && !lean) {
+      // Answer from the current pose without re-starting either arm.
+      const lift=pulse(respond,0,.38,.54,1.08);
+      active.y+=.10*lift; active.z+=.104*lift; active.wp-=22*lift;
+      S.fistReply=lift*(1-active.e);
+    }
+    S.solo={[side]:active,[-side]:otherArm};
+    S.listen={move,side,coach:q.at};
+    const faceName=yes>.18 ? (agree==='fist'?'bold':'focus') :
+      glance>.36 ? (NATURE[p.key]==='sunny'?'smile':'easy') :
+      tired>.61 && exhale<0 ? 'pant' : focus>.58 ? 'think' : base>.65?'focus':'calm';
+    this.cardE=[faceName,faceName];
+  }
   // One celebration card, see joy.js: at every moment the sum of all changes so far. Arms are places on her body, the rest are angles and heights.
   play(S, q, J, u) {
     if (!J.tr) { J.tr = {}; for (const [t, d, o] of J.k || []) for (const k in o) { const L = J.tr[k] = J.tr[k] || []; if (k === 'a' && o.a === ARM.crossA && o.b === ARM.crossB) L.push([t + .02, .18, CROSSF], [t + .20, d, o.a]); else L.push([t, d, o[k]]); } } /* folding arms: the inner one first */ const P = this.P_ = {}, own = this.left ? 1 : -1;
@@ -717,6 +836,7 @@ export class Animator {
   }
   // Each finger by itself. A new shape of the hand runs through the fingers one after the other, every finger is a little spring of its own, and a hand that has nothing to do is never quite still.
   fingers(dt, t) {
+    if (this.S.fistReply>.28) (this.fgt??={})[this.S.listen.side]=[HANDS.fist,1];
     const c = this.c, U = c.fg, G_ = this.fgt, fx = this.S.cp?.fx, fl = this.S.cp?.fl, busy = /^(recv|set|hit|blk|serve|five)$/.test(this.p.act.k) || this.p.act.k === 'pose' && !G_ ? 0 : 1; this.fgl = (this.fgl ?? busy) + (busy - (this.fgl ?? busy)) * (1 - Math.exp(-dt * 7)); const V_ = this.fv = this.fv || new Float32Array(36), life = this.fgl * (this.near === undefined ? 1 : 1); if (!(dt > 0)) dt = 0;
     for (const [sd, o] of [[1, 0], [-1, 5]]) {
       const q = G_ && G_[sd], w = q ? q[1] : 0, H = q && q[0], own = (this.left ? 1 : -1) === sd, h = sd > 0 ? 9 : 16, M = (this.fsh = this.fsh || {})[sd] = (this.fsh || {})[sd] || { now: null, was: null, t: -9 }; if (H !== M.now) { M.was = M.now; M.now = H; M.t = t; M.up = !!H && (!M.was || H.g[3][1] < M.was.g[3][1]); }
@@ -1340,7 +1460,7 @@ export class Animator {
       // step. Limit the follow-through in metres per second of game time.
       const hit = this.airA?.k === 'hit' && this.p.air;
       const waiting=this.S.guard?.rest===1 && !this.S.ik;
-      const limit = hit ? (this.airA.done ? 12 : 16) * dt : waiting ? 1.32*dt : Infinity;
+      const limit = hit ? (this.airA.done ? 12 : 16) * dt : waiting ? 1.32*dt : this.S.listen ? 1.85*dt : Infinity;
       const distance = delta.length();
       if ((turn && distance < .30) || distance > limit) {
         const fraction = Math.min(turn ? (pair ? -.22 * ss(.45, .95, c.joined) : .01) : 1, limit / distance);
@@ -1449,8 +1569,8 @@ export class Animator {
     if (dt <= 0) return;
     const state = this.settled || (this.settled = []);
     // Team contacts and interleaved hands need their authored timing.
-    const solo = k === 'joy' && !this.card?.x && !this.card?.J?.paired;
-    const drag = solo ? Math.exp(-dt * 70) : 0;
+    const solo = S.listen || k === 'joy' && !this.card?.x && !this.card?.J?.paired;
+    const drag = solo ? Math.exp(-dt * (S.listen ? 23 : 70)) : 0;
     for (const a of [7, 14]) {
       const old = v4.copy(c.wp[a]);
       for (let j = a + 1; j <= a + 2; j++) {
@@ -1497,7 +1617,7 @@ export class Animator {
         (this.m.state==='preServe' || this.m.state==='serveWait')) {
       ball=(this.laneEye??=V()).set(this.p.x*.64,1.52,-this.p.s*3.5);
     }
-    const c = this.c, p = this.p, k = p.act.k, cd = (k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined, tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.pray) S.nod = 15 * S.pray; if (S.nod) { hx = S.nod * D2R; w = .8; }
+    const c = this.c, p = this.p, k = p.act.k, cd = S.listen?.coach ?? ((k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined), tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.pray) S.nod = 15 * S.pray; if (S.nod) { hx = S.nod * D2R; w = .8; }
     const glance=S.rest;
     if (glance?.mate && glance.glance>0 && tg) {
       const q=glance.mate, amount=glance.glance;
@@ -1848,6 +1968,7 @@ export class Animator {
     if (k === 'recv') { if (a.style === 'sit') { const u = t - a.t1; return u < .55 ? ['hurt', 'ow'] : u < 1.5 ? ['silly', T.sat || 'sorry'] : ['back', 'grit']; } const d = t - (a.tc ?? t + 9); if (a.style === 'dive') return d < -.06 ? ['reach', 'strain'] : d < .34 ? ['dig', this.seed > .5 ? 'yah' : 'kiai'] : d < .85 ? ['floor', 'ow'] : ['up', 'phew']; if (d > .10) return ['dug', ['easy', 'hurry', 'bold'], .8]; if (d > -.16) return ['take', 'grit']; return ['read', ['focus', 'hurry', 'oh'], .9]; }
     if (k === 'set') { const d = t - (a.tc ?? t + 9); return d > .02 && d < .5 ? ['gave', T.gave || 'huff'] : d > -.2 && d <= .02 ? ['touch', 'oh'] : d >= .5 ? ['see', T.ready, .9] : ['think', ['think', 'focus', 'hurry'], .7]; }
     if (k === 'blk' || k === 'blkReady') { if (p.air) return ['wall', T.blk || 'yah']; if (a.tj !== undefined && a.tj - t < .4) return ['load', 'grit']; return ['guard', ['glare', 'focus', T.ready[0]], 1.4]; }
+    if (this.S.listen) return ['listen'+this.cardE[0],this.cardE[1]];
     if (this.fid && this.fid.J && this.cardE) return ['wait' + this.fidL + this.cardE[0], this.cardE[1]]; if ((k === 'joy' || k === 'sad' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T && this.cardE) return ['card' + this.card.nm + this.cardE[0], this.cardE[1]];
     if (k === 'joy') { const u = t - a.t0; if (a.star) return u < .85 ? ['yes', T.star[0]] : ['star', T.star.slice(1).concat(T.joy.slice(0, 2)), 1.25]; return u < .25 ? ['oh', 'oh'] : ['joy', T.joy, 1.15]; }
     if (k === 'five') return ['five', ['grin', 'laugh', 'open'], .8]; if (k === 'comfort') return ['comfort', T.warm || ['warm', 'smile', 'grin'], 1.3]; if (k === 'pose') return ['pose', T.star, 1.6];
