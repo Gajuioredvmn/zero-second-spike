@@ -1,7 +1,7 @@
-// Four pictures between two matches. Every panel is drawn from the players themselves: a pose in the notation of signs.js, a face, a few strokes of ink round them, and a balloon whose tail finds her mouth.
 import * as THREE from './vendor/three.module.min.js';
 import { sign } from './signs.js';
 import { snap, strike, lens, vec } from './snap.js';
+import { PLAYERS } from './config.js';
 import { STORIES } from './stories.js';
 
 const NAVY = '#1b2a5c', TAU = Math.PI * 2; let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -44,6 +44,28 @@ function balloon(g, w, h, o, q, u) {
 // a big word that is a sound
 function noise(g, w, h, o, u) { const fs = u * (o.s || 44); g.save(); g.translate(o.x * w, o.y * h); g.rotate((o.r || 0) * Math.PI / 180); g.transform(1, 0, -.18, 1, 0, 0); g.font = `400 ${fs}px Vb, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = fs * .30; g.strokeStyle = '#fff'; g.strokeText(o.t, 0, 0); g.lineWidth = fs * .13; g.strokeStyle = NAVY; g.strokeText(o.t, 0, 0); g.fillStyle = o.c || '#ff5436'; g.fillText(o.t, 0, 0); g.restore(); }
 
+// Keep a single pose track for the whole conversation. Lead with the
+// shoulders, let the hand arrive, then give the other player time to react.
+export function dialogueTrack(story, j) {
+  const keys = [];
+  let at = .36;
+  for (const [i, panel] of story.p.entries()) {
+    const q = panel.who[j], speaking = panel.say[0].w === j;
+    const pose = (time, data, duration, face = '') => {
+      const [arm, other, ...body] = data.split(' ');
+      const rest = ['n0','t0','w0','p1'].filter(v => !body.some(b => b[0] === v[0]));
+      keys.push(`${time} - - ${[...rest,...body].join(' ')} /${duration} ${face}`);
+      keys.push(`${time+.065} ${arm} - /${duration}`);
+      keys.push(`${time+.14} - ${other} /${duration}`);
+    };
+    pose(i ? at-.10 : 0, q.s.slice(2), .34, speaking || !i ? '@'+q.f : '');
+    pose(at + (speaking ? .32 : .66), q.gesture, speaking ? .40 : .46, speaking ? '' : '@'+q.f);
+    pose(at + panel.duration - .70, q.end, .45);
+    at += panel.duration;
+  }
+  return sign(keys.join(' | ') + ' =99');
+}
+
 export class Comic {
   constructor(io) { this.io = io; this.fig = new Map(); this.J = new Map(); this.on = false; this.line = Promise.resolve(); }
   // one picture after the other: they share the figures
@@ -74,163 +96,146 @@ export class Comic {
     $('cGo').classList.add('hide');
     show('comic');
     this.on = true;
-    let frame, advance, closed = false;
-    const close = () => { closed = true; advance?.(); };
-    $('cSkip').onclick = close;
-    $('cGo').onclick = close;
-    box.onpointerdown = () => { snd.start(); advance?.(); };
+    let frame, finish, texture, shade, closed = false;
+    const close = () => { closed = true; finish?.(); };
+    $('cSkip').onclick = $('cGo').onclick = close;
     try {
-      for (const [index, panel] of story.p.entries()) {
-        if (closed) break;
-        const scene = new THREE.Scene(), cam = lens(0, 1.6, 3, 0, 1.6, 0, 30);
-        const room = document.createElement('canvas');
-        room.width = 1440; room.height = 900;
-        const g = room.getContext('2d');
-        const [bg, col] = Array.isArray(panel.bg) ? panel.bg : [panel.bg];
-        ROOM[bg](g, room.width, room.height, col);
-        const glow = g.createRadialGradient(530, 230, 40, 530, 230, 1050);
-        glow.addColorStop(0, '#fff8d96e'); glow.addColorStop(.62, '#ffead000'); glow.addColorStop(1, '#16245555');
-        g.fillStyle = glow; g.fillRect(0, 0, room.width, room.height);
-        // Backlight from the high windows and a soft diagonal pool of sunlight.
-        g.save();
-        g.globalCompositeOperation = 'screen';
-        g.transform(1, 0, -.43, 1, 0, 0);
-        const ray = g.createLinearGradient(0, 0, 0, 880);
-        ray.addColorStop(0, '#fff1ba70'); ray.addColorStop(1, '#ffcd8000');
-        g.fillStyle = ray;
-        for (const x of [220, 590, 960, 1330, 1700]) {
-          g.fillRect(x, 0, 144, 900); g.fillRect(x+159, 0, 22, 900);
-        }
-        g.restore();
-        seed = 119 + 157*index;
-        const back = new Set(['focus','rays','gloom','speed']);
-        for (const [name] of panel.ink || []) if (back.has(name)) {
-          g.save(); g.globalAlpha = .35;
-          INK[name](g, { x:720, y:350, r:120 }, room.width, room.height);
-          g.restore();
-        }
-        const actors = [];
-        for (const q of panel.who) {
-          const c = await this.who(q.k, q.team || 'gale');
-          if (closed) break;
-          const J = sign(q.s + ' @' + (q.f || 'calm') + ' =99');
-          const t = Math.max(.55, (q.t ?? 1.2) - .50);
-          const x = (q.x || 0) * (panel.who.length > 1 ? 1.18 : 1);
-          const a = strike(c, q.k, { ...q, x, t, J, face: q.f, at: q.at ? vec(...q.at) : 'cam', cam: cam.position });
-          a.wristCap(12, 12); c.upload();
-          scene.add(c.group);
-          a.mi.next = 1.4 + actors.length * .5;
-          actors.push({ a, t: t + .3, c, q });
-        }
-        if (closed) break;
-        const texture = new THREE.CanvasTexture(room);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        scene.background = texture;
-        const lines = [...(panel.say || []), ...(panel.sfx || [])];
-        if (!lines.length) lines.push({ t: '' });
-        const crowd = actors.length > 1;
-        const heads = actors.map(({ c }) => c.wp[5].clone().add(vec(0, .055 * c.scale, 0)));
-        const mid = heads.reduce((p, h) => p.add(h), vec()).multiplyScalar(1 / heads.length);
-        const span = Math.max(...heads.map(h => h.x)) - Math.min(...heads.map(h => h.x));
-        const final = index === story.p.length - 1;
-        const reach = Math.max(...actors.map(({c}, j) => Math.max(c.wp[9].y, c.wp[16].y) - heads[j].y));
-        const duration = lines.reduce((n, l) => n + 1.55 + .095 * l.t.length, .85);
-        cue.textContent = '0' + (index + 1) + '   /   0' + story.p.length;
-        snd.card(.65);
-        let elapsed = 0, last = 0, lineIndex = -1, lastCel = 0;
-        try { await new Promise((resolve, reject) => {
-          advance = () => { cancelAnimationFrame(frame); advance = null; resolve(); };
-          const draw = now => {
-            try { render(now); } catch (err) { reject(err); }
-          };
-          const render = now => {
-            const dt = last ? Math.min(.08, (now - last) / 1000) : 0;
-            last = now;
-            if (!document.hidden) elapsed += dt;
-            if (elapsed >= duration && !final) { advance(); return; }
-            let i = 0, t = Math.max(0, elapsed - .32);
-            while (i + 1 < lines.length && t >= 1.55 + .095 * lines[i].t.length) {
-              t -= 1.55 + .095 * lines[i++].t.length;
-            }
-            const line = lines[i], speaker = line.w ?? Math.floor(actors.length / 2);
-            const focus = heads[speaker] || mid;
-            if (i !== lineIndex) {
-              lineIndex = i;
-              caption.textContent = line.t.replace(/\n/g, '');
-              actors.forEach(({a}) => a.mi.hush());
-              if (line.w !== undefined) {
-                const beats = Array.from(line.t, (ch, k) => /[，。！？、…\s]/.test(ch)
-                  ? ['_', 0] : ['aienou'[k % 6], .28 + .12 * (k % 3)]);
-                actors[speaker]?.a.mi.talk(beats, .095);
-              }
-              caption.className = line.w === undefined ? 'aside' : '';
-              if (!reduced) caption.animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}], {duration:230});
-            }
-            if (final && (i === lines.length - 1 && t > .45)) $('cGo').classList.remove('hide');
-            const w = box.clientWidth, h = box.clientHeight;
-            if (!w || !h) { frame = requestAnimationFrame(draw); return; }
-            const aspect = w / Math.max(1, h);
-            const ease = x => { x = clamp(x, 0, 1); return x*x*(3-2*x); };
-            const u = reduced ? .5 : ease(elapsed / duration);
-            // Establish the group, then cut along the same eye line to the speaker.
-            const reverse = crowd && line.w !== undefined && (i > 0 || (!reduced && t > .98));
-            const dir = crowd ? (focus.x < mid.x ? 1 : -1) : (index % 2 ? -1 : 1);
-            const yaw = dir * (reverse ? .92 - u * .09 : crowd ? .14 - u * .18 : .26 - u * .32);
-            const target = mid.clone().lerp(focus, reverse ? .87 : crowd ? .22 * u : 1);
-            const height = crowd && !reverse ? Math.max(1.06, (span + .64) / aspect) :
-              Math.max(.69, .88 * panel.fr[2], .48 / aspect);
-            const dist = (reverse ? 2.30 : crowd ? 3.80 : 2.95) * (1.09 - .17 * u);
-            target.y -= Math.min(.54, height * (crowd && !reverse ? .20 : .16));
-            if (!crowd && reach > .16) target.y += Math.min(.19, reach - .12);
-            target.x += dir * Math.min(.14, aspect * .09) * (1 - .48 * u);
-            cam.position.copy(target).add(vec(Math.sin(yaw) * dist, height * (.12 - .09*u), Math.cos(yaw) * dist));
-            cam.aspect = aspect;
-            cam.fov = 2 * Math.atan(height / (2 * dist) * (1.12 - .16*u)) * 180 / Math.PI;
-            cam.lookAt(target); cam.updateProjectionMatrix();
-            texture.repeat.set(.88, .91); texture.offset.set(.06 + .075 * yaw, .04 + .018 * u);
-            // Animate on twos at 24 fps. Keep the camera fluid and run
-            // all five 60 Hz simulation steps for each new drawing.
-            const cel = Math.floor(elapsed * 12);
-            for (const actor of actors) {
-              const { a, c, q } = actor;
-              if (cel > lastCel && elapsed < duration) {
-                for (let step = 0; step < 5; step++) {
-                  actor.t += 1/60;
-                  a.update(actor.t, 1/60, 1/60, a.m, {x:0,y:1.5,z:5});
-                }
-                a.wristCap(12, 12); c.upload();
-                if (q.f) a.mi.set(q.f, 9, 99);
-                c.shadow.visible = false;
-              }
-            }
-            lastCel = cel;
-            // Render to the existing WebGL surface, copying only the film gate.
-            const gl = R.domElement, dpr = R.getPixelRatio();
-            const scale = Math.min(gl.width / w, gl.height / h, 2);
-            const W = Math.max(1, Math.floor(w*scale)), H = Math.max(1, Math.floor(h*scale));
-            if (screen.width !== W || screen.height !== H) { screen.width = W; screen.height = H; }
-            const old = R.getViewport(new THREE.Vector4());
-            R.setViewport(0, 0, W/dpr, H/dpr);
-            R.clear(); R.render(scene, cam);
-            ctx.drawImage(gl, 0, gl.height-H, W, H, 0, 0, W, H);
-            R.setViewport(old);
-            // Reaction marks are anchored in the camera's current projection.
-            for (const [name, j, ...args] of panel.ink || []) {
-              if (back.has(name) || !actors[j]) continue;
-              const head = actors[j].c.wp[5].clone().project(cam);
-              const mark = {x:W*(.5+.5*head.x), y:H*(.5-.5*head.y), r:H*.124/height};
-              if (name === 'candy') mark.x = Math.min(mark.x, W - mark.r * (args[0] + .62)); // on a tall screen it would be cut off at the edge
-              ctx.save(); ctx.globalAlpha = .84*ease(elapsed/.4);
-              INK[name](ctx, mark, ...(name === 'shine' ? [W,H] : args));
-              ctx.restore();
-            }
-            if (!final || elapsed < duration) frame = requestAnimationFrame(draw);
-          };
-          frame = requestAnimationFrame(draw);
-        }); } finally { texture.dispose(); }
+      const panel = story.p[0], scene = new THREE.Scene();
+      const cam = lens(0, 1.5, 3, 0, 1.5, 0, 30);
+      const figures = await Promise.all(panel.who.map(q => this.who(q.k, 'gale')));
+      if (closed) return;
+      const room = document.createElement('canvas');
+      room.width = 1440; room.height = 900;
+      const g = room.getContext('2d');
+      const [bg, col] = Array.isArray(panel.bg) ? panel.bg : [panel.bg];
+      ROOM[bg](g, room.width, room.height, col);
+      const glow = g.createRadialGradient(530, 230, 40, 530, 230, 1050);
+      glow.addColorStop(0, '#fff8d96e'); glow.addColorStop(.62, '#ffead000'); glow.addColorStop(1, '#16245555');
+      g.fillStyle = glow; g.fillRect(0, 0, room.width, room.height);
+      // Backlight from the high windows and a soft diagonal pool of sunlight.
+      g.save();
+      g.globalCompositeOperation = 'screen';
+      g.transform(1, 0, -.43, 1, 0, 0);
+      const ray = g.createLinearGradient(0, 0, 0, 880);
+      ray.addColorStop(0, '#fff1ba70'); ray.addColorStop(1, '#ffcd8000');
+      g.fillStyle = ray;
+      for (const x of [220, 590, 960, 1330, 1700]) {
+        g.fillRect(x, 0, 144, 900); g.fillRect(x+159, 0, 22, 900);
       }
+      g.restore();
+      texture = new THREE.CanvasTexture(room);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      scene.background = texture;
+      // Ground the feet when a portrait frame includes the floor.
+      const mask = document.createElement('canvas');
+      mask.width = mask.height = 64;
+      const pen = mask.getContext('2d'), falloff = pen.createRadialGradient(32,32,0,32,32,32);
+      falloff.addColorStop(0,'#ffffffaa'); falloff.addColorStop(.6,'#ffffff5a'); falloff.addColorStop(1,'#ffffff00');
+      pen.fillStyle = falloff; pen.fillRect(0,0,64,64);
+      shade = new THREE.Mesh(new THREE.PlaneGeometry(.29,.49).rotateX(-Math.PI/2),
+        new THREE.MeshBasicMaterial({color:0x394062, map:new THREE.CanvasTexture(mask), transparent:true, depthWrite:false}));
+      const feet = figures.flatMap(c => [22,26].map(bone => {
+        const mesh = shade.clone();
+        scene.add(mesh);
+        return {c, bone, mesh};
+      }));
+      const actors = figures.map((c, j) => {
+        const q = panel.who[j], J = dialogueTrack(story, j);
+        // Let the track drive expressions. A still-photo face would
+        // override every reaction for the first nine seconds.
+        const a = strike(c, q.k, { ...q, J, t:.36, at:vec(...q.at), cam:cam.position });
+        scene.add(c.group);
+        a.mi.next = .73 + j * .91;
+        return a;
+      });
+      const heads = figures.map(c => c.wp[5].clone().add(vec(0,.055*c.scale,0)));
+      const mid = heads[0].clone().lerp(heads[1], .5);
+      const target = mid.clone(), ball = {x:0, y:1.5, z:5};
+      let index = 0, lineIndex = -1, start = 0, elapsed = 0, last;
+      const next = () => {
+        if (index === story.p.length - 1) return close();
+        start += story.p[index++].duration;
+        elapsed = Math.max(start, elapsed);
+      };
+      snd.card(.65);
+      await new Promise((resolve, reject) => {
+        finish = resolve;
+        box.onpointerdown = () => { snd.start(); next(); };
+        const draw = now => {
+          try {
+            const dt = document.hidden || last == null ? 0 : clamp((now-last)*.001, 0, .08);
+            last = now;
+            elapsed += dt;
+            if (index < story.p.length-1 && elapsed-start >= story.p[index].duration) next();
+            const line = story.p[index].say[0];
+            if (lineIndex !== index) {
+              lineIndex = index;
+              cue.textContent = '0' + (index+1) + '   /   0' + story.p.length;
+              caption.dataset.speaker = PLAYERS[panel.who[line.w].k].name;
+              caption.textContent = line.t;
+              actors.forEach(a => a.mi.hush());
+              actors[line.w].mi.talk(Array.from(line.t, (ch,k) =>
+                /[，。！？、…「」\s]/.test(ch) ? ['_',0] : ['aienou'[k%6],.43+.12*(k%3)]), .115);
+              if (!reduced) caption.animate([{opacity:.3,transform:'translateY(4px)'},{opacity:1,transform:'none'}], {duration:180});
+            }
+            if (index === story.p.length-1 && elapsed-start > .45) $('cGo').classList.remove('hide');
+
+            const w = box.clientWidth, h = box.clientHeight;
+            if (!w || !h || document.hidden) { frame = requestAnimationFrame(draw); return; }
+            // Track the other player's eyes. Subdivide a long frame for springs,
+            // but upload just once. The lens and both rigs share the same clock.
+            const steps = Math.max(1, Math.ceil(dt*40)), step = dt/steps;
+            for (const [j,a] of actors.entries()) {
+              const c = figures[j], other = figures[1-j];
+              const eye = a.card.at.wp[5];
+              eye.lerp(other.wp[5], 1-Math.exp(-dt*6));
+              eye.y += .05*(1-Math.exp(-dt*6));
+              for (let k=1; k<=steps && dt; k++) a.update(.66+elapsed-(steps-k)*step, step, step, a.m, ball);
+              a.wristCap(12,12);
+              c.upload();
+              c.shadow.visible = false;
+            }
+            for (const {c, bone, mesh} of feet) {
+              const heel = c.wp[bone], toe = c.wp[bone+1];
+              mesh.position.copy(heel).lerp(toe,.54).setY(.002);
+              mesh.rotation.y = Math.atan2(toe.x-heel.x,toe.z-heel.z);
+            }
+            const aspect = w/h, u = reduced ? 0 : 1-Math.exp(-elapsed*.28);
+            const height = Math.max(1.03,1.33/aspect)*(1.04-.06*u);
+            const yaw = reduced ? 0 : .065-.13*u, dist = 3.3-.26*u;
+            target.x += (mid.x+(reduced ? 0 : .11*(heads[line.w].x-mid.x))-target.x)*(1-Math.exp(-dt*4));
+            target.y = mid.y - Math.min(.58,height*.20);
+            cam.position.set(target.x+Math.sin(yaw)*dist, target.y+height*.07, target.z+Math.cos(yaw)*dist);
+            cam.aspect = aspect;
+            cam.fov = 2*Math.atan(height/(2*dist))*180/Math.PI;
+            cam.lookAt(target); cam.updateProjectionMatrix();
+            const rx = Math.min(1,aspect/1.6), ry = Math.min(1,1.6/aspect);
+            texture.repeat.set(rx,ry);
+            texture.offset.set((1-rx)*((bg==='night' ? .22 : .5)+yaw*.09), (1-ry)*.5);
+
+            const gl = R.domElement, dpr = R.getPixelRatio();
+            const scale = Math.min(gl.width/w, gl.height/h, 2);
+            const W = Math.max(1,Math.floor(w*scale)), H = Math.max(1,Math.floor(h*scale));
+            if (screen.width !== W || screen.height !== H) { screen.width=W; screen.height=H; }
+            const old = R.getViewport(new THREE.Vector4());
+            try {
+              R.setViewport(0, 0, W/dpr, H/dpr);
+              R.clear(); R.render(scene, cam);
+              ctx.drawImage(gl, 0, gl.height-H, W,H, 0,0, W,H);
+            } finally { R.setViewport(old); }
+            frame = requestAnimationFrame(draw);
+          } catch (err) { reject(err); }
+        };
+        frame = requestAnimationFrame(draw);
+      });
     } finally {
       cancelAnimationFrame(frame);
+      texture?.dispose();
+      if (shade) {
+        shade.geometry.dispose();
+        shade.material.map.dispose();
+        shade.material.dispose();
+      }
       this.on = false;
       box.onpointerdown = $('cGo').onclick = $('cSkip').onclick = null;
       box.replaceChildren();
