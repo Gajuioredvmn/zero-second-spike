@@ -256,6 +256,25 @@ export class Animator {
       S.yaw+=rest*(style[3]*.58+side*3)*D2R;
       Object.assign(S.guard,{rest,hands:WAIT[name],leadSide:side});
     }
+    // One call for coverage per preparation, on the inside hand. The
+    // partner settles first, then the caller drops into her split step.
+    // preServe and serveWait both reset stT. Don't repeat the signal.
+    if (!calm) this.prepareAt = null;
+    const elapsed=calm ? m.t-(this.prepareAt ??= m.t) : 0;
+    const arm=front ? (p.x*p.s>0 ? 1 : -1) : side;
+    const start=.12+this.seed*.55+(p.d.no%3)*.14;
+    const cue=calm ? ss(start,start+.32,elapsed)*(1-ss(start+.55,start+.97,elapsed)) : 0;
+    const call=cue*(front||setter||libero ? 1 : .48);
+    const split=toss ? ss(.12,.52,load)*(1-ss(.54,1,load)) : 0;
+    const follow=ss(.06,.6,Math.abs(read))*(front ? .5 : 1);
+    S.guard.call=call;
+    S.guard.arm=arm;
+    S.guard.split=split;
+    S.guard.follow=follow;
+    S.wpi+=3.8*split+1.7*follow-3*call;
+    S.drop+=.028*split+.012*follow-.016*call;
+    S.wro+=arm*2.4*call+1.6*read;
+    S.yaw+=(arm*6*call+3*read)*D2R;
     if(S.stand) {
       // The captured receive already has the feet apart. Offset one foot
       // for a short pass or a setter's release instead of widening it again.
@@ -298,8 +317,20 @@ export class Animator {
         wrist=lerp(wrist,angle+.15*breathe,w);
         palm=lerp(palm,turn,w);
       }
+      // Lead with an open palm, relax the other hand and let the elbow
+      // trail the change of weight. Never steer a hand during contact IK.
+      const signal=sd===cue.arm ? cue.call : 0;
+      const present=cue.mode==='set' || cue.mode==='middle' || cue.mode==='line';
+      const lift=cue.split*(sd===cue.arm ? .048 : .022);
+      target.y+=lift+.028*cue.follow;
+      target.z+=.038*cue.split+.018*cue.follow;
+      if (signal) {
+        target.lerp(V(present ? .115 : .188,present ? .004 : -.156,present ? .29 : .275),signal);
+        wrist=lerp(wrist,present?1.05:-.22,signal);
+        palm=lerp(palm,present?-.08:.45,signal);
+      }
       const r=state.arms[j]??={pos:target.clone(),up:wrist,open:palm};
-      const k=1-Math.exp(-dt*13);
+      const k=1-Math.exp(-dt*(sd===cue.arm ? 14 : 10));
       r.pos.lerp(target,k);
       r.up=lerp(r.up,wrist,k);
       r.open=lerp(r.open,palm,k);
@@ -313,9 +344,10 @@ export class Animator {
       // Follow the forearm with gently flexed, staggered fingers. Keep
       // palms turned in until a real pass or block asks them to lock.
       const axis=V().subVectors(c.wp[h],c.wp[j+1]).normalize();
-      const F=forward.clone().addScaledVector(side,-.24*sd).setY(r.up).normalize().lerp(axis,.43).normalize();
+      const F=forward.clone().addScaledVector(side,-.24*sd).setY(r.up).normalize().lerp(axis,.68).normalize();
       const P=side.clone().multiplyScalar(-sd).setY(r.open).addScaledVector(forward,.40);
-      this.setHand(sd,F,P,weight,form.sign);
+      const relax=cue.rest>.4 && sd!==cue.arm || cue.mode==='cover' && !signal;
+      this.setHand(sd,F,P,weight,relax ? 'soft' : signal>.42 ? 'read' : form.sign);
     }
   }
 
