@@ -190,6 +190,11 @@ for(const key of Object.keys(PLAYERS)){
   assert.equal(rig.jerseyFront(.076,rest),peak);
   assert(rig.jerseyDepth(rest+.018)>=peak);
   assert.equal(rig.jerseyFront(.076,1.41),0);
+  // A soft summit without filling in the centre seam. The local radius
+  // here is squared, exactly as in the normal calculation in the shader.
+  assert(rig.panelDepth(.04)>.97*rig.fit.x);
+  assert(rig.panelDepth(.5)<.36*rig.fit.x);
+  assert.equal(rig.panelDepth(1),0);
   assert(Math.min(near,far)>.012, key+' front panel lost its two crests');
   assert(Math.abs(near-far)<.002, key+' front panel popped across LOD');
   rig.free();

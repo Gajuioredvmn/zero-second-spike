@@ -297,9 +297,9 @@ void fitJersey(inout vec3 p,inout vec3 n){
     vec2 uv=panelUV(position.xy,grade,uRest);
     float t=dot(uv,uv), a=max(0.,1.-t);
     // A round cap with a continuous tangent into the underlying jersey.
-    p.z+=d*a*a*(1.+.68*t);
+    p.z+=d*a*a*(1.+.68*t+.87*t*a*a*a);
     float h=position.y<uRest ? .118 : .131;
-    vec2 gradient=2.*d*a*(1.32+2.04*t)*uv/vec2(.093+.003*grade,h);
+    vec2 gradient=2.*d*a*(1.32+2.04*t-.87*a*a*a*(1.-6.*t))*uv/vec2(.093+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
@@ -1282,7 +1282,11 @@ export class Character {
     const lo=this.restFit+Math.min(0,this.support.x,this.support.y);
     const hi=this.restFit+Math.max(0,this.support.x,this.support.y);
     const h=y<lo ? (y-lo)/.118 : y>hi ? (y-hi)/.131 : 0;
-    return this.fit.x*Math.max(0,1-h*h)**2*(1+.68*h*h);
+    return this.panelDepth(h*h);
+  }
+  panelDepth(t) {
+    const a=Math.max(0,1-t);
+    return this.fit.x*a*a*(1+.68*t+.87*t*a*a*a);
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -1295,7 +1299,7 @@ export class Character {
     const u=(Math.sqrt(x*x+.018**2)-.076-.004*grade)/(.093+.003*grade);
     const v=(y-this.restFit)/(y<this.restFit ? .118 : .131);
     const t=u*u+v*v;
-    return t>=1 ? 0 : this.fit.x*(1-t)**2*(1+.68*t);
+    return this.panelDepth(t);
   }
   waistTaper(y) {
     return this.restFit ? Math.max(0,1-((y-1.063)/.178)**2)**2 : 0;
