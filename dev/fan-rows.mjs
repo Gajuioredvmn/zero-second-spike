@@ -26,9 +26,29 @@ for(let l=0;l<3;l++){
   assert.equal(a.uv.count,a.position.count);
   assert.equal(a.part.count,a.position.count);
   assert.equal(new Set(a.part.array.filter((_,i)=>i%2===0)).size,l?15:13);
+  if(l===2) for(const b of [2,8]){
+    // The two elbow sections must meet on an identical ring. Skinning
+    // transports those coordinates in a shared frame at the bend.
+    const elbow=[[],[]], fingers=new Map();
+    for(let i=0;i<a.position.count;i++){
+      const bone=a.part.getX(i), y=a.position.getY(i), tag=a.uv.getX(i);
+      if(tag===3 && ((bone===b && y===1)||(bone===b+1 && y===0)))
+        elbow[bone-b].push([a.position.getX(i),a.position.getZ(i)]);
+      if(bone!==b+2 || tag>=0)continue;
+      if(!fingers.has(tag))fingers.set(tag,new Set());
+      fingers.get(tag).add(a.uv.getY(i));
+    }
+    assert.ok(elbow[0].length>=7);
+    assert.deepEqual(elbow[0],elbow[1]);
+    assert.ok(fingers.has(-2) && fingers.has(-3));
+    assert.equal(fingers.size,6); // palm, thumb, four distinct finger lengths
+    for(const sections of fingers.values()){
+      assert.ok(sections.has(0) && sections.has(1) && sections.size>=6);
+    }
+  }
   tris.push(mesh.index.count/3);
 }
-assert(tris[0]<260 && tris[1]<1400 && tris[2]<3400);
+assert(tris[0]<260 && tris[1]<1400 && tris[2]<4150);
 const s=new Supporters('iron'), cam=new T.PerspectiveCamera();
 const u={uCall:{value:s.call},uBreak:{value:s.reaction},uWatch:{value:s.watch},
   uTime:{value:4},uOrigin:{value:1},uWave:{value:new T.Vector2()},uCheer:{value:new T.Vector2(.16,.16)},
