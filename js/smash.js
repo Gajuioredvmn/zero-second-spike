@@ -86,6 +86,19 @@ export class Smash {
   // profile keeps both ends still without whipping past the blocking side.
   orbit(cam) {
     const lap=this.lap, u=clamp(this.t/this.T,0,1);
+    // The freeze length belongs to the beat. Use the same time for a
+    // shallow arc on an ordinary clean kill. Save a full turn for a
+    // signature attack at match point.
+    if(!lap.full){
+      const weight=ss(0,.45,u)*(1-ss(.54,1,u));
+      const turn=lap.side*.38*weight;
+      lap.turn.setFromAxisAngle(UP,turn);
+      cam.position.sub(this.C).applyQuaternion(lap.turn).multiplyScalar(1-.21*weight).add(this.C);
+      cam.quaternion.premultiply(lap.turn);
+      cam.userData.bend=lerp(cam.userData.bend||0,.19,weight);
+      cam.updateMatrixWorld();
+      return;
+    }
     const ramp=.135;
     const phase=(u<ramp ? .5*u*u/ramp : u>1-ramp ? 1-ramp-.5*(1-u)**2/ramp : u-.5*ramp)/(1-ramp);
     const mix=ss(0,.265,u)*(1-ss(.714,1,u));
@@ -132,7 +145,7 @@ export class Smash {
     if(o.orbit) {
       this.lastLap=this.g.m.rally;
       this.g.dir.orbitAttack=this.g.m.attackInfo;
-      this.lap={centre:this.c.wp[4].clone(),side:-this.sd,eye:V(),at:V(),
+      this.lap={full:!this.g.dir.court || (o.big && this.g.m.matchPoint()===0),centre:this.c.wp[4].clone(),side:-this.sd,eye:V(),at:V(),
         turn:new THREE.Quaternion(),look:new THREE.Quaternion(),mat:new THREE.Matrix4()};
     }
     this.normal=V(vel.x,vel.y,vel.z).normalize();
@@ -303,7 +316,7 @@ export class Smash {
     // One recoil in the strike direction, with no random shake on a
     // frozen pose. The camera returns before the outgoing ball is live.
     const snap=ss(.07,.24,u)*(1-ss(.24,.51,u))*this.intensity;
-    cam.position.lerp(this.C,a*.235*this.intensity).addScaledVector(this.normal,-.061*snap);
+    cam.position.lerp(this.C,a*(this.g.dir?.court ? .052 : .235)*this.intensity).addScaledVector(this.normal,-.061*snap);
     cam.rotateZ(this.sd*.031*this.rake*snap);
     cam.updateMatrixWorld();
     this.fitStrike(cam);

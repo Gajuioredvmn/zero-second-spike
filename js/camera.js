@@ -279,11 +279,120 @@ export class Director {
     this.readNet(dt,tall,displayBall || b);
     if (this.rise && m.hit===this.rise.hit) this.rise.lens=c.fov;
     this.zoom(dt);
-    this.continuity(dt,cut,displayBall || b);
+    const court=this.courtView(dt,tall,displayBall || b);
+    if(!court)this.continuity(dt,cut,displayBall || b);
     c.userData.aperture=this.name==='line' || m.state==='point' ? .79 : .48+.62*this.netClose;
     if(this.name==='line' && this.t<0)this.arrivalFrame(c);
-    else this.netView(c);
+    else if(!court)this.netView(c);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
+  }
+  // The long lens has a fixed end line and a level horizon. Receive, set
+  // and approach share it. Only borrow the authored close camera when a
+  // player commits, so a new input ring cannot drag the whole court along.
+  courtView(dt,tall,ball) {
+    const {cam,m,name}=this;
+    const live=LIVE.has(name) || (name==='free' && this.o.flight);
+    if (!live || m.human!==0 || m.opt?.drill || this.free || (this.only && this.only!=='square') ||
+        m.state==='timeout' || (m.state==='point' && !this.court)) {
+      this.court=null;
+      return false;
+    }
+    const first=!this.court;
+    const s=this.court ??= {
+      eye:V(),vel:V(),aim:V(),pan:V(),previous:V(),q:new THREE.Quaternion(),
+      f:0,bend:0,reduced:!!reduceMotion()
+    };
+    const active=m.beat && !m.beat.done;
+    const h=m.hit, ownServe=m.serving===0 && (m.state==='preServe' || m.state==='serveWait' ||
+      (m.state==='toss' && h?.opt==='SV'));
+    const waiting=m.state==='preServe' || m.state==='serveWait';
+    const finish=m.state==='point';
+    // Hold through hit stop and the bounce. The spectators' insert and
+    // next celebration can play without a second dash to the far baseline.
+    const hold=finish || (!active && !first && m.freeze>0 && m.attackInfo && !h);
+    const scale=s.reduced ? .22 : 1;
+    const mark=this.mark;
+    const x=clamp(mark?.x ?? ball.x,-4.7,4.7);
+    const followX=Math.sign(x)*Math.max(0,Math.abs(x)-1.25);
+    const home=h?.p?.team===0 && h.opt!=='SV' && h.opt!=='D';
+    const attack=home && (name==='hitter' || name==='soul' || this.rise);
+    const key=attack && (name==='soul' || h.zero || h.charge>=.85 || m.beat?.load>=.85 || m.matchPoint()===0);
+    const incoming=this.duel && h===this.duel.hit;
+    const edge=attack ? (key ? .83 : .53) : incoming ? .24 : 0;
+    const push=edge*scale;
+    // Aim at the lane, not the ball's parabola. Give the foreground
+    // receiver enough headroom without tilting up and down on every pass.
+    const target=v2.set(.64*(1-tall)+followX*(.21+.32*tall),3.53+.44*tall,12.8+1.65*tall);
+    const at=v3_.set(followX*(.30+.37*tall),1.62,1.65);
+    let fov=lerp(43,79,tall);
+    if(ownServe){
+      const server=this.o.p || h?.p;
+      const hand=server?.d?.lefty ? 1 : -1;
+      const sx=server?.x ?? ball.x;
+      target.set(sx*.68+hand*(1.14-.25*tall),waiting ? 2.03 : 2.46,15.8+.45*tall);
+      // Frame the ball over the inside shoulder, clear of the hit buttons.
+      at.set(sx-hand*(waiting ? 1.58 : .80),waiting ? 1.47 : 2.62,6.8);
+      fov+=waiting ? 6 : 9;
+    }else if(push){
+      target.lerp(cam.position,push);
+      target.z=Math.max(target.z,attack ? h.pc.z+3.4+tall : 10.1+tall);
+      at.lerp(h.pc,push);
+      at.y-=.36*push;
+      fov+=push*6;
+    }
+    // No hidden targets: only the public ring can lead this adjustment.
+    // Keep a little extra room for a deep reception on a narrow phone.
+    if(!ownServe && active && m.beat.kind==='recv' && mark){
+      const deep=ss(4,8,mark.z);
+      target.z+=deep*(.6+1.1*tall);
+      at.y-=.80*deep;
+      at.x=lerp(at.x,mark.x,.25+.24*tall);
+      fov+=deep*5;
+    }
+    const step=clamp(dt,0,.07);
+    if(first){
+      s.eye.copy(target);
+      s.aim.copy(at);
+      s.f=fov;
+      if(this.old.ok)this.fade=true;
+    }
+    if(!hold && step>0){
+      const speed=attack ? 6.2 : ownServe ? 4.8 : 3.65;
+      s.previous.copy(s.eye);
+      follow(s.eye,s.vel,target,speed,step);
+      const travel=(key ? 6.8 : attack ? 5.2 : 3.65)*step;
+      if(s.eye.distanceToSquared(s.previous)>travel*travel){
+        s.eye.sub(s.previous).setLength(travel).add(s.previous);
+        s.vel.clampLength(0,travel/step);
+      }
+      follow(s.aim,s.pan,at,attack ? 6.8 : 4.5,step);
+      m4.lookAt(s.eye,s.aim,UP);
+      qA.setFromRotationMatrix(m4);
+      if(first)s.q.copy(qA);
+      else {
+        // During a cross-court handoff the narrow lens needs room for
+        // the entire timing ring. Ease the return to centre more slowly
+        // than the edge correction so the two never cancel each other.
+        const narrow=mark && cam.aspect<1;
+        const rate=narrow ? Math.min(.32,s.q.angleTo(qA)*3.5) : key ? .72 : .48;
+        s.q.rotateTowards(qA,step*rate);
+      }
+      s.f+=clamp((fov-s.f)*(1-Math.exp(-step*4)),-12*step,14*step);
+      const wide=(cam.userData.bend||0)*scale*(key ? .56 : .24);
+      s.bend+=(wide-s.bend)*(1-Math.exp(-step*8));
+    }
+    cam.position.copy(s.eye);
+    cam.quaternion.copy(s.q);
+    cam.fov=s.f;
+    cam.userData.bend=s.bend;
+    if(!hold && ball.z<cam.position.z-.15){
+      this.fitRally(ball,mark,step,true);
+      s.q.copy(cam.quaternion);
+      s.f=cam.fov;
+    }
+    this.netClose*=push;
+    this.track=null;
+    return true;
   }
   // The dolly has its own momentum. Keep it going across a change of
   // possession, but don't orbit an idle player or anticipate a hidden aim.
@@ -555,7 +664,7 @@ export class Director {
   // In a portrait frame a cross-court set can leave one edge while the
   // timing ring enters at the other. Pan by the smallest necessary angle,
   // widening only if the ball and marker cannot fit at once.
-  fitRally(ball,mark,guardDt=0) {
+  fitRally(ball,mark,guardDt=0,court=false) {
     const cam=this.cam;
     for (let axis=0;axis<2;axis++) {
       const inv=qB.copy(cam.quaternion).invert();
@@ -569,7 +678,9 @@ export class Director {
       const y=dual ? Math.atan2(axis?r.y:r.x,-r.z) : a;
       const safe=guardDt ? 1-(cam.userData.bend||0) : 1;
       const ma=guardDt ? (axis ? .76 : .86)*safe : axis ? (a>0?.54:.62) : .79;
-      const mr=!dual ? ma : guardDt ? (axis ? .72 : .81)*safe : (axis ? (y>0?.39:.43) : .55);
+      const edgeY=court ? (y<0 ? .49 : .55) : .72;
+      const edgeX=court ? lerp(.47,.81,ss(.55,1,cam.aspect)) : .81;
+      const mr=!dual ? ma : guardDt ? (axis ? edgeY : edgeX)*safe : (axis ? (y>0?.39:.43) : .55);
       const l=Math.atan(ma*t), k=Math.atan(mr*t);
       const lo=Math.max(a-l,y-k), hi=Math.min(a+l,y+k);
       let delta=clamp(0,lo,hi);
@@ -585,7 +696,8 @@ export class Director {
       }
       if (guardDt && dual) {
         const edge=clamp(0,a-l,a+l);
-        delta=edge+clamp(delta-edge,-.84*guardDt,.84*guardDt);
+        const limit=(court ? (cam.aspect<1 ? .61 : .48) : .84)*guardDt;
+        delta=edge+clamp(delta-edge,-limit,limit);
       }
       if (axis) cam.rotateX(delta);
       else cam.rotateY(-delta);
