@@ -11,6 +11,7 @@ THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
 import { BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
+import { Charge } from '../js/charge.js';
 import { Match } from '../js/sim.js';
 import { touchBall } from '../js/ink7.js';
 
@@ -18,8 +19,11 @@ import { touchBall } from '../js/ink7.js';
 // independently of the browser's camera, slow motion and ball squash.
 const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
 const dt = 1 / Number(process.env.FPS || 60);
+// CHARGE=1 drives the held controls through the same contact checks.
+const holds=process.env.CHARGE==='1';
 const stats = { recv: [], set: [], attack: [] };
 const simulation = { recv: [], set: [], attack: [] };
+if (holds) { stats.serve=[]; simulation.serve=[]; }
 const p = new THREE.Vector3(), u = p.clone(), v = p.clone();
 function gap(a, b, r) {
   u.subVectors(b, a);
@@ -108,11 +112,22 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
   const away = ['iron', 'bolt', 'crown'][(seed - 1) % 3];
   const m = new Match({ human: 0, seed, level: 'normal', away, target: 3 });
   m.pauseLen = .1;
+  const controller=new Charge((...args)=>m.press(...args),()=>{});
   const rig = new Map(), active = new Map();
   for (let n = 0; !m.over && n * dt < 500; n++) {
     const b = m.beat, t = m.t;
     if (m.state === 'serveWait' && m.serving === 0) m.press('hit');
-    if (b && !b.done && m.realLeft(b) <= 0) m.press(m.colour(b) === 'b' ? 'tip' : 'hit');
+    if (b && !b.done) {
+      const key=m.colour(b)==='b'?'tip':'hit', left=m.realLeft(b);
+      if(holds && !controller.check(m) && left>.23 &&
+        (b.kind==='hit' && key==='hit' || b.kind==='recv' && !b.out && !b.cover && m.dig?.spd>=16))
+        controller.down(m,1,key,0,m.stick);
+      if(left<=0) {
+        if(controller.hold) controller.up(m,1,0);
+        else m.press(key);
+      }
+    }
+    if(holds) controller.tick(m,dt);
     m.update(dt);
     const events = m.ev.filter(e => Object.hasOwn(stats, e.type));
     for (const e of events) active.set(e.p, m.t + .25);
@@ -129,6 +144,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
         rig.set(q, a);
       }
       const a = rig.get(q);
+      if (holds) for(const e of m.ev) if(e.p===q && (e.type==='recv'||e.type==='shank')) a.absorb(e,m.t);
       a.update(m.t, m.t - t, dt, m, m.ball);
       checkHands(a, m.t);
       checkChest(a.c);

@@ -153,7 +153,20 @@ export class Smash {
     this.touch=p;
     if (!p || busy || m.human!==0 || this.g.dr || this.lastCut!=null && m.rt-this.lastCut<1.6) return;
     const cue=SIGNATURE[p.key], e=this.g.inkMeet;
-    if (!cue || cue.play==='hit' || fx.panels.some(x=>x?.l>0)) return;
+    if (!cue || fx.panels.some(x=>x?.l>0)) return;
+    const impact=this.g.an?.get(p)?.impact;
+    if (impact?.strength>.60 && Math.abs(m.t-impact.t)<.08 && ch.get(p)?.court) {
+      const side=cue.rake>0 ? 1 : -1;
+      const eyes=this.glance=PANEL.flinch(ch.get(p),LOOK[p.key]?.c || '#183a74',cue.rake);
+      eyes.strike=eyes.glance=true;
+      const x=.5+.288*side, w=fx.W>fx.H?.105:.171;
+      const point=(a,b)=>[x+a*w,.728+.018*a*side+.068*b];
+      const shape=[point(-1,1),point(1,1),point(.90,-1),point(-.88,-1)];
+      this.lastCut=m.rt;
+      fx.panel(1,shape,.33,eyes,{from:side>0?'right':'left',quick:.041});
+      return;
+    }
+    if (cue.play==='hit') return;
     const live=e?.p===p && Math.abs(m.t-e.time)<.08;
     const key=cue.play==='recv' ? live && e.type==='recv' && (e.dive || e.speed>=19) :
       cue.play==='set' ? live && e.type==='set' && (e.zero || e.mix || e.grade==='p' && e.T>.65) :

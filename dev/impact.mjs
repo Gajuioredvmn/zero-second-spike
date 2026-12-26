@@ -6,7 +6,7 @@ import { BallView } from '../js/arena.js';
 import { Focus } from '../js/focus.js';
 import { Smash } from '../js/smash.js';
 import { Director } from '../js/camera.js';
-import { Ghosts } from '../js/drama.js';
+import { Ghosts, Streaks } from '../js/drama.js';
 import { SIGNATURE } from '../js/arts.js';
 import { FORM } from '../js/ink7.js';
 import { MOODS } from '../js/mimic.js';
@@ -265,3 +265,37 @@ for (const aspect of [.5,1.9]) {
   smash.end();
 }
 console.log('Paired insert clears the contact and stays fixed');
+
+// A charged swing uses short strokes only, even on the non-dominant side.
+for (const sd of [-1,1]) {
+  const cam=new THREE.PerspectiveCamera();
+  cam.position.z=4;
+  const scene=new THREE.Scene(), lines=new Streaks(scene), ghosts=new Ghosts(scene);
+  const c={wp:Array.from({length:27},()=>V()),B:new Float32Array(24)};
+  for(const d of [-.12,-.08]) {
+    const sw={sd,d,charge:1};
+    for(const p of c.wp) p.y+=.07;
+    ghosts.swing(c,sw,1/60);
+    lines.swing(c,sw,1/60,cam);
+    lines.update(1/60);
+  }
+  assert(!ghosts.L.some(q=>q.m.visible));
+  assert(lines.m.visible && lines.L.some(s=>s.l>0 && s.dy>.9 && s.w<0));
+  assert(lines.A.every(Number.isFinite));
+  for(let i=0;i<10;i++) lines.update(0,1/60);
+  assert(!lines.m.visible);
+}
+{
+  const p={key:'ace'};
+  g.m={human:0,t:1,rt:1e6,lastTouch:p};
+  g.ch.set(p,{court:true});
+  g.an=new Map([[p,{impact:{t:1,strength:.92}}]]);
+  fx.panels=[];
+  g.ring.visible=false;
+  smash.reply();
+  assert(fx.panels[1]?.camFn.glance && area(fx.panels[1].shape)<.055);
+  g.m.beat={kind:'set',done:false};
+  smash.reply();
+  assert(!fx.panels[1]);
+}
+console.log('Charged ink, hit-stop fade and heavy receive panel priority OK');

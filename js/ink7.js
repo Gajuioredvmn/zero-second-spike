@@ -499,5 +499,5 @@ export function touchBall(ball, c, e, radius) {
     center.copy(chosen);
   }
   sample(k);
-  return { ...ball, ...center, contact: true, normal: normals[k], impact:e.type };
+  return { ...ball, ...center, contact: true, normal: normals[k], impact:e.type, charge:e.charge || 0 };
 }

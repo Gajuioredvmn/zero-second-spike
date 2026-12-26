@@ -125,11 +125,11 @@ export class BallView {
       if(b.y<=BALL_R+.0001 && b.vy>0 && !b.held) this.compress({x:0,y:1,z:0},Math.min(.66,b.vy*.072),true);
     } else if(!this.pressHandled){
       let load=b.impact==='set' ? .09 : .22;
-      if(b.impact==='attack'){
+      if(b.impact==='attack' || b.charge){
         // During hit-stop the simulation clock stands still. Release the
         // ordinary spike on display time. Comic inserts take over below.
         const age=this.pressAge || 0;
-        load=.80*(1-THREE.MathUtils.smoothstep(age,.026,.151));
+        load=(.80+.20*(b.charge||0))*(1-THREE.MathUtils.smoothstep(age,.026,.151));
         this.pressAge=age+frameDt;
         this.sq=this.sqv=0;
       }

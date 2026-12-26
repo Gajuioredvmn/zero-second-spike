@@ -481,7 +481,11 @@ export class Director {
         if (following) at.lerp(ball,.83*chase);
         const sweep=ss(-.235,-.02,m.t-hit.th);
         const az=lerp(shot.angle*(.44+.56*lift),shot.angle*.34+.115*C.x,sweep)*(1-.46*chase);
-        const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc;
+        // Lean into the loaded swing on the existing rail. Keep the
+        // hand and ball inside the same framing constraints as a tap.
+        const load=h===hit ? m.beat?.load || hit.charge || 0 : hit.charge || 0;
+        shot.draw=lerp(shot.draw||0,load,1-Math.exp(-dt*12));
+        const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc-.43*shot.draw*lift*(1-chase);
         const eye=v2.set(p.x+Math.sin(az)*radius,
           1.37+p.y*.32+.47*snap-6*tempo,p.z+Math.cos(az)*radius);
         // On a first-tempo quick the setter still owns the base camera
@@ -645,6 +649,17 @@ const aim = (c, cam, k = .16, hd = 1) => { F3.set(0, 0, 1).applyQuaternion(c.wq[
 const hold = (cam, c) => { if (!c.signs) return; cam.updateMatrixWorld(); const tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect; let need = 1; for (const b of [10, 17]) { v3.copy(c.wp[b]).applyMatrix4(cam.matrixWorldInverse); const z = -v3.z; if (z < .3 || v3.y / z < -tv * .90) continue; need = Math.max(need, (Math.abs(v3.x) + .075) / z / th, (v3.y + .10) / z / tv); } need = Math.min(need, 1.34); cam.hk = cam.hk === undefined ? need : cam.hk + (need - cam.hk) * (need > cam.hk ? .11 : .03); if (cam.hk > 1.002) { const a = Math.atan(tv * cam.hk); cam.fov = a * 114.592; cam.rotateX(a - Math.atan(tv)); } };
 const only = (c, col, mode, fn, look) => { fn.only = c; fn.col = col; fn.mode = mode; fn.look = look; return fn; };
 export const PANEL = {
+  // A diving receiver may already face the floor. Keep the panel level
+  // with her eyes, leaving room for the jaw and both brow lines.
+  flinch: (c,col,rake) => only(c,col,0,cam=>{
+    const q=c.wq[5], up=V(0,1,0).applyQuaternion(q), side=V(1,0,0).applyQuaternion(q);
+    const eye=((c.m.h.eye?.[1]??1.56)-c.bind[5].y)*c.scale*c.headFit;
+    const at=c.wp[5].clone().addScaledVector(up,eye-.024);
+    cam.position.set(0,0,.84).applyQuaternion(q).add(at).addScaledVector(side,.18*rake);
+    cam.up.copy(up).addScaledVector(side,.055*rake);
+    cam.lookAt(at);
+    cam.fov=clamp(14.6*c.headFit,12,18);
+  }),
   eyes: (c, col, rake=.68) => only(c, col, 0, (cam) => { const h = c.wp[5], q = c.wq[5], f = V(0, 0, 1).applyQuaternion(q), s = V(1, 0, 0).applyQuaternion(q), e = c.m.h.eye || [.04, 1.56, .1], y = (e[1] - c.bind[5].y) * c.scale * c.headFit, u = V(0, 1, 0).applyQuaternion(q); const o = h.clone().addScaledVector(u, y - .004); cam.position.copy(o).addScaledVector(f, .80).addScaledVector(s, .105*rake).addScaledVector(u, -.035); cam.up.copy(u).addScaledVector(s,.075*rake); cam.lookAt(o); cam.fov = clamp(2 * Math.atan(.108 * c.headFit / Math.max(.6, cam.aspect) / .72) * 57.3, 6, 24); }),
   // head and shoulders, turned toward the middle of the screen (sd -1: she looks right, 1: left). The lens looks for
   // the angle nearest to the wanted one from which no arm hides the face.
