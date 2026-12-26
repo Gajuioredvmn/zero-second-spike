@@ -320,7 +320,7 @@ class Game {
   // who stands within arm's reach of whom
   beside() { const L = this.m.players; for (const p of L) { const c = this.ch.get(p); (c.near = c.near || []).length = 0; } for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const p = L[i], q = L[j]; if (Math.abs(p.x - q.x) > 1.3 || Math.abs(p.z - q.z) > 1.3) continue; const a = this.ch.get(p), b = this.ch.get(q); a.near.push(b); b.near.push(a); } }
   seeAll() { cam.updateMatrixWorld(); PM_.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); FR_.setFromProjectionMatrix(PM_); const k = 1.75 / (2 * Math.tan(cam.fov * .008727)) * H * renderer.getPixelRatio(); for (const c of this.all_ || (this.all_ = [...this.ch.values(), this.ref.c])) { SP_.center.copy(c.wp[1]); SP_.radius = 1.35; c.view(k / Math.max(.4, cam.position.distanceTo(c.wp[3])), FR_.intersectsSphere(SP_)); } if (this.dr) for (const p of this.m.teams[1].all) if (p.x > 50) this.ch.get(p).group.visible = false; }
-  proj(x, y, z) { const v = V(x, y, z).project(cam); return [v.x * .5 + .5, v.y * .5 + .5, v.z]; }
+  proj(x, y, z) { const v = this.fx.project(V(x, y, z).project(cam),cam); return [v.x * .5 + .5, v.y * .5 + .5, v.z]; }
   hud(dt) {
     if (this.tutT > 0) this.tutT -= dt; // right after an explanation the button itself shows the ring too
     const m = this.m, bt = m.beat, R = this.ring, us = bt && !bt.done && this.smash.mode !== 'hold', col = us ? m.colour(bt) : ''; this.beatUI(); $('beats').classList.toggle('off', m.state === 'point'); $('beats').style.visibility=this.smash.on?'hidden':'';
