@@ -1,6 +1,7 @@
 // What a face does. An expression is a set of facial shapes (a pair means [her right, her left]); every shape moves on its own small spring,
 // lids blink, eyes dart and follow things, the mouth speaks along with the voice.
 import { PT } from './face.js';
+import { PLAYERS } from './config.js';
 
 // fx: blush, gloom, tears, sweat   ep: size of the iris, pupil, glints, sparkle   gz: where the eyes go by themselves [x, y] in -1..1
 export const MOODS = {
@@ -11,7 +12,7 @@ export const MOODS = {
   grin: { MTH_E: .95, MTH_Fun: .55, MTH_Wide: .45, EYE_Joy: .22, BRW_Joy: .5, CHEEK: .9, ep: [1, 1, 1, .2] },
   open: { MTH_Joy: .72, JAW: .35, EYE_Joy: .14, BRW_Joy: .7, CHEEK: .8, ep: [1.03, 1, 1.05, .5] },
   laugh: { MTH_Joy: 1.05, JAW: .75, EYE_Joy: 1, BRW_Joy: .9, BRW_Up: .4, CHEEK: 1, fx: [.45] },
-  haha: { MTH_Joy: 1, MTH_Wide: .4, JAW: .9, EYE_Extra: 1, X_EyeExtra_On: 1, BRW_Up: .5, CHEEK: 1, fx: [.55] },
+  haha: { MTH_Joy: 1, MTH_Wide: .4, JAW: .75, EYE_Joy: [.68,.81], BRW_Joy: .65, BRW_Up: .35, CHEEK: 1, fx: [.55] },
   cheer: { MTH_A: .55, MTH_Joy: .75, JAW: 1.15, EYE_Joy: .06, EYE_Surprised: .25, BRW_Surprised: .7, BRW_Up: .4, CHEEK: .6, ep: [1.05, 1, 1.1, .8], fx: [.25] },
   star: { MTH_Joy: .85, JAW: .6, EYE_Surprised: .45, BRW_Up: .8, BRW_Joy: .5, CHEEK: .6, ep: [1.12, 1.1, 1.2, 1.15], fx: [.35] },
   wink: { EYE_Joy: [0, 1.05], MTH_E: .5, MTH_Fun: [.6, 1.1], BRW_Up: [.7, 0], BRW_Down: [0, .3], CHEEK: [.4, 1.1], ep: [1, 1, 1.05, .4], fx: [.2] },
@@ -29,7 +30,7 @@ export const MOODS = {
   roar: { BRW_Angry: 1.05, BRW_Close: .6, EYE_Angry: .30, MTH_A: 1.05, MTH_Joy: .35, MTH_Wide: .55, JAW: 1.35, CHEEK: .5, ep: [.88, .85, 1.1, .2], fx: [.25] },
   kiai: { BRW_Angry: 1, BRW_Close: .8, EYE_Close: 1, MTH_A: .8, MTH_Joy: .5, MTH_Wide: .5, JAW: 1.25, CHEEK: .8, fx: [.35] },
   yah: { BRW_Angry: .85, BRW_Close: .3, EYE_Angry: .16, EYE_Surprised: .12, MTH_A: .75, MTH_Joy: .60, MTH_Wide: .25, JAW: 1.15, CHEEK: .55, ep: [1, .95, 1.1, .6], fx: [.28] },
-  ow: { EYE_Extra: 1, X_EyeExtra_On: 1, BRW_InUp: .8, MTH_I: .8, MTH_Wide: .5, JAW: .2, fx: [.4, 0, .2, .6] },
+  ow: { EYE_Close: [.90,.57], EYE_Sorrow: .44, BRW_Close: .66, BRW_InUp: .8, MTH_I: .8, MTH_Wide: .5, JAW: .2, fx: [.4, 0, .2, .6] },
   oh: { BRW_Surprised: 1, BRW_Up: .5, EYE_Surprised: .75, MTH_O: .75, JAW: .25, ep: [.92, .95, 1, 0] },
   shock: { BRW_Up: 1.25, BRW_InUp: .4, EYE_Surprised: 1.2, MTH_Surprised: 1, JAW: 1.1, ep: [.62, .8, .8, 0], fx: [0, .42, 0, 1] },
   blank: { BRW_Up: .9, EYE_Surprised: 1.1, MTH_O: .3, MTH_Small: .5, ep: [.28, 1, 0, 0], fx: [0, .75, 0, 1] },
@@ -54,6 +55,43 @@ export const MOODS = {
 const VIS = { a: { MTH_A: .95, JAW: .7 }, i: { MTH_I: .9, MTH_Wide: .15 }, u: { MTH_U: 1 }, e: { MTH_E: .7, JAW: .25 }, o: { MTH_O: .9, JAW: .35 }, n: { MTH_I: .25 }, _: {} };
 const MOUTH = k => k[0] === 'M' || k === 'JAW' || k === 'PUFF', SPEED = k => k.startsWith('EYE') || k[0] === 'X' ? [34, .95] : k.startsWith('BRW') ? [21, .62] : [25, .66];
 
+// Independently articulated eyes and smiles. Ten eye shapes and ten
+// mouth shapes make one cycle. Only build the current expression.
+const eyes=[
+  {EYE_Surprised:.40,BRW_Up:.68,ep:[1.09,1.04,1.17,.95]},
+  {EYE_Joy:.39,BRW_Fun:.66,BRW_Up:[.32,0]},
+  {EYE_Joy:[.10,1],BRW_Up:[.68,0],BRW_Down:[0,.26]},
+  {EYE_Angry:.26,BRW_Angry:[.58,.12],BRW_Up:[0,.48]},
+  {EYE_Joy:.91,BRW_Joy:.75,BRW_Up:.46},
+  {EYE_Close:.18,BRW_InUp:.73,EYE_Sorrow:.12,ep:[1.07,1.03,1.13,.26]},
+  {BRW_Surprised:.44,BRW_Up:[.05,.66],EYE_Joy:[.23,.04]},
+  {EYE_Joy:[1,.05],BRW_Down:[.45,0],BRW_Up:[0,.64]},
+  {EYE_Joy:.13,BRW_Joy:.34,ep:[1.06,1,1.15,.58]},
+  {EYE_Surprised:.21,BRW_Fun:.4,BRW_InUp:.22,BRW_Up:.22}
+];
+const smiles=[
+  {MTH_Fun:1.1},
+  {MTH_E:.89,MTH_Fun:.64,MTH_Wide:.52},
+  {MTH_Joy:.82,JAW:.40},
+  {MTH_Fun:[.38,1.14],MTH_Side:.45},
+  {MTH_A:.46,MTH_Joy:.84,JAW:.96},
+  {MTH_Fun:.84,MTH_O:.33,JAW:.12},
+  {MTH_E:[.76,.13],MTH_Fun:[1,.48],MTH_Side:-.26},
+  {MTH_Joy:.57,MTH_Fun:.44,MTH_Wide:.30,JAW:.18},
+  {MTH_Fun:.68, MTH_I:.39,MTH_Wide:.22},
+  {MTH_Joy:1,MTH_Wide:.46,JAW:.72}
+];
+const roster=Object.keys(PLAYERS);
+export function pointSmile(key,n) {
+  const id=roster.indexOf(key)+1, start=(id*37)%100;
+  const i=n%10, j=Math.floor(n/10)%10;
+  const brow=(start%10+3*i+j)%10, lip=(Math.floor(start/10)+7*i+2*j)%10;
+  // det = -1, so both components can change on consecutive points
+  // without duplicating a pairing before the hundredth celebration.
+  const blush=.08+.28*((id*13)%31)/30;
+  return {...eyes[brow],...smiles[lip],CHEEK:.45+blush,fx:[blush]};
+}
+
 export class Mimic {
   constructor(c, d = {}) {
     this.c = c; this.F = c.face; this.S = {}; this.name = 'calm'; this.goal = MOODS.calm; this.base = d.base || 'calm'; this.until = 0; this.prio = 0; this.t = Math.random() * 9; this.next = .6 + Math.random() * 3; this.bl = -1; this.dbl = false; this.gx = this.gy = 0; this.jx = this.jy = this.jt = 0; this.look = null; this.fx = [0, 0, 0, 0]; this.ep = [1, 1, 1, 0]; this.talkQ = null; this.k = d.k || 1; this.rate = 1; this.acc = 0; this.str = 1; this.sleepy = d.lid || 0;
@@ -67,7 +105,7 @@ export class Mimic {
   update(dt, near = 1, expression, effort, wince = 0) {
     this.t += dt; this.until -= dt; if (this.until <= 0 && this.name !== this.base) { this.prio = 0; this.name = this.base; this.goal = MOODS[this.base] || MOODS.calm; this.str = 1; }
     this.acc += dt; if (near < 1 && this.acc < (near < .4 ? .10 : .05)) return; dt = Math.min(this.acc, .1); this.acc = 0; // far away faces need not move sixty times a second
-    const G = MOODS[expression] || this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
+    const G = (typeof expression==='object' && expression) || MOODS[expression] || this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
     // blinking
     if (this.bl >= 0) { this.bl += dt; if (this.bl > .19) { this.bl = -1; if (this.dbl) { this.dbl = false; this.next = .05; } } } else if ((this.next -= dt) < 0) { this.bl = 0; this.dbl = Math.random() < .16; this.next = 1.3 + Math.random() * 3.6; } const b = this.bl < 0 ? 0 : this.bl < .055 ? this.bl / .055 : this.bl < .095 ? 1 : Math.max(0, 1 - (this.bl - .095) / .095);
     for (const n in G) if (n !== 'fx' && n !== 'ep' && n !== 'gz') { let v = G[n]; if (talk && MOUTH(n)) v = Array.isArray(v) ? [v[0] * .35, v[1] * .35] : v * .35; w[n] = v; }

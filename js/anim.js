@@ -3,7 +3,7 @@ import {drawPose,driveSwing,finishFlight,instep} from './ink7.js'
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
 import { SIGNATURE } from './arts.js';
-import { Mimic } from './mimic.js';
+import { Mimic, pointSmile } from './mimic.js';
 import { HANDS, CLASP, rollFist } from './signs.js';
 import { TH } from './hand.js';
 import { SIGN, WAITING, HABIT } from './own.js';
@@ -2056,6 +2056,27 @@ export class Animator {
         effort={load,strike,release,weight,side:cue.rake,voice:cue.release};
         if (cue.play===a.k && d<.175) expression=d < -beat ? cue.ready : cue.release;
         mi.bl=-1; mi.next=Math.max(mi.next,.18);
+      }
+    }
+    // The team reacts after the whistle. Keep the authored first beat,
+    // teammate interactions and vocal effort, then give each face a finish.
+    const m=this.m,p=this.p;
+    if(!this.force && !effort && m?.state==='point' && p.team===m.lastWin &&
+        (p.act.k==='joy' || p.act.k==='five')) {
+      // The whistle is the one stable origin across a delayed portrait,
+      // a high five and the return to the team. Never restart on a new clip.
+      const since=t-m.stT, lag=.029*(p.d.no%7)+.11*this.seed;
+      const paired=this.card?.J?.paired && t>=this.card.t0 && t<this.card.t0+this.card.T;
+      if(since>.63+lag && !paired && !this.wince && !(p.fell && t<p.down+.9)) {
+        const beat=since<1.60+lag?0:since<2.83+lag?1:2;
+        if(this.smileAt!==m.stT || this.smileBeat!==beat){
+          const book=this.smileBook ??= {}, n=book[p.key] ?? 0;
+          this.smileAt=m.stT;
+          this.smileBeat=beat;
+          this.smile=pointSmile(p.key,n);
+          book[p.key]=(n+1)%100;
+        }
+        expression=this.smile;
       }
     }
     if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince);

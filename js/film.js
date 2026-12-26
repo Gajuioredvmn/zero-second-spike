@@ -254,8 +254,22 @@ export class Film {
   }
   // a team-mate in the background: half of one of her gestures and half of another, never the same two again in this match
   half(p) { const D = this.mates[p.key] = this.mates[p.key] || new Deck(PAIRS[p.key]), cut = q => q.split(':')[1].split('~'), c = D.draw(q => { const n = cut(q).filter(k => D.last?.includes(k)).length; return n ? n > 1 ? .002 : .04 : 1; }); D.last = [...cut(c), ...(D.last || [])].slice(0, 6); return c; }
-  // the team that lost the point: everybody takes it in her own way, and never twice the same in a match
-  mourn(team) { const now = []; for (const q of this.g.m.players) if (q.on && q.team === team) { const D = this.sads[q.key] = this.sads[q.key] || new Deck(Object.keys(LOSS)), c = D.draw(k => now.includes(k) ? 0 : q.err_ ? FAULT.has(k) ? 6 : .3 : 1); now.push(c); this.play(q, 'sad' + c, LOSS[c], .10 + Math.random() * .35, { T: 99, at: null }); } }
+  // Bind each winner to her own saved sequence. Only a visible beat
+  // advances it, so skipped celebrations do not spend a whole set of smiles.
+  mourn(team) {
+    const now=[], book=this.memo.smiles ??= {};
+    for (const q of this.g.m.players) {
+      if (!q.on) continue;
+      if (q.team!==team) {
+        this.g.an.get(q).smileBook=book;
+        continue;
+      }
+      const D = this.sads[q.key] = this.sads[q.key] || new Deck(Object.keys(LOSS));
+      const c = D.draw(k => now.includes(k) ? 0 : q.err_ ? FAULT.has(k) ? 6 : .3 : 1);
+      now.push(c);
+      this.play(q, 'sad' + c, LOSS[c], .10 + Math.random() * .35, { T: 99, at: null });
+    }
+  }
   play(p, nm, J, delay, o = {}) { const g = this.g, an = g.an.get(p); an.card = { nm, J, t0: g.m.t + delay, T: o.T || J.T, at: o.at === undefined ? 'cam' : o.at, x: o.x }; }
   // everybody forgets what she was doing: the next rally begins
   clear() { this.run = null; for (const a of this.g.an.values()) { a.card = null; a.c.signs = false; } }
