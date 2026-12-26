@@ -59,6 +59,36 @@ for(const mode of ['cancel','pause','match','newBeat','timeout','duplicate']){
   assert.equal(log.length,mode==='duplicate'?1:0);
   assert(!c.hold);
 }
+// Holding the same finger can bridge jump → hit, but a tap, a
+// cancelled pointer or a change to a blue tip never spends the hit.
+for (const how of ['tap','cancel','tip','timeout','hold','release']) {
+  const {m,c,log,cues}=setup('jump',.03);
+  m.beat.fn=()=>{ m.setBeat('hit',m.server,m.t+.65,.65,()=>{}).T1=.65; };
+  c.show(m);
+  assert.deepEqual(cues.at(-1),['hit','launch',0]);
+  assert(c.down(m,1,'hit',0,m.stick));
+  assert(c.hold.link);
+  assert.deepEqual(cues.at(-1),['hit','power',0,true]);
+  const bt=m.beat;
+  if(how==='tap') c.up(m,1,.08);
+  m.rt=.53;
+  c.tick(m,.01);
+  if(how==='tip') bt.col='b';
+  if(how==='timeout') m.beat=null;
+  c.show(m);
+  assert.equal(log.length,1);
+  if(how==='hold') {
+    assert.equal(bt.load,1);
+    assert(!bt.done);
+    c.cancel();
+  }
+  m.rt=.65;
+  c.up(m,1,0,how==='cancel');
+  assert.equal(log.length,how==='release'?2:1);
+  assert(!c.hold && !('load' in bt));
+  if(how==='release') assert.equal(m.hit.charge,1);
+  else assert(!bt.done);
+}
 for(const fps of [20,30,60,120]){
   const {m,c,log}=setup('recv');
   const cal=m.cal;
@@ -122,7 +152,7 @@ for(const opt of ['SV','L']){
   c.tick(m,.01);
   m.rt=.52;
   c.show(m);
-  assert.deepEqual(cues.at(-1),['hit','power',1]);
+  assert.deepEqual(cues.at(-1),['hit','power',1,true]);
   const point=m.preview();
   assert(point.x<0);
   Object.assign(m.stick,{x:1,y:-1});
@@ -179,22 +209,29 @@ assert.equal(receive(-1,1).chance,0);
 
 // Compare like-for-like contact times with the real toss, jump, set,
 // blockers, aim and grading. No position or score overrides.
-function trial(kind,hold) {
-  const {m,c}=game(), dt=1/60;
+function trial(kind,hold,quick=false) {
+  const {m,c}=game(), dt=1/60, linked=hold==='linked';
   m.serving=kind==='attack'?1:0;
   m.placeForServe(true);
   for(let i=0;i<6000&&!m.over;i++){
-    if(m.state==='serveWait'&&!m.serving) m.press(kind==='float'?'tip':'hit');
+    if(m.state==='serveWait'&&!m.serving) {
+      if(linked && kind==='float') assert(c.down(m,1,'tip',0,m.stick));
+      else m.press(kind==='float'?'tip':'hit');
+    }
     const bt=m.beat;
     if(bt&&!bt.done){
       const left=m.realLeft(bt), code=m.colour(bt)==='b'?'tip':'hit';
+      if(bt.kind==='set' && !quick) m.stick.x=-.7; // High outside set with a manual takeoff.
       if(bt.kind==='hit'){
         // Try changing course on every frame after the lock.
         m.stick.x=c.hold?.locked ? .55 : -.55;
         m.stick.y=.05;
       }
-      if(c.hold && left<=dt) c.up(m,1,0);
-      else if(!c.hold && hold && bt.kind==='hit' && (code==='hit'||m.hit.float) && left>.25) c.down(m,1,code,0,m.stick);
+      if(linked && bt.kind==='jump' && left<=dt) {
+        assert(c.down(m,1,code,0,m.stick));
+        assert(c.hold.link);
+      } else if(c.hold && left<=dt) c.up(m,1,0);
+      else if(!c.hold && hold===true && bt.kind==='hit' && (code==='hit'||m.hit.float) && left>.25) c.down(m,1,code,0,m.stick);
       else if(!c.hold && left<=dt) m.press(code);
     }
     c.tick(m,dt);
@@ -205,9 +242,11 @@ function trial(kind,hold) {
   }
   assert.fail('no '+kind);
 }
-for(const k of ['serve','float','attack']){
-  const a=trial(k,false),b=trial(k,true);
-  console.log(k,a.speed,b.speed);
+// Quick sets can skip the jump prompt. Hold the hit directly in that case.
+for(const [k,quick] of [['serve'],['float'],['attack'],['attack',true]]){
+  const a=trial(k,false,quick),b=trial(k,true,quick);
+  if(!quick) assert.deepEqual(trial(k,'linked'),b);
+  console.log(quick?'quick':k,a.speed,b.speed);
   assert.equal(a.player,b.player);
   assert.equal(a.grade,b.grade);
   assert.equal(a.t,b.t);

@@ -1,6 +1,7 @@
-// One physical input owns one beat. The game clock includes hit-stop but
-// never advances in the pause menu. Only the final swing can be charged.
+// Down can launch a jump. Only a deliberate hold followed by a release
+// can hit on the next beat. Never carry across players or other actions.
 const threshold = .12;
+const duration = lead => Math.min(.52, Math.max(.26, lead - .12));
 function mode(m, b, sub = 0) {
   const bt = m?.beat;
   if (!bt || bt.done || m.over) return;
@@ -13,13 +14,17 @@ function mode(m, b, sub = 0) {
 export class Charge {
   constructor(press, paint) { this.press = press; this.paint = paint; }
   cancel() {
-    if (this.hold) delete this.hold.bt.load;
+    if (this.hold) {
+      delete this.hold.bt.load;
+      delete this.hold.bt.bracing;
+    }
     this.hold = null;
     this.paint(null);
   }
   check(m) {
     const h = this.hold;
-    if (h && (m !== h.m || m.beat !== h.bt || h.bt.done || m.over)) this.cancel();
+    if (h && (m !== h.m || m.beat !== h.bt || h.bt.done || m.over ||
+        (h.link && !h.bt.free && !h.bt.both && m.colour(h.bt) === 'b'))) this.cancel();
     return this.hold;
   }
   // Read the colour after the simulation advances. A late switch to a
@@ -30,24 +35,40 @@ export class Charge {
     const b = m.colour(m.beat) === 'b' ? 'tip' : 'hit';
     if (h) {
       if (h.b !== b && !h.bt.free && !h.bt.both) return this.paint(null);
-      return this.paint(h.b, h.receive ? 'brace' : 'power', this.power(h, 0));
+      return this.paint(h.b, h.receive ? 'brace' : 'power', this.power(h, 0), true);
     }
+    if (m.beat.kind === 'jump') return this.paint('hit', 'launch', 0);
     const kind = mode(m, b);
     this.paint(kind ? b : null, kind, 0);
   }
   down(m, id, b, sub, aim) {
     if (this.check(m)) return false;
-    const bt = m.beat, kind = mode(m, b, sub);
+    const before = m.beat;
+    let kind = mode(m, b, sub), link = false;
     if (!kind) {
+      const jump = before?.kind === 'jump' && b === 'hit';
+      const float = m.state === 'serveWait' && b === 'tip' && m.isHuman(m.serving);
       this.press(b, sub);
-      return false;
+      const next = m.beat;
+      if (next?.kind !== 'hit' || next === before ||
+          !(jump && before.who === next.who || float && m.hit?.float) ||
+          (!next.free && !next.both && m.colour(next) === 'b')) return false;
+      kind = 'power';
+      link = true;
     }
-    this.hold = {m, bt, b, id, receive:kind === 'brace', start:m.rt + sub, aim:{x:aim.x, y:aim.y},
-      full:Math.min(.52, Math.max(.26, .84 * (m.realLeft(bt) - sub)))};
+    const bt = m.beat;
+    this.hold = {m, bt, b, id, link, receive:kind === 'brace', start:m.rt + sub, aim:{x:aim.x, y:aim.y},
+      full:link ? null : duration(m.realLeft(bt) - sub)};
+    this.show(m);
     return true;
   }
   power(h, sub) {
-    const t = (h.m.rt + sub - h.start - threshold) / (h.full - threshold);
+    // realLeft schedules a new beat on first use. Let the simulation
+    // schedule the swing as usual before reading its deadline.
+    const elapsed = h.m.rt + sub - h.start;
+    if (elapsed <= threshold) return 0;
+    h.full ??= duration(h.m.realLeft(h.bt) + h.m.rt - h.start);
+    const t = (elapsed - threshold) / (h.full - threshold);
     return Math.min(1, Math.max(0, t));
   }
   up(m, id, sub, cancel = false) {
@@ -56,6 +77,9 @@ export class Charge {
     this.cancel();
     if (cancel) return;
     const k = this.power(h, sub);
+    // Let a normal jump tap go without spending a second input. This
+    // also leaves room to change to a tip or hit with a separate tap.
+    if (h.link && (!k || (k < 1 && (m.rt + sub - h.start < .20 || m.realLeft(h.bt) - sub > m.win.o)))) return;
     // A tap still uses the timestamp and stick from pointerdown.
     if (!k) this.press(h.b, h.start - m.rt, 0, h.aim);
     else {
@@ -68,7 +92,6 @@ export class Charge {
   tick(m, dt) {
     const h = this.check(m);
     if (!h) return;
-    const left = m.realLeft(h.bt);
     if (!h.receive) {
       // The game copies live input into m.stick before each tick. Latch
       // the sample on the frame that fills the gauge, never the raw stick.
@@ -78,9 +101,13 @@ export class Charge {
         h.locked ??= {x:m.stick.x, y:m.stick.y};
         Object.assign(m.stick, h.locked);
       }
-    } else if (left <= dt && this.power(h, left) > 0) {
-      this.cancel();
-      this.press(h.b, left, this.power(h, left));
+    } else {
+      const left = m.realLeft(h.bt);
+      h.bt.bracing = this.power(h, dt);
+      if (left <= dt && this.power(h, left) > 0) {
+        this.cancel();
+        this.press(h.b, left, this.power(h, left));
+      }
     }
   }
 }
