@@ -52,9 +52,12 @@ export function portraits(key) {
     // Clear the waist on the way into and out of the photo.
     if (key === 'han' && j < 2) start = 'ch.u.fist ch.u.fist';
     if (key === 'i_violet' && j === 0) start = 'rb.c.fist:30,0,24 rb.c.fist:30,0,24';
+    // Let her left hand arc outside the jersey when the finger heart
+    // comes down to her hip. Keep the other players' poses unchanged.
+    const second = key === 'i_cannon' && j === 2 ? 'bf.T.shaka rb.c.soft:140,20,18 /.32 | 1.94 - hip' : poses[b];
     const J = sign(`0 ${start} d.045 p6 w${turn} @grin |
       .38 ${poses[a]} /.32 d0 p0 t${tilt} n-4 ${bounce} @${smile} |
-      1.62 ${poses[b]} /.36 w${-turn} t${-tilt} n3 @${finish} |
+      1.62 ${second} /.36 w${-turn} t${-tilt} n3 @${finish} |
       2.78 ${start} /.42 t0 w0 p3 n5 @smile =3.45`);
     return Object.assign(J, { portrait: a, finish: b });
   });
