@@ -215,7 +215,7 @@ float panelGrade(float d) {
   return smoothstep(.053,.070,d)+smoothstep(.070,.101,d);
 }
 vec2 panelUV(vec2 xy, float grade, float rest) {
-  vec2 span=vec2(.093+.003*grade,xy.y<rest ? .118 : .131);
+  vec2 span=vec2(.093+.003*grade,xy.y<rest ? .132 : .136);
   return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(.076+.004*grade,rest))/span;
 }
 `;
@@ -296,10 +296,17 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float grade=panelGrade(uFit.x);
     vec2 uv=panelUV(position.xy,grade,uRest);
     float t=dot(uv,uv), a=max(0.,1.-t);
-    // A round cap with a continuous tangent into the underlying jersey.
-    p.z+=d*a*a*(1.+.68*t+.87*t*a*a*a);
-    float h=position.y<uRest ? .118 : .131;
-    vec2 gradient=2.*d*a*(1.32+2.04*t-.87*a*a*a*(1.-6.*t))*uv/vec2(.093+.003*grade,h);
+    // Let fabric bridge the centre seam differently from the round outer
+    // edge. Both slopes meet at u=0 and flatten at the pinned boundary.
+    vec2 k=vec2(.68+.82*a*a*a,1.5+1.12*t);
+    float inner=min(uv.x,0.)*min(uv.x,0.);
+    float cap=1.+dot(vec2(inner,t-inner),k);
+    p.z+=d*a*a*cap;
+    float h=position.y<uRest ? .132 : .136;
+    // Analytical negative gradient for both the fill and the ink pass.
+    float dk=1.12*(t-inner)-2.46*inner*a*a;
+    if(uv.x>=0.) k.x=k.y;
+    vec2 gradient=2.*d*a*(2.*cap-a*(k+dk))*uv/vec2(.093+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
@@ -470,7 +477,7 @@ void main(){
         // underside with a soft exit into the looser fabric over the waist.
         vec2 uv=panelUV(vBind.xy,volume,uRest);
         float u=uv.x, v=uv.y;
-        float arc=length(vec2((u+.031)*1.48,(v-.018)*1.39));
+        float arc=length(vec2((u+.031)*1.40,(v-.018)*1.38));
         float lower=1.-smoothstep(-.35,.06,v);
         float span=smoothstep(.004,.039,ax)*(1.-smoothstep(.127,.158,ax));
         float fold=1.-smoothstep(.055,.39+aa*4.,abs(arc-1.));
@@ -819,6 +826,35 @@ function closePanel(kit) {
     }
     w[start]+=255-sum;
   });
+  // The short spine blend in the source jersey collapses when the ribs
+  // flex. The front panel needs to travel as a unit through its fullest
+  // section. Redistribute only the two spine weights, leaving the shoulder
+  // shelf, neck binding and side seams alone. Apply to both mesh levels.
+  const surface=extend(p,3);
+  for(let i=0;i<count;i++){
+    const k=i*4;
+    if(i<nv && (x[k]<28 || x[k]>30)) continue;
+    const y=surface[3*i+1], z=surface[3*i+2];
+    const pin=ease(z,.046,.107)*ease(y,1.10,1.206)*(1-ease(y,1.335,1.410));
+    if(!pin) continue;
+    let chest=-1, upper=-1, spare=-1;
+    for(let r=k;r<k+4;r++){
+      if(!w[r]) spare=r;
+      else if(j[r]===BN.chest) chest=r;
+      else if(j[r]===BN.upper) upper=r;
+    }
+    if(chest<0 && upper<0) continue;
+    if(chest<0 || upper<0){
+      if(spare<0) continue;
+      j[spare]=chest<0 ? BN.chest : BN.upper;
+      if(chest<0) chest=spare;
+      else upper=spare;
+    }
+    const total=w[chest]+w[upper];
+    const ratio=.51+1.6*(y-1.28);
+    w[upper]=Math.round(w[upper]*(1-pin)+total*ratio*pin);
+    w[chest]=total-w[upper];
+  }
   const mesh={...kit, h:{...kit.h,nv:count,nt:tris.length/3}, ix:new Uint16Array(tris),
     x:extend(x,4), uv:extend(kit.uv,2), t:extend(kit.t,4), j,w,j2:j,w2:w};
   return (positions,n)=>{
@@ -1281,12 +1317,12 @@ export class Character {
     // The collision envelope spans both moving sides and the pinned edges.
     const lo=this.restFit+Math.min(0,this.support.x,this.support.y);
     const hi=this.restFit+Math.max(0,this.support.x,this.support.y);
-    const h=y<lo ? (y-lo)/.118 : y>hi ? (y-hi)/.131 : 0;
-    return this.panelDepth(h*h);
+    const h=y<lo ? (y-lo)/.132 : y>hi ? (y-hi)/.136 : 0;
+    return this.panelDepth(h*h,0);
   }
-  panelDepth(t) {
+  panelDepth(t,inner=t) {
     const a=Math.max(0,1-t);
-    return this.fit.x*a*a*(1+.68*t+.87*t*a*a*a);
+    return this.fit.x*a*a*(1+inner*(.68+.82*a*a*a)+(t-inner)*(1.5+1.12*t));
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -1297,9 +1333,9 @@ export class Character {
     }
     const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070)+THREE.MathUtils.smoothstep(this.fit.x,.070,.101);
     const u=(Math.sqrt(x*x+.018**2)-.076-.004*grade)/(.093+.003*grade);
-    const v=(y-this.restFit)/(y<this.restFit ? .118 : .131);
+    const v=(y-this.restFit)/(y<this.restFit ? .132 : .136);
     const t=u*u+v*v;
-    return this.panelDepth(t);
+    return this.panelDepth(t,Math.min(u,0)**2);
   }
   waistTaper(y) {
     return this.restFit ? Math.max(0,1-((y-1.063)/.178)**2)**2 : 0;
@@ -1307,7 +1343,7 @@ export class Character {
   jerseyStretch(y,z) {
     if (!this.restFit || !this.fit.x || z<=.026) return 1;
     const t=clampN((z-.026)/.059,0,1);
-    const v=(y-this.restFit)/(y<this.restFit ? .118 : .131);
+    const v=(y-this.restFit)/(y<this.restFit ? .132 : .136);
     return 1+.162*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
   }
   updateFit(dt) {

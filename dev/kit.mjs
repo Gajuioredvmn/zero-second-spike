@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from '../js/vendor/three.module.min.js';
-import { Character, courtDepth, loadModel } from '../js/figure.js';
+import { BN, Character, courtDepth, loadModel } from '../js/figure.js';
 import { PLAYERS, lookOf } from '../js/looks.js';
 import { displayBall } from '../js/contact.js';
 import { Animator } from '../js/anim.js';
@@ -149,7 +149,35 @@ function frontSection(rig, px) {
     });
   }
   assert(z.every(Number.isFinite));
+  for(const side of [-1,1]) {
+    assert(raisedSection(rig,side)>.039,rig.look.style+' front collapsed in overhead pose at '+px+'px');
+  }
   return Math.min(z[1]-Math.max(z[0],z[2]),z[3]-Math.max(z[4],z[2]));
+}
+// In the arms-up pose the upper spine bends about 14 degrees relative
+// to the chest. Sample two rows of the actual graded front panel. A tight
+// weight transition used to squeeze 62 mm of jersey into about 25 mm.
+function raisedSection(rig,side) {
+  const {index,attributes:{position:p,aX,aJ,aW}}=rig.uniform.geometry;
+  const rows=[1.246,1.308], best=[Infinity,Infinity], height=[];
+  for(const i of index.array) {
+    if(aX.getX(i)<28 || aX.getX(i)>30 || p.getZ(i)<.09) continue;
+    const x=p.getX(i), y=p.getY(i);
+    const row=y<1.277 ? 0 : 1;
+    const delta=(x-side*.06)**2+(y-rows[row])**2;
+    if(delta>=best[row]) continue;
+    best[row]=delta;
+    const z=p.getZ(i)+rig.jerseyFront(x,y);
+    let w=0,total=0;
+    for(let j=4*i;j<4*i+4;j++) {
+      if(aJ.array[j]===BN.upper) w+=aW.array[j]/255;
+      total+=aW.array[j];
+    }
+    assert.equal(total,255);
+    height[row]=y+w*((y-1.30)*(Math.cos(.25)-1)-z*Math.sin(.25));
+  }
+  assert(best.every(d=>d<.02**2));
+  return height[1]-height[0];
 }
 for(const key of Object.keys(PLAYERS)){
   const player=lookOf(key);
@@ -195,6 +223,7 @@ for(const key of Object.keys(PLAYERS)){
   assert(rig.panelDepth(.04)>.97*rig.fit.x);
   assert(rig.panelDepth(.5)<.36*rig.fit.x);
   assert.equal(rig.panelDepth(1),0);
+  assert(rig.panelDepth(.5,0)>.48*rig.fit.x);
   assert(Math.min(near,far)>.012, key+' front panel lost its two crests');
   assert(Math.abs(near-far)<.002, key+' front panel popped across LOD');
   rig.free();
