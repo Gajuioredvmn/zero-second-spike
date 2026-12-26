@@ -20,6 +20,8 @@ export const READY = {
 // to each shoulder: outside, height, reach, fingertip pitch, palm angle.
 // The second wrist leads on the player's preferred side.
 export const WAIT = {
+  hip:   [[.068,-.432,.046,-1.50,.04],[.010,-.322,.064,-.96,-.14]],
+  reset: [[.107,-.347,.128,-.82,.13],[-.082,-.182,.252,.42,.38]],
   open:  [[.152,-.339,.180,-.72,.38],[.115,-.227,.324,-.23,.76]],
   knees: [[.025,-.429,.108,-1.6,.05],[-.008,-.394,.225,-1.2,.24]],
   low:   [[.153,-.318,.264,-.56,.68],[.028,-.284,.342,-.24,.86]],

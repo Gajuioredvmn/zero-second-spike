@@ -176,6 +176,13 @@ export class Animator {
     S.gather=this.gather(a,t);
     const act = (clip, time, o) => { S.u = S.l = { c: CLIP[clip], t: time, m }; Object.assign(S, o); }; if (this.fid && a.k !== this.fid.k) this.fid = null; this.sw = null;
     if (p.air && this.air0 !== p.air) { this.air0 = p.air; this.airA = a; this.ctS = null; this.ctT = t - (this.tG ?? -9) < .06 ? this.ctG : null; this.airL = 2 * p.air.v / G; } else if (p.air && this.airA && a !== this.airA && a.k === 'hit' && this.airA.k !== 'blk') this.airA = a; // the set came while she was already up
+    // Only the named player is presenting. The other eleven can finish
+    // their own preparations as the arrival camera comes down the aisle.
+    if (this.court && this.m?.state==='intro' && p.on && !a.on &&
+        ['pose','idle','ready','blkReady','bench'].includes(a.k)) {
+      this.arrive(act,S);
+      return;
+    }
     // in the air, and the first steps of the landing
     if (this.airA) { const A = this.airA, t0 = this.air0.t0, u = t - t0, L = this.airL, after = u - L, k = A.k; if ((k === 'hit' || k === 'serve') && after < .34 && (after < .1 || v < 1.9)) { this.flight(act, t, A, t0, L); return; } if (k === 'blk' && after < .30 && (after < .08 || v < 1.6)) { const C = CLIP.block, M = C.m, up = L * .5; const ct = u < up ? lerp(M.tk, M.top, 1 - Math.pow(1 - u / up, this.court ? 1.31 : 2.1)) : after < 0 ? lerp(M.top, M.ld, (u - up) / (L - up)) : M.ld + after; act('block', ct, { half: .05, yaw: p.yaw, tw: 0, look: .55 }); S.arms = ss(0, this.court ? Math.min(.19,up*.68) : .10, u) * ss(L + .02, L - .14, u); S.lean = (A.lean || 0); { const j = WAY[p.key]?.j || {}, ar = ss(.02, .16, u) * ss(L + .01, L - .12, u), l = m ? 24 : 20, r = m ? 20 : 24, G_ = S.legp = [], g = (b, th, sh, w) => { w = Math.min(.9, w * ar); if (w > .01) G_.push([b, th, w], [b + 1, sh, w]); }; if (j.tuck) { g(l, 14, 82, j.tuck / 42); g(r, 8, 68, j.tuck / 42); } if (j.split) { g(r, -26, 48, j.split / 32); g(l, 18, 44, j.split / 32); } if (j.lift) { g(r, -38, 78, j.lift / 38); } } this.exM = after > -.1 ? 1 : 3; if (A.bt !== undefined) { const d = t - A.bt, q = this.side(A.bp); S.ik = { h: q > .26 ? 'L' : q < -.26 ? 'R' : 'LR', w: ss(-.15, -.015, d) * (1 - ss(.02, .13, d)), k: 'blk', p: A.bp }; } return; } if (after > .02 || k === 'set' || k === 'recv') { if (k !== 'set' && k !== 'recv') this.airA = null; else if (after > .02) this.airA = null; } }
     const base = this.base(a, t); let up = null; const K = p.shv && t < p.shv.t1 + .10 && !p.air && p.down <= t ? p.shv : null, held = d => K && d > .05 ? .05 + Math.min(d - .05, K.T - .05) * .20 + Math.max(0, d - K.T) : d; // a heavy ball is driving her back: she stays down in it until her shoes grip again
@@ -271,6 +278,25 @@ export class Animator {
     if (K && up) { const u = (t - K.t0) / K.T, w = Math.min(1, .45 + K.d), k = w * (1 - ss(.80, 1.15, u)); S.l = S.legs || up; S.loco = S.stand = false; S.re = true; S.nofoot = u < 1; S.half = .05; S.drop += .13 * k * ss(0, .22, u); S.pitch += k * (15 * ss(.12, .55, u) - 13 * ss(0, .06, u) * (1 - ss(.08, .30, u))); S.spread = [.085 * k, .10 * k]; S.spq = 22; S.yaw = p.yaw; this.exM = 3; this.exE = u < .5 ? 3 : 0; }
   }
 
+  arrive(act,S) {
+    const p=this.p, i=p.act.v ?? p.slotNow ?? p.d.no, side=(i+p.team)%2?1:-1;
+    const phase=this.t*(.86+.03*(p.d.no%7))+i*1.71+p.team*.43;
+    const time=phase%6.6, cycle=Math.floor(phase/6.6);
+    act(i%3===0?'idle1':'idle2',phase,{half:.22,look:.28,stand:true,yaw:p.yaw});
+    const pool=(HABIT[p.key]||[]).filter(k=>!['hello','peace','okay','snaps','cheeks'].includes(k));
+    const habit=pool[(cycle+i)%pool.length], clip=WAITING[habit];
+    if (clip && time<clip.T) {
+      S.re=true;
+      this.play(S,null,clip,time);
+      S.warm=habit;
+    } else {
+      S.pose=['hips1','clasp','loose','cross','back','hips'][(i+cycle+p.team)%6];
+      S.cp={shift:side*.046*Math.sin(phase),roll:side*2.5,turn:side*17*Math.sin(phase*.88),
+        tw:side*(6+5*Math.sin(phase)),nod:4*Math.sin(phase*1.7)};
+    }
+    S.spread=[.018+.027*(i%3),side*(.044+.035*(i%4))];
+  }
+
   // how she stands, waits and walks: her own way, see ways.js
   ways(S, a, v) {
     const W = WAY[this.p.key], m = this.m, k = a.k, p = this.p, st = m && m.state, calm = st === 'preServe' || st === 'serveWait', T = this.t + this.seed * 9; if (!W || !p.on || k !== 'idle' && k !== 'ready' && k !== 'blkReady' && !(this.court && k==='recv' && a.tc-m.t>.52)) return; const loco = S.loco && v > .5, P = this.pz_ ? POSE[this.pz_] : null, w = this.pw_ || 0;
@@ -342,6 +368,31 @@ export class Animator {
       S.yaw+=rest*(style[3]*.58+side*3)*D2R;
       Object.assign(S.guard,{rest,hands:WAIT[name],leadSide:side});
     }
+    // Before the toss the blockers have no one to block. Let them show
+    // a coverage signal one at a time. One passer stays low as an anchor.
+    if (rest>0 && S.stand && !blocking) {
+      const slot=(p.slotNow??p.d.no)+turn;
+      const deep=!own && (libero || (!front && Math.abs(p.goal?.x ?? p.x)<.65));
+      const phase=this.t*(.89+.045*(p.d.no%5))+slot*1.97+this.seed;
+      const check=ss(-.68,.88,Math.sin(phase)), sway=Math.sin(phase*.73);
+      const pair=deep?['knees','low']:setter?['clasp','one']:
+        [['loose','one'],['clasp','loose'],['hip','chest'],['one','low'],
+         ['reset','loose'],['loose','open']][slot%6];
+      const a=WAIT[pair[0]], b=WAIT[pair[1]];
+      S.guard.hands=a.map((hand,j)=>hand.map((v,k)=>lerp(v,b[j][k],check)));
+      S.guard.leadSide=side;
+      if(!deep && calm) {
+        const clip=slot%4===0?'idle1':'idle2';
+        S.l=S.u={c:CLIP[clip],t:phase*.73,m:side<0};
+        S.half=.18;
+      }
+      const sink=deep ? .035+.034*check : .006+.032*check+.013*(slot%3);
+      S.drop=lerp(S.drop,sink,rest);
+      S.wpi=lerp(S.wpi,deep?11+4*check:(own?-1:3)+4*check,rest);
+      S.wro+=side*rest*3.4*sway;
+      S.yaw+=rest*(side*7+8*sway)*D2R;
+      S.guard.feet=[deep?.032:.012+.025*(slot%4),side*(.034+.036*(slot%4))];
+    }
     // One call for coverage per preparation, on the inside hand. The
     // partner settles first, then the caller drops into her split step.
     // preServe and serveWait both reset stT. Don't repeat the signal.
@@ -371,6 +422,7 @@ export class Animator {
         [libero ? .032 : 0, stagger ? .113 : .042];
       S.spread[0]+=rest*(W.f===1 ? .047 : W.f===2 ? -.067 : -.038);
       S.spread[1]+=rest*(W.f===2 ? .090 : .036);
+      if(S.guard.feet) S.spread=S.spread.map((v,i)=>lerp(v,S.guard.feet[i],rest));
     }
   }
 
@@ -2018,6 +2070,7 @@ export class Animator {
     if (k === 'recv') { if (a.style === 'sit') { const u = t - a.t1; return u < .55 ? ['hurt', 'ow'] : u < 1.5 ? ['silly', T.sat || 'sorry'] : ['back', 'grit']; } const d = t - (a.tc ?? t + 9); if (a.style === 'dive') return d < -.06 ? ['reach', 'strain'] : d < .34 ? ['dig', this.seed > .5 ? 'yah' : 'kiai'] : d < .85 ? ['floor', 'ow'] : ['up', 'phew']; if (d > .10) return ['dug', ['easy', 'hurry', 'bold'], .8]; if (d > -.16) return ['take', 'grit']; return ['read', ['focus', 'hurry', 'oh'], .9]; }
     if (k === 'set') { const d = t - (a.tc ?? t + 9); return d > .02 && d < .5 ? ['gave', T.gave || 'huff'] : d > -.2 && d <= .02 ? ['touch', 'oh'] : d >= .5 ? ['see', T.ready, .9] : ['think', ['think', 'focus', 'hurry'], .7]; }
     if (k === 'blk' || k === 'blkReady') { if (p.air) return ['wall', T.blk || 'yah']; if (a.tj !== undefined && a.tj - t < .4) return ['load', 'grit']; return ['guard', ['glare', 'focus', T.ready[0]], 1.4]; }
+    if (S.warm && this.cardE) return ['warm'+S.warm+this.cardE[0],this.cardE[1]];
     if (this.S.listen) return ['listen'+this.cardE[0],this.cardE[1]];
     if (this.fid && this.fid.J && this.cardE) return ['wait' + this.fidL + this.cardE[0], this.cardE[1]]; if ((k === 'joy' || k === 'sad' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T && this.cardE) return ['card' + this.card.nm + this.cardE[0], this.cardE[1]];
     if (k === 'joy') { const u = t - a.t0; if (a.star) return u < .85 ? ['yes', T.star[0]] : ['star', T.star.slice(1).concat(T.joy.slice(0, 2)), 1.25]; return u < .25 ? ['oh', 'oh'] : ['joy', T.joy, 1.15]; }
