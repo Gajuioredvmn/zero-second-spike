@@ -147,7 +147,7 @@ export class Arena {
     lens.render(r,scene,cam,this.bowl);
   }
   floor() { // everything on the floor is computed, not painted, so lines never blur
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(34, 46), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2*(FAR+2.25), 2*(FARZ+.15)), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
         uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)} },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
       fragmentShader: `precision highp float; varying vec3 vW; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim; uniform float uInk,uDim; ${GL}
@@ -532,7 +532,27 @@ export class Arena {
     }
     this.balcony(b);
     this.gallery(b);
-    for (const s of [-1, 1]) for (const q of [-1, 1]) { b.box(s * (FAR - .05), 1.15, q * 21.4, .25, 2.3, 1.7, '#8fb9c9'); b.box(s * (FAR - .2), 2.55, q * 21.4, .10, .30, .8, '#37c98a'); }
+    // Close the four gaps between the ends of the bleachers. Recess the
+    // doors into the side wall, with a continuous landing behind the steps.
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const box=(x,y,z,w,h,d,c)=>b.box(sx*(FAR+x),y,sz*(19.8+z),w,h,d,c);
+      const steel='#304767', concrete='#8ca7bb';
+      box(1.91,2.3,0,.28,4.60,6.6,steel);
+      box(1.65,1.25,0,.18,2.5,2.64,'#162e44');
+      box(.84,3.66,0,1.94,1.96,6.6,concrete);
+      box(-.15,4.31,0,.16,.64,6.6,this.venue.trim);
+      box(-.25,4.35,0,.08,.27,6.6,this.venue.paint);
+      box(-.12,2.73,0,.18,.25,6.6,steel);
+      for(const side of [-1,1]){
+        box(.81,1.34,side*2.49,2.06,2.68,1.62,concrete);
+        box(.78,1.32,side*1.67,2.04,2.64,.13,steel);
+        box(1.54,1.18,side*.62,.06,2.36,1.18,'#607f95');
+        box(1.5,1.53,side*.62,.04,.71,.83,'#223c54');
+        box(.26,2.65,side*.62,.52,.06,.97,'#fffbdb');
+      }
+      box(-.24,3.22,0,.19,.49,1.56,'#234556');
+      box(-.35,3.22,0,.04,.30,1.30,'#5de7b1');
+    }
     this.roof(b);
     this.g.add(b.mesh());
     // cases behind the light boards, padded on top
