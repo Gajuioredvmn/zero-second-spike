@@ -79,29 +79,32 @@ export class Album {
     const h = el('div', 'nm2'); h.append(el('i', '', p.no), el('h3', '', p.name)); if (t === 'gale' && k !== 'setter') { const q = el('span', 'hrt'); q.innerHTML = HEART(bond.lv(k)); h.append(q); } S.append(h, el('p', 'ln', `${TEAMS[t].name}　${p.pos}　${p.age} 歲　${Math.round(p.h * 100)} 公分`)); if (p.sp) { const q = el('p', 'sp'); q.append(el('b', '', p.sp), p.tip || ''); S.append(q); }
     const g = el('div', 'st'); for (const [q, n] of STAT) { const r = el('span', p[q] > .895 ? 'hi' : '', n), b = el('i'), u = el('u'); u.style.width = Math.round(p[q] * 100) + '%'; b.append(u); r.append(b); g.append(r); } S.append(g);
     const got = save.d.got[k] || [], M = signs(k), box = el('div', 'sgs'); S.append(el('h4', '', `慶祝手勢 ${got.length}／${M.length}`), box); M.forEach((id, i) => { const ok = got.includes(id), b = el('button', ok ? '' : 'no', ok ? i + 1 : '？'); if (ok) b.onclick = () => { snd.tap(); for (const e of box.children) e.classList.toggle('on', e === b); this.booth.play(id); }; box.append(b); });
-    // Audition the actual point and rally clips without putting the
-    // dialogue on screen. The player's collection survives a new voice pack.
+    // The album and match share the same speaker and clip allowlist.
     const events={mine:'接發',reach:'救球',saved:'救起',ask:'要球',hit:'進攻',block:'攔網',
-      good:'得分',tip:'提醒吊球',ace:'發球得分',rally:'長回合',pressure:'關鍵分',win:'獲勝',
-      out:'出界',set:'舉球',cover:'補位',serve:'發球',remind:'下一球',regret:'失誤',rest:'休息',party:'賽後'};
-    if(TEAMS[t].cap===k)events.tactics='戰術提醒';
+      good:'得分',tip:'提醒吊球',ready:'準備',win:'獲勝',lose:'落敗',set:'舉球',
+      more:'下一球',bitter:'失誤',ok:'鼓勵',sub:'換人',co:'配合',bo:'默契',hold:'提醒',tactics:'戰術提醒'};
     const w=el('div','wds');
-    S.append(el('h4','','球員語音'),w);
-    for(const [group,title] of Object.entries(events)){
-      const b=el('button','','▶ '+title);
-      const heard=Object.keys(save.d.heard).some(n=>n.startsWith(group+'_'+k+'_'));
-      if(heard)b.style.borderColor='var(--coral)';
-      b.onclick=async()=>{
-        snd.start();
-        if(this.clipButton)this.clipButton.classList.remove('on');
-        this.clipButton=b; b.classList.add('on');
-        await snd.calls.load(k);
-        if(this.k!==k || this.clipButton!==b)return;
-        const lip=snd.calls.audition(k,group);
-        if(lip && this.booth?.a)this.booth.a.mi.talk(lip);
-      };
-      w.append(b);
-    }
-    S.append(el('p','hint','點選情境試聽，再按一次換下一句。'));
+    snd.calls.catalog().then(cast=>{
+      const rows=cast?.get(k);
+      if(!rows || this.k!==k || !box.isConnected)return;
+      S.append(el('h4','','球員語音'),w);
+      for(const [group,title] of Object.entries(events)){
+        if(!rows[group])continue;
+        const b=el('button','','▶ '+title);
+        const heard=rows[group].some(({name})=>save.d.heard[name]);
+        if(heard)b.style.borderColor='var(--coral)';
+        b.onclick=async()=>{
+          snd.start();
+          if(this.clipButton)this.clipButton.classList.remove('on');
+          this.clipButton=b; b.classList.add('on');
+          await snd.calls.load(k);
+          if(this.k!==k || this.clipButton!==b)return;
+          const lip=snd.calls.audition(k,group);
+          if(lip && this.booth?.a)this.booth.a.mi.talk(lip);
+        };
+        w.append(b);
+      }
+      S.append(el('p','hint','點選情境試聽球員的場上原音。'));
+    });
   }
 }
