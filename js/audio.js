@@ -2,13 +2,13 @@ import { CourtVoice } from './court-voice.js';
 // Sound: recorded instruments, a hall full of voices and court noises, played from three sprites and four music stems.
 // Files: sfx (court), voice (announcer and coaches), stand (crowd, chants, endings), m_* (music, all in step at 172 bpm).
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a), DIR = 'assets/snd/';
-const FILE = { voice: 'voice7', sfx: 'sfx3', drama: 'drama2', bench: 'bench3' }; // renamed whenever the sprite changes, so an old copy can never meet a new index
+const FILE = { voice: 'voice7', sfx: 'sfx3', drama: 'drama2', bench: 'bench4' }; // renamed whenever the sprite changes, so an old copy can never meet a new index
 const BPM = 172, BAR = 240 / BPM, CLICK = .05;
 
 export class Sound {
   constructor() { this.calls = new CourtVoice(this); this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
   // fetching starts at once, decoding after the first tap
-  load() { if (this.idx) return; this.idx = fetch(DIR + 'index9.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'stand', 'm_title', 'voice', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
+  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'stand', 'm_title', 'voice', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
   // the lines of the substitutes, the coach in a time-out and the practice court: fetched only when one of these is about to be used
   more() { if (this.moreP) return this.moreP; return this.moreP = Promise.resolve(this.idx).then(() => fetch(DIR + FILE.bench + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw.bench = b; this.lc = null; this.decode('bench'); }).catch(() => { this.moreP = null; }); }
   start() { // must be called from a tap

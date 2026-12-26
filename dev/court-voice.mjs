@@ -25,9 +25,10 @@ const ctx={currentTime:0,createGain:()=>({gain:{},connect(){}}),
 const s={ok:()=>true,ctx,onHear(n){heard=n;},onLip(p,x){lip=x;}};
 const voice=new CourtVoice(s);
 const read=f=>JSON.parse(readFileSync(new URL('../assets/'+f,import.meta.url)));
-const index=read('snd/index9.json');
+const index=read('snd/index10.json');
 const all=[...Object.keys(index.voice),...Object.keys(index.bench)];
-assert.equal(all.length,91);
+assert.equal(all.length,94);
+for(const key of Object.keys(CUES))assert(all.includes("pa_nm_"+key),key);
 assert(all.every(n=>n.startsWith('pa_')||n.includes('coach')));
 const captains=new Set(Object.values(TEAMS).map(t=>t.cap).filter(Boolean));
 const takes=new Set();

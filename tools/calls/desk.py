@@ -60,6 +60,9 @@ def script(root):
                     add('pa_nm_' + key, 'pa', numbers[int(number)] + '號，' + name + '！')
     if expected != entries.keys():
         raise ValueError(f'missing {expected-entries.keys()} unexpected {entries.keys()-expected}')
+    # The legacy PA table omitted the three visiting liberos.
+    for key, text in [('i_libero','一號，游晴！'), ('b_libero','五號，曾小鹿！'), ('c_libero','三號，宮一諾！')]:
+        add('pa_nm_' + key, 'pa', text)
     return entries
 
 
@@ -122,6 +125,8 @@ def main():
             continue
         text = re.sub('[^一-鿿]', '', to_s.convert(zh))
         lex.update(base)
+        if '曾小鹿' in text:
+            text = text.replace('曾小鹿', '增小鹿')
         for word, char, final in [('一球','一','i4'), ('一点','一','i4'), ('一下','一','i2'),
                                   ('不要','不','u2'), ('莫子安','子','ii3')]:
             if word in text:

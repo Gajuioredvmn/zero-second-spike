@@ -93,12 +93,14 @@ def staff():
     index=json.loads((snd/'index8.json').read_text())
     index.update(txt={},lip={})
     assert sum('coach' in n or n.startswith('pa_') for t in ('voice','bench') for n in index[t])==91
-    for t,stem in [('voice','voice7'),('bench','bench3')]:
+    for key in ('i_libero','b_libero','c_libero'):
+        index['bench']['pa_nm_'+key]=None
+    for t,stem in [('voice','voice7'),('bench','bench4')]:
         L=[(k,Path('desk')/(k+'.wav'),'desk',None) for k in index[t] if 'coach' in k or k.startswith('pa_')]
         file,info=encode(snd/stem,L)
         index[t]={k:v[:2] for k,v in info.items()}
         index['lip'].update({k:v[2] for k,v in info.items()})
-    (snd/'index9.json').write_text(json.dumps(index,ensure_ascii=False,separators=(',',':'))+'\n')
+    (snd/'index10.json').write_text(json.dumps(index,ensure_ascii=False,separators=(',',':'))+'\n')
 if __name__=='__main__':
     if '--desk' in sys.argv:staff()
     else:actors()
