@@ -1,6 +1,6 @@
 // Manga direction on top of the camera work: portrait cut-ins for hitters and blockers, and the scenes after a point.
 import * as THREE from './vendor/three.module.min.js';
-import { TEAMS, SP_COL } from './config.js';
+import { TEAMS, SP_COL, HALF_W, HALF_L, BALL_R } from './config.js';
 import { reaction } from './court-voice.js';
 import { PANEL } from './camera.js';
 import { CAM, PAGES, SHOTS, TEAM, Deck } from './joy.js';
@@ -74,20 +74,34 @@ export class Film {
     const pts=m.score[0]+m.score[1];
     const bank=arena.stands.support?.power>=.8;
     if(pts>2 && !m.over && pts%3!==1 && !(bank && pts%3===0))return;
-    const fans=bank || !!this.lastOfficial;
+    // Reuse the existing dead-ball insert. Only a close line or a touch
+    // needs the flag, and never at the expense of the next live ball.
+    const call=this.g.staff?.lineCall;
+    const edge=call && Math.max(Math.abs(call.x)-HALF_W,Math.abs(call.z)-HALF_L);
+    const line=call && !this.lastFlag && (call.sig==='flagTouch' || Math.abs(edge-BALL_R)<.24) ? call : null;
+    const fans=!line && (bank || !!this.lastOfficial);
     this.lastOfficial=!fans;
+    this.lastFlag=!!line;
     const shape=this.tall?[[-.014,.812],[1.014,.852],[1.014,.446],[-.014,.405]]:
       [[.571,.802],[.982,.848],[.982,.25],[.495,.18]];
-    fx.panel(1,shape,.97,this.sidelight(fans,arena.stands.rw),{from:'right',quick:.115,line:false,tag:'arena'});
+    fx.panel(1,shape,.97,this.sidelight(fans,arena.stands.rw,line),{from:'right',quick:.115,line:false,tag:'arena'});
   }
-  sidelight(fans,winner){
-    const {ref,scene,arena,staff}=this.g, c=ref.c, side=winner?-1:1;
+  sidelight(fans,winner,line=null){
+    const {ref,scene,arena,staff}=this.g, c=line?.judge.c??ref.c, side=winner?-1:1;
+    const flag=line?.judge.item.m;
     const bank=fans && arena.stands.support?.power>=.8 ? arena.stands.support.origin : 0;
     let previous=0;
     const shot=(cam,u,elapsed=u*.97)=>{
       shot.cam=cam;
       const wide=clamp(cam.aspect-1,0,1);
-      if(bank){
+      if(line){
+        const {x,z,yaw}=line.judge, out=line.sig==='flagOut', inside=line.sig==='flagIn';
+        const f=Math.sin(yaw),r=Math.cos(yaw), k=u*u*(3-2*u);
+        const h=out?1.65:inside?1.17:1.29;
+        cam.position.set(x+f*2.57+r*.24,1.44,z+r*2.57-f*.24);
+        cam.lookAt(x-r*.16,h*c.scale,z+f*.16);
+        cam.fov=2*Math.atan(((inside?1.78:out?1.98:1.42)-.11*k)*c.scale/5.14)*180/Math.PI;
+      }else if(bank){
         // A dead-ball insert on the actual winning bank. Open from the
         // first row to the rows behind it as they get up.
         const pull=u*(2-u);
@@ -111,24 +125,27 @@ export class Film {
       }
       cam.userData.inStands=fans;
       cam.userData.fanTrio=fans && !bank && staff?.front ? side*8.1 : 0;
-      cam.userData.whistle=!fans;
+      cam.userData.whistle=!fans && !line;
       cam.userData.aperture=bank?.32:fans?1.33:1.95;
-      cam.userData.focusDistance=bank?3.9:fans?1.8:.7;
+      cam.userData.focusDistance=line?2.52:bank?3.9:fans?1.8:.7;
     };
     shot.paint=r=>{
       const hidden=[], was=c.group.visible, px=c.px, seen=c.seen;
+      const outlined=c.line.visible,marked=flag?.visible;
       try{
         for(const o of scene.children)if(o.visible && o!==arena.g && o!==c.group){
           o.visible=false;
           hidden.push(o);
         }
         c.group.visible=!fans;
+        if(flag)flag.visible=c.line.visible=true;
         if(staff?.fans)staff.fans.visible=fans && !bank;
         if(!fans)c.view(960,true);
         arena.render(r,scene,shot.cam);
       }finally{
         if(staff?.fans)staff.fans.visible=false;
         for(const o of hidden)o.visible=true;
+        if(flag){flag.visible=marked;c.line.visible=outlined;}
         c.group.visible=was;
         if(!fans)c.view(px,seen);
       }

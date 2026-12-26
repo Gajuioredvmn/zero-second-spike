@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { Character, loadModel } from './figure.js';
 import { CLIP, sample, newPose } from './motion.js';
 import { Mimic } from './mimic.js';
-import { Builder, BENCH, TABLE, TVCAM, spareBalls } from './props.js';
+import { Builder, propMat, BENCH, TABLE, TVCAM, spareBalls } from './props.js';
 import { BALL_R, PLAYERS } from './config.js';
 import { lookOf, styleOf, kitOf } from './looks.js';
 import { Mascot } from './mascot.js';
@@ -32,6 +32,10 @@ const POSES = {
   low: { arms: [[[.36, -.62, .70], [.0, .10, .99], [0, .25, .97], 1.0, .2]], lean: .22, legs: 'crouch' }, clapA: { arms: [hang], ik: [clapO, clapO] }, clapB: { arms: [hang], ik: [clapI, clapI] }, fist: { arms: [hang, [[.44, .10, .88], [.0, .95, .30], [0, .98, .2], 0, 1.6]], lean: -.04, nod: -.08, legs: 'step' }, fistLow: { arms: [fist], lean: .20, nod: .02, legs: 'crouch' }, upA: { arms: [upArm], arch: .10, nod: -.14 }, upB: { arms: [[[.52, .80, .20], [.02, .96, .22], [.02, .96, .22], 0, 1.3], [[.78, -.34, .50], [.10, .88, .46], [.05, .95, .3], 0, 1.4]], side: .08, tw: .18, nod: -.10 },
   head: { arms: [hang], ik: [crown, crown], lean: .08, nod: .12 }, board: { arms: [[[.22, -.90, .36], [-.44, .10, .90], [-.5, .14, .85], .4, .7], [[.26, -.88, .40], [-.40, .20, .90], [-.4, -.1, .9], .3, 1.0]], nod: .28 },
   // officials
+  flagTouch: { arms:[hang], ik:[
+    [0,[.002,1.486,.275],[.88,-.65,.1],[-.99,0,.10],[0,-1,0],.05],
+    [0,[.112,1.1205,.226],[.42,-1,-.4],[-.24,-.04,.97],[-.97,0,-.24],1.52]
+  ] },
   flag: { arms: [[[.14, -.94, .30], [-.22, -.72, .66], [-.3, -.6, .74], 0, 1.2], [[.12, -.95, .28], [-.20, -.74, .64], [-.3, -.6, .74], 0, 1.5]], lean: .16, nod: -.06, legs: 'wideStand' }, flagIn: { arms: [hang, [[.28, -.42, .86], [.05, -.52, .85], [.03, -.55, .83], 0, 1.6]], legs: 'stand' }, flagOut: { arms: [hang, [[.16, .96, .22], [.02, .99, .08], [0, 1, .05], 0, 1.6]], nod: -.04 }, sideL: { arms: [[[.99, .02, .10], [.99, .05, .06], [.99, .05, .05], 0, .05], hang] }, sideR: { arms: [hang, [[.99, .02, .10], [.99, .05, .06], [.99, .05, .05], 0, .05]] }, outSig: { arms: [[[.42, -.42, .80], [.02, .99, .08], [0, .99, -.10], 1.6, .05]] }, inSig: { arms: [hang, [[.18, -.52, .83], [.02, -.42, .90], [0, -.42, .90], 0, .05]] },
   // press and crew
   film: { arms: [[[.34, -.70, .62], [-.16, .42, .89], [-.2, .4, .89], .2, 1.2], [[.34, -.72, .60], [-.14, .30, .94], [-.2, .3, .93], .2, 1.2]], lean: .16, nod: .06, legs: 'step' }, shoot: { arms: [hang], ik: [[5, [.020, 1.465, .235], [.35, -.95, .2], [-.50, .35, .75], [0, 1, .1], .7], [5, [.110, 1.505, .150], [.8, -.6, .1], [-.30, .60, .72], [-1, 0, -.3], .9]], lean: .06, nod: .02, legs: 'kneel' }, check: { arms: [hang], ik: [[2, [.060, 1.20, .28], [.7, -.7, 0], [-.10, .35, .90], [-1, .1, 0], .7], [2, [.080, 1.20, .27], [.7, -.7, 0], [-.10, .35, .90], [-1, .1, 0], .8]], lean: .14, nod: .40, legs: 'kneel' }, hold: { grip: .245, arms: [[[.26, -.92, .20], [-.2, -.16, .96], [-.12, -.10, .97], 1.35, .32]], legs: 'kneel' }, holdUp: { grip: .245, arms: [[[.26, -.92, .20], [-.2, .02, .96], [-.12, .10, .97], 1.35, .32]] },
@@ -131,10 +135,12 @@ class Extra {
     const up = this.sit ? clamp((this.ch[1] - .60) / .28, 0, 1) : 0, px = this.x + Math.sin(this.yaw) * up * .34, pz = this.z + Math.cos(this.yaw) * up * .34; c.root.set(px, this.y, pz); c.rootQ.setFromAxisAngle(t1.set(0, 1, 0), this.yaw); c.hip.set(this.ch[0] * S, this.sit ? this.ch[1] * S + (1 - S) * .585 * (1 - up) : this.ch[1] * S, this.ch[2] * S);
     // head and eyes go where the action is
     const g = this.gz || this.gaze, hx = g.x - px, hy = g.y - (this.y + this.ch[1] * S + .62), hz = g.z - pz; let a = Math.atan2(hx, hz) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); const e = Math.atan2(hy, Math.hypot(hx, hz)), lim = this.o.lim ?? 1.15, k = 1 - Math.exp(-d * (signal ? 9 : 5.5)), free = this.st && this.st.clip ? .45 : 1; this.lx += (clamp(a, -lim, lim) * free - this.lx) * k; this.ly += (clamp(e, -.5, .6) * free - this.ly) * k; c.q[3].multiply(q1.setFromEuler(E1.set(-this.ly * .10, this.lx * .18, 0))); c.q[4].multiply(q1.setFromEuler(E1.set(-this.ly * .30, this.lx * .30, 0, 'YXZ'))); c.q[5].multiply(q1.setFromEuler(E1.set(-this.ly * .42, this.lx * .42, 0, 'YXZ'))); this.mi.look = [clamp((a - this.lx * .9) * 1.4, -1, 1), clamp((e - this.ly * .8) * 1.4, -.8, .8)];
-    c.fk(); c.sway(Math.min(d, .05)); c.upload(); this.mi.update(d, signal ? 1 : this.near, signal?.face); if (this.item) this.hold();
+    c.fk(); c.sway(Math.min(d, .05)); c.upload(); this.mi.update(d, signal ? 1 : this.near, signal?.face); if (this.item) this.hold(d);
   }
   // things in their hands: placed between the hands, or in one of them
-  hold() { const c = this.c, I = this.item; if (I.A) { I.k += ((typeof this.st === 'string' && this.st !== 'flag' ? 1 : 0) - I.k) * .25; I.rel.copy(I.A).slerp(I.B, I.k); } const a = t1.copy(c.wp[9]).lerp(c.wp[10], .75), b = t2.copy(c.wp[16]).lerp(c.wp[17], .75); if (I.two) I.m.position.copy(a).lerp(b, .5); else I.m.position.copy(I.left ? a : b); const q = c.wq[I.b ?? (I.left ? 9 : 16)]; I.m.quaternion.copy(q); if (I.rel) I.m.quaternion.multiply(I.rel); if (I.off) I.m.position.add(V(...I.off).applyQuaternion(I.m.quaternion)); }
+  hold(dt) { const c = this.c, I = this.item;
+    if(I.fit)return I.fit(c,this.st,this.w,this.t,dt);
+    const a = t1.copy(c.wp[9]).lerp(c.wp[10], .75), b = t2.copy(c.wp[16]).lerp(c.wp[17], .75); if (I.two) I.m.position.copy(a).lerp(b, .5); else I.m.position.copy(I.left ? a : b); const q = c.wq[I.b ?? (I.left ? 9 : 16)]; I.m.quaternion.copy(q); if (I.rel) I.m.quaternion.multiply(I.rel); if (I.off) I.m.position.add(V(...I.off).applyQuaternion(I.m.quaternion)); }
 }
 
 // ---------------- who they are ----------------
@@ -168,8 +174,76 @@ function cast(home, away) {
 const who = o => { if (o.key) return [styleOf(o.key), lookOf(o.key), PLAYERS[o.key].h]; const [style, skin, hair, eye, shape, h, ex] = FACE[o.who]; return [style, { skin, hair, eye, shape, ...ex, browW: ex.brow || 0, lineW: ex.line || 0, lashW: 0 }, h]; };
 export const loadStaff = (away, off) => Promise.all([...new Set(cast({ id: 'gale', off }, { id: away }).map(e => who(e)[0] + '|' + e.wear))].map(k => loadModel(...k.split('|'))));
 
+// Take the ruling from the floor event, before the rebound. A kill or ace
+// that lands outside has come off a defender. Other dead balls have no flag.
+export function flagCall(floor){
+  if(!floor)return null;
+  if(floor.inn)return 'flagIn';
+  return ['tool','kill','ace'].includes(floor.why)?'flagTouch':'flagOut';
+}
+
+// A real handle, with the fabric stitched to the shaft along its first column.
+// The free hem follows the upward stroke and falls back after the hand stops.
+function lineFlag(){
+  const b=new Builder();
+  b.cyl(0,.128,0,.007,.486,'#f9faf2',.007,10);
+  b.cyl(0,-.008,0,.012,.186,'#273451',.012,10);
+  b.cyl(0,.078,0,.013,.012,'#18b8c9',.013,10);
+  b.cyl(0,.374,0,.010,.012,'#263552',.010,10);
+  const m=b.mesh(), cols=10, rows=5;
+  const g=new THREE.PlaneGeometry(1,1,cols,rows), pos=g.attributes.position;
+  pos.setUsage(THREE.DynamicDrawUsage);
+  const color=new THREE.BufferAttribute(new Float32Array(pos.count*3),3);
+  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+    const trim=j===rows||i===cols;
+    color.setXYZ(j*(cols+1)+i,trim?.73:1,trim?.035:.077,trim?.019:.031);
+  }
+  g.setAttribute('color',color);
+  m.add(new THREE.Mesh(g,propMat({vc:true,side:THREE.DoubleSide})));
+  const shaft=V(),edge=V(),normal=V(),tip=V(),basis=new THREE.Matrix4();
+  const tilt={flag:-1.265,flagIn:-.75,flagOut:1.534,flagTouch:Math.PI/2};
+  let previous,drag=0,angle=tilt.flag,from=angle,last,lastW=0,contact=0,was=0;
+  function fit(c,st,w,t,dt){
+    // A reset can queue the same ready pose twice. Capture the current
+    // angle rather than replaying the start of the previous downswing.
+    if(st!==last || w<lastW){from=angle;last=st;was=contact;}
+    lastW=w;
+    const u=ss(0,1,w);
+    angle=from+((tilt[st]??tilt.flag)-from)*u;
+    // Travel through the forward half circle, clear of the cheek and torso.
+    shaft.set(-.27*ss(.72,1.27,-angle),Math.sin(angle),Math.cos(angle)).normalize().applyQuaternion(c.rootQ);
+    const scale=c.scale;
+    m.position.copy(c.wp[16]).lerp(c.wp[17],.77)
+      .add(normal.set(0,-.021*scale,0).applyQuaternion(c.wq[16]));
+    contact=was+((st==='flagTouch'?1:0)-was)*u;
+    if(contact>0){
+      // Place the open palm on top for a touch, leaving the grip in the fist.
+      tip.copy(c.wp[9]).lerp(c.wp[10],.86)
+        .add(normal.set(0,-.015*scale,0).applyQuaternion(c.wq[9])).sub(m.position);
+      shaft.lerp(tip.normalize(),contact).normalize();
+    }
+    edge.set(-1,0,0).applyQuaternion(c.rootQ);
+    normal.crossVectors(edge,shaft).normalize();
+    edge.crossVectors(shaft,normal);
+    m.quaternion.setFromRotationMatrix(basis.makeBasis(edge,shaft,normal));
+    m.scale.setScalar(scale);
+    const dy=previous===undefined?0:(m.position.y-previous)/Math.max(.001,dt);
+    previous=m.position.y;
+    drag+=(clamp(dy*.029,-.086,.086)-drag)*(1-Math.exp(-dt*17));
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const f=i/cols,v=j/rows,tug=f*f,phase=f*8-v*.81-t*3.8;
+      const drop=.065*tug+drag*f;
+      pos.setXYZ(j*(cols+1)+i,.007+.31*f-drop*drop*1.4,
+        .365-v*.265-(shaft.y*drop),f*(.022*Math.sin(phase)+drag*.55)-normal.y*drop);
+    }
+    pos.needsUpdate=true;
+    g.computeVertexNormals();
+  }
+  return {m,fit};
+}
+
 const things = {
-  flag: () => { const b = new Builder(); b.cyl(0, .10, 0, .010, .56, '#fffdf4', .010, 8); b.rbox(.175, .23, 0, .33, .28, .010, .004, '#ff4a30'); return { m: b.mesh(), b: 16, rel: Q(), A: Q().setFromUnitVectors(V(0, 1, 0), V(-.70, -.22, -.68).normalize()), B: Q().setFromUnitVectors(V(0, 1, 0), V(-1, 0, .06).normalize()), k: 0 }; },
+  flag: lineFlag,
   board: () => { const b = new Builder(); b.rbox(0, 0, 0, .235, .325, .012, .005, '#3a6fb0'); b.box(0, -.008, .0075, .205, .275, .002, '#fffef6'); b.rbox(0, .148, .010, .09, .03, .014, .005, '#c9d4de'); for (let i = 0; i < 4; i++) b.box(-.02, .07 - i * .045, .0090, .13, .007, .001, '#9fb0c0'); return { m: b.mesh(), left: 1 }; },
   camera: () => { const b = new Builder(), D = '#2c3340'; b.rbox(0, 0, 0, .150, .105, .075, .016, D); b.rbox(0, .062, 0, .06, .035, .05, .010, D); b.cyl(0, -.004, .115, .044, .16, '#454f60', .050, 18, new THREE.Euler(Math.PI / 2, 0, 0)); b.cyl(0, -.004, .196, .043, .006, '#8fc4ea', .043, 18, new THREE.Euler(Math.PI / 2, 0, 0)); b.cyl(0, -.004, .165, .0515, .02, '#ff5a3c', .0515, 18, new THREE.Euler(Math.PI / 2, 0, 0)); return { m: b.mesh(), two: 1, b: 5 }; },
   ball: () => ({ m: spareBalls([[0, 0, 0]], BALL_R), two: 1 }),
@@ -254,6 +328,11 @@ export class Staff {
     if (e.type==='recv' && !e.dive) this.remind(e.p.team,false);
     if (['point','newRally','timeout','serveReady'].includes(e.type))
       for (const x of this.of('sub')) x.signal=null;
+    if(e.type==='floor')this.landing=e;
+    if(e.type==='newRally'||e.type==='serveReady'){
+      this.landing=null;
+      this.lineCall=null;
+    }
     for (const g of this.G) g.react(e); switch (e.type) {
       case 'timeout': this.talk(m); break;
       case 'newRally': case 'serveReady': this.untalk(); this.phase = 'wait'; for (const x of this.L) if (x.role === 'line' || x.role === 'ref2') { if (!x.q.length) x.idle(); } break;
@@ -265,7 +344,7 @@ export class Staff {
     }
   }
   point(e, m) {
-    this.phase = 'point'; const q = m.ball, W = e.win, big = e.over || e.special || e.rally > 6, C = (c, o = {}) => ({ clip: c, sp: R(.92, 1.08), t0: 0, mir: Math.random() < .5, ...o });
+    this.phase = 'point'; const W = e.win, big = e.over || e.special || e.rally > 6, C = (c, o = {}) => ({ clip: c, sp: R(.92, 1.08), t0: 0, mir: Math.random() < .5, ...o });
     for (const x of this.of('coach', W)) x.play(big ? [[pick(['fist', 'upA']), 1.1, 'roar', .16], [['clapA', 'clapB', 3.1], 2.6, 'laugh', .24], ['fold', 2, 'proud', .5]] : [[pick(['fist', 'fistLow', 'clapA']), .9, pick(['roar', 'cheer']), .18], [['clapA', 'clapB', 3.0], 1.9, 'smile', .24], ['hips', 2, 'bold', .5]], .12);
     for (const x of this.of('coach', 1 - W)) x.play([[pick(['head', 'hips']), 1.1, pick(['shock', 'tch', 'bitter']), .24], [pick([['clapA', 'clapB', 2.4], 'call']), 1.8, 'hurry', .32], ['fold', 2, 'think', .6]], .22);
     for (const x of this.of('aide', W)) x.play([[pick([['sitA', 'sitB', 3.2], 'sitFist']), 2.2, 'open', .22], ['sitBoard', 3, 'easy', .5]], R(.1, .3)); for (const x of this.of('aide', 1 - W)) x.play([['sitKnees', 1.6, 'worry', .3], ['sitBoard', 3, 'think', .5]], .3);
@@ -273,8 +352,16 @@ export class Staff {
     for (const x of this.of('sub', 1 - W)) x.play([[pick(['sitSad', 'sitLean', 'sitBack']), R(1.3, 2.4), pick(['shock', 'bitter', 'sad', 'ow', 'pout']), .26], [pick([['sitA', 'sitB', 2.6], 'sitCall', 'sitKnees']), R(1.6, 2.6), pick(['hurry', 'bold', 'warm']), .32], ['sit', 3, 'focus', .5]], R(.1, .4));
     if (!e.over) { this.shout(W, 'good', W ? .9 : 1.5, .55); this.shout(1 - W, 'bad', W ? 2.2 : 2.6, .5); }
     // officials show what they saw: in, out, touched
-    const inn = Math.abs(q.x) < 4.62 && Math.abs(q.z) < 9.12, sig = e.why === 'out' ? 'flagOut' : e.why === 'tool' ? 'flagOut' : inn ? 'flagIn' : null; if (sig) { const J = this.of('line').sort((a, b) => Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z))[0]; J.play([[sig, 2.1, 'focus', .16], ['flag', 2, 'calm', .5]], .10); }
-    for (const x of this.of('ref2')) x.play([[W === 0 ? 'sideR' : 'sideL', 1.5, 'focus', .22], [e.why === 'out' ? 'outSig' : inn ? 'inSig' : 'behind', 1.2, 'focus', .26], ['behind', 2, 'calm', .5]], .75);
+    const floor=this.landing,sig=flagCall(floor),inn=floor?.inn;
+    this.landing=null;
+    this.lineCall=null;
+    if(sig){
+      const {x,z}=floor.pos;
+      const judge=this.of('line').sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];
+      judge.play([[sig,2.1,'focus',sig==='flagIn'?.22:.38],['flag',2,'calm',.46]],.09);
+      this.lineCall={judge,sig,x,z,start:judge.t};
+    }
+    for (const x of this.of('ref2')) x.play([[W === 0 ? 'sideR' : 'sideL', 1.5, 'focus', .22], [sig==='flagOut' ? 'outSig' : inn ? 'inSig' : 'behind', 1.2, 'focus', .26], ['behind', 2, 'calm', .5]], .75);
     for (const x of this.of('desk')) x.play([['sit', 1.2, big ? 'oh' : 'smile', .3], ['sitWrite', 4, 'calm', .45]], R(.1, .4)); for (const x of this.of('ball')) x.next = x.t + 5; for (const x of this.of('photo')) { x.play([['shoot', 2.6, 'focus', .1], ['check', 2.4, 'grin', .4]]); x.flash = .15; }
   }
   // cam: the lens; T: what the lens looks at; cine: a composed shot where nobody may stand in the way
@@ -292,7 +379,14 @@ export class Staff {
       let want = 1; const cx = x - c.x, cy = 1.15 - c.y, cz = z - c.z; if (Math.hypot(cx, cz) < 1.05 + (cine ? .5 : 0)) want = 0; else if (T && cine) { const u = (cx * tx + cy * ty + cz * tz) / L2; if (u > .03 && u < .90) { const k = Math.hypot(cx - tx * u, cz - tz * u); if (k < .52) want = 0; } } const ch = e.c; if (e.away || this.few && !(e.side === 0 && /coach|aide|sub/.test(e.role) || e.role === 'ball' && e.hz > 0)) want = 0; ch.fade(want, dtR || .016); if (e.item) e.item.m.visible = seen && ch.fd > .5 && (!e.o.shy || !!e.bring); ch.group.visible = seen && ch.fd > 0; ch.shadow.visible = seen && !e.o.sit && ch.fd > .5 && px > 60;
       ch.view(px, true); if (px < (shared_.lite ? 320 : 110)) ch.line.visible = false; if (shared_.lite) ch.shadow.visible = false; e.near = px > 520 ? 1 : px > 260 ? .6 : .3; const every = (px > 300 ? 1 : px > 150 ? 2 : 3) * (shared_.lite ? 2 : 1);
       const nearBench=this.phase==='talk' && e.side===0 && (e.role==='coach' || e.role==='sub');
-      e.update(dt, seen && (nearBench || !!e.signal || (this.fr + e.n) % every === 0));
+      // Watch the landing, then make eye contact with the referee. Keep
+      // the signalling arm and flag on the match clock even in a wide shot.
+      const call=this.lineCall;
+      const active=call?.judge===e && e.t-call.start<2.75;
+      if(active){
+        e.gaze.set(call.x,0,call.z).lerp(t1.set(6.42,2.8,0),ss(.21,.55,e.t-call.start));
+      }
+      e.update(dt, active || seen && (nearBench || !!e.signal || (this.fr + e.n) % every === 0));
     }
   }
 }
