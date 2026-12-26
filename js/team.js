@@ -208,7 +208,9 @@ function stackCard(i,x,low) {
     e:faces(i,[0,'burn','bold','grin'],[.86,'grit','kiai'],[end,'roar','yah','cheer'],[end+.85,'laugh','haha','star']),
     f(u,P){
       // Keep looking into the circle through the shout in the ground shot.
-      const rise=low?2.46:end+.23;
+      // The timeout cut is scheduled in wall time. Its pose clock can
+      // run at 1.12x, so wait until (1.40+2.50)*1.12-1.40 has elapsed.
+      const rise=low?3:end+.23;
       const reach=ss(0,.32,u)*(1-ss(rise,rise+.42,u));
       const down=bump(u,start+.29,start+.57)+.65*bump(u,end-.26,end+.06);
       P.hinge=reach*26;
