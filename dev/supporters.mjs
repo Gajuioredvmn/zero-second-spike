@@ -1,0 +1,97 @@
+// node dev/supporters.mjs — anticipate a ball, never the point result.
+import assert from 'node:assert/strict';
+import * as THREE from '../js/vendor/three.module.min.js';
+import { Supporters } from '../js/stands.js';
+import { Sound } from '../js/audio.js';
+import { Film } from '../js/film.js';
+
+const cam=new THREE.PerspectiveCamera(40,16/9,.08,90);
+const calls=[], gain={cancelScheduledValues(){},setTargetAtTime(...args){calls.push(args)}};
+const s=new Sound(), cues=[];
+s.ctx={currentTime:0,state:'running'};
+s.house={gain};
+s.play=(f,k,v,o)=>cues.push({f,k,v,...o});
+for(const club of ['iron','bolt','crown']){
+  for(const winner of [0,1])for(const fps of [20,60,120]){
+    const m={score:[0,0],opt:{target:11},serving:winner,matchPoint:()=>-1,ready:()=>false,state:'preServe',cross:1};
+    const a=new Supporters(club);
+    const emit=(type,extra={})=>a.event({type,p:{team:winner},...extra},m);
+    const step=beat=>{
+      s.ctx.currentTime+=1/fps;
+      const state=a.frame(1/fps,m,beat,cam);
+      s.gallery(state);
+    };
+    cam.rotation.set(0,0,0);
+    cam.updateMatrixWorld();
+    for(let i=0;i<fps;i++)step(2);
+    assert(a.pan<-.70 && a.call.x===winner && a.call.w===1);
+    const p={team:1-winner};
+    emit('recv',{p});
+    step(7.9);
+    assert.equal(a.team,winner);
+    for(let i=0;i<fps;i++)step(9);
+    assert(a.pan>.70 && a.team===p.team);
+    cam.rotation.y=Math.PI;
+    cam.updateMatrixWorld();
+    for(let i=0;i<fps;i++)step(11);
+    assert(a.pan<-.70);
+    m.state='set';
+    emit('jump',{opt:'SV',grade:'p'});
+    step(12);
+    assert(!a.quiet);
+    emit('jump',{opt:'Q',grade:'p'});
+    step(13);
+    assert(a.quiet && a.call.w===0);
+    emit('attack',{kind:'spike',speed:22});
+    emit('block',{result:'touch'});
+    step(14);
+    assert(a.quiet);
+    emit('recv',{p});
+    step(15);
+    assert(!a.quiet && a.power===0);
+    assert.equal(calls.at(-1)[0],1);
+    m.score=[3,2];
+    emit('jump',{opt:'L',grade:'p'});
+    emit('attack',{kind:'spike',speed:24,tier:2});
+    assert(!a.quiet);
+    emit('attack',{kind:'spike',charge:1,speed:24});
+    assert(a.quiet);
+    emit('recv',{p});
+    m.matchPoint=()=>winner;
+    emit('jump',{opt:'SV',grade:'g'});
+    step(16);
+    assert(a.quiet);
+    assert(calls.at(-1)[0]<.03);
+    emit('floor',{pos:{x:2*winner-1}});
+    assert(a.quiet && !a.power);
+    m.state='point';
+    emit('point',{win:winner,over:true});
+    step(17);
+    assert(!a.quiet && a.power===1 && !a.call.w);
+    assert.equal(calls.at(-1)[0],1);
+    cues.length=0;
+    s.pointCrowd(a);
+    assert.deepEqual(cues.map(q=>q.k),['cheer_big','cheer_long','applause']);
+    assert(cues[0].at>0 && cues[0].at<cues[1].at && cues[1].at<cues[2].at);
+    assert(cues[0].pan*cues[1].pan<0);
+    const film=Object.assign(Object.create(Film.prototype),{g:{ref:{c:{}},arena:{stands:{support:a}}}});
+    const inset=film.sidelight(true,winner);
+    inset(cam,.55);
+    assert.equal(Math.sign(cam.position.x),2*winner-1);
+    assert.equal(Math.sign(cam.position.z),winner?-1:1);
+    emit('newRally',{serving:winner});
+    step(18);
+    assert(!a.quiet && !a.power && a.age>5);
+    emit('block',{result:'stuff'});
+    step(19);
+    assert(s.held);
+    s.gallery(null); // pause or leave while the ball is in flight
+    assert(!s.held && calls.at(-1)[0]===1);
+    s.empty=true;
+    cues.length=0;
+    s.pointCrowd(a);
+    assert(!cues.length);
+    s.empty=false;
+  }
+}
+console.log('Both galleries, camera reversal, dig, block, match point, pause and empty hall OK.');
