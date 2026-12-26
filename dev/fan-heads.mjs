@@ -112,6 +112,14 @@ assert.equal(total,limit);
 assert(triangles<1_000_000,'front-row head and outline budget');
 console.log('Submitted triangles for heads including outlines:',triangles);
 
+fans.frame(cam,true);
+assert.equal(near.visible.length,24);
+assert.equal(fans.levels.reduce((a,b)=>a+b.visible.length,0),visible.length);
+cam.userData.inStands=true;
+fans.frame(cam,true);
+assert.equal(near.visible.length,limit);
+cam.userData.inStands=false;
+
 // Repeated identities share an instance buffer, not a facial expression.
 const twins=Array.from({length:9},(_,i)=>({n:0,v:0,r:0,call:0,worry:i===0?1:0}));
 heads.frame(twins.slice(0,2),0);

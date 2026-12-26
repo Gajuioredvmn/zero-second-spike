@@ -563,7 +563,7 @@ export class FanRows {
       return {geo,joints,heads,visible:[]};
     });
   }
-  frame(cam){
+  frame(cam,playing=false){
     this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     for(const l of this.levels)l.visible.length=0;
     const lens=cam.projectionMatrix.elements[5],detail=this.detail;
@@ -581,8 +581,11 @@ export class FanRows {
         detail.push(member);
       }else this.levels[size>.0056?1:0].visible.push(member);
     }
-    if(detail.length>56)detail.sort((a,b)=>b.projected-a.projected);
-    for(let i=0;i<detail.length;i++)this.levels[i<56?2:1].visible.push(detail[i]);
+    // The playing camera often sees dozens of faces only a few pixels
+    // high. Spend the full budget on inserts and readable close rows.
+    if(detail.length>24)detail.sort((a,b)=>b.projected-a.projected);
+    const limit=playing && !cam.userData.inStands && !(detail[24]?.projected>.12) ? 24 : 56;
+    for(let i=0;i<detail.length;i++)this.levels[i<limit?2:1].visible.push(detail[i]);
     for(const {geo,joints,heads,visible} of this.levels){
       const count=geo.instanceCount=visible.length;
       if(!count){heads?.frame(visible,this.uniforms.uTime.value);continue;}

@@ -148,7 +148,7 @@ export class Arena {
   render(r,scene,cam){
     if(this.stands?.ppl?.visible && this.g.visible){
       cam.updateMatrixWorld();
-      this.stands.fans.frame(cam);
+      this.stands.fans.frame(cam,true);
     }
     if(!cam.userData.aperture || !this.bowl.visible || !this.g.visible)return r.render(scene,cam);
     const lens=r.getRenderTarget() ? (this.insertLens??=new GrandstandLens()) : (this.optics??=new GrandstandLens());
