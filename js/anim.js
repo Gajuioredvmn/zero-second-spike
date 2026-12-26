@@ -12,7 +12,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { displayBall } from './contact.js';
 import { BALL_R, G, CHEER, FLAIR } from './config.js';
 import { CLIP, newPose, copyPose, sample, mix, Inertia } from './motion.js';
-import { POSE, READY, WAY } from './ways.js';
+import { POSE, READY, WAIT, WAY } from './ways.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -74,7 +74,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -241,12 +241,29 @@ export class Animator {
     S.wpi+=form.pitch+.40*style[2]+1.02*settle+3*load;
     S.wro+=1.5*lean+1.3*bias+read*3;
     S.yaw=(S.yaw??p.yaw)+(style[3]*.44+push*2)*D2R;
+    // Start with each player's own waiting pose, then converge on the
+    // passing lane on the toss. The libero settles earlier than the setter.
+    const rest=blocking || !wait ? 0 : 1-ss(.04+.23*this.seed,.84+.13*this.seed,load);
+    if (rest>0) {
+      const name=net && p.role==='MB' ? 'high' :
+        net && p.role==='OPP' ? 'one' : net && W.n==='wide' ? 'wide' : style[0];
+      const bounce=style[4]*Math.sin(TAU*this.t*style[5]+phase);
+      const high=name==='high' || name==='one' || name==='chest' || name==='clasp' || name==='loose';
+      const shiftY=own ? (high?-.032:.021) : libero ? .006 : high ? -.137 : -.072;
+      S.drop+=rest*(shiftY+style[1]*.48+bounce-.026*lean);
+      S.wpi+=rest*((high?-11:name==='knees'?5:-3)+style[2]*.43+3*lean);
+      S.wro+=rest*(side*3.8+style[6]*settle);
+      S.yaw+=rest*(style[3]*.58+side*3)*D2R;
+      Object.assign(S.guard,{rest,hands:WAIT[name],leadSide:side});
+    }
     if(S.stand) {
       // The captured receive already has the feet apart. Offset one foot
       // for a short pass or a setter's release instead of widening it again.
       const stagger=front || setter || W.f===2;
       S.spread=p.act.k==='idle' ? [W.f===1 ? .092 : .060, stagger ? .093 : .038] :
         [libero ? .032 : 0, stagger ? .113 : .042];
+      S.spread[0]+=rest*(W.f===1 ? .047 : W.f===2 ? -.067 : -.038);
+      S.spread[1]+=rest*(W.f===2 ? .090 : .036);
     }
   }
 
@@ -254,7 +271,7 @@ export class Animator {
     const cue=S.guard, c=this.c;
     if (!cue || S.ik || S.solo || S.hold || this.p.air) { this.guardPose=null; return; }
     const p=this.p, {form,row,shift,read,push,load,bias,settle,wide}=cue;
-    const state=this.guardPose??={weight:0, arms:[]};
+    const state=this.guardPose??={weight:cue.rest===1?1:0, arms:[]};
     state.weight=Math.min(1,state.weight+dt*4.6);
     const weight=ss(0,1,state.weight);
     const side=V(Math.cos(this.yaw),0,-Math.sin(this.yaw));
@@ -271,11 +288,21 @@ export class Animator {
       const target=V(out+cueHand*.18+.026*wide+.012*bias+.022*lead+sd*.040*read-.018*load,
         y+high-low+cueHand*.14+.034*lead+.008*settle+form.lift*load,
         z+.016*lead+.018*load+low*.74+high*.22);
-      const r=state.arms[j]??={pos:target.clone(),up,open};
+      let wrist=up+.16*lead+load*.12+high*3.8, palm=open+.12*lead;
+      if(cue.hands) {
+        const active=sd===cue.leadSide;
+        const [x,y,z,angle,turn]=cue.hands[active?1:0];
+        const breathe=active?shift:-settle;
+        const w=.94*cue.rest;
+        target.lerp(V(x+.023*breathe,y+.037*breathe,z+.026*settle),w);
+        wrist=lerp(wrist,angle+.15*breathe,w);
+        palm=lerp(palm,turn,w);
+      }
+      const r=state.arms[j]??={pos:target.clone(),up:wrist,open:palm};
       const k=1-Math.exp(-dt*13);
       r.pos.lerp(target,k);
-      r.up=lerp(r.up,up+.16*lead+load*.12+high*3.8,k);
-      r.open=lerp(r.open,open+.12*lead,k);
+      r.up=lerp(r.up,wrist,k);
+      r.open=lerp(r.open,palm,k);
       const hand=c.wp[j].clone().addScaledVector(side,sd*reach*r.pos.x)
         .addScaledVector(forward,r.pos.z*reach).addScaledVector(Y,r.pos.y*reach);
       const pole=side.clone().multiplyScalar(.83*sd).addScaledVector(forward,-.77).setY(-1);
@@ -1273,7 +1300,7 @@ export class Animator {
     const c = this.c, s = this.s, p = this.p, [F0, F1] = this.feet; let need = 0; { const sT = S.loco ? S.ss : 1; this.sv = this.sv === undefined ? sT : this.sv + (sT - this.sv) * (1 - Math.exp(-13 * dt)); if (S.loco) { const k = this.sx === undefined ? 1 : 1 - Math.exp(-16 * dt); this.sx = lerp(this.sx || 0, S.dx, k); this.sz = lerp(this.sz || 0, S.dz, k); } else if (this.sx === undefined) this.sx = this.sz = 0; } /* stride length changes smoothly from one gait to the next */ const stand = S.stand && !air; this.fold = (this.fold || 0) + ((S.loco ? 1 : 0) - (this.fold || 0)) * (1 - Math.exp(-(S.loco ? 30 : 7) * dt));
     for (const f of this.feet) {
       const q = q3.copy(c.wq[f.ft]), A = c.wp[f.ft], toe = v1.copy(c.off[f.toe]).multiplyScalar(s).applyQuaternion(q).add(A); let tx = toe.x, tz = toe.z, ty = toe.y; if (Math.abs(this.sv - 1) > .004) { const al = (tx - c.wp[0].x) * this.sx + (tz - c.wp[0].z) * this.sz, k = al * (this.sv - 1); tx += this.sx * k; tz += this.sz * k; }
-      const fw = v2.set(0, 0, 1).applyQuaternion(q), fu = v5.set(0, 1, 0).applyQuaternion(q), fy = Math.atan2(fw.x * fu.y - fu.x * fw.y, fw.z * fu.y - fu.z * fw.y), /* heading of the foot, also when the toes point straight down */ con = !air && !S.nofoot && (stand || (S.con & (f.i ? 2 : 1)) !== 0), o = f.i ? F0 : F1; { const sp = S.spread, k = 1 - Math.exp(-6 * dt); const k_ = S.spq ? (1 - Math.exp(-S.spq * dt)) * .6 : k * .5; this.spx = (this.spx || 0) + ((sp ? sp[0] : 0) - (this.spx || 0)) * k_; this.spz = (this.spz || 0) + ((sp ? sp[1] : 0) - (this.spz || 0)) * k_; if (this.spx > .003 || this.spz > .003) { const sd = f.i ? -1 : 1, fd = (f.i === 1) === (this.seed > .5) ? 1 : -.45, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), dx = sd * this.spx * s, dz = fd * this.spz * s; tx += dx * cy + dz * sy; tz += -dx * sy + dz * cy; } } { const F_ = this.cf; if (F_ && (Math.abs(F_.hinge) > .1 || Math.abs(F_.shift) > .002 || Math.abs(F_.ahead) > .002)) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), b = Math.sin(F_.hinge * D2R) * .16 * s - F_.ahead; tx += sy * b - cy * F_.shift; tz += cy * b + sy * F_.shift; } }
+      const fw = v2.set(0, 0, 1).applyQuaternion(q), fu = v5.set(0, 1, 0).applyQuaternion(q), fy = Math.atan2(fw.x * fu.y - fu.x * fw.y, fw.z * fu.y - fu.z * fw.y), /* heading of the foot, also when the toes point straight down */ con = !air && !S.nofoot && (stand || (S.con & (f.i ? 2 : 1)) !== 0), o = f.i ? F0 : F1; { const sp = S.spread, k = 1 - Math.exp(-6 * dt); const k_ = S.spq ? (1 - Math.exp(-S.spq * dt)) * .6 : k * .5; this.spx = (this.spx || 0) + ((sp ? sp[0] : 0) - (this.spx || 0)) * k_; this.spz = (this.spz || 0) + ((sp ? sp[1] : 0) - (this.spz || 0)) * k_; if (Math.abs(this.spx) > .003 || this.spz > .003) { const sd = f.i ? -1 : 1, fd = (f.i === 1) === (this.seed > .5) ? 1 : -.45, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), dx = sd * this.spx * s, dz = fd * this.spz * s; tx += dx * cy + dz * sy; tz += -dx * sy + dz * cy; } } { const F_ = this.cf; if (F_ && (Math.abs(F_.hinge) > .1 || Math.abs(F_.shift) > .002 || Math.abs(F_.ahead) > .002)) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), b = Math.sin(F_.hinge * D2R) * .16 * s - F_.ahead; tx += sy * b - cy * F_.shift; tz += cy * b + sy * F_.shift; } }
       if (S.plant && f.side === S.plant[0]) {
         const dx = f.side * S.plant[1] * s, dz = S.plant[2] * s, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
         tx += dx * cy + dz * sy; tz += dz * cy - dx * sy;
