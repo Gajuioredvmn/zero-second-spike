@@ -14,26 +14,69 @@ const v1 = V(), v2 = V(), v3_ = V(), qA = new THREE.Quaternion(), qB = new THREE
 const follow = (x, v, goal, w, dt) => { const e = Math.exp(-w * dt); for (const k of ['x', 'y', 'z']) { const d = x[k] - goal[k], c = v[k] + w * d; x[k] = goal[k] + (d + c * dt) * e; v[k] = (v[k] - w * c * dt) * e; } };
 // a list of values over a move: K(list, when each is reached, 0..1, easing)
 const along = (L, T, u, e) => { if (!Array.isArray(L)) return L; const n = L.length; let i = 0; const at = j => T ? T[j] : j / (n - 1); if (u <= at(0)) return L[0]; while (i < n - 2 && u > at(i + 1)) i++; let x = clamp((u - at(i)) / Math.max(1e-4, at(i + 1) - at(i)), 0, 1); x = e === 'out' ? 1 - (1 - x) ** 3 : e === 'lin' ? x : x * x * (3 - 2 * x); return L[i] + (L[i + 1] - L[i]) * x; };
-const FLY_IN=2.5;
+// Start one seat behind the upper rail, drop along the empty sideline,
+// skim the tape and crane above the line-up without passing through it.
+const FLY_IN=5.8;
+const path=points=>new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
+const crane=path([
+  [-16.64,7.51,10.60],[-15.10,7.66,9.78],[-9.46,6.58,6.35],
+  [-5.97,3.99,2.82],[-3.77,2.27,.83],[-2.74,2.016,.72],
+  [-1.78,1.96,.94],[-2.45,2.82,3.1],[-4.1,3.29,5.54],
+  [-4.56,1.92,7.27],[-4.08,1.42,7.92]
+]);
+const sight=path([
+  [0,2.58,0],[0,1.83,0],[0,1.80,0],[.35,2.04,-.48],[1.5,1.99,-.58],
+  [.88,1.84,-.67],[.11,1.87,-1.36],[-.72,1.74,-.61],[-2.11,1.34,1.57],
+  [-3.41,1.35,4.6],[-3.72,1.29,5.4]
+]);
+const reduceMotion=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 export class Director {
-  // Line-up time is held at zero until the camera reaches the first player.
   arrival(){
     if(this.name!=='line')return false;
     if(!this.o.started){
       this.o.started=true;
-      if(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)this.t=-FLY_IN;
+      if(!reduceMotion())this.t=-FLY_IN;
     }
     return this.t<0;
   }
   arrivalFrame(c){
-    const k=ss(-FLY_IN,0,this.t);
-    const eye=v1.set(-7.85,5.8,13.9).lerp(c.position,k);
-    eye.x+=1.4*Math.sin(Math.PI*k);
-    const at=v2.set(0,this.portrait()?2.1:2.65,0).lerp(this.l,k);
+    const k=clamp(1+this.t/FLY_IN,0,1), join=ss(.82,1,k), tall=this.portrait();
+    const eye=crane.getPoint(k,v1).lerp(c.position,join);
+    const at=sight.getPoint(k,v2).lerp(this.l,join);
     c.position.copy(eye);
     c.lookAt(at);
-    c.quaternion.slerp(this.q,ss(.73,1,k));
-    c.fov=lerp(this.portrait()?71:47,c.fov,k);
+    const rail=ss(.26,.42,k)*(1-ss(.61,.76,k));
+    c.rotateZ(.035*Math.sin(2*Math.PI*k)-.045*rail);
+    c.quaternion.slerp(this.q,join);
+    c.fov=lerp((tall?77:52)+(tall?6:9)*rail,c.fov,ss(.73,1,k));
+    c.userData.aperture=.21+rail*.94+.58*join;
+  }
+  // Only track back on reception. stT changes on the ready whistle, so
+  // remember this rally's first frame until the earliest possible release.
+  netView(c){
+    const m=this.m;
+    if(m.serving!==1 || m.human!==0 || m.hasty || this.free || this.only || m.opt?.drill ||
+       (this.name!=='serveThem' && this.name!=='rally') ||
+       (m.state!=='preServe' && m.state!=='serveWait' && m.state!=='toss')){
+      this.netStart=null;
+      return;
+    }
+    if(m.state==='preServe' && m.t-m.stT<.1 && !reduceMotion())this.netStart=m.stT;
+    if(this.netStart==null)return;
+    const t=m.t-this.netStart;
+    if(t<0 || t>=1.39){this.netStart=null;return;}
+    const k=ss(.12,1.39,t), side=m.rally%2?1:-1;
+    const eye=v1.set(side*(1.03-.58*t),2.006+.14*t,.81+.44*t);
+    const aim=v2.set(-side*.56,1.39,-5.7);
+    // Ease back over the blockers' heads, with the server in view.
+    eye.lerp(c.position,k);
+    eye.y+=1.38*Math.sin(Math.PI*k);
+    qA.copy(c.quaternion);
+    c.position.copy(eye);
+    c.lookAt(aim);
+    c.quaternion.slerp(qA,k);
+    c.fov=lerp(this.portrait()?79:58,c.fov,k);
+    c.userData.aperture=lerp(1.15,c.userData.aperture,k);
   }
   constructor(cam, m, fx, chars) { this.cam = cam; this.m = m; this.fx = fx; this.ch = chars; this.p = V(0, 5, 17); this.pv = V(); this.l = V(0, 1.6, 0); this.lv = V(); this.f = 44; this.fv = 0; this.roll = 0; this.ax = 0; this.ay = 0; this.w = 3; this.q = new THREE.Quaternion(); this.wp = V(); this.wl = V(); this.wf = 44; this.wr = 0; this.wx = 0; this.wy = 0; this.k = 3; this.name = 'rally'; this.t = 0; this.o = {}; this.kick = 0; this.hold = 0; this.queue = []; this.bx = 0; this.bz = 0; this.cuts = 0; this.old = { p: V(), q: new THREE.Quaternion(), f: 44, ok: false }; }
   shot(name, o = {}, cut = false) { if (this.only && LIVE.has(name) && name !== this.only) return; if (this.hold > 0 && !o.force) return; const was = LIVE.has(this.name), is = LIVE.has(name); this.name = name; this.o = o; this.t = 0; this.hold = o.hold || 0; if (!was || !is) this.join = true; }
@@ -235,7 +278,9 @@ export class Director {
     if (this.rise && m.hit===this.rise.hit) this.rise.lens=c.fov;
     this.zoom(dt);
     this.continuity(dt,cut,displayBall || b);
+    c.userData.aperture=this.name==='line' || m.state==='point' ? .79 : .48;
     if(this.name==='line' && this.t<0)this.arrivalFrame(c);
+    else this.netView(c);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
   // The dolly has its own momentum. Keep it going across a change of
