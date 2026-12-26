@@ -124,7 +124,7 @@ export class Match {
   readyToServe() { const p = this.server; return hyp(p.x - p.goal.x, p.z - p.goal.z) < .25; }
 
   // --- input from the player ---
-  press(b, sub = 0, charge = 0) { // b: 'hit' | 'tip'; the stick direction is read from this.stick; sub: seconds since the last picture
+  press(b, sub = 0, charge = 0, assisted = false) { // b: 'hit' | 'tip'; the stick direction is read from this.stick; sub: seconds since the last picture
     this.stats.press++;
     if (this.over) { this.skip = true; return; }
     if (this.state === 'serveWait' && this.isHuman(this.serving)) return this.toss(b === 'tip' ? 'float' : 'jump');
@@ -133,11 +133,11 @@ export class Match {
     const bt = this.beat; if (!bt || bt.done) return;
     const e = -this.realLeft(bt) + sub; if (e < -bt.early) { this.emit('early', { beat: bt.kind }); return; }
     const brace = charge > 0 && bt.kind === 'recv' && !bt.cover && !bt.out && (this.dig?.spd >= 16 || this.dig?.special);
-    if (!brace && Math.abs(e) < .20) this.cal = clamp(this.cal + e * .12, -.02, .11); // a screen, a finger and an eye all take a moment; the game learns how long and draws the ring that much earlier
+    if (!brace && !assisted && Math.abs(e) < .20) this.cal = clamp(this.cal + e * .12, -.02, .11); // a screen, a finger and an eye all take a moment; the game learns how long and draws the ring that much earlier
     let g = this.judge(e * (bt.tight || 1)); const blue = this.colour(bt) === 'b', off = bt.kind !== 'jump' && !bt.free && !bt.both && blue !== (b === 'tip'); if (off && bt.kind === 'recv') for (let n = blue ? this.win.off : 1; n > 0; n--) g = DOWN[g];
     // Holding through a heavy receive is reliable. A timed tap can still
     // earn a perfect and build the chain. Wrong colours keep their penalty.
-    if (brace && g === 'p') g = 'g';
+    if ((brace || assisted) && g === 'p') g = 'g';
     // A mistimed release loses the speed bonus but still commits to its lane.
     if (bt.kind === 'hit' && this.hit && charge === 1) this.hit.aimLocked = true;
     if (charge > 0 && !off && (g === 'g' || g === 'p')) {
