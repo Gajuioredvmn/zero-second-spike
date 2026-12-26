@@ -19,8 +19,93 @@ const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
 const AIR = `vec3 air(vec3 c,vec3 w){ float d=length(cameraPosition-w); return mix(c,vec3(.80,.905,.955),smoothstep(8.,37.,d)*.48); } vec3 focus(vec3 c,float k){ float l=dot(c,vec3(.3,.55,.15)); return mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),k); }`;
 let CR = null, CD = null; export const crowdNow = () => CD; export const loadCrowd = () => CR = CR || Promise.all([fetch('assets/crowd.json').then(r => r.json()), new Promise((a, b) => new THREE.TextureLoader().load('assets/crowd.webp', t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.premultiplyAlpha = false; a(t); }, null, b))]).then(([j, t]) => { const n = j.np * j.nj * 3, d = new Float32Array(n * 2 * 4); for (let i = 0; i < n; i++) { const [u, v, w, h, x, y] = j.r.slice(i * 6, i * 6 + 6); d.set([u / j.w, v / j.h, w / j.w, h / j.h], i * 4); d.set([x / j.ppm, y / j.ppm, w / j.ppm, h / j.ppm], (n + i) * 4); } const q = new THREE.DataTexture(d, n, 2, THREE.RGBAFormat, THREE.FloatType); q.needsUpdate = true; return CD = { j, t, q }; });
 
+// One clock for the stands and the mix. The four recordings have two
+// eight-beat phrases apiece. Keep the same club until the next phrase.
+export class Supporters {
+  constructor(away) {
+    this.away=away;
+    this.call=new THREE.Vector4();
+    this.reaction=new THREE.Vector4(0,10,-1,0);
+    this.beat=0;
+    this.age=10;
+    this.quiet=false;
+    this.power=0;
+    this.winner=-1;
+    this.pan=0;
+  }
+  event(e,m) {
+    switch(e.type) {
+      case 'newRally':
+        this.next=e.serving;
+        this.quiet=false;
+        this.phrase=null;
+        this.age=10;
+        this.power=0;
+        break;
+      case 'serveReady':
+        this.next=e.p.team;
+        break;
+      case 'recv':
+      case 'set':
+        // A save breaks the hush, even if the same team attacks again.
+        this.next=e.p.team;
+        this.quiet=false;
+        break;
+      case 'jump': {
+        // Ordinary spikes already have a short dip on contact. Save the
+        // sustained hush for the opening attack, a rally or a big swing.
+        const [a,b]=m.score;
+        const close=Math.max(a,b)>=m.opt.target-2 && Math.abs(a-b)<=1;
+        this.quiet=m.matchPoint()>=0 || (e.opt!=='SV' &&
+          (close || m.cross>=4 || (a+b===0 && e.grade==='p') ||
+           m.hit?.aiSpecial || m.hit?.zero || (!e.p.team && m.ready())));
+        break;
+      }
+      case 'attack':
+      case 'serve':
+        this.quiet=!!(this.quiet || e.special || e.charge>=.9 || e.zero ||
+          m.matchPoint()>=0 || (e.kind==='spike' && e.speed>=28));
+        break;
+      case 'block':
+        if(e.result==='stuff')this.quiet=true;
+        break;
+      case 'floor':
+        this.landX=e.pos.x;
+        break;
+      case 'point':
+        this.power=e.over ? 1 : this.quiet || e.special || e.rally>=5 ? .9 : .56;
+        this.quiet=false;
+        this.winner=e.win;
+        this.origin=Math.sign(this.landX || 0) || (e.win ? 1 : -1);
+        this.landX=0;
+        this.age=0;
+        break;
+    }
+  }
+  frame(dt,m,beat,camera) {
+    this.beat=beat ?? (this.beat+dt*172/60);
+    const n=Math.floor(this.beat/8);
+    if(n!==this.phrase){
+      this.phrase=n;
+      this.team=this.next ?? m.serving;
+      this.bank=n%2===0 ? -1 : 1;
+    }
+    // Project both banks onto the current lens's horizontal axis. Dampen
+    // the pan as the broadcast camera moves round the net.
+    const right=camera.matrixWorld.elements;
+    this.pan+=(this.bank*.73*right[0]+(this.team ? -.24 : .24)*right[8]-this.pan)*(1-Math.exp(-dt*9));
+    const active=!this.quiet && !m.over && m.state!=='point' && m.state!=='timeout';
+    const wait=m.state==='serveWait' || m.state==='preServe';
+    const volume=active ? (wait ? 1 : m.state==='toss' ? .24 : .56) : 0;
+    this.call.set(this.team,this.bank,this.beat-8*n,volume);
+    this.age=Math.min(10,this.age+dt);
+    this.reaction.set(this.quiet ? 1 : 0,this.age,this.winner,this.power);
+    return this;
+  }
+}
+
 export class Stands {
-  constructor(g, home, away, crowd, host=home) { this.hostSide=host===away?1:0; this.g = g; this.home = home; this.away = away; this.C = crowd; this.chant = [.2, .2]; this.run = 0; this.rw = -1; this.mood = { cheer: this.chant, sad: [0, 0], tense: 0, wave: 0, flash: 0 }; this.seats(); this.people(); this.flags(); this.boards(); }
+  constructor(g, home, away, crowd, host=home) { this.hostSide=host===away?1:0; this.support=new Supporters(away.id); this.g = g; this.home = home; this.away = away; this.C = crowd; this.chant = [.2, .2]; this.run = 0; this.rw = -1; this.mood = { cheer: this.chant, sad: [0, 0], tense: 0, wave: 0, flash: 0 }; this.seats(); this.people(); this.flags(); this.boards(); }
   // Retain visiting sections around their flags and behind their baseline.
   // Both side galleries and the middle of the upper tiers are home seats.
   section([x,,z,,row]){
@@ -48,19 +133,67 @@ export class Stands {
   people() {
     const { j, t, q } = this.C, P = this.places().filter(() => rnd() < .90), g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1); b.translate(.5, .5, 0); g.index = b.index; g.setAttribute('position', b.attributes.position); const a = new Float32Array(P.length * 4), c = new Float32Array(P.length * 4); let last = -1; P.forEach((s, i) => { let k; do { k = Math.floor(rnd() * j.np); } while (k === last); last = k; const side = rnd()<.12 ? 2 : this.section(s); a.set([s[0], s[1], s[2] + 0, s[3]], i * 4); c.set([rnd(), side, k, rnd()], i * 4); }); g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = P.length; this.count = P.length;
     const H = this.home, A = this.away, iron = A.id === 'iron'; const u = this.u = { ...shared, uMap: { value: t }, uQ: { value: q }, uN: { value: new THREE.Vector2(j.nj, j.np * j.nj * 3) }, uCheer: { value: new THREE.Vector3(.2, .2, .2) }, uSad: { value: new THREE.Vector3() }, uTense: { value: 0 }, uWave: { value: new THREE.Vector2(0, 0) }, uHA: { value: col('#ff5236') }, uHB: { value: col('#ffffff') }, uAA: { value: col(iron ? '#ffc21a' : A.col.main) }, uAB: { value: col(iron ? '#2b2d34' : A.col.acc) } };
+    u.uCall={value:this.support.call};
+    u.uBreak={value:this.support.reaction};
+    u.uOrigin={value:0};
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, alphaToCoverage: true, side: THREE.DoubleSide,
-      vertexShader: `precision highp float; precision highp sampler2D; attribute vec4 iA,iB; uniform sampler2D uQ; uniform vec2 uN,uWave; uniform vec3 uCheer,uSad; uniform float uTime,uTense; varying vec2 vU; varying vec3 vW; varying vec4 vI;
+      vertexShader: `precision highp float; precision highp sampler2D; attribute vec4 iA,iB; uniform sampler2D uQ; uniform vec2 uN,uWave; uniform vec3 uCheer,uSad; uniform float uTime,uTense,uOrigin; uniform vec4 uCall,uBreak; varying vec2 vU; varying vec3 vW; varying vec4 vI;
         float h1(float n){ return fract(sin(n*78.233)*43758.5453); }
         void main(){ float r=iB.x, side=iB.y, t=uTime; float lv=side<.5?uCheer.x:side<1.5?uCheer.y:max(uCheer.x,uCheer.y)*.72, sd=side<.5?uSad.x:side<1.5?uSad.y:0.;
           float along=(abs(iA.x)>11.?iA.z:iA.x+30.)*.115; float wv=uWave.x*smoothstep(.62,1.,sin(along-uWave.y)); lv=max(lv,wv);
           float beat=floor(t*(4.2+r*.8)+r*9.), slow=floor(t*.42+r*31.), k=h1(slow+r*57.); float pose, hop=0.; float two=mod(beat,2.);
           if(sd>.15+.75*iB.w) pose=8.; else if(lv>.36+.60*r){ float it=step(.42,iB.w); two=mod(floor(t*(2.1+r*.7)+r*9.),2.); pose=it>.5?6.+two:4.+two; hop=abs(sin((t*(2.1+r*.7)+r*9.)*3.14159))*(.05+.10*lv); }
           else if(lv>.14+.42*iB.w) pose=2.+two; else if(uTense>.18+.8*r) pose=k>.86?9.:1.; else pose=k>.90?9.:k>.80?2.+two:k>.62?1.:0.;
+          // Match the two shouts and the answering claps in the team recording.
+          // Aisles divide the bank. Each row has its own small propagation delay.
+          float bank=sign(iA.x), row=iA.y*.036, lag=row+.14*iB.w+.045*r;
+          float lead=1.-step(.5,abs(bank-uCall.y));
+          float voice=1.-step(.5,abs(side-uCall.x));
+          float phase=uCall.z-.24*lag;
+          float chant=uCall.w*voice;
+          float answer=smoothstep(3.7,4.1,phase);
+          float calling=chant*mix(lead,1.-lead,answer);
+          float accent=max(0.,sin(phase*3.14159+1.15-r*.38));
+          float hit=uBreak.y-lag-.18*step(.5,abs(bank-uOrigin));
+          float win=1.-step(.5,abs(side-uBreak.z));
+          float big=step(.8,uBreak.w);
+          float ovation=smoothstep(.11,.57,hit)*(1.-smoothstep(1.06+big*.8,2.1+big*1.5,hit));
+          float part=side>1.5 ? mix(.28,.91,big) : mix(.0,.31*big,1.-win)+win;
+          float rise=ovation*part*min(1.,uBreak.w*1.43);
+          float waiting=uBreak.x;
+          lv*=1.-waiting;
+          if(waiting>.5){
+            pose=r<.82?1.:9.;
+            hop=0.;
+          }else if(uBreak.y<.68 || ovation>.01){
+            // Lean, stand, then throw both arms up in staggered banks.
+            hop=0.;
+            if(hit<.105)pose=1.;
+            else if(rise>.10+.76*r){
+              pose=rise>.66 && iB.w>.21 ? 6.+two : 4.+two;
+              hop=max(0.,sin((hit-.14)*(10.+r*3.)))*rise*.145;
+            }else if(win>.5 || side>1.5)pose=2.+two;
+            else pose=8.;
+          }else if(calling>.13+.36*r){
+            pose=answer>.5 ? 2.+mod(floor(phase*2.+r*.27),2.) :
+              (iB.w>.55 ? 6. : 4.)+step(.48,accent);
+            hop=answer>.5 ? 0. : .085*accent*calling;
+            lv=max(lv,calling);
+          }else if(chant>.16 && sd<.16){
+            pose=r<.57 ? 2.+mod(floor(phase*2.+r*.4),2.) : 1.;
+            hop=0.;
+          }
           // Under the overhang, jump with arms at shoulder height.
           if(iA.y>2.99 && iA.y<4. && pose>=6. && pose<8.)pose-=2.;
           vec2 d=cameraPosition.xz-iA.xz; float dl=max(length(d),.01); d/=dl; float f=iA.w; float an=atan(d.x*cos(f)-d.y*sin(f),d.x*sin(f)+d.y*cos(f)); float aa=abs(an), sv=aa<.31?0.:aa<.93?1.:2.; float id=(iB.z*uN.x+pose)*3.+sv; vec4 uvr=texelFetch(uQ,ivec2(int(id+.5),0),0), ps=texelFetch(uQ,ivec2(int(id+.5),1),0);
           float mir=an<0.?-1.:1.; if(sv<.5) mir=h1(r*13.)>.5?1.:-1.; vec2 e=vec2(ps.x+position.x*ps.z,ps.y+position.y*ps.w); float sway=sin(t*1.7+r*40.)*.012;
-          float yell=smoothstep(.34,.98,lv)*(1.-sd);
+          float yell=max(rise,smoothstep(.34,.98,lv)*(1.-sd));
+          if(uBreak.y<.68 || ovation>.01){
+            float lift=smoothstep(.02+.76*r,.32+.76*r,rise);
+            if(pose>=4. && pose<8.)e.y-=.36*(1.-lift);
+            else if(win>.5 || side>1.5)e.y+=.16*lift;
+          }
+          sway*=1.-waiting*.85;
           float surge=sin(t*(8.+1.8*r)+r*18.+.29*iA.y);
           sway+=yell*.047*surge;
           hop+=yell*(.025+.045*iB.w)*max(0.,surge);
@@ -96,18 +229,22 @@ export class Stands {
   news(txt, bg, fg, sec = 3.4) { const g = this.ec.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, 2048, 128); g.font = `92px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; const w = g.measureText(txt).width + 150, n = Math.max(1, Math.floor(2048 / w)), p = 2048 / n; for (let i = 0; i < n; i++) { g.fillStyle = fg; g.fillText(txt, i * p + 40, 70); g.save(); g.translate(i * p + p - 58, 64); g.rotate(.4); for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(0, 0); g.lineTo(9, 9); g.lineTo(34, 0); g.lineTo(9, -9); g.fill(); } g.restore(); } this.et.needsUpdate = true; this.ev = { t: 0, sec }; }
   // the house reacts: breath held on a jump, half of it up on a point, the other half sinking into the seats
   react(e, m) {
+    this.support.event(e,m);
+    if(e.type==='point')this.u.uOrigin.value=this.support.origin;
     const M = this.mood, C = this.chant, up = (i, v) => { C[i] = Math.max(C[i], v); }, H = this.home, A = this.away, tone = i => i ? [A.id === 'iron' ? '#ffc21a' : A.col.main, A.id === 'iron' ? '#22242b' : A.id === 'bolt' ? '#d9ff3a' : A.id === 'crown' ? '#ffd36b' : '#ffffff'] : ['#ff4f33', '#ffffff'];
     switch (e.type) {
-      case 'newRally': M.tense = e.point >= 0 ? .9 : .25; M.sad[0] *= .3; M.sad[1] *= .3; if (e.point >= 0) this.news('賽末點', '#ffd23e', '#1d2c63', 5); break;
+      case 'newRally': M.wave=0; M.tense = e.point >= 0 ? .9 : .25; M.sad[0] *= .3; M.sad[1] *= .3; if (e.point >= 0) this.news('賽末點', '#ffd23e', '#1d2c63', 5); break;
       case 'serveReady': up(e.p.team, .48); if (Math.random() < .5) this.news(e.p.team ? A.short + '發球' : '颶風 加油！', ...tone(e.p.team), 3.6); break;
       case 'serve': M.tense = .45; break; case 'set': up(e.p.team, .42); M.tense = .6; break; case 'jump': M.tense = 1; M.flash = Math.max(M.flash, .35); break; case 'attack': M.tense = .7; break;
       case 'recv': if (e.dive || e.speed > 13) up(e.p.team, .8); break; case 'block': up(e.p.team, e.result === 'stuff' ? 1 : .6); break;
-      case 'point': { const w = e.win, big = e.over || e.special || e.rally > 6; C[w] = big ? 1.25 : 1.05; C[1 - w] = .02; M.sad[1 - w] = big ? 1 : .8; M.sad[w] = 0; M.tense = 0; M.flash = big ? 1 : .6; if (big || (this.run = (this.rw === w ? this.run + 1 : 1)) >= 3) M.wave = 8; this.rw = w; const t = e.over ? (w ? A.short : '颶風') + ' 獲勝！' : e.why === 'ace' ? '發球得分！' : e.why === 'stuff' ? '攔網得分！' : e.special && e.by ? e.by.d.sp + '！' : e.by ? e.by.d.name + ' 得分！' : (w ? A.short : '颶風') + ' 得分！'; this.news(t, ...tone(w), big ? 7 : 5); break; }
+      case 'point': { const w = e.win, big = e.over || e.special || e.rally > 6; C[w] = big ? 1.25 : 1.05; C[1 - w] = .02; M.sad[1 - w] = big ? 1 : .8; M.sad[w] = 0; M.tense = 0; M.flash = big ? 1 : .6; this.run = this.rw === w ? this.run + 1 : 1; if (big || this.run >= 3) M.wave = 8; this.rw = w; const t = e.over ? (w ? A.short : '颶風') + ' 獲勝！' : e.why === 'ace' ? '發球得分！' : e.why === 'stuff' ? '攔網得分！' : e.special && e.by ? e.by.d.sp + '！' : e.by ? e.by.d.name + ' 得分！' : (w ? A.short : '颶風') + ' 得分！'; this.news(t, ...tone(w), big ? 7 : 5); break; }
     }
   }
   update(dt) {
     const M = this.mood, u = this.u, k = Math.min(1, dt * 3.2); const C = u.uCheer.value, S = u.uSad.value; C.x += (M.cheer[0] - C.x) * k; C.y += (M.cheer[1] - C.y) * k; S.x += (M.sad[0] - S.x) * k; S.y += (M.sad[1] - S.y) * k; u.uTense.value += (M.tense - u.uTense.value) * Math.min(1, dt * 1.6); u.uWave.value.x += ((M.wave > 0 ? 1 : 0) - u.uWave.value.x) * Math.min(1, dt * 2); u.uWave.value.y += dt * 2.3; M.wave -= dt; for (const i of [0, 1]) { M.sad[i] *= Math.exp(-dt * .42); } this.fu.uR.value += (M.flash - this.fu.uR.value) * Math.min(1, dt * 8); M.flash *= Math.exp(-dt * 1.4);
-    for (const f of this.fl) { const e = f.t ? C.y : C.x; f.k += (Math.max(.25, Math.min(1, e * 1.4)) - f.k) * Math.min(1, dt * 2); f.ph += dt * (1.1 + f.k * 1.7); f.s.rotation.z = Math.sin(f.ph) * (.16 + .42 * f.k) + .12; f.u.uAmp.value = .7 + f.k * .7; }
+    for (const f of this.fl) { const {call,quiet}=this.support;
+      const lead=call.w && f.t===call.x && Math.sign(f.s.parent.position.x)===call.y;
+      const e=quiet ? 0 : Math.max(lead ? call.w : 0,f.t ? C.y : C.x); f.k += (Math.max(quiet ? .04 : .25, Math.min(1, e * 1.4)) - f.k) * Math.min(1, dt * 2); f.ph += dt * (1.1 + f.k * 1.7); f.s.rotation.z = Math.sin(f.ph) * (.16 + .42 * f.k) + .12; f.u.uAmp.value = .7 + f.k * .7; }
     const b = this.bu; this.adT += dt; if (this.adT > 6.5) { this.adT = 0; this.ad++; } b.uOff.value += (this.ad / 8 - b.uOff.value) * Math.min(1, dt * 3.4); if (this.ev) { const e = this.ev; e.t += dt; b.uIn.value = Math.min(1, e.t / .55); b.uOut.value = Math.max(0, Math.min(1, (e.t - e.sec) / .55)); b.uRun.value += dt * .055; b.uPulse.value = Math.max(0, Math.sin(e.t * 9)); if (e.t > e.sec + .6) { this.ev = null; b.uIn.value = b.uOut.value = 0; } }
   }
 }

@@ -107,8 +107,9 @@ export class Film {
     if(fx.panelUp(0) || fx.panelUp(1) || fx.panelUp(2))return;
     this.reacted=sig;
     const pts=m.score[0]+m.score[1];
-    if(pts>2 && !m.over && pts%3!==1)return;
-    const fans=!!this.lastOfficial;
+    const bank=arena.stands.support?.power>=.8;
+    if(pts>2 && !m.over && pts%3!==1 && !(bank && pts%3===0))return;
+    const fans=bank || !!this.lastOfficial;
     this.lastOfficial=!fans;
     const shape=this.tall?[[-.014,.812],[1.014,.852],[1.014,.446],[-.014,.405]]:
       [[.571,.802],[.982,.848],[.982,.25],[.495,.18]];
@@ -116,11 +117,19 @@ export class Film {
   }
   sidelight(fans,winner){
     const {ref,scene,arena,staff}=this.g, c=ref.c, side=winner?-1:1;
+    const bank=fans && arena.stands.support?.power>=.8 ? arena.stands.support.origin : 0;
     let previous=0;
     const shot=(cam,u,elapsed=u*.97)=>{
       shot.cam=cam;
       const wide=clamp(cam.aspect-1,0,1);
-      if(fans){
+      if(bank){
+        // A dead-ball insert on the actual winning bank. Open from the
+        // first row to the rows behind it as they get up.
+        const pull=u*(2-u);
+        cam.position.set(bank*(8.48-2.56*pull),1.69+.64*pull,side*(7.24-.59*pull));
+        cam.lookAt(bank*12.9,2.22+.52*pull,side*8.43);
+        cam.fov=40-7*wide+4*pull;
+      }else if(fans){
         const z=side*8.1;
         cam.position.set(9.16+.24*u,1.83+.14*u,z-side*(.38-.56*u));
         cam.lookAt(11.15,2.02+.087*Math.sin(u*3),z);
@@ -136,8 +145,8 @@ export class Film {
         cam.fov=37+(10-7*wide)*reach;
       }
       cam.userData.whistle=!fans;
-      cam.userData.aperture=fans?1.33:1.95;
-      cam.userData.focusDistance=fans?1.8:.7;
+      cam.userData.aperture=bank?.32:fans?1.33:1.95;
+      cam.userData.focusDistance=bank?5.8:fans?1.8:.7;
     };
     shot.paint=r=>{
       const hidden=[], was=c.group.visible, px=c.px, seen=c.seen;
@@ -147,7 +156,7 @@ export class Film {
           hidden.push(o);
         }
         c.group.visible=!fans;
-        if(staff?.fans)staff.fans.visible=fans;
+        if(staff?.fans)staff.fans.visible=fans && !bank;
         if(!fans)c.view(960,true);
         arena.render(r,scene,shot.cam);
       }finally{
