@@ -188,7 +188,7 @@ export function drawPose(anim, t, S) {
     }
   }
   const seq = poses[k],
-    atBall = k === 'hit' && p.air && anim.sw ? anim.sw.d : t - a.tc;
+    atBall = (k === 'hit' && p.air && anim.sw ? anim.sw.d : t - a.tc) - (S.gather || 0);
   const d=atBall/(1+((atBall<0?lead:finish)-1)*smooth((Math.abs(atBall)-.025)/.105));
   const cue=SIGNATURE[p.key], motion=cue?.motion;
   if (!Number.isFinite(d) || a.none || a.decoy || a.how==='bump') return;

@@ -96,7 +96,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -114,18 +114,75 @@ export class Animator {
     if (dt > 0) { const on = gx || gz; if (on) D.g = .10; else if ((D.g -= dt) > 0) { gx = D.lx || 0; gz = D.lz || 0; } else D.s = 0; if (on) { D.lx = gx; D.lz = gz; } const W = on ? near < .06 ? 34 : 17 : 7, e = Math.exp(-W * dt); for (const [k, g] of [['x', gx], ['z', gz]]) { const d = D[k] - g, c = D['v' + k] + W * d; D[k] = g + (d + c * dt) * e; D['v' + k] = (D['v' + k] - W * c * dt) * e; } }
   }
 
+  // Use the remaining flight for preparation. The clip and the authored
+  // shoulder accents share a clock. Ball physics, plant and contact do not.
+  gather(a,t) {
+    const left=a.tc-t, b=this.m?.ball, end=a.p;
+    if(!this.court || !b || !end || !(left>.035 && left<.54) || a.none || a.decoy ||
+       a.k!=='recv' && a.k!=='set' && a.k!=='hit')return 0;
+    const dive=a.style==='dive', spike=a.k==='hit';
+    if(a.style==='sit' || a.style==='leave' || spike && (!this.p.air || a.tip))return 0;
+    const range=Math.hypot(b.x-end.x,b.z-end.z,b.y-end.y);
+    const gap=ss(.16,spike?.94:1.58,range);
+    // Ease in from the run, unfold as the ball comes within reach.
+    // No offset at either boundary, including the contact freeze.
+    const lead=dive?.30:spike?.32:.54;
+    const prep=ss(dive || spike ? .035 : .102,dive?.155:spike?.143:.263,left)*(1-ss(lead*.51,lead,left));
+    return prep*(dive?.053:spike?.034:.078)*(.60+.40*gap);
+  }
+
+  // Keep some of the distance already covered for the braking step. Work
+  // from actual travel, never the hidden aim. A stationary player doesn't
+  // drift backwards. Release before take-off, or before the contact solve.
+  lastStep(S,t) {
+    const p=this.p, a=p.act, hit=a.k==='hit', block=a.k==='blk';
+    const until=(hit || block ? a.tj : a.tc)-t;
+    const recv=a.k==='recv' && a.style!=='leave' && a.style!=='sit';
+    const active=!p.air && !a.none && !a.decoy && (recv || hit && a.run || block || a.k==='set');
+    if(!active || !(until>.045) || p.fell && t<p.down+.12){
+      this.stride=null;
+      return;
+    }
+    if(this.stride?.act!==a)this.stride={act:a,x:p.x,z:p.z,dx:0,dz:0};
+    const s=this.stride, dive=a.style==='dive';
+    const dx=p.x-s.x, dz=p.z-s.z;
+    s.x=p.x; s.z=p.z;
+    const reserve=dive?.165:hit || block?.124:.24;
+    const span=dive?.164:hit || block?.205:.285;
+    // Accumulate on the run. Do not wind up on a short standing pass.
+    const div=Math.max(1,Math.hypot(s.dx,s.dz)/reserve);
+    const gain=(dive?.21:.27)*(1-ss(span,.76,until));
+    s.dx=s.dx/div+dx*gain;
+    s.dz=s.dz/div+dz*gain;
+    const f=ss(dive || hit || block ? .045 : .105,span,until)/Math.max(1,Math.hypot(s.dx,s.dz)/reserve);
+    this.c.root.x-=s.dx*f;
+    this.c.root.z-=s.dz*f;
+    if(!recv || !a.p || dive || S.loco || S.nofoot || S.legs || until>.55)return;
+    // Shift across the planted feet on an easy pass; the forearms close
+    // only on the rebound out of this dip.
+    const w=ss(.113,.26,until)*(1-ss(.26,.55,until))*ss(0,.16,t-a.t0);
+    if(w>0){
+      // Stay on that foot even if the ball crosses the centreline.
+      const side=s.side??=Math.sign((a.p.x-p.x)*Math.cos(this.yaw)-(a.p.z-p.z)*Math.sin(this.yaw)) || 1;
+      this.c.hip.y-=.045*w;
+      this.c.hip.x+=side*.056*w;
+      if(!S.plant)S.plant=[side,.064*w,.060*w];
+    }
+  }
+
   // ---------- which clip, at which moment ----------
   choose(t, dt) {
     const p = this.p, a = p.fell && t < p.down + .12 && !p.air ? p.fell : p.act, S = this.S = { u: null, l: null, half: .085, yaw: null, tw: 1, look: .8, lowUp: 0, drop: 0, stand: false, nofoot: false, loco: false, warp: null, full: true, pitch: 0, arms: 0, yr: 13 }, v = Math.hypot(p.vx, p.vz), m = this.left; this.exM = 0; this.exE = 0;
+    S.gather=this.gather(a,t);
     const act = (clip, time, o) => { S.u = S.l = { c: CLIP[clip], t: time, m }; Object.assign(S, o); }; if (this.fid && a.k !== this.fid.k) this.fid = null; this.sw = null;
     if (p.air && this.air0 !== p.air) { this.air0 = p.air; this.airA = a; this.ctS = null; this.ctT = t - (this.tG ?? -9) < .06 ? this.ctG : null; this.airL = 2 * p.air.v / G; } else if (p.air && this.airA && a !== this.airA && a.k === 'hit' && this.airA.k !== 'blk') this.airA = a; // the set came while she was already up
     // in the air, and the first steps of the landing
-    if (this.airA) { const A = this.airA, t0 = this.air0.t0, u = t - t0, L = this.airL, after = u - L, k = A.k; if ((k === 'hit' || k === 'serve') && after < .34 && (after < .1 || v < 1.9)) { this.flight(act, t, A, t0, L); return; } if (k === 'blk' && after < .30 && (after < .08 || v < 1.6)) { const C = CLIP.block, M = C.m, up = L * .5; const ct = u < up ? lerp(M.tk, M.top, 1 - Math.pow(1 - u / up, 2.1)) : after < 0 ? lerp(M.top, M.ld, (u - up) / (L - up)) : M.ld + after; act('block', ct, { half: .05, yaw: p.yaw, tw: 0, look: .55 }); S.arms = ss(0, .10, u) * ss(L + .02, L - .14, u); S.lean = (A.lean || 0); { const j = WAY[p.key]?.j || {}, ar = ss(.02, .16, u) * ss(L + .01, L - .12, u), l = m ? 24 : 20, r = m ? 20 : 24, G_ = S.legp = [], g = (b, th, sh, w) => { w = Math.min(.9, w * ar); if (w > .01) G_.push([b, th, w], [b + 1, sh, w]); }; if (j.tuck) { g(l, 14, 82, j.tuck / 42); g(r, 8, 68, j.tuck / 42); } if (j.split) { g(r, -26, 48, j.split / 32); g(l, 18, 44, j.split / 32); } if (j.lift) { g(r, -38, 78, j.lift / 38); } } this.exM = after > -.1 ? 1 : 3; if (A.bt !== undefined) { const d = t - A.bt, q = this.side(A.bp); S.ik = { h: q > .26 ? 'L' : q < -.26 ? 'R' : 'LR', w: ss(-.15, -.015, d) * (1 - ss(.02, .13, d)), k: 'blk', p: A.bp }; } return; } if (after > .02 || k === 'set' || k === 'recv') { if (k !== 'set' && k !== 'recv') this.airA = null; else if (after > .02) this.airA = null; } }
+    if (this.airA) { const A = this.airA, t0 = this.air0.t0, u = t - t0, L = this.airL, after = u - L, k = A.k; if ((k === 'hit' || k === 'serve') && after < .34 && (after < .1 || v < 1.9)) { this.flight(act, t, A, t0, L); return; } if (k === 'blk' && after < .30 && (after < .08 || v < 1.6)) { const C = CLIP.block, M = C.m, up = L * .5; const ct = u < up ? lerp(M.tk, M.top, 1 - Math.pow(1 - u / up, this.court ? 1.31 : 2.1)) : after < 0 ? lerp(M.top, M.ld, (u - up) / (L - up)) : M.ld + after; act('block', ct, { half: .05, yaw: p.yaw, tw: 0, look: .55 }); S.arms = ss(0, this.court ? Math.min(.19,up*.68) : .10, u) * ss(L + .02, L - .14, u); S.lean = (A.lean || 0); { const j = WAY[p.key]?.j || {}, ar = ss(.02, .16, u) * ss(L + .01, L - .12, u), l = m ? 24 : 20, r = m ? 20 : 24, G_ = S.legp = [], g = (b, th, sh, w) => { w = Math.min(.9, w * ar); if (w > .01) G_.push([b, th, w], [b + 1, sh, w]); }; if (j.tuck) { g(l, 14, 82, j.tuck / 42); g(r, 8, 68, j.tuck / 42); } if (j.split) { g(r, -26, 48, j.split / 32); g(l, 18, 44, j.split / 32); } if (j.lift) { g(r, -38, 78, j.lift / 38); } } this.exM = after > -.1 ? 1 : 3; if (A.bt !== undefined) { const d = t - A.bt, q = this.side(A.bp); S.ik = { h: q > .26 ? 'L' : q < -.26 ? 'R' : 'LR', w: ss(-.15, -.015, d) * (1 - ss(.02, .13, d)), k: 'blk', p: A.bp }; } return; } if (after > .02 || k === 'set' || k === 'recv') { if (k !== 'set' && k !== 'recv') this.airA = null; else if (after > .02) this.airA = null; } }
     const base = this.base(a, t); let up = null; const K = p.shv && t < p.shv.t1 + .10 && !p.air && p.down <= t ? p.shv : null, held = d => K && d > .05 ? .05 + Math.min(d - .05, K.T - .05) * .20 + Math.max(0, d - K.T) : d; // a heavy ball is driving her back: she stays down in it until her shoes grip again
     switch (a.k) {
       case 'hit': if (!a.run && !p.air && a.fl > .30 && v < 2.4 && t < a.start && t - a.t0 > .32) { up = { c: CLIP.excited, t: 3.74 + .16 * Math.sin(t * 8 + this.seed * 6), m }; S.half = .15; this.calls = true; S.look = .85; } else this.calls = false; /* calls for the ball */ if (a.run && t >= a.start - .02) { const nm = this.hitClip(a), C = CLIP[nm], left = a.tj - t; let ct = C.m.tk - left; if (left < .05) ct = C.m.tk - .05 + (.05 - left) * .10; this.ctG = clamp(ct, 0, C.m.tk - .03); this.tG = t; act(nm, this.ctG, { half: .075, yaw: this.runYaw(a, 1, v), tw: 0, look: .7, yr: 16 }); this.exM = left < .3 ? 3 : 0; return; } break;
       case 'serve': { const jump = a.style === 'jump', C = CLIP[jump ? 'jserve' : 'sserve'], M = C.m, r = a.rel ?? a.t0 + .2; let ct; if (t < r) ct = M.rel - (r - t) * (jump ? 1.6 : 1); else if (jump) { ct = M.rel + (t - r) / Math.max(.2, a.tj - r) * (M.tk - M.rel); if (ct > M.tk - .04) ct = M.tk - .04 + (t - a.tj) * .1; } else ct = this.swingTime(t, a, r, M, a.tc + .5); this.ctG = Math.max(0, ct); this.tG = t; act(jump ? 'jserve' : 'sserve', this.ctG, { half: .10, yaw: p.yaw, tw: 0, look: jump ? .8 : .7 }); if (!jump && a.tc !== undefined) this.sw = { d: t - Math.max(a.tc, (a.swing ?? -9) + .05), sd: this.left ? 1 : -1 }; if (!jump) S.warp = this.hitWarp('sserve', t, a); this.exM = 3; return; }
-      case 'recv': { const d = t - a.tc; if (a.none && a.style !== 'dive' && t - a.none > .07) { this.exM = 3; break; } /* she was not told to play it: the arms come apart, the ball is gone */ if (a.style === 'leave') { if (d > -.45) up = { c: CLIP.blkready, t: this.t, m }; break; }
+      case 'recv': { const d = t - a.tc - S.gather; if (a.none && a.style !== 'dive' && t - a.none > .07) { this.exM = 3; break; } /* she was not told to play it: the arms come apart, the ball is gone */ if (a.style === 'leave') { if (d > -.45) up = { c: CLIP.blkready, t: this.t, m }; break; }
         if (a.style === 'sit') {
           // A hard dig changes state on contact. Keep the forearm platform
           // through impact before releasing the hands for the fall.
@@ -179,7 +236,7 @@ export class Animator {
         if (a.style === 'over') { const nm = a.how === 'over2' ? 'over2' : 'set', M = CLIP[nm].m; if (d > -.44 && d < .42) { up = { c: CLIP[nm], t: M.hit + d, m: false }; S.ik = { h: 'LR', w: ss(-.15, -.02, d) * (1 - ss(.02, .10, d)), f: ss(-.42, -.20, d) * (1 - ss(0, .08, d)), k: 'set', p: a.p }; S.warp = this.warpTo(nm, M.hit, false, a, d, .4, 'set'); S.look = .5; } break; }
         if (d > -.52 && held(d) < (a.how === 'lunge' ? .62 : .50)) { const nm = a.how === 'stepin' ? 'stepin' : 'pass', M = CLIP[nm].m, mm = nm === 'pass' && this.seed > .5; up = { c: CLIP[nm], t: M.hit + held(d), m: mm }; S.half = d < -.25 ? .075 : .05; S.ik = { h: 'LR', w: ss(-.19, -.03, d) * (1 - ss(.04, .20, d)), j: ss(-.38, -.18, d) * (1 - ss(.06, .22, d)), k: 'plat', p: a.p }; S.warp = this.warpTo(nm, M.hit, mm, a, d, a.how === 'lunge' ? .75 : .45, 'pass'); if (a.how === 'lunge' && S.warp) { S.warp.e = this.meetOn('pass', M.hit, mm, 'lunge', .62, a.sd < 0, 'pass'); S.warp.up = .24; } S.look = .45; this.exM = d > -.25 && d < .2 ? 3 : 0; if (a.brace && d < .05) { const w = ss(-.45, -.12, d); S.drop += .06 * w; S.spread = [.065 * w, .08 * w]; S.spq = 12; } /* she sees it coming and plants herself */
           if (a.how === 'lunge' && d > -.36) { const lt = d < -.04 ? lerp(.12, .62, (d + .36) / .32) : d < .22 ? .62 + (d + .04) * .35 : 2.30 + (d - .22) * 1.7; S.legs = { c: CLIP.lunge, t: lt, m: a.sd < 0 }; } } else S.lowUp = 1; break; }
-      case 'set': { const d = t - a.tc; if (a.how === 'bump' && !a.dump) { if (d > -.50 && d < .48) { const M = CLIP.pass.m; up = { c: CLIP.pass, t: M.hit + d, m: this.seed > .5 }; S.half = .07; S.ik = { h: 'LR', w: ss(-.19, -.03, d) * (1 - ss(.04, .20, d)), j: ss(-.38, -.18, d) * (1 - ss(.06, .22, d)), k: 'plat', p: a.p }; S.warp = this.warpTo('pass', M.hit, this.seed > .5, a, d, .5); S.look = .5; S.pitch -= 17 * ss(-.24, -.05, d) * (1 - ss(.28, .46, d)); /* it goes straight up again: chest and chin stay out of its way */ this.exM = 3; } break; }
+      case 'set': { const d = t - a.tc - S.gather; if (a.how === 'bump' && !a.dump) { if (d > -.50 && d < .48) { const M = CLIP.pass.m; up = { c: CLIP.pass, t: M.hit + d, m: this.seed > .5 }; S.half = .07; S.ik = { h: 'LR', w: ss(-.19, -.03, d) * (1 - ss(.04, .20, d)), j: ss(-.38, -.18, d) * (1 - ss(.06, .22, d)), k: 'plat', p: a.p }; S.warp = this.warpTo('pass', M.hit, this.seed > .5, a, d, .5); S.look = .5; S.pitch -= 17 * ss(-.24, -.05, d) * (1 - ss(.28, .46, d)); /* it goes straight up again: chest and chin stay out of its way */ this.exM = 3; } break; }
         const nm = a.how === 'setj' || a.how === 'setlow' ? a.how : 'set', M = CLIP[nm].m, pre = nm === 'setj' ? .62 : nm === 'setlow' ? .72 : .46; if (d > -pre && d < (nm === 'set' ? .46 : .56)) { const du = a.dump && d > 0, bk = a.dir === 'back' && d > 0 && nm !== 'setlow'; up = du ? { c: CLIP.spike, t: CLIP.spike.m.hit + d * .15, m } : bk ? { c: CLIP.setb, t: CLIP.setb.m.hit + d * .8, m: false } : { c: CLIP[nm], t: M.hit + d, m: false }; S.half = du ? .05 : bk ? .07 : .08; S.ik = { h: a.dump || a.how === 'one' && !this.court ? (this.left ? 'L' : 'R') : 'LR', w: ss(-.15, -.02, d) * (1 - ss(.012, .07, d)), f: a.dump || a.how === 'one' && !this.court ? 0 : ss(-.44, -.20, d) * (1 - ss(0, .08, d)), k: 'set', p: a.p }; S.warp = this.warpTo(nm, M.hit, false, a, d, .5, 'set'); if (a.dir === 'back' && nm === 'setlow') S.pitch = -16 * ss(0, .1, d) * (1 - ss(.3, .46, d)); S.look = d < .05 ? .6 : .7; this.exM = d > 0 && d < .4 ? 1 : 0; } break; }
       case 'blk': if (a.tj !== undefined && !p.air) { const left = a.tj - t, M = CLIP.block.m; if (left < .34 && left > -.40 && v < 2.4) { act('block', clamp(M.tk - left, .02, a.soft ? .47 : M.tk - .004), { half: .09, yaw: p.yaw, tw: 0, look: .6 }); S.re = true; this.exM = 3; return; } } break;
       case 'five': this.five(act, t, a); return;
@@ -628,7 +685,7 @@ export class Animator {
 
   // the arm waits cocked until the button is pressed, then whips through the ball
   swingTime(t, A, t0, M, tL) {
-    const tc = A.tc ?? tL - .1; let sw = A.swing; if (sw === undefined && t > tc + .03 && !A.none) sw = tc + .03; const t1 = this.ctT !== null && M.tk ? clamp(this.ctT, M.tk - .16, M.tk) : M.tk ?? M.rel; if (sw === undefined || t < sw) { const e = Math.max(t0 + .08, (sw ?? tc - .09)), u = (t - t0) / (e - t0); return this.ctS = u < 1 ? lerp(t1, M.arm, u) : M.arm + .035 * (1 - Math.exp(-(t - e) * 5)); }
+    const tc = A.tc ?? tL - .1; let sw = A.swing; if (sw === undefined && t > tc + .03 && !A.none) sw = tc + .03; const t1 = this.ctT !== null && M.tk ? clamp(this.ctT, M.tk - .16, M.tk) : M.tk ?? M.rel; if (sw === undefined || t < sw) { const e = Math.max(t0 + .08, (sw ?? tc - .09)), u = Math.max(0,t - t0 - this.S.gather) / (e - t0); return this.ctS = u < 1 ? lerp(t1, M.arm, u) : M.arm + .035 * (1 - Math.exp(-(t - e) * 5)); }
     const s0 = this.ctS ?? M.arm, te = Math.max(tc, sw + .05); if (t < te) { const u = (t - sw) / (te - sw); const snap = A.k === 'hit' && !A.tip && !A.decoy;
       return lerp(s0, M.hit, snap ? u * lerp(.42 - .24 * this.power - .08 * this.quickness, 1, u) : u * (.55 + .45 * u)); } return M.hit + (t - te);
   }
@@ -673,7 +730,7 @@ export class Animator {
       S.legp = [[U.m ? 21 : 25, 14 - 10 * this.defence, (.57 + .38 * this.defence) * reach]];
     }
     if (S.ik && !this.p.air) {
-      const t = this.m.t - this.p.act.tc;
+      const t = this.m.t - this.p.act.tc - S.gather;
       if (Number.isFinite(t) && S.ik.k === 'plat') {
         S.drop += (.023 + .024 * this.defence) * ss(-.19, .018, t) * (1 - ss(.03, .21, t));
         S.drr = 24;
@@ -1139,9 +1196,13 @@ export class Animator {
       if (u > .58 || p.down > t) this.land = null;
     }
     this.dodge(t, dt, m); // nobody lets the ball fly through her
+    // The pose is still gathering; predict travel over the true time
+    // remaining. The visual delay must never count as extra approach speed.
+    if(S.gather && S.warp && S.ik?.k!=='hit')S.warp.d+=S.gather;
     // slide the body so the clip's meeting point lands on the real ball
     const W = S.warp; if (W) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), e = W.e; const lead = Math.max(0, -W.d), px = p.x + p.vx * lead, pz = p.z + p.vz * lead; let wx = W.p.x - (px + e.x * cy + e.z * sy), wz = W.p.z - (pz - e.x * sy + e.z * cy); const l = Math.hypot(wx, wz); if (W.d <= 0 || !this.wl) { if (l > W.lim) { wx *= W.lim / l; wz *= W.lim / l; } this.wl = { x: wx, z: wz, y: clamp((W.p.y - (p.y + (this.airA ? p.heightAt?.(t + lead) - p.y || 0 : 0) + e.y)) * W.y, -.24, W.up || .10) }; } this.warp.set(this.wl.x * W.w, this.wl.y * W.w, this.wl.z * W.w); } else { this.wl = null; this.warp.multiplyScalar(Math.exp(-10 * dt)); }
     const air = p.y > .012 || !!p.air || hy > .012; const F_ = this.cf = this.cf || { pitch: 0, roll: 0, tw: 0, nod: 0, turn: 0, tilt: 0, lift: 0, shift: 0, hinge: 0, ahead: 0 }, P_ = S.cp, kF = 1 - Math.exp(-24 * dt); let on_ = false; for (const k in F_) { F_[k] += (((P_ && P_[k]) || 0) - F_[k]) * kF; if (Math.abs(F_[k]) > .002) on_ = true; } if (S.legp) for (const [b, d, w, z_] of S.legp) { const o = b * 4; q1.set(T.q[o], T.q[o + 1], T.q[o + 2], T.q[o + 3]).slerp(q2.setFromAxisAngle(z_ ? Z : X, d * D2R), w); T.q[o] = q1.x; T.q[o + 1] = q1.y; T.q[o + 2] = q1.z; T.q[o + 3] = q1.w; } this.pose(T, p.x + this.dg.x + this.warp.x + Math.cos(this.yaw) * F_.shift + Math.sin(this.yaw) * F_.ahead, p.y + hy + this.warp.y * (air && !W ? .35 : 1) - this.pdy, p.z + this.dg.z + this.warp.z - Math.sin(this.yaw) * F_.shift + Math.cos(this.yaw) * F_.ahead, this.yaw, this.drop + sink); if (on_) { if (Math.abs(F_.hinge) > .05) { const m0 = v1.copy(this.mid).applyQuaternion(c.q[0]), qi = q2.copy(c.q[0]).invert().multiply(q3.setFromAxisAngle(X, -F_.hinge * D2R)).multiply(c.q[0]); c.q[20].premultiply(qi); c.q[24].premultiply(qi); c.q[0].premultiply(q1.setFromAxisAngle(X, F_.hinge * D2R)); c.hip.add(m0).sub(v2.copy(this.mid).applyQuaternion(c.q[0])); c.hip.z -= Math.sin(F_.hinge * D2R) * .16 * this.s; } /* the seat goes back, the legs stay */ S.pitch += F_.pitch; (S.add = S.add || []).push([1, 0, F_.roll * .35, F_.tw * .28], [2, 0, F_.roll * .35, F_.tw * .36], [3, 0, F_.roll * .30, F_.tw * .36]); if (F_.lift) { c.q[6].premultiply(q1.setFromAxisAngle(Z, F_.lift * 1.6)); c.q[13].premultiply(q1.setFromAxisAngle(Z, -F_.lift * 1.6)); } }
+    if(this.court)this.lastStep(S,t);
     // her own bearing comes and goes softly
     { const e = 1 - Math.exp(-8 * dt); this.wpi = (this.wpi || 0) + ((S.wpi || 0) - (this.wpi || 0)) * e; this.wro = (this.wro || 0) + ((S.wro || 0) - (this.wro || 0)) * e; S.pitch += this.wpi; if (Math.abs(this.wro) > .02) (S.add = S.add || []).push([0, 0, this.wro]); }
     if (this.court) this.exertion(t,S,m);
