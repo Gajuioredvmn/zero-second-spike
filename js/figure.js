@@ -145,6 +145,7 @@ vec3 smear(vec3 p,vec3 n){
 `;
 const COLOR = /* glsl */`
 uniform vec3 uSkin,uK[8],uS[3],uH[6]; uniform float uPat; uniform vec4 uSlv; uniform sampler2D uPrint;
+float printCover=0.;
 vec3 gX,gY; const vec3 X_=vec3(1.,0.,0.),Y_=vec3(0.,1.,0.),Z_=vec3(0.,0.,1.);
 float aa(vec3 g){ return (abs(dot(g,gX))+abs(dot(g,gY)))*.6+1e-5; }
 float on(float d,float px){ return 1.-smoothstep(-px,px,d); }
@@ -184,7 +185,7 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
       else if(uPat<8.5){ float a=abs(fract(p.x*sd*11.5)-.5)/11.5-.0125,b=abs(fract(y*11.5)-.5)/11.5-.0125,w=aa(X_),v=aa(Y_); c=mix(c,uK[1],on(a,w)*.55); c=mix(c,uK[1],on(b,v)*.55); c=mix(c,uK[2],on(abs(a-.018)-.0012,w)*.6); c=mix(c,uK[2],on(abs(b-.018)-.0012,v)*.6); if(p.z>0.) c=mix(c,uK[3],on(abs(p.x)-.0009,w)*.7); }
       else { vec2 q=vec2(ax,y-1.215); float h=length(q-vec2(.024,.020))-.030; float k=max((q.x+abs(q.y+.0)*0.)*.75-(q.y+.052)*.72,q.y-.018); h=min(h,max(k,-q.y-.055)); if(p.z>0.) seam(c,h,uK[1],vec3(sx*.7,.7,0.),1.); } }
     else { float v=y-1.205-.95*ax; vec3 g=vec3(-.95*sx,1.,0.); seam(c,abs(v)-.012,uK[1],g,1.); seam(c,abs(v+.034)-.004,uK[1],g,1.); float f=1.02+.95*abs(y-1.09),cs=cos(f),sn=sin(f),ds=ax*cs-abs(p.z-.002)*sn; seam(c,max(-ds,y-1.285),uK[2],vec3(cs*sx,0.,-sn*(p.z<0.?-1.:1.)),1.); }
-    if(uPat<3.5&&(ax<.150||y<1.27)){ vec2 q=vec2(p.x*sd,y-(sd>0.?1.196:1.205))/(sd>0.?.25:.31)+.5; if(q.x>.0&&q.x<1.&&q.y>0.&&q.y<1.&&abs(n.z)>.28){ vec2 k=vec2(sd*.5,1.)/(sd>0.?.25:.31); vec4 t=textureGrad(uPrint,vec2((q.x+(sd>0.?0.:1.))*.5,q.y),gX.xy*k,gY.xy*k); c=mix(c,uK[3],t.g); c=mix(c,uK[7],t.r); } }
+    if(uPat<3.5&&(ax<.150||y<1.27)){ vec2 q=vec2(p.x*sd,y-(sd>0.?1.196:1.205))/(sd>0.?.25:.31)+.5; if(q.x>.0&&q.x<1.&&q.y>0.&&q.y<1.&&abs(n.z)>.28){ vec2 k=vec2(sd*.5,1.)/(sd>0.?.25:.31); vec4 t=textureGrad(uPrint,vec2((q.x+(sd>0.?0.:1.))*.5,q.y),gX.xy*k,gY.xy*k); printCover=max(t.g,t.r); c=mix(c,uK[3],t.g); c=mix(c,uK[7],t.r); } }
     float nr=length(vec2(p.x/.074,(p.z+.008+.20*(y-1.42))/.0665)); seam(c,-.0135-(1.-nr)*.070,uK[2],vec3(p.x*12.8,0.,(p.z+.008+.20*(y-1.42))*15.8)/max(nr,.1),step(1.30,y)*step(ax,.12)); seam(c,(uPat<3.5?.223:.258)-(ax+.10*(y-1.39)),uK[2],X_,1.); seam(c,y-.876,uK[2],Y_,1.);
     if(y>1.30 && ax<.12) {
       // A narrow piping highlight and contact shadow along the ribbed trim.
@@ -256,10 +257,10 @@ void fitJersey(inout vec3 p,inout vec3 n){
     p.y+=lift*loose*(.047+.062*seam);
     // Bias folds travel with the arm. Use the derivative of the fold
     // for the cel shadow so adjacent pattern pieces meet at the welt.
-    float phase=position.y*63.+position.x*(13.+26.*(uCloth.x-uCloth.y))-lift*4.;
-    float fold=.0036*seam*loose*smoothstep(.91,1.01,position.y);
+    float phase=position.y*85.+position.x*(17.+32.*(uCloth.x-uCloth.y))-lift*4.;
+    float fold=.0022*seam*loose*smoothstep(.91,1.01,position.y);
     p.xz+=position.xz*(fold*6.*sin(phase));
-    n=normalize(n-vec3(0.,fold*53.*cos(phase),0.));
+    n=normalize(n-vec3(0.,fold*69.*cos(phase),0.));
   }
   if(aDrape.w==3.) {
     float raised=1.-mix(uCloth.y,uCloth.x,smoothstep(-.14,.14,position.x));
@@ -501,33 +502,54 @@ void main(){
         // Offset oblique tension folds originate near the armhole.
         float seam=rise+.104-(ax-.092)*(.84+.82*pull);
         float pinch=smoothstep(.030,.093,ax)*(1.-smoothstep(.115,.147,ax));
-        float crease=1.-smoothstep(.0005,.009+aa,abs(seam));
-        c=mix(c,shade*.89,panel*pinch*crease*.47);
-        c+=panel*pinch*.066*(1.-smoothstep(.001,.008+aa,abs(seam+.011)));
+        float crease=1.-smoothstep(.0005,.005+aa,abs(seam));
+        c=mix(c,shade*.89,panel*pinch*crease*.34);
+        c+=panel*pinch*.05*(1.-smoothstep(.001,.005+aa,abs(seam+.008)));
         float drag=uCloth.x-uCloth.y;
         float line=rise+.137-drag*vBind.x+.009*cos(vBind.x*27.);
         float draw=panel*smoothstep(.025,.23,abs(drag))*smoothstep(.012,.09,ax);
-        c=mix(c,shade,draw*(1.-smoothstep(.002,.010+aa,abs(line)))*.81);
-        c+=.079*draw*(1.-smoothstep(.001,.009+aa,abs(line-.013)));
+        c=mix(c,shade,draw*(1.-smoothstep(.001,.006+aa,abs(line)))*.58);
+        c+=.059*draw*(1.-smoothstep(.001,.006+aa,abs(line-.009)));
       }
       if(y>.91 && y<1.394 && ax<.20){
         // Tapered compression folds between the hem and the side seam.
         float tension=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
         vec2 h=vec2(ax,y-tension*ax*.67);
         float u=h.y-.96-.31*ax, v=h.y-1.126+.53*ax;
-        float m1=abs(u+.012*sin(ax*24.))-.010*max(0.,1.-abs(ax-.094)*13.);
-        float m2=abs(v-.014*sin(ax*22.))-.016*max(0.,1.-abs(ax-.12)*11.);
-        float m3=abs(y-1.208-.42*ax)-.012*max(0.,1.-abs(ax-.102)*21.);
+        float m1=abs(u+.012*sin(ax*24.))-.005*max(0.,1.-abs(ax-.094)*13.);
+        float m2=abs(v-.014*sin(ax*22.))-.008*max(0.,1.-abs(ax-.12)*11.);
+        float m3=abs(y-1.208-.42*ax)-.006*max(0.,1.-abs(ax-.102)*21.);
         float fold=min(min(m1,m2),m3);
         float mask=1.-smoothstep(-px,px+.0005,fold);
         if(uRest>0. && part>=28. && part<=30.)
           mask*=1.-smoothstep(.045,.093,vBind.z)*smoothstep(uRest-.13,uRest-.075,y);
-        c=mix(c,shade*.92,mask*.92);
-        c+=.094*max(0.,1.-abs(u-.013)*124.)*smoothstep(.05,.10,ax);
+        c=mix(c,shade*.92,mask*.67);
+        c+=.060*max(0.,1.-abs(u-.008)*171.)*smoothstep(.05,.10,ax);
         c*=1.-.122*pencil*mask;
       }
     }
     c=mix(c,vec3(.244,.132,.186),smoothstep(.9,.99,fr)*.26);
+  }
+  // Single-layer knit filters the colour underneath. Keep an opaque
+  // depth pass so the far sleeve and the court cannot bleed through.
+  // The binding, print area and doubled hem stay dense.
+  if(part==28. || part==29.){
+    // A tonal athletic liner under the knit. The shoulder bands join
+    // higher on the back. Both layers follow the same bind coordinates.
+    float aa=clamp(px*1.4,.004,.027);
+    float back=1.-smoothstep(-.04,.04,vBind.z);
+    float yoke=smoothstep(1.32,1.454,y);
+    float band=abs(ax-mix(.096,.037+.033*yoke,back))-mix(.018,.032-.01*yoke,back);
+    float strap=1.-smoothstep(-aa,aa,band);
+    float top=mix(1.311+.042*smoothstep(.03,.11,ax),1.304+.093*(1.-smoothstep(.007,.125,ax)),back);
+    float under=smoothstep(1.158-aa,1.166+aa,y)*max(strap,1.-smoothstep(top-aa,top+aa,y));
+    float dye=dot(alb,vec3(.30,.56,.14));
+    float through=smoothstep(-.26,.72,-nl)*(.55+.45*smoothstep(-.45,.34,-dot(V,uLight)));
+    float thin=smoothstep(.906,.992,y)*(1.-printCover)*(.16+.84*dye);
+    float reveal=thin*(.088+.115*through);
+    vec3 base=mix(uSkin*(.66+.27*dye),vec3(.34,.37,.48),under);
+    c=mix(c,base,reveal);
+    c+=vec3(.98,.92,.81)*thin*through*(.04+.05*dye);
   }
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
   if(uInk>.001){ float l=dot(alb,vec3(.3,.55,.15)), k=smoothstep(.40,.44,l*(.72+.28*smoothstep(.40,.60,lit))); vec3 ic=vec3(k); if(!hair&&sat>.55&&alb.r>.5) ic=uInkCol; c=mix(c,ic,uInk); }
@@ -548,6 +570,7 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   px*=clamp(1.18-.28*d.y+.14*sin(pressure)+.06*sin(pressure*3.2),.72,1.56);
   // Thin outlines between fingers so adjacent tips stay distinct at match scale.
   if(!hair && aT.w>.5 && aT.w<5.5 && abs(position.x)>.57) px*=.57;
+  if(!hair && aX.x>=28. && aX.x<=30.) px*=aX.x==30.?.57:.81;
   px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
@@ -685,7 +708,7 @@ const fused = {}; function fuse(name, list) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ax = Math.abs(x);
       if (id>=28 && id<=30) {
         const fabric=clampN((1.23-y)/.25,0,1);
-        drape.setXYZW(i, .014*x*fabric, .003*fabric, .030*z*fabric, 0);
+        drape.setXYZW(i, .007*x*fabric, .002*fabric, .014*z*fabric, 0);
         continue;
       }
       // Carry the neckline facing and its skin bridge with the folded lip.

@@ -34,8 +34,8 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
       if(py<1.26){
         const side=smooth((px+.13)/.26), up=1-c.cloth.y-(c.cloth.x-c.cloth.y)*side;
         const loose=1-smooth((py-.98)/.28), seam=smooth((Math.abs(px)-.018)/.124);
-        const phase=py*63+px*(13+26*(c.cloth.x-c.cloth.y))-up*4;
-        const fold=.0036*seam*loose*smooth((py-.91)/.1)*6*Math.sin(phase);
+        const phase=py*85+px*(17+32*(c.cloth.x-c.cloth.y))-up*4;
+        const fold=.0022*seam*loose*smooth((py-.91)/.1)*6*Math.sin(phase);
         y+=up*loose*(.047+.062*seam); x+=px*fold; z+=pz*fold;
       }
     }
