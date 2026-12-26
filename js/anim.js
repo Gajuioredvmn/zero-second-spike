@@ -4,6 +4,7 @@ import {drawPose,driveSwing,finishFlight,instep} from './ink7.js'
 // floor while they carry weight, and makes the hands actually meet the ball.
 import { SIGNATURE } from './arts.js';
 import { Mimic, pointSmile } from './mimic.js';
+import { exchangeAt } from './exchange.js';
 import { HANDS, CLASP, rollFist } from './signs.js';
 import { TH } from './hand.js';
 import { SIGN, WAITING, HABIT } from './own.js';
@@ -379,6 +380,7 @@ export class Animator {
         [['loose','one'],['clasp','loose'],['hip','chest'],['one','low'],
          ['reset','loose'],['loose','open']][slot%6];
       const a=WAIT[pair[0]], b=WAIT[pair[1]];
+      S.guard.deep=deep;
       S.guard.hands=a.map((hand,j)=>hand.map((v,k)=>lerp(v,b[j][k],check)));
       S.guard.leadSide=side;
       if(!deep && calm) {
@@ -602,6 +604,19 @@ export class Animator {
         wrist+=move.wrist*gain;
         palm+=move.palm*gain;
       }
+      // Fit the card's hands to the current guard, retaining the same
+      // footwork and wrist springs through a sudden early toss.
+      const e=S.exchange;
+      let sign;
+      if(e && e.glance>0) {
+        const active=sd===e.side, lane=active?'a':'b';
+        const a=this.armSpot(e.first[lane],sd), b=this.armSpot(e.last[lane],sd);
+        const blend=ss(.48,.87,e.u);
+        const d=a.tg.lerp(b.tg,blend).sub(c.wp[j]).divideScalar(reach);
+        const gesture=V(clamp(sd*d.dot(side),.02,.28),clamp(d.y,-.36,S.guard.deep?-.105:.016),clamp(d.dot(forward),.17,.38));
+        target.lerp(gesture,e.glance*(active?1:.58));
+        if(active) sign={F:a.F.lerp(b.F,blend),N:a.N.lerp(b.N,blend),cu:blend<.48?a.cu:b.cu};
+      }
       // As a hand falls beside a bent knee, let the elbow open before
       // the fingertips get trapped between the thigh and the jersey.
       const lowHand=ss(-.22,-.38,target.y)*(1-ss(.255,.345,target.z));
@@ -625,7 +640,13 @@ export class Animator {
       const F=forward.clone().addScaledVector(side,-.24*sd).setY(r.up).normalize().lerp(axis,.68).normalize();
       const P=side.clone().multiplyScalar(-sd).setY(r.open).addScaledVector(forward,.40);
       const relax=cue.rest>.4 && sd!==cue.arm || cue.mode==='cover' && !signal;
-      this.setHand(sd,F,P,weight,relax ? 'soft' : signal>.42 ? 'read' : form.sign);
+      let shape=relax ? 'soft' : signal>.42 ? 'read' : form.sign;
+      if(sign) {
+        F.lerp(sign.F,e.glance*.82).normalize();
+        P.lerp(sign.N,e.glance*.86).normalize();
+        if(e.glance>.45) shape=sign.cu;
+      }
+      this.setHand(sd,F,P,weight,shape);
     }
   }
 
@@ -674,9 +695,38 @@ export class Animator {
       this.setHand(sd,F,N,w,.14);
     }
   }
+  // The hands are in the player's local left/right lanes. Use the hand
+  // nearest the partner. After a point keep the existing card's gestures
+  // and only turn, nod and respond with the eyes and mouth.
+  exchange(S,e) {
+    S.exchange=e;
+    const P=S.cp??={}, side=e.side, w=e.glance;
+    S.look=lerp(S.look,.84,w);
+    // A low passer keeps the same bent legs. Lift her chest out of the
+    // deep receiving lean before turning so the neck doesn't roll over.
+    if(S.guard?.deep) S.wpi-=38*w;
+    P.tw=lerp(P.tw||0,side*(e.reply?22:27),w);
+    P.roll=lerp(P.roll||0,-side*(e.reply?2:5),w);
+    P.turn=lerp(P.turn||0,side*7,w);
+    P.tilt=lerp(P.tilt||0,-side*(e.reply?3:6),w);
+    P.nod=lerp(P.nod||0,(e.reply?11:-4)*e.nod,w);
+    P.shift=lerp(P.shift||0,side*.036,w);
+    S.drop+=(e.reply?.024:.012)*e.nod;
+  }
+
   // ---------- between rallies nobody just stands there ----------
   fidget(act, S, t, dt, v) {
     const m = this.m, p = this.p, st = m && m.state, F = this.fid; if (!m || !p.on || m.over || (st !== 'preServe' && st !== 'serveWait') || p === m.server || v > .5) { this.fid = null; return false; }
+    // Someone still holding a seam cannot answer a hand signal.
+    const pause=breaks.get(m);
+    const busy=pause?.point===m.score[0]+m.score[1] && t-pause.t<1.09 ? pause.player : null;
+    const e=this.court && exchangeAt(m,p,t,busy);
+    if(e) {
+      this.fid=null;
+      this.fidT=1.2;
+      S.exchange=e;
+      return false;
+    }
     if (m.score?.every(n => n === 0) || (this.court && p.team!==m.serving)) { this.fid = null; return false; }
     const total = m.score?.[0] + m.score?.[1];
     if (this.court && p.team === m.serving && total > 0 && total % 3 !== 0) {
@@ -809,7 +859,13 @@ export class Animator {
   }
   // everybody hangs in the air in her own way: how far she bends back, what her legs do, how hard she folds through the ball
   flair(S, A, M, ct, t) {
-    const f = FLAIR[this.p.key] || { bow: 6 }, r = .75 + (A.fl ?? .5) * .6, ck = ss(M.tk + .02, M.arm, ct) * (1 - ss(M.hit - .08, M.hit + .05, ct)), ar = ss(M.tk, M.tk + .13, ct) * (1 - ss(M.hit + .03, M.ld - .02, ct)), cr = ss(M.hit - .06, M.hit + .08, ct) * (1 - ss(M.hit + .12, M.ld + .04, ct)), L = this.left ? 24 : 20, R = this.left ? 20 : 24, a = S.add = []; const drive = A.tip || A.decoy ? 0 : A.k === 'serve' ? .8 : .53 + .47 * this.power;
+    const f = FLAIR[this.p.key] || { bow: 6 }, r = .75 + (A.fl ?? .5) * .6, ck = ss(M.tk + .02, M.arm, ct) * (1 - ss(M.hit - .08, M.hit + .05, ct)), ar = ss(M.tk, M.tk + .13, ct) * (1 - ss(M.hit + .03, M.ld - .02, ct)), cr = ss(M.hit - .06, M.hit + .08, ct) * (1 - ss(M.hit + .12, M.ld + .04, ct)), L = this.left ? 24 : 20, R = this.left ? 20 : 24, a = S.add = [];
+    // Don't give away a feint on approach. It only becomes a soft hand
+    // when the hitter commits. Ease out the coil instead of dropping it
+    // in one frame. At contact it has exactly the old tip pose.
+    const release = A.tip && this.court && A.k==='hit' && Number.isFinite(A.tc);
+    const soften = release ? ss(-.12,-.055,t-A.tc) : A.tip ? 1 : 0;
+    const drive = A.decoy ? 0 : (A.k === 'serve' ? .8 : .53 + .47 * this.power) * (1-soften);
     const bend = (-((f.bow || 0) + 14 * drive) * ck + ((f.fold || 0) + 11 * drive) * cr) * r / 3;
     // Wind the hitting shoulder back, then transfer rotation to the front.
     const turn = (this.left ? 1 : -1) * drive * (21 * ck - 17 * cr);
@@ -1176,6 +1232,54 @@ export class Animator {
     this.impact={t,strength,side:e.pos.x<this.p.x ? -1 : 1};
   }
 
+  // Read the physical step during preparation. Leave the planted feet,
+  // intended target and contact solves alone.
+  readPlay(t,S,m) {
+    const p=this.p, a=p.act;
+    if(!m || m.hold || m.state==='point' || a.none || a.done || S.hold || S.solo || S.ik?.w>0) return;
+    const sd=this.left ? 1 : -1, shoulder=this.left ? 6 : 13;
+    if(a.k==='serve') {
+      // Once the ball leaves the hand the jump server reaches back
+      // through the last stride. Float servers keep a high, square elbow.
+      const jump=a.style==='jump', d=t-a.rel;
+      const load=ss(.035,.27,d)*(1-ss(-.32,-.11,t-(jump?a.tj:a.tc)));
+      if(!load || p.air) return;
+      if(jump) (S.add??=[]).push([2,6*load,0,sd*9*load],[shoulder,0,-sd*6*load]);
+      else (S.add??=[]).push([3,-3*load,0,-sd*3*load],[shoulder,0,sd*9*load]);
+    } else if(a.k==='hit' && a.run && !p.air) {
+      // Real and decoy approaches show the same penultimate step.
+      // Brake across the run before extending through the plant.
+      const pace=Math.hypot(p.vx,p.vz);
+      const gather=ss(0,.10,t-a.start)*ss(-.42,-.22,t-a.tj)*(1-ss(-.20,-.035,t-a.tj));
+      if(!gather) return;
+      const across=clamp(-p.s*p.vx/4,-1,1)*gather;
+      const load=(.38+.62*ss(.4,4.5,pace))*gather;
+      (S.add??=[]).push([2,8*load,-5*across,sd*6*load],[shoulder,0,-sd*6*load]);
+    } else if(a.k==='blk') {
+      // A chaser leads with one shoulder. When a partner comes alongside,
+      // square both shoulders and lift together. Only measure where the
+      // other blocker physically is, never her assigned lane or jump time.
+      if(this.wallStep?.action!==a) this.wallStep={action:a,t:a.t0,chase:0,lift:0};
+      const step=this.wallStep;
+      const ease=1-Math.exp(-24*Math.max(0,t-step.t));
+      step.t=t;
+      const up=p.air ? 1-ss(0,.095,t-p.air.t0) : a.tj<t ? 0 : 1;
+      if(!up || a.wait) return;
+      const weight=1-ss(.9,1.75,Math.abs(p.z));
+      let seal=0;
+      for(const b of m.players) {
+        if(b===p || b.team!==p.team || !b.on || b.act.k!=='blk' || b.act.wait) continue;
+        const gap=Math.hypot(b.x-p.x,b.z-p.z);
+        seal=Math.max(seal,(1-ss(.84,1.50,gap))*(1-ss(.12,.38,b.y)));
+      }
+      step.chase=lerp(step.chase,clamp(-p.s*p.vx/4,-1,1)*(1-seal)*weight,ease);
+      step.lift=lerp(step.lift,seal*weight,ease);
+      const chase=step.chase*up, lift=step.lift*up;
+      if(lift || chase) (S.add??=[]).push([2,3*lift,-6*chase,6*chase],
+        [6,0,9*lift+6*Math.max(0,chase)],[13,0,-9*lift+6*Math.min(0,chase)]);
+    }
+  }
+
   exertion(t,S,m) {
     this.wince=0;
     if(this.impact) {
@@ -1212,7 +1316,14 @@ export class Animator {
     // target pose, and restart the blending spring when a different movement begins
     sample(L.c, L.t, T, L.m); if (!same) { sample(U.c, U.t, this.U, U.m); mix(T, T, this.U, 1, 1); } S.con = T.con;
     this.contactPose(S, U, L);
+    const card=this.card;
+    if(this.court && m?.state==='point' && S.cp && !S.ik && !S.hold &&
+       !card?.J?.paired && (card?.nm?.includes('~') || card?.nm?.startsWith('sad'))) {
+      const e=exchangeAt(m,p,t);
+      if(e) this.exchange(S,e);
+    }
     if (this.court && m && !m.hold) this.offBall(S,dt);
+    if(S.exchange?.kind==='ready' && S.guard) this.exchange(S,S.exchange);
     const kL = L.c.name + (L.m ? '-' : ''), kU = U.c.name + (U.m ? '-' : ''), jump = (cur, last, cl) => { if (cl.loop) return false; const d = cur - last; return d < -.05 || d > dt * 3 + .09; }, nL = kL !== this.kL || jump(L.t, this.tL, L.c), nU = kU !== this.kU || jump(U.t, this.tU, U.c);
     if (this.snap) { this.In.start(T, T, .1, 0, true); this.snap = false; } else if ((nL || nU) && dt > 0) { const e = Math.min(dt, .02), N = this.NV; sample(L.c, L.t - e, N, L.m); if (!same) { sample(U.c, U.t - e, this.U, U.m); mix(N, N, this.U, 1, 1); } const h = this.In; if (nL && nU) h.start(T, N, S.half); else h.start(T, N, S.half, nU ? 1 : 2); }
     this.kL = kL; this.kU = kU; this.tL = L.t; this.tU = U.t; this.In.apply(T, dt); this.In.shown(T, dt);
@@ -1257,7 +1368,10 @@ export class Animator {
     if(this.court)this.lastStep(S,t);
     // her own bearing comes and goes softly
     { const e = 1 - Math.exp(-8 * dt); this.wpi = (this.wpi || 0) + ((S.wpi || 0) - (this.wpi || 0)) * e; this.wro = (this.wro || 0) + ((S.wro || 0) - (this.wro || 0)) * e; S.pitch += this.wpi; if (Math.abs(this.wro) > .02) (S.add = S.add || []).push([0, 0, this.wro]); }
-    if (this.court) this.exertion(t,S,m);
+    if (this.court) {
+      this.exertion(t,S,m);
+      if(p.act.k==='hit' || p.act.k==='serve' || p.act.k==='blk') this.readPlay(t,S,m);
+    }
     // chest twist, lean into acceleration, small bends on top of the clip
     const ax = (p.vx - this.pv.x) / .09, az = (p.vz - this.pv.z) / .09; if (dt > 0) { const k = 1 - Math.exp(-dt / .09); this.pv.x += (p.vx - this.pv.x) * k; this.pv.z += (p.vz - this.pv.z) * k; } const lk = 1 - Math.exp(-7 * dt), full = !S.loco && !S.stand; this.lean.x += (clamp(ax * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.x) * lk; this.lean.z += (clamp(az * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.z) * lk;
     if (Math.abs(this.tw) > .004 || S.pitch) for (const [b, w] of [[1, .30], [2, .35], [3, .35]]) { q1.setFromEuler(e1.set(S.pitch * D2R * w, this.tw * w, 0, 'YXZ')); c.q[b].premultiply(q1); }
@@ -1720,12 +1834,13 @@ export class Animator {
       ball=(this.laneEye??=V()).set(this.p.x*.64,1.52,-this.p.s*3.5);
     }
     const c = this.c, p = this.p, k = p.act.k, cd = S.listen?.coach ?? ((k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined), tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.pray) S.nod = 15 * S.pray; if (S.nod) { hx = S.nod * D2R; w = .8; }
-    const glance=S.rest;
-    if (glance?.mate && glance.glance>0 && tg) {
+    const glance=S.exchange||S.rest;
+    if (glance?.mate && glance.glance>0 && (tg || S.exchange)) {
       const q=glance.mate, amount=glance.glance;
       // Blend directions, so distance to the server cannot drown out a glance.
       const gaze=this.eyeT=this.mateEye??=V();
-      gaze.copy(tg).sub(c.wp[5]).normalize();
+      if(tg) gaze.copy(tg).sub(c.wp[5]).normalize();
+      else gaze.set(0,0,1).applyQuaternion(c.wq[3]);
       gaze.lerp(v1.set(q.x,q.y+q.d.h*.91,q.z).sub(c.wp[5]).normalize(),amount);
       v1.copy(gaze).applyQuaternion(q1.copy(c.wq[3]).invert());
       gaze.add(c.wp[5]);
@@ -2079,6 +2194,7 @@ export class Animator {
         expression=this.smile;
       }
     }
+    if(S.exchange && !expression && !effort && !this.wince && !this.force) expression=S.exchange.face;
     if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince);
   }
   feel(t) {
