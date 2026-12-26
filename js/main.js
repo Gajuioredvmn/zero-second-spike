@@ -1,5 +1,5 @@
 import { Charge } from './charge.js';
-import { finishPat } from './team.js';
+import { finishPat, finishTeams } from './team.js';
 import { touchBall } from './ink7.js';
 import { displayBall } from './contact.js';
 // Ties everything together: loading, screens, input, and turning match events into film.
@@ -286,6 +286,7 @@ class Game {
     if (this.dr) this.drFrame(); if (this.hd.on) this.hd.tick(dt); this.film.tick(dt); m.stick.x = input.x; m.stick.y = input.y; if (this.lu) { this.lineTick(dt); m.t += dt; m.rt += dt; } else if (screen !== 'vs') { if (this === G_) charge.tick(activeMatch(), dt); m.update(dt); } else { m.t += dt; m.rt += dt; } for (const e of m.ev.splice(0)) this.on(e); const sdt = Math.max(0, m.t - this.lastT); this.lastT = m.t; const b = m.ball; if (this.repB) { const R_ = this.rep; if (m.skip || !R_.update(dt, cam, this.repB)) { this.endRep(); } else { if (R_.t > R_.tc - .02) fx.trail.set(1, 2, .15, .5, SP_COL[R_.sp.key]); if (R_.justHit) { snd.spike(1, 2, 0); snd.roar(.6, { v: .5, at: .1 }); fx.shake = .5; fx.lines.want = .6; const q = this.repB; fx.ring(q.x, q.y, q.z, 2.2, .5, '#fffaf0', { n: V(0, 0, 1), jag: 1 }); this.ballV.hit(0, .3, -R_.sp.s, .6); } if (R_.t > R_.tc + .10) fx.lines.want = 0; } }
     if (!this.repB) for (const p of m.players) { const q = this.an.get(p), k = fx.panels.find(o => o && o.l > .1 && o.camFn.only === q.c && o.camFn.look); q.camP = k ? k.cam.position : cam.position; const far = cam.position.distanceTo(q.c.wp[5]) * Math.tan(cam.fov * .008727); q.near = k || far < 1.7 ? 1 : far < 3.4 ? .6 : .3; } if (!this.repB) { this.beside(); for (const p of m.players) this.an.get(p).update(m.t, sdt, dt, m, b);
       for (const a of this.an.values()) if (a.S?.cp?.pat) finishPat(a, a.S.cp.pat);
+      finishTeams(this,sdt);
     } if (!this.repB) this.ref.update(m.t, sdt, b); if (!this.repB) this.display = this.inHands(m,b) || displayBall(this.inkMeet?.time===m.t ? touchBall(b,this.ch.get(this.inkMeet.p),this.inkMeet,BALL_R) : b, this.ch.values());
     if (m.state !== 'point' && !demo) this.rep.record(m.t, this.display || b); this.arena.update(sdt || dt * .3); if (this.sayT > 0 && (this.sayT -= dt) <= 0) $('say').classList.add('hide'); if (this.capT > 0 && (this.capT -= dt) <= 0) $('cap').classList.add('hide'); if (this.bondT > 0 && ((this.bondT -= dt) <= 0 || m.state !== 'point')) { this.bondT = 0; $('bond').className = 'hide'; }
     this.draw(dt, sdt); if (!demo) this.hud(dt);
