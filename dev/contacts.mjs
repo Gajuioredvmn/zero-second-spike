@@ -21,6 +21,9 @@ const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
 const dt = 1 / Number(process.env.FPS || 60);
 // CHARGE=1 drives the held controls through the same contact checks.
 // CHARGE=auto also holds through the jump and the contact window.
+// MAX_GAP_MM=2 CHARGE=auto N=3 FPS=30 also checks for a missed surface
+// (not just penetration), including the two-forearm save against Iron.
+const limit = Number(process.env.MAX_GAP_MM ?? Infinity);
 const continuous=process.env.CHARGE==='auto';
 const holds=continuous || process.env.CHARGE==='1';
 const stats = { recv: [], set: [], attack: [] };
@@ -43,7 +46,10 @@ function measure(c, e, visual) {
     for (const j of [8, 15]) dist.push(gap(c.wp[j], c.wp[j + 1], .034 * c.scale));
   }
   if(c.kick && e.type==='recv') dist.push(gap(c.wp[c.kick],c.wp[c.kick+1],.045*c.scale));
-  const mm = Math.round(Math.min(...dist) * 1000);
+  const distance = Math.min(...dist) * 1000;
+  if (visual) assert(distance <= limit,
+    `${e.p.key} ${e.type} ${e.style || ''} gap ${distance.toFixed(3)} mm exceeds ${limit} mm`);
+  const mm = Math.round(distance);
   assert(Number.isFinite(mm));
   (visual?stats:simulation)[e.type].push(mm);
   if (process.env.VERBOSE && visual && (mm < 0 || mm > 2)) console.log(e.type, e.p.key, e.style || e.p.act.how, mm);

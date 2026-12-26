@@ -68,11 +68,13 @@ for (const home of Object.keys(TEAMS)) {
         }
       }
       assert(actions.size>=3 && spread>.045 && turn>.22,p.key+' barely moved');
+      assert.equal(new Set(a.listening.moves).size,6,p.key);
+      assert(actions.has(a.listening.moves[0]) || actions.has(a.listening.moves[2]),p.key+' missed role cue');
       slowest=Math.min(slowest,spread);
     }
   }
 }
 console.log({players:seen.size,frames:count,glances:eyes.size,moves:[...moves],speed,headStep,worst,slowest});
 assert.deepEqual(seen,new Set(Object.keys(PLAYERS)));
-assert(eyes.size>=25 && moves.size>=7);
+assert(eyes.size>=25 && moves.size>=15);
 assert(worst<.003 && speed<3 && headStep<5);

@@ -8,6 +8,7 @@ import { exchangeAt } from './exchange.js';
 import { HANDS, CLASP, rollFist } from './signs.js';
 import { TH } from './hand.js';
 import { SIGN, WAITING, HABIT } from './own.js';
+import { warmUp,breakCues,gesture } from './rest-cues.js';
 import { ARM } from './joy.js';
 import * as THREE from './vendor/three.module.min.js';
 import { displayBall } from './contact.js';
@@ -281,20 +282,10 @@ export class Animator {
 
   arrive(act,S) {
     const p=this.p, i=p.act.v ?? p.slotNow ?? p.d.no, side=(i+p.team)%2?1:-1;
-    const phase=this.t*(.86+.03*(p.d.no%7))+i*1.71+p.team*.43;
-    const time=phase%6.6, cycle=Math.floor(phase/6.6);
+    const phase=this.t*(.86+.03*(p.d.no%7))+(i*1.71+p.team*.43)%3.72;
     act(i%3===0?'idle1':'idle2',phase,{half:.22,look:.28,stand:true,yaw:p.yaw});
-    const pool=(HABIT[p.key]||[]).filter(k=>!['hello','peace','okay','snaps','cheeks'].includes(k));
-    const habit=pool[(cycle+i)%pool.length], clip=WAITING[habit];
-    if (clip && time<clip.T) {
-      S.re=true;
-      this.play(S,null,clip,time);
-      S.warm=habit;
-    } else {
-      S.pose=['hips1','clasp','loose','cross','back','hips'][(i+cycle+p.team)%6];
-      S.cp={shift:side*.046*Math.sin(phase),roll:side*2.5,turn:side*17*Math.sin(phase*.88),
-        tw:side*(6+5*Math.sin(phase)),nod:4*Math.sin(phase*1.7)};
-    }
+    const face=warmUp(p,phase,side,this.left,this.seed,S);
+    this.cardE=[face,face];
     S.spread=[.018+.027*(i%3),side*(.044+.035*(i%4))];
   }
 
@@ -903,9 +894,9 @@ export class Animator {
   listen(S, q, t) {
     const p=this.p, m=this.m, team=m.teams[p.team].all;
     const style=LISTEN[NATURE[p.key]] || LISTEN.stoic;
-    const [moves,pace,weight,base,agree]=style;
+    const [habits,pace,weight,base,agree]=style;
     if (!this.listening || this.listening.start!==m.stT) {
-      this.listening={start:m.stT,stop:t,reply:-99,side:this.seed>.5?1:-1};
+      this.listening={start:m.stT,stop:t,reply:-99,side:this.seed>.5?1:-1,moves:breakCues(p.key,habits)};
     }
     const state=this.listening, age=t-state.stop, clock=t-state.start;
     // A brief affirmative card comes with the coach's call. Only the
@@ -926,7 +917,7 @@ export class Animator {
     // Even with the same temperament, the libero and middle catch
     // their breath differently. Rotate the sequence on the next break.
     const shift=(p.role==='L'?2:p.role==='S'?1:0)+Math.floor(m.stT/30);
-    const move=moves[(n+shift)%moves.length], side=(this.left?1:-1)*(n%2?-1:1);
+    const move=state.moves[(n+shift)%state.moves.length], side=(this.left?1:-1)*(n%2?-1:1);
     const settle=ss(.08,1.28,u), bias=h*(n%2?-1:1)*(2*settle-1);
     const ease=pulse(u,.16,.91,2.08,3.36), follow=pulse(u,.40,1.22,2.29,3.58);
     const lean=move==='rest'?ease:0, shrug=move==='roll'?ease:0;
@@ -954,7 +945,8 @@ export class Animator {
       tilt:enter*(2.4*bias+side*(move==='neck'?11:3)*focus-4*face),
       turn:enter*(side*4*(ease-follow)+4*face)
     };
-    S.rest={mate,glance,side,kind:move,u:u/3.4,amp:enter};
+    const kind=move==='measure'?'fingers':move==='shake'?'loose':move;
+    S.rest={mate,glance,side,kind,u:u/3.4,amp:enter};
     const arm=(from,to,e,delay=0)=>({q0:from,q1:to,e,
       y:.012*depth*Math.sin(phase-delay)*enter, x:0,z:0,wp:0,wag:0});
     const lift=pulse(u,.25,1.13,1.84,2.84);
@@ -973,7 +965,7 @@ export class Animator {
     } else if (move==='fingers' || move==='explain') {
       active.y+=.045*dip; active.wp=lift*(16*dip-8);
       active.z=.036*focus;
-    }
+    } else if(move!=='neck') gesture(move,u,side,active,otherArm,S);
     if (agree==='fist' && move!=='wipe' && !lean) {
       // Answer from the current pose without re-starting either arm.
       const lift=pulse(respond,0,.38,.54,1.08);
@@ -1164,6 +1156,16 @@ export class Animator {
       reach.setLength(extra * W.w);
       x += reach.x; z += reach.z;
       if (spike) y = reach.y;
+      if (this.court && dive) {
+        // Keep a two-arm dive behind the ball through the first frame
+        // after contact. If the shoulders overrun the wrists, the elbows
+        // fold into the shirt and the wrist brakes split the platform.
+        const height = shoulder.y - Math.max(.060, W.p.y - .146);
+        const ahead = Math.sqrt(Math.max(0, arm * arm * .87 - height * height)) + .03;
+        const blend = ss(-.25, -.055, W.d) * (1 - ss(.04, .19, W.d));
+        x += blend * clamp(W.p.x - shoulder.x - p.vx * lead - ahead * fz.x - x, -.28, .28);
+        z += blend * clamp(W.p.z - shoulder.z - p.vz * lead - ahead * fz.z - z, -.28, .28);
+      }
       if (slide) {
         // Arrive behind the ball with room for the arm to unfold. Keep
         // the hip off the floor and let the other arm brake the slide.
