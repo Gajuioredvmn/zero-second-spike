@@ -73,15 +73,41 @@ class Extra {
   }
   // a few steps to another place, then she turns the way she is meant to stand
   walk(dt) { const T = this.to, dx = T.x - this.x, dz = T.z - this.z, d = Math.hypot(dx, dz), turn = a => { this.yaw += Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)) * (1 - Math.exp(-dt * 7)); }; if (d > .02) { if (!this.wk) { this.wk = 1; this.go({ clip: 'walk', sp: 1.05 }, .16); } const v = Math.min(1.1 * dt, d); this.x += dx / d * v; this.z += dz / d * v; turn(Math.atan2(dx, dz)); } else { if (this.wk) { this.wk = 0; this.step_(); } turn(T.yaw); if (Math.abs(Math.sin((T.yaw - this.yaw) / 2)) < .004) { this.yaw = T.yaw; this.to = null; } } }
+  // A seated exchange borrows the existing poses, leaving the underlying
+  // queue running so cheers, substitutions and timeouts can take over.
+  relay() {
+    const {start,mate,reply,urgent}=this.signal;
+    const t=this.t-start;
+    if (t<0 || t>1.08) return;
+    const w=ss(0,.21,t)*(1-ss(.70,1.08,t));
+    const turn=ss(0,.15,t)*(1-ss(reply?.24:.34,.56,t));
+    const pose=LIB[reply ? (urgent?'sitFist':'sitLean') : 'sitCall'];
+    const left=mate.z>this.z;
+    for (let b=1;b<=17;b++) {
+      const rest=b>=6 && (b<13)===left;
+      nl(this.cur,b,this.cur,rest ? LIB.sit.q : pose.q,w);
+    }
+    const nod=reply ? .18*ss(.20,.34,t)*(1-ss(.34,.53,t)) : 0;
+    // Mix directions at equal range so a distant ball cannot outweigh
+    // the neighbour sitting just a seat away.
+    const origin=t1.set(this.x,1.23,this.z);
+    this.gaze.sub(origin).setLength(.78).add(origin);
+    this.gaze.lerp(t1.set(mate.x+.20,1.23,mate.z),turn);
+    return {nod,face:reply?'focus':urgent?'hurry':'open'};
+  }
   update(dt, full) {
+    if (this.signal && (this.t>this.signal.start+1.08 || this.away || this.signal.mate.away)) this.signal=null;
     const c = this.c; if (this.to) this.walk(dt); this.t += dt; if (this.wait > 0 && (this.wait -= dt) <= 0) this.step_(); else if (this.end && this.t > this.end) this.step_(); this.w = Math.min(1, this.w + (this.tb > 0 ? dt / this.tb : 1)); this.acc += dt; if (!full) return; const d = this.acc; this.acc = 0;
     this.eval(this.tg, this.th); const w = ss(0, 1, this.w), S = c.scale; if (w < 1) { for (let b = 0; b < 28; b++) nl(this.cur, b, this.from, this.tg, w); for (let i = 0; i < 3; i++) this.ch[i] = this.fh[i] + (this.th[i] - this.fh[i]) * w; } else { this.cur.set(this.tg); for (let i = 0; i < 3; i++) this.ch[i] = this.th[i]; }
-    for (let b = 0; b < 28; b++) c.q[b].fromArray(this.cur, b * 4); const br = Math.sin(this.t * 1.9 + this.k * 9), sw = Math.sin(this.t * .61 + this.k * 20); c.q[2].multiply(q1.setFromEuler(E1.set(br * .012, sw * .02, sw * .010))); c.q[1].multiply(q1.setFromEuler(E1.set(sw * .008, 0, -sw * .010)));
+    const signal=this.signal && this.relay();
+    for (let b = 0; b < 28; b++) c.q[b].fromArray(this.cur, b * 4);
+    if (signal?.nod) c.q[4].multiply(q1.setFromEuler(E1.set(signal.nod,0,0)));
+    const br = Math.sin(this.t * 1.9 + this.k * 9), sw = Math.sin(this.t * .61 + this.k * 20); c.q[2].multiply(q1.setFromEuler(E1.set(br * .012, sw * .02, sw * .010))); c.q[1].multiply(q1.setFromEuler(E1.set(sw * .008, 0, -sw * .010)));
     // somebody who stands up steps forward from the chair
     const up = this.sit ? clamp((this.ch[1] - .60) / .28, 0, 1) : 0, px = this.x + Math.sin(this.yaw) * up * .34, pz = this.z + Math.cos(this.yaw) * up * .34; c.root.set(px, this.y, pz); c.rootQ.setFromAxisAngle(t1.set(0, 1, 0), this.yaw); c.hip.set(this.ch[0] * S, this.sit ? this.ch[1] * S + (1 - S) * .585 * (1 - up) : this.ch[1] * S, this.ch[2] * S);
     // head and eyes go where the action is
-    const g = this.gz || this.gaze, hx = g.x - px, hy = g.y - (this.y + this.ch[1] * S + .62), hz = g.z - pz; let a = Math.atan2(hx, hz) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); const e = Math.atan2(hy, Math.hypot(hx, hz)), lim = this.o.lim ?? 1.15, k = 1 - Math.exp(-d * 5.5), free = this.st && this.st.clip ? .45 : 1; this.lx += (clamp(a, -lim, lim) * free - this.lx) * k; this.ly += (clamp(e, -.5, .6) * free - this.ly) * k; c.q[3].multiply(q1.setFromEuler(E1.set(-this.ly * .10, this.lx * .18, 0))); c.q[4].multiply(q1.setFromEuler(E1.set(-this.ly * .30, this.lx * .30, 0, 'YXZ'))); c.q[5].multiply(q1.setFromEuler(E1.set(-this.ly * .42, this.lx * .42, 0, 'YXZ'))); this.mi.look = [clamp((a - this.lx * .9) * 1.4, -1, 1), clamp((e - this.ly * .8) * 1.4, -.8, .8)];
-    c.fk(); c.sway(Math.min(d, .05)); c.upload(); this.mi.update(d, this.near); if (this.item) this.hold();
+    const g = this.gz || this.gaze, hx = g.x - px, hy = g.y - (this.y + this.ch[1] * S + .62), hz = g.z - pz; let a = Math.atan2(hx, hz) - this.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); const e = Math.atan2(hy, Math.hypot(hx, hz)), lim = this.o.lim ?? 1.15, k = 1 - Math.exp(-d * (signal ? 9 : 5.5)), free = this.st && this.st.clip ? .45 : 1; this.lx += (clamp(a, -lim, lim) * free - this.lx) * k; this.ly += (clamp(e, -.5, .6) * free - this.ly) * k; c.q[3].multiply(q1.setFromEuler(E1.set(-this.ly * .10, this.lx * .18, 0))); c.q[4].multiply(q1.setFromEuler(E1.set(-this.ly * .30, this.lx * .30, 0, 'YXZ'))); c.q[5].multiply(q1.setFromEuler(E1.set(-this.ly * .42, this.lx * .42, 0, 'YXZ'))); this.mi.look = [clamp((a - this.lx * .9) * 1.4, -1, 1), clamp((e - this.ly * .8) * 1.4, -.8, .8)];
+    c.fk(); c.sway(Math.min(d, .05)); c.upload(); this.mi.update(d, signal ? 1 : this.near, signal?.face); if (this.item) this.hold();
   }
   // things in their hands: placed between the hands, or in one of them
   hold() { const c = this.c, I = this.item; if (I.A) { I.k += ((typeof this.st === 'string' && this.st !== 'flag' ? 1 : 0) - I.k) * .25; I.rel.copy(I.A).slerp(I.B, I.k); } const a = t1.copy(c.wp[9]).lerp(c.wp[10], .75), b = t2.copy(c.wp[16]).lerp(c.wp[17], .75); if (I.two) I.m.position.copy(a).lerp(b, .5); else I.m.position.copy(I.left ? a : b); const q = c.wq[I.b ?? (I.left ? 9 : 16)]; I.m.quaternion.copy(q); if (I.rel) I.m.quaternion.multiply(I.rel); if (I.off) I.m.position.add(V(...I.off).applyQuaternion(I.m.quaternion)); }
@@ -145,7 +171,22 @@ export class Staff {
   shout(side, kind, at = 0, p = 1) { if (Math.random() > p) return; const x = this.of('coach', side)[0]; if (!x || !this.snd) return; const r = this.snd.coach(kind, side ? 'coachb' : 'coach', { at, v: side ? .42 : .58 }); if (r?.lip) this.say.push({ x, t: at, v: r.lip }); }
   of(role, side) { return this.L.filter(e => e.role === role && (side === undefined || e.side === side)); }
   // ---- the match, as seen from the side of the court ----
+  remind(side,urgent) {
+    const row=this.of('sub',side).filter(e=>!e.away && !e.to);
+    if (row.length<2 || row.some(e=>e.signal && e.t<e.signal.start+1.10)) return;
+    const n=(this.calls ??= [0,0]);
+    const lead=n[side]++ % row.length;
+    const a=row[lead], b=row[lead===row.length-1 ? lead-1 : lead+1];
+    for (const [x,mate,reply] of [[a,b,false],[b,a,true]]) {
+      x.gz=null;
+      x.signal={start:x.t+(reply?.19:.025),mate,reply,urgent};
+    }
+  }
   on(e, m) {
+    if (e.type==='serve' || e.type==='set') this.remind(1-e.p.team,true);
+    if (e.type==='recv' && !e.dive) this.remind(e.p.team,false);
+    if (['point','newRally','timeout','serveReady'].includes(e.type))
+      for (const x of this.of('sub')) x.signal=null;
     for (const g of this.G) g.react(e); switch (e.type) {
       case 'timeout': this.talk(m); break;
       case 'newRally': case 'serveReady': this.untalk(); this.phase = 'wait'; for (const x of this.L) if (x.role === 'line' || x.role === 'ref2') { if (!x.q.length) x.idle(); } break;
@@ -182,7 +223,7 @@ export class Staff {
       if (e.next && e.t > e.next && !e.q.length && !e.end) { e.next = e.t + R(4, 10); if (this.phase !== 'point') { e.go(pick(e.o.rest), .6); if (e.role === 'sub' && Math.random() < .35) { const n = this.of('sub', e.side).find(o => o !== e && Math.abs(o.z - e.z) < .9); if (n && this.phase === 'wait') { e.gz = V(n.x, 1.25, n.z); n.gz = V(e.x, 1.25, e.z); e.gzT = n.gzT = e.t + 2.4; n.gzT = n.t + 2.4; e.mi.set(pick(['open', 'smile', 'laugh']), 2.2, 2); n.mi.set(pick(['smile', 'easy', 'grin']), 2.2, 2); } } } } if (e.gz && e.t > e.gzT) e.gz = null;
       // nobody blocks the picture
       let want = 1; const cx = x - c.x, cy = 1.15 - c.y, cz = z - c.z; if (Math.hypot(cx, cz) < 1.05 + (cine ? .5 : 0)) want = 0; else if (T && cine) { const u = (cx * tx + cy * ty + cz * tz) / L2; if (u > .03 && u < .90) { const k = Math.hypot(cx - tx * u, cz - tz * u); if (k < .52) want = 0; } } const ch = e.c; if (e.away || this.few && !(e.side === 0 && /coach|aide|sub/.test(e.role) || e.role === 'ball' && e.hz > 0)) want = 0; ch.fade(want, dtR || .016); if (e.item) e.item.m.visible = seen && ch.fd > .5 && (!e.o.shy || !!e.bring); ch.group.visible = seen && ch.fd > 0; ch.shadow.visible = seen && !e.o.sit && ch.fd > .5 && px > 60;
-      ch.view(px, true); if (px < (shared_.lite ? 320 : 110)) ch.line.visible = false; if (shared_.lite) ch.shadow.visible = false; e.near = px > 520 ? 1 : px > 260 ? .6 : .3; const every = (px > 300 ? 1 : px > 150 ? 2 : 3) * (shared_.lite ? 2 : 1); e.update(dt, seen && (this.fr + e.n) % every === 0);
+      ch.view(px, true); if (px < (shared_.lite ? 320 : 110)) ch.line.visible = false; if (shared_.lite) ch.shadow.visible = false; e.near = px > 520 ? 1 : px > 260 ? .6 : .3; const every = (px > 300 ? 1 : px > 150 ? 2 : 3) * (shared_.lite ? 2 : 1); e.update(dt, seen && (!!e.signal || (this.fr + e.n) % every === 0));
     }
   }
 }
