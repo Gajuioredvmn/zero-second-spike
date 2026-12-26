@@ -20,7 +20,9 @@ import { touchBall } from '../js/ink7.js';
 const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
 const dt = 1 / Number(process.env.FPS || 60);
 // CHARGE=1 drives the held controls through the same contact checks.
-const holds=process.env.CHARGE==='1';
+// CHARGE=auto also holds through the jump and the contact window.
+const continuous=process.env.CHARGE==='auto';
+const holds=continuous || process.env.CHARGE==='1';
 const stats = { recv: [], set: [], attack: [] };
 const simulation = { recv: [], set: [], attack: [] };
 if (holds) { stats.serve=[]; simulation.serve=[]; }
@@ -112,12 +114,19 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
   const away = ['iron', 'bolt', 'crown'][(seed - 1) % 3];
   const m = new Match({ human: 0, seed, level: 'normal', away, target: 3 });
   m.pauseLen = .1;
-  const controller=new Charge((...args)=>m.press(...args),()=>{});
+  const controller=new Charge((b,sub,power,aim,assisted)=>{
+    if(aim) Object.assign(m.stick,aim);
+    m.press(b,sub,power,assisted);
+  },()=>{});
   const rig = new Map(), active = new Map();
   for (let n = 0; !m.over && n * dt < 500; n++) {
     const b = m.beat, t = m.t;
     if (m.state === 'serveWait' && m.serving === 0) m.press('hit');
-    if (b && !b.done) {
+    const auto=continuous && m.state==='set' && m.hit?.p.team===0 && !m.hit.swung &&
+      (controller.waiting(m) || b && (b.kind==='jump' || b.kind==='hit') && m.colour(b)!=='b');
+    if(auto) {
+      if(!controller.check(m) && !controller.run) controller.down(m,1,'hit',0,m.stick);
+    } else if (b && !b.done) {
       const key=m.colour(b)==='b'?'tip':'hit', left=m.realLeft(b);
       if(holds && !controller.check(m) && left>.23 &&
         (b.kind==='hit' && key==='hit' || b.kind==='recv' && !b.out && !b.cover && m.dig?.spd>=16))

@@ -10,7 +10,7 @@ function game() {
   const c=new Charge((...args)=>{
     log.push(args);
     if(args[3]) Object.assign(m.stick,args[3]);
-    m.press(...args);
+    m.press(args[0],args[1],args[2],args[4]);
   },(...args)=>cues.push(args));
   return {m,c,log,cues};
 }
@@ -209,8 +209,10 @@ assert.equal(receive(-1,1).chance,0);
 
 // Compare like-for-like contact times with the real toss, jump, set,
 // blockers, aim and grading. No position or score overrides.
-function trial(kind,hold,quick=false) {
-  const {m,c}=game(), dt=1/60, linked=hold==='linked';
+function trial(kind,hold,quick=false,fps=60) {
+  const {m,c}=game(), dt=1/fps, linked=hold==='linked';
+  const continuous=hold==='auto' || hold==='full';
+  let started=false;
   m.serving=kind==='attack'?1:0;
   m.placeForServe(true);
   for(let i=0;i<6000&&!m.over;i++){
@@ -219,6 +221,11 @@ function trial(kind,hold,quick=false) {
       else m.press(kind==='float'?'tip':'hit');
     }
     const bt=m.beat;
+    const approach=continuous && m.state==='set' && m.hit?.p.team===0;
+    if(approach && !started){
+      assert(c.down(m,1,'hit',0,m.stick));
+      started=true;
+    }
     if(bt&&!bt.done){
       const left=m.realLeft(bt), code=m.colour(bt)==='b'?'tip':'hit';
       if(bt.kind==='set' && !quick) m.stick.x=-.7; // High outside set with a manual takeoff.
@@ -227,7 +234,9 @@ function trial(kind,hold,quick=false) {
         m.stick.x=c.hold?.locked ? .55 : -.55;
         m.stick.y=.05;
       }
-      if(linked && bt.kind==='jump' && left<=dt) {
+      if(approach) {
+        if(hold==='full' && bt.load===1 && !c.hold?.committed) c.up(m,1,0);
+      } else if(linked && bt.kind==='jump' && left<=dt) {
         assert(c.down(m,1,code,0,m.stick));
         assert(c.hold.link);
       } else if(c.hold && left<=dt) c.up(m,1,0);
@@ -241,6 +250,73 @@ function trial(kind,hold,quick=false) {
         path:[0,.25,.5,.75,1].map(u=>m.ball.path.at(m.ball.path.t0+m.ball.path.T*u))};
   }
   assert.fail('no '+kind);
+}
+// Same touch through the entire approach, with or without a jump prompt.
+for (const fps of [20,30,60,120]) for (const quick of [false,true]) {
+  const attempt=trial('attack','auto',quick,fps);
+  assert.equal(attempt.power,1);
+  assert.equal(attempt.grade,'g');
+  const release=trial('attack','full',quick,fps);
+  assert.equal(release.player,attempt.player);
+  assert.equal(release.power,1);
+  assert(['g','p'].includes(release.grade));
+}
+for (const reason of ['cancel','player','up','pause']) {
+  const {m,c,log}=setup('jump',.8);
+  m.hit={p:m.players[0],opt:'L'};
+  m.beat.who=m.hit.p;
+  m.beat.early=.3;
+  assert(c.down(m,1,'hit',0,m.stick));
+  assert(c.run);
+  if(reason==='player') m.hit={p:m.players[1],opt:'L'};
+  else if(reason==='pause') c.show(null);
+  else c.up(m,1,0,reason==='cancel');
+  m.rt=.79;
+  c.tick(m,.02);
+  assert(!c.hold && !c.run && !log.length);
+}
+{
+  const {m,c,cues,log}=setup('hit',.7);
+  const beat=m.beat;
+  m.hit={p:m.players[0],opt:'Q'};
+  m.beat=null;
+  c.show(m);
+  assert.deepEqual(cues.at(-1),['hit','launch',0]);
+  assert(c.down(m,1,'hit',0,m.stick));
+  m.rt=.14;
+  m.beat=beat;
+  beat.who=m.hit.p;
+  c.tick(m,.01);
+  assert(c.hold?.spike);
+  // The opponent closes the line. Drop red, show blue and take a tip.
+  beat.sw={col:'b',t:m.t};
+  c.show(m);
+  assert(!c.hold && !c.run);
+  assert.deepEqual(cues.at(-1),['tip','tip',0]);
+  c.up(m,1,0);
+  assert.equal(log.length,0);
+  m.rt=.68;
+  c.down(m,2,'tip',0,m.stick);
+  assert.equal(log.length,1);
+  assert.equal(log[0][0],'tip');
+}
+{
+  const {m,c,log}=setup('hit',.9);
+  m.hit={opt:'L',p:m.players[0]};
+  m.stick.x=-.8;
+  assert(c.down(m,1,'hit',0,m.stick));
+  m.rt=.54;
+  c.tick(m,.01);
+  c.up(m,1,0);
+  assert(c.hold.committed);
+  c.up(m,1,0,true); // lostpointercapture follows pointerup
+  m.stick.x=.95;
+  m.rt=.89;
+  c.tick(m,.02);
+  assert.equal(log.length,1);
+  assert.equal(log[0][3].x,-.8);
+  assert.equal(log[0][4],true);
+  assert.equal(m.stats.perfect,0);
 }
 // Quick sets can skip the jump prompt. Hold the hit directly in that case.
 for(const [k,quick] of [['serve'],['float'],['attack'],['attack',true]]){

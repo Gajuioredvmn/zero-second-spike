@@ -1,6 +1,9 @@
-// Down can launch a jump. Only a deliberate hold followed by a release
-// can hit on the next beat. Never carry across players or other actions.
+// A held spike follows a single approach, even if the set skips the
+// jump prompt. Taps still use their original timestamp and direction.
 const threshold = .12;
+const spike = m => m?.state === 'set' && m.hit?.p && m.hit.opt !== 'SV' &&
+  !m.hit.swung && m.isHuman(m.hit.p.team);
+const needsTip = (m, bt) => !bt.free && !bt.both && m.colour(bt) === 'b';
 const duration = lead => Math.min(.52, Math.max(.26, lead - .12));
 function mode(m, b, sub = 0) {
   const bt = m?.beat;
@@ -13,7 +16,12 @@ function mode(m, b, sub = 0) {
 
 export class Charge {
   constructor(press, paint) { this.press = press; this.paint = paint; }
+  // Quick sets sometimes launch the hitter without a jump ring.
+  waiting(m) {
+    return !!(spike(m) && !m.over && !m.beat && !m.hit.jumped && m.hit.wall !== 'closed');
+  }
   cancel() {
+    this.run = null;
     if (this.hold) {
       delete this.hold.bt.load;
       delete this.hold.bt.bracing;
@@ -22,16 +30,23 @@ export class Charge {
     this.paint(null);
   }
   check(m) {
+    const run = this.run;
+    if (run && (m !== run.m || m.over || m.hit !== run.hit || !spike(m) ||
+        (m.beat && (m.beat.who !== run.hit.p || !['hit','jump'].includes(m.beat.kind) ||
+          needsTip(m, m.beat))))) this.cancel();
     const h = this.hold;
     if (h && (m !== h.m || m.beat !== h.bt || h.bt.done || m.over ||
-        (h.link && !h.bt.free && !h.bt.both && m.colour(h.bt) === 'b'))) this.cancel();
+        ((h.link || h.spike) && needsTip(m, h.bt)))) this.cancel();
     return this.hold;
   }
   // Read the colour after the simulation advances. A late switch to a
   // blue tip must never invite the player to charge a red spike.
   show(m) {
     const h = this.check(m);
+    if (this.run) return this.paint('hit', 'approach', 0, true);
+    if (this.waiting(m)) return this.paint('hit', 'launch', 0);
     if (!m?.beat || m.beat.done || m.over) return this.paint(null);
+    if (spike(m) && m.beat.kind === 'hit' && needsTip(m,m.beat)) return this.paint('tip','tip',0);
     const b = m.colour(m.beat) === 'b' ? 'tip' : 'hit';
     if (h) {
       if (h.b !== b && !h.bt.free && !h.bt.both) return this.paint(null);
@@ -42,8 +57,16 @@ export class Charge {
     this.paint(kind ? b : null, kind, 0);
   }
   down(m, id, b, sub, aim) {
-    if (this.check(m)) return false;
+    if (this.check(m) || this.run) return false;
     const before = m.beat;
+    // A quick can have a short gap before the hitter takes off. At the
+    // other extreme a high set can invite a press before the jump window.
+    if (b === 'hit' && spike(m) && (this.waiting(m) || (before?.kind === 'jump' &&
+        !before.done && m.realLeft(before) - sub > before.early))) {
+      this.run = {m,hit:m.hit,id,start:m.rt+sub};
+      this.show(m);
+      return true;
+    }
     let kind = mode(m, b, sub), link = false;
     if (!kind) {
       const jump = before?.kind === 'jump' && b === 'hit';
@@ -56,11 +79,15 @@ export class Charge {
       kind = 'power';
       link = true;
     }
-    const bt = m.beat;
-    this.hold = {m, bt, b, id, link, receive:kind === 'brace', start:m.rt + sub, aim:{x:aim.x, y:aim.y},
-      full:link ? null : duration(m.realLeft(bt) - sub)};
+    this.start(m, id, b, m.rt + sub, aim, link, kind === 'brace');
     this.show(m);
     return true;
+  }
+  start(m, id, b, start, aim, link, receive) {
+    const bt = m.beat;
+    this.hold = {m, bt, b, id, link, receive, start, aim:{x:aim.x, y:aim.y},
+      spike:!receive && b === 'hit' && spike(m) && !needsTip(m,bt),
+      full:link ? null : duration(m.realLeft(bt) + m.rt - start)};
   }
   power(h, sub) {
     // realLeft schedules a new beat on first use. Let the simulation
@@ -73,10 +100,18 @@ export class Charge {
   }
   up(m, id, sub, cancel = false) {
     const h = this.check(m);
-    if (!h || h.id !== id) return;
-    this.cancel();
-    if (cancel) return;
+    if (this.run?.id === id) return this.cancel();
+    if (!h || h.id !== id || h.committed) return;
+    if (cancel) return this.cancel();
     const k = this.power(h, sub);
+    // Releasing on the full flash can precede the contact window.
+    // Keep that shot, with its direction already committed.
+    if (h.spike && k === 1 && m.realLeft(h.bt)-sub > m.win.g) {
+      h.locked ??= {...m.stick};
+      h.committed = true;
+      return;
+    }
+    this.cancel();
     // Let a normal jump tap go without spending a second input. This
     // also leaves room to change to a tip or hit with a separate tap.
     if (h.link && (!k || (k < 1 && (m.rt + sub - h.start < .20 || m.realLeft(h.bt) - sub > m.win.o)))) return;
@@ -91,6 +126,20 @@ export class Charge {
   }
   tick(m, dt) {
     const h = this.check(m);
+    const run = this.run;
+    if (run) {
+      const bt = m.beat;
+      if (!bt || m.rt+dt-run.start < threshold) return;
+      if (bt.kind === 'jump') {
+        const left = m.realLeft(bt);
+        if (left > dt) return;
+        this.press('hit', left, 0, m.stick, true);
+      }
+      this.run = null;
+      if (m.beat?.kind !== 'hit' || m.beat.who !== run.hit.p || needsTip(m,m.beat)) return this.cancel();
+      this.start(m,run.id,'hit',m.rt,m.stick,true,false);
+      return;
+    }
     if (!h) return;
     if (!h.receive) {
       // The game copies live input into m.stick before each tick. Latch
@@ -100,6 +149,16 @@ export class Charge {
       if (k === 1) {
         h.locked ??= {x:m.stick.x, y:m.stick.y};
         Object.assign(m.stick, h.locked);
+      }
+      // Give manual releases the centre of the ring. A finger still
+      // down just past centre commits once, at most a good, never perfect.
+      if (h.spike && k > 0 && m.rt + dt - h.start >= .20) {
+        const left = m.realLeft(h.bt);
+        const due = left + (h.committed ? 0 : m.win.p * .55);
+        if (due <= dt) {
+          this.cancel();
+          this.press('hit', due, k, h.locked || m.stick, true);
+        }
       }
     } else {
       const left = m.realLeft(h.bt);
