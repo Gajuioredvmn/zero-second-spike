@@ -294,6 +294,16 @@ for (const fps of [20,30,60,120]) {
   }
   assert(maxima.every(m=>m>.001),[fps,...maxima]);
   assert(b.length()<.00001);
+  // Simulate a tiny alternating IK correction before a frozen contact.
+  // Numerical motion should not cause visible tip flutter.
+  for(let i=0;i<fps;i++) {
+    rig.wp[5].x+=(i%2 ? -1 : 1)*.001;
+    rig.fringeSway(1/fps);
+    assert(b.length()<.0006);
+  }
+  const held=b.clone();
+  rig.fringeSway(0);
+  assert(b.equals(held));
   rig.wp[5].x+=2;
   rig.fringeSway(1/fps);
   assert.equal(b.lengthSq(),0);

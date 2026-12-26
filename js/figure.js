@@ -52,6 +52,9 @@ vec3 tuft(vec3 raw) {
     float end=smoothstep(.09,.95,uv.y);
     float len=1.-smoothstep(1.54,1.65,raw.y);
     vec2 offset=mix(uBangs.xy,uBangs.zw,.12+.65*len+.21*fract(aX.y*.618034));
+    // These tips share the cap motion. Only add the flex relative
+    // to their roots, without applying the full impulse twice.
+    p=mix(p,raw,.58*end);
     offset*=end*(1.-.85*uRuffle.z);
     vec3 center=vec3(0.,1.628,-.010);
     vec3 r=p-center;
@@ -895,7 +898,7 @@ export class Character {
     this.wide = opt.wear && opt.wear !== 'body' ? .008 : 0; this.off[5].y += this.wide ? .009 : h.fit?.neck ?? .016; // a slim, visible neck
     [this.hairX, this.hairZ, this.crown = 1.763] = model.vol || [.117, .137]; this.root = V(); this.rootQ = Q(); this.hip = V(); this.B = new Float32Array(NB * 12); this.par = PARENT.slice(); this.chains = []; this.face = new Face(model.F, look.shape || {}); h.eye = this.face.eye; h.mouth = this.face.mouth;
     for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]).multiplyScalar(this.headFit); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale * this.headFit); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
-    this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .24 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
+    this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .64 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
     // The bob bends from the original scalp guides. Keep its shorter tips
     // close to the nape even on an abrupt stop or change of direction.
     if (look.style === 'quick') for (const t of this.tufts) {
@@ -1212,6 +1215,7 @@ export class Character {
   // Sample a point on the forehead so a turn, even with stationary
   // feet, carries momentum. Work in metres relative to the moving head.
   fringeSway(dt) {
+    if (!(dt>1e-5)) return;
     const b=this.fringeMotion ??= { last:V(), v:V(), short:V(), long:V(), vs:V(), vl:V(), ready:false };
     const out=this.u.uBangs.value, q=this.wq[5];
     const x=t1.set(0,1.608,.116).sub(this.bind[5]).multiplyScalar(this.scale*this.headFit)
@@ -1223,20 +1227,24 @@ export class Character {
       return;
     }
     const v=t2.subVectors(x,b.last).divideScalar(dt*this.scale).clampLength(0,10);
-    const impulse=t3.subVectors(b.v,v).applyQuaternion(qd.copy(q).invert()).clampLength(0,6);
-    b.v.copy(v); b.last.copy(x);
+    // Filter in world space before differencing. Small pose corrections
+    // and very short slow-motion frames must not kick the spring.
+    const impulse=t3.subVectors(b.v,v).multiplyScalar(1-Math.exp(-24*dt));
+    b.v.sub(impulse);
+    b.last.copy(x);
+    impulse.applyQuaternion(qd.copy(q).invert()).clampLength(0,45*dt);
     // A straight stop also lifts the fringe away from the forehead.
     impulse.y+=.36*impulse.z;
     impulse.z=0;
     const steps=Math.ceil(dt*144), h=dt/steps;
     for (let i=0;i<2;i++) {
       const d=i?b.long:b.short, w=i?b.vl:b.vs, freq=i?20:32;
-      w.addScaledVector(impulse,i?.19:.13);
+      w.addScaledVector(impulse,i?.158:.116);
       for(let n=0;n<steps;n++) {
-        w.addScaledVector(d,-freq*freq*h).multiplyScalar(Math.exp(-1.12*freq*h));
+        w.addScaledVector(d,-freq*freq*h).multiplyScalar(Math.exp(-1.48*freq*h));
         d.addScaledVector(w,h);
       }
-      d.clampLength(0,i?.029:.018);
+      d.clampLength(0,i?.021:.013);
     }
     out.set(b.short.x,b.short.y*.72,b.long.x,b.long.y*.72);
   }
@@ -1244,7 +1252,16 @@ export class Character {
     const s = this.scale, Q5 = this.wq[5], P5 = this.wp[5], iq = qd.copy(Q5).invert(), n = Math.ceil(st / .009), h = st / n, out = this.u.uSw.value;
     for (const T of this.tufts) {
       const X = t1.copy(T.t).multiplyScalar(s).applyQuaternion(Q5).add(P5), d = T.d, u = T.u; if (!T.on || X.distanceToSquared(T.x) > .30 || !(d.x * 0 === 0 && d.y * 0 === 0 && d.z * 0 === 0)) { T.x.copy(X); T.w.set(0, 0, 0); d.set(0, 0, 0); u.set(0, 0, 0); T.on = true; }
-      const W = t2.copy(X).sub(T.x).divideScalar(st), wl = W.length(); if (wl > 12) W.multiplyScalar(12 / wl); u.x -= (W.x - T.w.x) * .17; u.y -= (W.y - T.w.y) * .20; u.z -= (W.z - T.w.z) * .17; T.x.copy(X); T.w.copy(W); const eW = t3.copy(T.e).applyQuaternion(Q5), ge = Math.min(0, gx * eW.x + gy * eW.y + gz * eW.z), fx = (gx - ge * eW.x) * .45 - W.x * .50, fy = (gy - ge * eW.y) * .45 - W.y * .60, fz = (gz - ge * eW.z) * .45 - W.z * .50; // a head that bows does not make hair shorter: it only turns under it
+      const W=t2.subVectors(X,T.x).divideScalar(st).clampLength(0,10);
+      const change=t4.subVectors(W,T.w).multiplyScalar(1-Math.exp(-23*st));
+      T.x.copy(X);
+      T.w.add(change);
+      W.copy(T.w);
+      change.clampLength(0,52*st);
+      u.x-=change.x*.15;
+      u.y-=change.y*.175;
+      u.z-=change.z*.15;
+      const eW = t3.copy(T.e).applyQuaternion(Q5), ge = Math.min(0, gx * eW.x + gy * eW.y + gz * eW.z), fx = (gx - ge * eW.x) * .45 - W.x * .50, fy = (gy - ge * eW.y) * .45 - W.y * .60, fz = (gz - ge * eW.z) * .45 - W.z * .50; // a head that bows does not make hair shorter: it only turns under it
       for (let i = 0; i < n; i++) { u.x += (fx - d.x * T.k - u.x * T.c) * h; u.y += (fy - d.y * T.k - u.y * T.c) * h; u.z += (fz - d.z * T.k - u.z * T.c) * h; d.addScaledVector(u, h); }
       // in the head's own frame: no shorter, no longer, never inward
       const D = t3.copy(d).applyQuaternion(iq), U = t4.copy(u).applyQuaternion(iq), al = D.dot(T.e), o = out[T.i]; const nn = D.dot(T.n) - 0; if (nn < 0) { D.addScaledVector(T.n, -nn); const un = U.dot(T.n); if (un < 0) U.addScaledVector(T.n, -un * 1.15); d.copy(D).applyQuaternion(Q5); u.copy(U).applyQuaternion(Q5); }
@@ -1366,25 +1383,34 @@ export class Character {
       fabric.z += (1 + .22 * lean - .46 * (left + right) + .18 * clampN(-(this.fitSpeed || 0) / 3, -1, 1) - fabric.z) * blend;
     }
     this.dtc = dt; this.clearArms();
-    const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s * this.headFit, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s * this.headFit, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .05), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
+    const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s * this.headFit, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s * this.headFit, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .08), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
     for (const c of this.chains) {
-      const base = this.wp[c.b[0]], F = c.front ? 1 : .26; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; Dx = Dy = Dz = 0; }
+      const base = this.wp[c.b[0]], F = c.front ? 1 : .26; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (dt>.10 || Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; c.b0.copy(base); Dx = Dy = Dz = 0; }
       if (n) { c.b0.copy(base); if (!c.front) for (const p of c.p) { p.x += Dx * (1 - F); p.y += Dy * (1 - F); p.z += Dz * (1 - F); } } const bx = Dx * F / Math.max(st, 1e-5), by = Dy * F / Math.max(st, 1e-5), bz = Dz * F / Math.max(st, 1e-5), ax = -bx / F * .42, ay = -by / F * .42, az = -bz / F * .42; // what the head does to the tail, and the air on the way
       for (let it = 0; it < n; it++) {
         const lag = c.front ? 0 : 1 - (it + 1) / n, B0 = t5.set(base.x - Dx * F * lag, base.y - Dy * F * lag, base.z - Dz * F * lag); qb.copy(HQ); for (let k = 0; k < c.p.length; k++) {
           const p = c.p[k], v = c.v[k], a = k ? c.p[k - 1] : B0, r = t4.copy(c.dir[k]).applyQuaternion(qb); // where this link would point if it just followed the one before
-          const rest = c.front ? t1.copy(c.fr[k]).multiplyScalar(s).applyQuaternion(this.wq[3]).add(this.wp[3]) : t1.copy(r).multiplyScalar(c.L[k]).add(a), stiff = c.front ? 260 : (k === 0 ? 150 : k === 1 ? 64 : k === 2 ? 38 : 28) * c.kk, damp = c.front ? 13 : 2 * .34 * Math.sqrt(stiff), gk = c.front ? .1 : 1, air = c.front ? 0 : 1.0, u = k ? c.v[k - 1] : null;
+          const rest = c.front ? t1.copy(c.fr[k]).multiplyScalar(s).applyQuaternion(this.wq[3]).add(this.wp[3]) : t1.copy(r).multiplyScalar(c.L[k]).add(a), stiff = c.front ? 260 : (k === 0 ? 150 : k === 1 ? 64 : k === 2 ? 38 : 28) * c.kk, damp = c.front ? 20 : 2 * .56 * Math.sqrt(stiff), gk = c.front ? .1 : 1, air = c.front ? 0 : 1.0, u = k ? c.v[k - 1] : null;
           v.x += ((rest.x - p.x) * stiff + gx * gk - (v.x - (c.front ? 0 : u ? u.x : bx)) * damp + (ax - v.x) * air) * h; v.y += ((rest.y - p.y) * stiff + gy * gk - (v.y - (c.front ? 0 : u ? u.y : by)) * damp + (ay - v.y) * air) * h; v.z += ((rest.z - p.z) * stiff + gz * gk - (v.z - (c.front ? 0 : u ? u.z : bz)) * damp + (az - v.z) * air) * h; const ox = p.x, oy = p.y, oz = p.z; p.addScaledVector(v, h);
           if (c.front) { const dx = p.x - rest.x, dy = p.y - rest.y, dz = p.z - rest.z, d = Math.hypot(dx, dy, dz), lm = .030 * s * (k + 1); if (d > lm) { const m = lm / d; p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } for (const q of [7, 14]) keepOut(p, this.wp[q], this.wp[q + 1], .062 * s, SX, 0); if (this.outOf(p, .026, t6)) p.add(t6); r.copy(c.dir[k]).applyQuaternion(qb); }
           else { if (k) { const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d < cr && d > 1e-5) { const m = cr / d; p.set(hx + dx * m, hy + dy * m, hz + dz * m); } } body(p, c.R[k]); }
           let dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z; const d = Math.hypot(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d; const L = c.front ? clampN(d, c.L[k] * .82, c.L[k] * 1.25) : c.L[k];
           if (!c.front) { const co = dx * r.x + dy * r.y + dz * r.z, lim = c.lim || (k ? .58 : .66), cl = Math.cos(lim); if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = Math.hypot(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; } }
-          p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); if (!c.front) { body(p, c.R[k]); dx = p.x - a.x; dy = p.y - a.y; dz = p.z - a.z; const m = 1 / (Math.hypot(dx, dy, dz) || 1); dx *= m; dy *= m; dz *= m; p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); } v.set((p.x - ox) / h, (p.y - oy) / h, (p.z - oz) / h); const sp = v.length(); if (sp > 7) v.multiplyScalar(7 / sp); qa.setFromUnitVectors(r, t2.set(dx, dy, dz)); qb.premultiply(qa);
+          p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); if (!c.front) { body(p, c.R[k]); dx = p.x - a.x; dy = p.y - a.y; dz = p.z - a.z; const m = 1 / (Math.hypot(dx, dy, dz) || 1); dx *= m; dy *= m; dz *= m; p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); }
+          // Collision projection is a positional correction. Feeding all
+          // of it back as velocity makes braids bounce at each substep.
+          const actual=t1.set(p.x-ox,p.y-oy,p.z-oz).divideScalar(h);
+          v.lerp(actual,.39).clampLength(0,7);
+          qa.setFromUnitVectors(r, t2.set(dx, dy, dz)); qb.premultiply(qa);
         }
       }
       for (let k = 0; k < c.b.length; k++) { const b = c.b[k], a = k ? c.p[k - 1] : base, par = this.wq[this.par[b]], d = t1.copy(c.p[k]).sub(a).normalize(), r = t2.copy(c.dir[k]).applyQuaternion(par); qa.setFromUnitVectors(r, d); this.wq[b].copy(qa).multiply(par); this.wp[b].copy(a); }
     }
-    if (n) { this.tuftSway(st, gx, gy, gz); this.fringeSway(dt); }
+    if (n) {
+      if (dt>.10) for (const tuft of this.tufts) tuft.on=false;
+      this.tuftSway(st,gx,gy,gz);
+      this.fringeSway(dt);
+    }
     for (const o of this.hem) { const b = o.b, piv = this.wp[b], rest = t1.set(0, -.16 * s, 0).applyQuaternion(this.wq[0]).add(piv); if (!o.init) { o.p.copy(rest); o.v.set(0, 0, 0); o.init = true; } for (let it = 0; it < n; it++) { o.v.x += ((rest.x - o.p.x) * 210 - o.v.x * 11) * h; o.v.y += ((rest.y - o.p.y) * 210 - o.v.y * 11) * h; o.v.z += ((rest.z - o.p.z) * 210 - o.v.z * 11) * h; o.p.addScaledVector(o.v, h); } const lim = .034 * s; { const ou = t2.copy(this.bind[b]).sub(this.bind[0]); ou.y = 0; ou.normalize().applyQuaternion(this.wq[0]); const c = (o.p.x - rest.x) * ou.x + (o.p.y - rest.y) * ou.y + (o.p.z - rest.z) * ou.z; if (c < -.003 * s) o.p.addScaledVector(ou, -.003 * s - c); } const dx = o.p.x - rest.x, dy = o.p.y - rest.y, dz = o.p.z - rest.z, d = Math.hypot(dx, dy, dz); if (d > lim) { const m = lim / d; o.p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } qa.setFromUnitVectors(t2.copy(rest).sub(piv).normalize(), t4.copy(o.p).sub(piv).normalize()); this.wq[b].copy(qa).multiply(this.wq[0]); }
   }
 
