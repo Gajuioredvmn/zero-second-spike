@@ -485,9 +485,13 @@ export class Director {
         // hand and ball inside the same framing constraints as a tap.
         const load=h===hit ? m.beat?.load || hit.charge || 0 : hit.charge || 0;
         shot.draw=lerp(shot.draw||0,load,1-Math.exp(-dt*12));
-        const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc-.43*shot.draw*lift*(1-chase);
-        const eye=v2.set(p.x+Math.sin(az)*radius,
-          1.37+p.y*.32+.47*snap-6*tempo-.26*shot.draw*(1-chase),p.z+Math.cos(az)*radius);
+        // Stay off the hitting shoulder until the elbows separate, then
+        // follow the turn in. Keep the normal aim axis on an uncharged hit.
+        const bow=shot.draw*lift*(1-chase);
+        const angle=az+side*.28*bow*(1-snap);
+        const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc-(.28+.32*snap)*bow;
+        const eye=v2.set(p.x+Math.sin(angle)*radius,
+          1.37+p.y*.32+.47*snap-6*tempo-.37*bow,p.z+Math.cos(angle)*radius);
         // On a first-tempo quick the setter still owns the base camera
         // through set stop. Carry that framing across the handoff, rather
         // than moving the timing ring from one side of the net to the other.

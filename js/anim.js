@@ -1,4 +1,4 @@
-import {drawPose,finishFlight,instep} from './ink7.js'
+import {drawPose,driveSwing,finishFlight,instep} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
@@ -1092,21 +1092,9 @@ export class Animator {
       (S.add??=[]).push([6,0,5*set],[13,0,-5*set]);
     }
     if(!this.sw || this.sw.tip) return;
-    const k=this.sw.charge=m.hit?.p===this.p ? m.beat?.load || m.hit.charge || 0 : this.p.act.charge || 0;
-    if(!k) return;
-    const {d,sd}=this.sw;
-    // Wind up through the ribs and waist. Blend fully back to the
-    // authored reach BEFORE the arm and wrist solve the actual contact.
-    const draw=Math.sqrt(k)*(m.hit?.float ? .48 : 1);
-    const arch=ss(-.38,-.165,d)*(1-ss(-.095,-.023,d))*draw;
-    const turn=ss(-.32,-.145,d)*(1-ss(-.112,-.028,d))*draw;
-    const snap=ss(.027,.10,d)*(1-ss(.125,.32,d))*k;
-    S.pitch+=-17*arch+16*snap;
-    // Lead the release from the waist. The raised shoulder follows,
-    // then the wrist takes over in the unchanged contact solve.
-    (S.add??=[]).push([1,0,sd*(3*turn-3*snap),sd*(6*turn-5*snap)],
-      [2,0,sd*(5*arch-4*snap),sd*(11*arch-6*snap)],
-      [4,10*arch-6*snap,0,-sd*10*turn]);
+    // Read the same gauge during the wind-up and the committed value
+    // afterwards. driveSwing applies it once the final pose is known.
+    this.sw.charge=m.hit?.p===this.p ? m.beat?.load || m.hit.charge || 0 : this.p.act.charge || 0;
   }
 
   update(t, dt, rdt, m, ball) {
@@ -1178,6 +1166,7 @@ export class Animator {
     c.fk();
     if (this.court && W && S.ik?.k==='hit' && this.sw) W.d=this.sw.d;
     drawPose(this,t,S);
+    if (this.court) driveSwing(this);
     const flat = S.ik?.k === 'slide';
     const glide = flat && W ? ss(-.22, -.03, W.d) * (1-ss(.04,.25,W.d)) : 0;
     if (glide) {

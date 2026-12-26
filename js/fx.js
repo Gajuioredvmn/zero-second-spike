@@ -80,7 +80,13 @@ function pressureInk() {
         // Keep a clear path from the contact down the swinging arm.
         vec2 arm=(body-focus)*extent;
         float along=clamp(dot(d,arm)/max(dot(arm,arm),.0001),0.,1.);
-        float clearArm=smoothstep(.045,.20,length(d-arm*along));
+        // Reserve room for the cocked elbow and the head behind the
+        // guide arm. Scale that pocket as the continuous camera moves.
+        float width=clamp(length(arm)*.38,.085,.26);
+        float clearArm=smoothstep(.55*width,1.44*width,length(d-arm*along));
+        vec2 torso=d-arm;
+        torso.y*=.73;
+        clearArm=min(clearArm,smoothstep(.76*width,1.58*width,length(torso)));
         float a=atan(d.y,d.x)/6.283185+.5;
         float f=1.-age;
         vec3 navy=vec3(.060,.084,.201), paper=vec3(1.,.985,.925);
@@ -114,7 +120,7 @@ function pressureInk() {
           color=mix(color,paper,stripe);
           alpha=max(alpha,stripe*f*f*.91);
         }
-        gl_FragColor=vec4(color,alpha*amount*mix(1.,.64,guard)*mix(.28,1.,clearArm));
+        gl_FragColor=vec4(color,alpha*amount*mix(1.,.64,guard)*mix(mix(.055,.16,impact),1.,clearArm));
       }`
   });
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);

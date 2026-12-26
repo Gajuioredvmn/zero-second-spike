@@ -346,6 +346,65 @@ export function drawPose(anim, t, S) {
   }
 }
 
+// Resolve power AFTER the player's base swing. The airborne animation
+// writes absolute joint directions, including both elbows and the hips.
+// Adding an offset to the input clip alone gets erased at the apex.
+export function driveSwing(anim) {
+  const {sw,c,p}=anim;
+  if (!sw?.charge || sw.tip) return;
+  const act=anim.airA && p.air ? anim.airA : p.act;
+  if (act.decoy || act.none || (act.k!=='hit' && act.k!=='serve')) return;
+  const d=sw.d, side=sw.sd, serve=act.k==='serve';
+  const standing=serve && act.style!=='jump';
+  const [lead,arch,elbow,heel,,finish]=FORM[p.key] || FORM.quick;
+  const scale=standing?.48:serve?.84:1;
+  const amount=scale*Math.sqrt(sw.charge);
+  // The hips release first. Keep the elbow back while the guide arm
+  // retracts. Leave contact, including a frozen contact frame, to IK.
+  const load=amount*smooth((d+.38)/.16);
+  const bow=load*smooth((-d-.018)/.086);
+  const pull=load*smooth((-d-.015)/.065);
+  const guide=load*smooth((-d-.034)/.10);
+  const drive=load*smooth((d+.148)/.076)*smooth((-d-.014)/.055);
+  const snap=scale*sw.charge*smooth((d-.026)/.078)*smooth((.30*finish-d)/.135);
+  if (pull+snap<.001) return;
+  // The power jump folds the trailing heel up while the opposite knee
+  // comes forward. The legs exchange on release; the root path is intact.
+  const coil=(serve?15:12)*bow;
+  const open=13*drive+(serve?10:14)*snap;
+  const lean=(serve?14:8)*bow-(serve?15:11)*snap;
+  const add=(j,x,y,z)=>c.q[j].premultiply(rotation.setFromEuler(
+    angles.set(x*rad,y*rad*side,z*rad*side,'YXZ')));
+  add(0,0,-open*.67,-3*drive);
+  add(1,-lean*.36,coil*.33-open*.22,1.6*bow);
+  add(2,-lean*.4,coil*.42+open*.13,2.3*bow-3*snap);
+  add(3,-lean*.24,coil*.25+open*.18,1.8*bow-3*snap);
+  add(4,lean*.62,-coil*.58,-2*bow);
+  c.fk();
+  const j=side===1?7:14, free=21-j;
+  // Upper arm opens away from the ear, wrist lags behind a rising
+  // elbow. Move toward distinct targets without erasing each signature.
+  steer(c,free,71+arch*.34,-side*.29,1,.87*guide);
+  steer(c,free+1,80,-side*.08,1,.83*guide);
+  steer(c,j,7+elbow*55+drive*34,side*.76,-1.08+drive*.92,.86*pull);
+  steer(c,j+1,57+arch*.42,side*.08,-1.02,.87*pull);
+  if (p.air && !standing) {
+    const leg=side===1?20:24;
+    steer(c,leg,-129-heel*.36,side*.19,1,.57*bow);
+    steer(c,leg+1,-217-heel*.38,side*.18,1,.69*bow);
+    steer(c,44-leg,-53,-side*.14,1,.66*bow);
+    steer(c,45-leg,-131,-side*.10,1,.55*bow);
+  }
+  if (snap>0) {
+    // Across the front of the body, then down and out of the way.
+    const fall=smooth((d-.044)/(.148*lead));
+    steer(c,j,-12-62*fall,-side*.60,1,.77*snap);
+    steer(c,j+1,-43-27*fall,-side*.91,1,.74*snap);
+    steer(c,free,-113,-side*.48,1,.63*snap);
+    steer(c,free+1,-53,-side*.27,1,.60*snap);
+  }
+}
+
 // Final airborne silhouette. Work on world rotations, after foot planting
 // and tracking, without re-evaluating the locked hands or pelvis.
 export function finishFlight(anim) {
