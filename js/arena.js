@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { col, GL, propMat, canvas, Builder, courtProps } from './props.js';
 import { NET, BALL_R } from './config.js';
-import { Stands, crowdNow, ROWS, X0, Z0, DX, DY, Y0, rowY, FAR, FARZ, AISLE, AISLEZ, TOP } from './stands.js';
+import { Stands, DECKS, deckHeight, crowdNow, ROWS, X0, Z0, DX, DY, Y0, rowY, FAR, FARZ, AISLE, AISLEZ, TOP } from './stands.js';
 
 const FONT = '"Vb",sans-serif';
 // Team indices still mean near and far. The building belongs to the first
@@ -127,7 +127,7 @@ export class Arena {
           gl_FragColor=vec4(mix(col,vec3(1.),uInk),1.);
         }
 ` });
-    const wall = (len, x, z, ry) => { const g = new THREE.PlaneGeometry(len, 11.4); g.translate(0, 5.7, 0); g.setAttribute('aL', new THREE.Float32BufferAttribute(new Float32Array(4).fill(len), 1)); const m = new THREE.Mesh(g, mat); m.position.set(x, 0, z); m.rotation.y = ry; this.g.add(m); }; wall(48, FAR + .1, 0, -Math.PI / 2); wall(48, -FAR - .1, 0, Math.PI / 2); wall(36, 0, FARZ + .1, Math.PI); wall(36, 0, -FARZ - .1, 0);
+    const wall = (len, x, z, ry) => { const g = new THREE.PlaneGeometry(len, 11.4); g.translate(0, 5.7, 0); g.setAttribute('aL', new THREE.Float32BufferAttribute(new Float32Array(4).fill(len), 1)); const m = new THREE.Mesh(g, mat); m.position.set(x, 0, z); m.rotation.y = ry; this.g.add(m); }; wall(48, FAR + 2.2, 0, -Math.PI / 2); wall(48, -FAR - 2.2, 0, Math.PI / 2); wall(40, 0, FARZ + .1, Math.PI); wall(40, 0, -FARZ - .1, 0);
     const c = new THREE.Mesh(new THREE.PlaneGeometry(40, 52), propMat({ color: ceiling, flat: 1, side: THREE.DoubleSide })); c.rotation.x = Math.PI / 2; c.position.y = 11.3; this.g.add(c);
   }
   // The supports and trim share the existing roof batch. Only the
@@ -197,10 +197,10 @@ export class Arena {
         }
       }
       // A raised fascia over the sideline stands.
-      b.box(side*(FAR-.15),8.93,0,.17,.40,44,paint);
-      b.box(side*(FAR-.23),8.69,0,.10,.09,44,trim);
+      b.box(side*(FAR+1.83),8.93,0,.17,.40,44,paint);
+      b.box(side*(FAR+1.75),8.69,0,.10,.09,44,trim);
       for(const x of [-14.4,-4.8,4.8,14.4]){
-        b.box(side*(FAR-.26),7.25,x,.23,4.4,.22,frame);
+        b.box(side*(FAR+2.04),7.25,x,.23,4.4,.22,frame);
       }
     }
   }
@@ -245,6 +245,34 @@ export class Arena {
       this.g.add(crest);
     }
   }
+  balcony(b) {
+    const {frame,paint,trim,light}=this.venue;
+    const base=deckHeight(0);
+    for(const {side,edge,along,width,rows,sidewall} of DECKS){
+      const box=(a,y,d,w,h,t,c)=>{
+        const z=side*(edge+d),x=along+a;
+        if(sidewall)b.box(z,y,x,t,h,w,c);
+        else b.box(x,y,z,w,h,t,c);
+      };
+      for(let i=0;i<rows;i++){
+        const y=deckHeight(i);
+        box(0,y-.29,(i+.5)*DX,width,.58,DX,'#a7bfd2');
+        box(0,y-.08,i*DX,width,.12,.08,frame);
+      }
+      for(let i=0;i<Math.ceil(width/2);i++){
+        box(i*2-width*.5+.35,base+.37,-.05,.046,.88,.045,frame);
+        box(i*2-width*.5+.35,base-.53,rows*DX*.5,.11,.24,rows*DX,'#52657d');
+      }
+      box(0,base+.81,-.05,width,.057,.082,frame);
+      box(0,base+.43,-.05,width,.033,.036,frame);
+      box(0,base-.18,-.09,width,.63,.14,trim);
+      box(0,base-.14,-.17,width,.40,.035,paint);
+      box(0,base-.45,-.17,width,.064,.05,light);
+      box(0,base-.62,.17,width,.16,.58,'#475973');
+      for(let i=-width*.5+1.12;i<width*.5;i+=2.30)
+        box(i,base-.64,-.14,1.10,.047,.10,'#ffffed');
+    }
+  }
   structure() {
     const b0 = () => new Builder(); let b = b0(); const A = this.venue.paint, W = '#ffffff', G = '#e6eef3', H = '#c9d8e2';
     this.posts = []; for (const s of [-1, 1]) { const q = b0(); q.s = s; { const b = q; b.cyl(s * 5.35, 1.27, 0, .045, 2.55, '#f4f8fb'); b.cyl(s * 5.35, .95, 0, .14, 1.9, A, .14, 20); b.cyl(s * 5.35, 1.86, 0, .143, .09, W, .143, 20); b.cyl(s * 5.35, .10, 0, .143, .09, W, .143, 20); b.box(s * 5.35, .02, 0, .5, .04, .5, H); b.cyl(s * 5.22, 2.0, 0, .025, .10, '#9fb2c0', .025, 8, new THREE.Euler(0, 0, Math.PI / 2)); } const m = q.mesh(); this.g.add(m); this.posts.push({ x: s * 5.35, z: 0, r: .22, m }); }
@@ -258,9 +286,10 @@ export class Arena {
     // the last row has a walkway behind it with a rail that the banners hang from
     for (const s of [-1, 1]) { b.box(s * (FAR - .02), rowY(ROWS - 1) + 1.02, 0, .05, .05, W2, R); b.box(0, rowY(ROWS - 1) + 1.02, s * (FARZ - .02), 2 * FAR, .05, .05, R); }
     for(const side of [-1,1]){
-      for(const z of [-7.5,7.5])b.box(side*(FAR-.02),6.22,z,.065,.068,7.74,R);
+      for(const z of [-7.5,7.5])b.box(side*15.29,deckHeight(0)+.70,z,.065,.068,7.74,R);
       b.box(0,6.28,side*(FARZ-.02),8.74,.068,.065,R);
     }
+    this.balcony(b);
     this.gallery(b);
     // roof trusses and lamps
     for (let z = -20; z <= 20; z += 5) { b.box(0, 10.6, z, 36, .20, .20, W); b.box(0, 9.95, z, 36, .10, .10, W); for (let x = -16; x <= 16; x += 2) b.box(x, 10.28, z, .06, .62, .06, W); } for (const x of [-10.5, -3.5, 3.5, 10.5]) b.box(x, 10.6, 0, .16, .16, 44, W);
@@ -283,8 +312,95 @@ export class Arena {
     // cases behind the light boards, padded on top
     const bb = new Builder(); for (const s of [-1, 1]) { bb.box(s * 10.75, .445, 0, .26, .89, 31.9, '#e9f0f5'); bb.box(0, .445, s * 16.15, 21.5, .89, .26, '#e9f0f5'); bb.box(s * 10.75, .915, 0, .32, .07, 32.0, this.venue.paint); bb.box(0, .915, s * 16.15, 21.6, .07, .32, this.venue.paint); } this.g.add(bb.mesh());
   }
+  // Each ring lives on a spring of the same net as the distant grid.
+  // One draw for the rolled hems, one for the near-field braided cords.
+  weave() {
+    const nx=this.nx, ny=this.ny, W=nx+1;
+    const geometry=(tape)=>{
+      const positions=[], shade=[], cells=[], indices=[];
+      const strip=(steps,profile,vertical,fixed)=>{
+        const N=profile.length;
+        for(let i=0;i<=steps;i++){
+          const col=vertical?fixed:i, row=vertical?i:fixed;
+          const x=9.6*(col/nx-.5), y=NET-row/ny+.016*(x/4.8)**2;
+          for(let j=0;j<N;j++){
+            const [offset,z,light]=profile[j];
+            const k=cells.length;
+            if(i){
+              const next=j===N-1?k+1-N:k+1;
+              indices.push(k-N,next,k,next,k-N,next-N);
+            }
+            positions.push(vertical?x+offset:x,vertical?y:y+offset,z);
+            shade.push(light);
+            cells.push(row*W+col);
+          }
+        }
+      };
+      if(tape){
+        // Rounded top cable, folded canvas, a shaded lip on the underside.
+        const hem=h=>[[0,0,1],[-.004,.009,1],[-.013,.011,.94],[-.022,.006,.97],
+          [-h+.013,.006,.90],[-h+.006,.008,.82],[-h,0,.68],
+          [-h+.006,-.008,.82],[-h+.013,-.006,.90],[-.022,-.006,.97],[-.013,-.011,.94],[-.004,-.009,1]];
+        strip(nx,hem(.07),false,0);
+        strip(nx,hem(.045).map(([y,z,l])=>[y+.045,z,l]),false,ny);
+      }else{
+        const cord=(depth)=>[[.003,depth,.48],[0,depth+.003,1],[-.003,depth,.25],[0,depth-.003,.87]];
+        for(let i=1;i<ny;i++)strip(nx,cord(.0021),false,i);
+        for(let i=0;i<=nx;i++)strip(ny,cord(-.0021),true,i);
+      }
+      const geo=new THREE.BufferGeometry(), attr=new THREE.Float32BufferAttribute(positions,3);
+      geo.setAttribute('position',attr);
+      geo.setAttribute('light',new THREE.Float32BufferAttribute(shade,1));
+      geo.setIndex(indices);
+      const source=Uint16Array.from(cells), base=Float32Array.from(cells,(_,i)=>attr.getZ(i));
+      this.binding.push({attr,base,source});
+      const mat=new THREE.ShaderMaterial({uniforms:{...shared},defines:tape?{TAPE:1}:{},
+        transparent:true,depthWrite:false,side:THREE.FrontSide,
+        vertexShader:`attribute float light; varying float vL; varying vec3 vW;
+          void main(){ vW=position;vL=light;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+        fragmentShader:`precision highp float; varying float vL; varying vec3 vW;
+          uniform float uInk,uDim; ${GL}
+          void main(){
+            float dist=length(cameraPosition-vW);
+            #ifdef TAPE
+              float y=${NET}+.016*pow(abs(vW.x)/4.8,2.)-vW.y;
+              float seam=min(abs(y-.061),abs(y-.964));
+              float thread=cov(seam,.0011)*(1.-smoothstep(.003,.008,fwidth(y)));
+              float stitch=smoothstep(.1,.31,abs(fract(vW.x*93.)-.5));
+              vec3 c=mix(vec3(.78,.86,.93),vec3(1.,.994,.962),vL)*vL;
+              c-=vec3(.25,.20,.16)*thread*(.45+.55*stitch);
+              float alpha=smoothstep(.10,.40,dist);
+              c=mix(c,vec3(1.),uInk);
+            #else
+              float alpha=.82*(1.-smoothstep(1.35,3.05,dist))*smoothstep(.075,.42,dist);
+              vec3 c=mix(vec3(.035,.08,.13),vec3(.20,.33,.41),vL*vL);
+              c=mix(c,vec3(.08),uInk);
+            #endif
+            if(alpha<.012)discard;
+            gl_FragColor=vec4(focus(c,uDim),alpha);
+          }`});
+      const mesh=new THREE.Mesh(geo,mat);
+      mesh.frustumCulled=false;
+      mesh.renderOrder=tape?8:7;
+      if(!tape)mesh.onBeforeRender=(_r,_s,cam)=>{
+        const p=cam.position;
+        const far=Math.abs(p.z)>3.55 || Math.abs(p.x)>7.9 || p.y>5.35;
+        geo.setDrawRange(0,far?0:geo.index.count);
+      };
+      this.netM.add(mesh);
+    };
+    this.binding=[];
+    geometry(true);
+    geometry(false);
+  }
+  tension(){
+    for(const {attr,base,source} of this.binding){
+      for(let i=0;i<source.length;i++)attr.array[i*3+2]=base[i]+this.nz[source[i]];
+      attr.needsUpdate=true;
+    }
+  }
   net() { // cloth on a light grid of springs; the ball and a stray hand can push it
-    const nx = 38, ny = 8; this.nx = nx; this.ny = ny; const g = new THREE.PlaneGeometry(9.6, 1, nx, ny); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + NET - .5); this.np = p; this.nz = new Float32Array(p.count); this.nv = new Float32Array(p.count);
+    const nx = 96, ny = 10; this.nx = nx; this.ny = ny; const g = new THREE.PlaneGeometry(9.6, 1, nx, ny); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + NET - .5 + .016*(p.getX(i)/4.8)**2); this.np = p; this.nz = new Float32Array(p.count); this.nv = new Float32Array(p.count);
     const m = this.netM = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, transparent: true, side: THREE.DoubleSide, depthWrite: false, vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU=uv*vec2(9.6,1.); vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
       fragmentShader: `precision highp float; varying vec2 vU; varying vec3 vW; uniform float uInk,uDim; ${GL}
         void main(){
@@ -294,22 +410,20 @@ export class Arena {
           vec2 px=max(fwidth(vU),vec2(.0001));
           vec2 line=min(clamp((.0026-dist)/px+.5,0.,1.),.0052/px);
           line=mix(line,vec2(.052),smoothstep(.036,.094,px));
-          float nearNet=1.-smoothstep(.8,3.8,length(cameraPosition-vW));
-          float knot=(1.-smoothstep(.003,.0065,length(dist)))*nearNet;
-          vec4 o=vec4(.095,.19,.26,(1.-(1.-line.x)*(1.-line.y))*mix(.72,.38,nearNet));
-          o.a=max(o.a,.65*knot);
-          float t=clamp((vU.y-.93)/px.y+.5,0.,1.)+clamp((.045-vU.y)/px.y+.5,0.,1.);
-          t=max(t,cov(abs(vU.x-4.8)-4.5,.026));
-          float edge=min(abs(vU.y-.932),abs(vU.y-.044));
-          float stitch=cov(abs(vU.y-.488)-.452,.0009)*(1.-smoothstep(.002,.006,px.y));
-          vec3 tape=mix(vec3(.68,.76,.82),vec3(1.,.997,.968),smoothstep(.0,.024,edge));
-          tape-=vec3(.19,.15,.12)*stitch;
-          o=mix(o,vec4(tape,1.),clamp(t,0.,1.));
+          float d=length(cameraPosition-vW);
+          float gridMix=smoothstep(1.35,3.05,d);
+          float knot=(1.-smoothstep(.003,.0065,length(dist)))*(1.-smoothstep(1.4,3.8,d));
+          float opacity=(1.-(1.-line.x)*(1.-line.y))*.78*gridMix;
+          vec4 o=vec4(.065,.15,.22,max(opacity,.76*knot));
+          float t=cov(abs(vU.x-4.8)-4.5,.026);
+          o=mix(o,vec4(.94,.96,1.,1.),t);
           o.rgb=mix(o.rgb,vec3(t>.5?1.:.1),uInk);
+          o.a*=smoothstep(.10,.40,d);
           if(o.a<.01)discard;
           gl_FragColor=o;
         }
 ` })); m.renderOrder = 6; m.frustumCulled = false; this.g.add(m);
+    this.weave();
     const b = new Builder(); for (const s of [-1, 1]) for (let i = 0; i < 9; i++) b.cyl(s * 4.5, NET - 1 + .1 + i * .2, 0, .010, .2, i % 2 ? '#ffffff' : '#ff4a3a', .010, 8); for (const s of [-1, 1]) { b.cyl(s * 5.06, NET - .03, 0, .006, .56, '#ffffff', .006, 6, new THREE.Euler(0, 0, Math.PI / 2)); b.cyl(s * 5.06, NET - .97, 0, .006, .56, '#ffffff', .006, 6, new THREE.Euler(0, 0, Math.PI / 2)); } this.g.add(b.mesh());
   }
   pushNet(x, y, v) { const p = this.np; for (let i = 0; i < p.count; i++) { const dx = p.getX(i) - x, dy = p.getY(i) - y, d = dx * dx + dy * dy * 1.4; this.nv[i] += v * Math.exp(-d * 5); } }
@@ -363,15 +477,15 @@ export class Arena {
       }
       mesh.computeVertexNormals();
       const flag=new THREE.Mesh(mesh,propMat({map:cloth,flat:1}));
-      flag.position.set(x,5.74,z);
+      flag.position.set(x,Math.abs(z)<10?deckHeight(0)+.22:5.74,z);
       flag.rotation.y=ry;
       this.g.add(flag);
     };
     const A=this.away, ab=A.id==='iron'?'#ffffff':A.col.main, af=A.id==='iron'?'#2b2d34':A.col.acc;
-    ban('颶風過境 一球不留', FAR-.06,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
-    ban('全力以赴 飛到最後',-FAR+.06,7.5,7.6,Math.PI/2,'#ffffff','#ff5a3c');
-    ban(A.id==='iron'?'鐵壁當前 寸步不讓':A.id==='bolt'?'快過閃電 使命必達':'王座只有一個', FAR-.06,-7.5,7.6,-Math.PI/2,ab,af);
-    ban(A.name,-FAR+.06,-7.5,7.6,Math.PI/2,ab,af);
+    ban('颶風過境 一球不留', 15.22,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
+    ban('全力以赴 飛到最後',-15.22,7.5,7.6,Math.PI/2,'#ffffff','#ff5a3c');
+    ban(A.id==='iron'?'鐵壁當前 寸步不讓':A.id==='bolt'?'快過閃電 使命必達':'王座只有一個', 15.22,-7.5,7.6,-Math.PI/2,ab,af);
+    ban(A.name,-15.22,-7.5,7.6,Math.PI/2,ab,af);
     this.insignia();
     const {paint,trim}=this.venue;
     for(const side of [-1,1]){
@@ -392,7 +506,7 @@ export class Arena {
     this.hostPoints=points;
     this.props.flip(s); const g = this.sc.getContext('2d'), W = 768, H = 384; g.fillStyle = '#17325c'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff5a3c'; g.fillRect(0, 0, W / 2, 98); g.fillStyle = this.away.col.main; g.fillRect(W / 2, 0, W / 2, 98); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `60px ${FONT}`; g.fillStyle = '#fff'; g.fillText(this.home.short, W / 4, 53); g.fillStyle = this.away.col.acc; g.fillText(this.away.short, W * .75, 53); g.font = '236px "Vn",sans-serif'; g.fillStyle = '#fff'; g.fillText(s[0], W / 4, 252); g.fillText(s[1], W * .75, 252); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(serving ? W - 40 : 40, 130, 15, 0, 7); g.fill(); this.stx.needsUpdate = true; }
   update(dt) {
-    this.t += dt; const n = this.nz, v = this.nv, nx = this.nx + 1, ny = this.ny + 1, p = this.np; const h = Math.min(dt, .02); let act = false; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (i === 0 || i === nx - 1) { n[k] = 0; continue; } const l = n[k - 1], r = n[k + 1], u = j ? n[k - nx] : n[k] * .35, d = j < ny - 1 ? n[k + nx] : n[k] * .55; v[k] += ((l + r + u + d - 4 * n[k]) * 900 - n[k] * 60 - v[k] * 3.2) * h; if (Math.abs(v[k]) > .01) act = true; } if (act || this.netLive) { for (let k = 0; k < n.length; k++) { n[k] = Math.max(-.45, Math.min(.45, n[k] + v[k] * h)); p.setZ(k, n[k]); } p.needsUpdate = true; this.netLive = act; }
+    this.t += dt; const n = this.nz, v = this.nv, nx = this.nx + 1, ny = this.ny + 1, p = this.np; const h = Math.min(dt, .02); let act = false; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (i === 0 || i === nx - 1) { n[k] = v[k] = 0; continue; } const l = n[k - 1], r = n[k + 1], u = j ? n[k - nx] : n[k] * .35, d = j < ny - 1 ? n[k + nx] : n[k] * .55; v[k] += ((l + r + u + d - 4 * n[k]) * 900 - n[k] * 60 - v[k] * 3.2) * h; if (Math.abs(v[k]) > .01) act = true; } if (act || this.netLive) { for (let k = 0; k < n.length; k++) { n[k] = Math.max(-.45, Math.min(.45, n[k] + v[k] * h)); p.setZ(k, n[k]); } p.needsUpdate = true; this.tension(); this.netLive = act; }
     this.pulse.value=Math.min(2,this.pulse.value+dt);
     this.stands.update(dt); this.cheer[0] += (.16 - this.cheer[0]) * (1 - Math.exp(-dt * .34)); this.cheer[1] += (.13 - this.cheer[1]) * (1 - Math.exp(-dt * .34));
   }
