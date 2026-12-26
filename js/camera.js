@@ -165,7 +165,7 @@ export class Director {
       orbit: () => { const a = this.m.rt * .11; P.set(Math.sin(a) * 13.2, 3.6 + Math.sin(a * 1.7) * 1.2 + tall * 1.5, Math.cos(a) * 14.4); L.set(this.bx * .3, 1.6, this.bz * .2); this.wf = 46; this.k = 2.2; },
       line: () => { const u = clamp(t / o.T, 0, 1), n = o.n, q = u * n, i = Math.min(n - 1, Math.floor(q)), f = q - i, x = o.x0 + (i + ss(.62, 1, f) * (i < n - 1 ? 1 : 0)) * o.dx; P.set(x - .55 + f * .10 + tall * .35, 1.42, o.z + 2.25 + tall * .55); L.set(x + (tall ? 0 : -.42), 1.36 - tall * .12, o.z); this.wf = 36; this.k = 5.5; this.wr = -.035; },
       free: () => { if (o.fn) o.fn(P, L, this, t); },
-    }; (S[this.name] || S.rally)(); this.ride(tall); { const F = this.fx.panelUp?.(2); this.pw = (this.pw || 0) + ((F && F.tag && tall > .5 && LIVE.has(this.name) ? 1 : 0) - (this.pw || 0)) * (1 - Math.exp(-dt * 7)); if (this.pw > .01) this.wy = lerp(this.wy, Math.min(this.wy, .17), this.pw); }
+    }; (S[this.name] || S.rally)(); this.glide(dt,P,L); this.ride(tall); { const F = this.fx.panelUp?.(2); this.pw = (this.pw || 0) + ((F && F.tag && tall > .5 && LIVE.has(this.name) ? 1 : 0) - (this.pw || 0)) * (1 - Math.exp(-dt * 7)); if (this.pw > .01) this.wy = lerp(this.wy, Math.min(this.wy, .17), this.pw); }
     // portrait phones get a taller lens so the width of the court still fits
     const need = clamp(1.42 / this.cam.aspect, 1, 1.9), f0 = 2 * Math.atan(Math.tan(this.wf * Math.PI / 360) * lerp(1, need, .62)) * 180 / Math.PI, fv = this.fit ? 2 * Math.atan(this.fit / 2 / Math.max(.8, P.distanceTo(L))) * 57.2958 : f0;
     if (this.join) { this.join = false; if (!this.cutNow) { v1.copy(L).sub(P).normalize(); v2.set(0, 0, -1).applyQuaternion(this.q); const an = v1.angleTo(v2), d = P.distanceTo(this.p); if (an > 1.05 || d > 17) { this.fade = true; this.cutNow = true; this.cuts++; } } } // too far around: fade over instead of flying there
@@ -184,8 +184,92 @@ export class Director {
     this.mark=null;
     this.readNet(dt,tall,displayBall || b);
     if (this.rise && m.hit===this.rise.hit) this.rise.lens=c.fov;
+    this.zoom(dt);
     this.continuity(dt,cut,displayBall || b);
     c.updateProjectionMatrix(); c.updateMatrixWorld();
+  }
+  // The dolly has its own momentum. Keep it going across a change of
+  // possession, but don't orbit an idle player or anticipate a hidden aim.
+  glide(dt,P,L) {
+    const {m,name}=this;
+    if (m.human!==0 || m.over || m.state==='point' || !LIVE.has(name) || this.free) {
+      this.dolly=null;
+      return;
+    }
+    const dolly=this.dolly ??= {yaw:0,push:0};
+    const across=Math.tanh(this.bx/3);
+    const distance=ss(-7,7,this.bz);
+    const serve=name==='serveUs' || name==='serveThem';
+    const set=name==='set' || name==='hitter';
+    const low=name==='dig' || name==='digLow';
+    const slope=serve ? .08 : name==='square' ? .045 : low ? .19 : set ? .23 : .16;
+    const angle=slope*(across*.82+(distance-.5)*1.15);
+    const push=serve ? .02 : low ? .075 : name==='set' ? -.055 : set ? .105 : .06*distance;
+    const w=1-Math.exp(-dt*4.6);
+    dolly.yaw+=(angle-dolly.yaw)*w;
+    dolly.push+=(push-dolly.push)*w;
+    const x=P.x-L.x,z=P.z-L.z, radius=1-dolly.push;
+    const a=Math.sin(dolly.yaw)*radius, b=Math.cos(dolly.yaw)*radius;
+    P.x=clamp(L.x+b*x+a*z,-9,9);
+    P.z=L.z+b*z-a*x;
+    P.y-=dolly.push*1.8;
+    // Back out with a ricochet that is heading behind the receiver.
+    if (low && m.ball.vz>0 && (!m.beat || m.beat.done)) {
+      const run=ss(2,6,m.ball.z);
+      P.z=Math.max(P.z,m.ball.z+6.4*run);
+      L.lerp(m.ball,.85*run);
+      P.x=lerp(P.x,m.ball.x+.12*m.ball.vx,.76*run);
+    }
+    this.wf-=dolly.push*14;
+  }
+
+  // Score the whole circle once per approach. A playable arc has to reach
+  // the hitter from the current eye without reversing the control axis.
+  angleFor(hit,ball) {
+    const {pc}=hit, p=hit.p.x==null ? pc : hit.p, eye=this.cam.position;
+    const start=Math.atan2(eye.x-p.x,eye.z-p.z);
+    const hand=p.d?.lefty ? -1 : 1;
+    const lane=Math.atan2(ball.x-pc.x,ball.z-pc.z);
+    let best=0, cost=Infinity;
+    for (let i=-18;i<18;i++) {
+      const angle=i*Math.PI/18, x=Math.sin(angle), z=Math.cos(angle);
+      const travel=Math.acos(Math.cos(angle-start));
+      const radius=3.15, ex=p.x+radius*x, ez=p.z+radius*z;
+      if (ez<.5 || Math.abs(ex)>8.8 || z<.18) continue;
+      const span=Math.abs((pc.x-p.x)*z-(pc.z-p.z)*x);
+      const wing=clamp(pc.x/3.7,-1,1);
+      let score=.36*travel+1.25*Math.abs(Math.abs(angle)-(.98+.27*Math.abs(wing)-.32*Math.abs(Math.cos(lane))))
+        -1.75*wing*x
+        -.40*hand*x-.54*Math.min(.7,span)-.34*Math.abs(Math.sin(angle-lane));
+      for (const q of this.m.players || []) {
+        if (q===p || q.on===false) continue;
+        const dx=q.x-p.x,dz=q.z-p.z, along=dx*x+dz*z;
+        if (along>.08 && along<radius+.35)
+          score+=3*ss(.77,.14,Math.abs(dx*z-dz*x));
+      }
+      if (score<cost) { best=angle; cost=score; }
+    }
+    return best;
+  }
+
+  zoom(dt) {
+    const {m,cam,rise,duel}=this;
+    const shot=rise || duel;
+    let target=0;
+    if (shot && !m.over && m.state!=='point') {
+      const h=shot.hit;
+      const power=h.zero || h.gold || h.mix || shot.heavy || h.hg==='p';
+      const strength=rise ? (power ? .39 : shot.fast ? .21 : .30) : .14;
+      const t=m.t-h.th;
+      if (m.hit===h || m.freeze>0) target=strength*ss(-.33,-.055,t);
+    }
+    const k=this.bend || 0;
+    // A frozen ball can still be released into a signature flight.
+    // Start easing back during the last fraction of the hold.
+    if (shot && m.freeze>0 && m.hit!==shot.hit) target*=.52+.48*ss(0,.16,m.freeze);
+    const rate=target>k ? 10 : 9;
+    this.bend=(LIVE.has(this.name) || this.o.flight) && m.state!=='point' ? k+(target-k)*(1-Math.exp(-rate*dt)) : 0;
+    cam.userData.bend=this.bend>.001 ? this.bend : 0;
   }
   // The live framing passes share one final camera. Their blends must
   // start from the last displayed pose, including over a frozen contact.
@@ -193,7 +277,10 @@ export class Director {
     const {m,cam}=this;
     const special=this.name==='free' && this.o.flight;
     if (cut && m.state==='point' && this.old.ok) this.fade=true;
-    if ((!special && (cut || !LIVE.has(this.name))) || this.free || this.only || m.over) {
+    // Respect resets between sequences. A legacy cut flag can also arrive
+    // while the signature insert is closing on a still-live attack.
+    const reset=cut && !m.attackInfo && !this.mark;
+    if ((!special && (reset || !LIVE.has(this.name))) || this.free || (this.only && this.only!=='square') || m.over || m.state==='point') {
       this.track=null;
       return;
     }
@@ -211,6 +298,20 @@ export class Director {
       cam.position.copy(a.eye);
       cam.quaternion.copy(a.q);
       cam.fov=a.f;
+    }
+    // While the hand and ball are still together, travel on a short arc
+    // around that contact, lining up the outgoing lane before it accelerates.
+    if (!this.mark && m.attackInfo?.p?.team===0 && !m.attackInfo.serve &&
+        (special || this.name==='soul') && (m.freeze>0 || a.stop===m.t)) {
+      a.stop=m.t;
+      const lane=Math.atan2(-m.ball.vx,-m.ball.vz);
+      const offset=v1.copy(a.eye).sub(ball);
+      const want=clamp(lane,-.95,.95)-Math.atan2(offset.x,offset.z);
+      const turn=clamp(want*(1-Math.exp(-5.75*step)),-1.53*step,1.53*step);
+      const q=qB.setFromAxisAngle(AY,turn);
+      cam.position.copy(offset.applyQuaternion(q)).add(ball);
+      cam.quaternion.copy(a.q).premultiply(q);
+      cam.fov=lerp(a.f,Math.max(a.f,66),1-Math.exp(-step*3.1));
     }
     if (m.state!=='point' && (special || this.mark || this.rise || this.duel || this.chase ||
         this.name==='dig' || this.name==='digLow' || this.name==='fly')) {
@@ -233,7 +334,10 @@ export class Director {
     const active=beat && !beat.done;
     const incoming=h?.p.team===1 && h.opt!=='SV' && h.opt!=='D';
     if (incoming && (name==='theirs' || name==='square')) {
-      if (this.duel?.hit!==h) this.duel={hit:h,side:h.pc.x>0?-1:1,weight:0};
+      if (this.duel?.hit!==h) {
+        const angle=this.angleFor(h,ball);
+        this.duel={hit:h,side:Math.sign(angle)||1,angle,weight:0};
+      }
       const shot=this.duel;
       const jumping=m.blk?.list?.some(p=>p.team===0 && p.air && p.act.k==='blk');
       const close=jumping && !active;
@@ -255,7 +359,8 @@ export class Director {
         // Leave room for the return before the rival makes contact.
         const widen=ss(-.27,-.03,m.t-shot.hit.th);
         const w=shot.weight*(1-fade)*(1-.56*widen);
-        const hero=v1.set(C.x+side*1.38,1.46,C.z+6.45);
+        const yaw=shot.angle*.48;
+        const hero=v1.set(C.x+Math.sin(yaw)*6.1,1.46,C.z+Math.cos(yaw)*6.1);
         const aim=v2.set(C.x,Math.max(1.78,C.y-.64),C.z+.38);
         if (released) aim.lerp(ball,.58*fade);
         const target=v3_.set(0,0,-cam.position.distanceTo(aim)).applyQuaternion(cam.quaternion)
@@ -299,8 +404,9 @@ export class Director {
       const t=Math.tan(cam.fov*Math.PI/360)*scale;
       const a=Math.atan2(axis?b.y:b.x,-b.z);
       const y=dual ? Math.atan2(axis?r.y:r.x,-r.z) : a;
-      const ma=guardDt ? (axis ? .76 : .86) : axis ? (a>0?.54:.62) : .79;
-      const mr=!dual ? ma : guardDt ? (axis ? .72 : .81) : (axis ? (y>0?.39:.43) : .55);
+      const safe=guardDt ? 1-(cam.userData.bend||0) : 1;
+      const ma=guardDt ? (axis ? .76 : .86)*safe : axis ? (a>0?.54:.62) : .79;
+      const mr=!dual ? ma : guardDt ? (axis ? .72 : .81)*safe : (axis ? (y>0?.39:.43) : .55);
       const l=Math.atan(ma*t), k=Math.atan(mr*t);
       const lo=Math.max(a-l,y-k), hi=Math.min(a+l,y+k);
       let delta=clamp(0,lo,hi);
@@ -334,7 +440,8 @@ export class Director {
     if (h && h.p.team===0 && h.opt!=='SV' && h.opt!=='D' && !h.tip && h.th-m.t<.68) {
       if (this.rise?.hit!==h) {
         const p=h.p, fast=h.opt==='Q', heavy=p.key==='ace';
-        this.rise={hit:h,p,fast,heavy,age:0,side:p.d?.lefty?-1:1};
+        const angle=this.angleFor(h,ball);
+        this.rise={hit:h,p,fast,heavy,age:0,angle,side:Math.sign(angle)||1};
       }
     }
     const shot=this.rise;
@@ -371,8 +478,11 @@ export class Director {
         const arc=rake-.68;
         const chase=ss(.022,.148,after);
         if (following) at.lerp(ball,.83*chase);
-        const eye=v2.set(p.x+side*(1.34+(.53+.34*arc)*lift-.51*snap),
-          1.32+p.y*.23+.40*snap-6*tempo,p.z+4.12-1.02*lift+(.18+.12*arc)*snap-.22*chase);
+        const sweep=ss(-.235,-.02,m.t-hit.th);
+        const az=lerp(shot.angle*(.44+.56*lift),shot.angle*.34+.115*C.x,sweep)*(1-.46*chase);
+        const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc;
+        const eye=v2.set(p.x+Math.sin(az)*radius,
+          1.37+p.y*.32+.47*snap-6*tempo,p.z+Math.cos(az)*radius);
         // On a first-tempo quick the setter still owns the base camera
         // through set stop. Carry that framing across the handoff, rather
         // than moving the timing ring from one side of the net to the other.

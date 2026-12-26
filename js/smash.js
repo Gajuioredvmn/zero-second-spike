@@ -1,4 +1,5 @@
 // The impact insert is a second view of the court pose. Never take over the input camera.
+import { projectLens } from './lens.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { BALL_R } from './config.js';
@@ -177,10 +178,10 @@ export class Smash {
     const {fx,m,display,ring}=this.g, panel=fx.panels[1];
     if (!panel?.camFn.glance || panel.l<=0) return;
     if (m.beat && !m.beat.done || ring.visible) return fx.dropPanel(1,0);
-    const pos=V().copy(display || m.ball).project(cam);
+    const pos=projectLens(V().copy(display || m.ball).project(cam),cam);
     const x=.5+.5*pos.x, y=.5+.5*pos.y;
     const margin=BALL_R/Math.max(.2,cam.position.distanceTo(display || m.ball))/
-      Math.tan(cam.fov*Math.PI/360)*.65;
+      Math.tan(cam.fov*Math.PI/360)*.65/(1-(cam.userData.bend||0));
     if (y+margin<.65 || pos.z>1) return;
     const left=Math.min(...panel.shape.map(p=>p[0])), right=Math.max(...panel.shape.map(p=>p[0]));
     if (x+margin/cam.aspect<left || x-margin/cam.aspect>right) return;
@@ -202,9 +203,9 @@ export class Smash {
     this.framed=true;
     const [palm,gaze]=this.g.fx.panels;
     if (!this.panel || palm?.camFn!==this.panel || gaze?.camFn!==this.eyes) return;
-    const centre=this.C.clone().project(cam);
+    const centre=projectLens(this.C.clone().project(cam),cam);
     const ball=BALL_R/Math.max(.2,cam.position.distanceTo(this.C))/
-      Math.tan(cam.fov*Math.PI/360)*.6;
+      Math.tan(cam.fov*Math.PI/360)*.6/(1-(cam.userData.bend||0));
     const bottom=.5+.5*centre.y+ball+.036;
     const points=palm.shape.concat(gaze.shape);
     const low=Math.min(...points.map(v=>v[1])), high=Math.max(...points.map(v=>v[1]));
