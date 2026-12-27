@@ -81,11 +81,28 @@ export function grow(file, style) {
     if(tail){
       const side=Math.sign(tp[0]-K[1][0])||1;
       const wave=Math.min(.021,.08*L);
+      // These straight ponytails converge to within millimetres of a
+      // single point. Fan their tips in the direction each guide leaves
+      // the tie, with a few shorter locks curling back towards the neck.
+      const tight=style==='elegant'||style==='shadow'||style==='violet';
+      const axis=h.ch[ch].tip;
+      const angle=Math.atan2(K[8][0]-axis[0],K[8][2]-axis[2]);
+      const spread=Math.min(.063,L*.145);
+      const across=Math.sin(angle), depth=Math.cos(angle);
       for(let i=1;i<NG;i++){
         const u=i/(NG-1), hook=sm(.26,.78,u)*(1-sm(.78,1,u));
         K[i][0]+=side*wave*(.56*hook+(.84*jit-.40)*u*u);
         K[i][1]+=wave*(jit-.47)*u*u;
         K[i][2]+=wave*(.69*hook-(.34+.98*jit)*u*u);
+        if(tight) {
+          const loose=sm(.34,1,u), tip=sm(.60,1,u);
+          const opening=spread*(.42*loose+.58*tip);
+          K[i][0]+=across*opening*.79;
+          K[i][1]+=opening*(.32*depth+.51*(jit-.5));
+          K[i][2]+=opening*(depth*.83-.37+.24*across)+.012*hook;
+          W_[i]*=1-.33*loose;
+          H_[i]*=1-.30*loose;
+        }
         W_[i]*=1+.26*hook;
         H_[i]*=1+.35*hook;
       }

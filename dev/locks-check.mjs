@@ -62,6 +62,20 @@ for (const key of players) {
     return roots;
   }
   assert.deepEqual(checkLOD(ix, h.nt), checkLOD(lo, h.nl), key);
+  // From the side these straight tails used to end in a single
+  // spike. Check the main locks at the last joint in both meshes.
+  if (['elegant','shadow','violet'].includes(style)) {
+    const last=file.h.ch[0].b.at(-1);
+    for (const indices of [ix,lo]) {
+      let min=Infinity, max=-Infinity;
+      for (const i of indices) {
+        if (i<file.h.nv || j[4*i]!==last || uv[2*i+1]!==65535 || x[4*i+3]!==255) continue;
+        min=Math.min(min,p[i*3+2]);
+        max=Math.max(max,p[i*3+2]);
+      }
+      assert(max-min>.045 && max-min<.15,key+' ponytail tip spread');
+    }
+  }
   near += h.nt;
   far += h.nl;
 }
