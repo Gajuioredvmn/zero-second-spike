@@ -385,8 +385,13 @@ export class Match {
     if (info.sq === b.p && !touched && b.p.act.style === 'plat') { b.p.act.brace = 1; b.p.act.how = 'pass'; } this.manner(b, was, spd); if (b.p.act.brace) b.p.act.how = 'pass'; if (b.sw) { b.p.act.how = 'slide'; b.p.act.swift = 1; } if (b.p.act.style === 'dive') this.lunge(b, path); else if (b.p.act.style === 'plat' || b.p.act.style === 'over') { const p = b.p, left = b.tc - .05 - this.t, d = hyp(p.goal.x - p.x, p.goal.z - p.z); if (left > .1 && d / left > p.spd * .62) p.goal.arr = b.tc - .05; } // no slowing down on the way to a ball that is only just in reach
     if (hum) {
       const D = this.dig; if (this.beat && (this.beat.kind === 'block' || this.beat.kind === 'gamble') && !this.beat.done) this.beat = null;
-      if (provisional) return; if (b.m + b.dive < -1.0) this.beat = null; else this.setBeat('recv', b.p, b.tc - .012, 1, (g, k) => { D.grade = g; b.p.act.style = b.p.act.style === 'leave' ? 'plat' : b.p.act.style; if (b.sw && k === 'hit' && g !== 'b') { D.sw = true; { const l = this.bond.libero || 0; this.heat = l >= 3 ? .75 : l >= 2 ? .5 : .25; } this.emit('swallow', { p: b.p, P: b.P }); } }, { miss: () => {}, out: judge, hard: spd > 13, tight: info.sq === b.p && !touched ? 1.9 : 1, col: b.sw ? 'y' : b.p.act.style === 'dive' ? 'b' : 'r', ...(b.sw ? { both: 1 } : {}) });
-      if (!provisional) this.at(b.tc, () => this.humanDig(D, judge), 'ball');
+      // Wait for the block to resolve. The first estimate is at platform
+      // height, before a slide can change both the contact time and place.
+      if (provisional) return;
+      D.liveAttack = !info.serve && !out;
+      if (!D.liveAttack && b.m + b.dive < -1.0) this.beat = null;
+      else this.setBeat('recv', b.p, b.tc - .012, 1, (g, k) => { D.grade = g; b.p.act.style = b.p.act.style === 'leave' ? 'plat' : b.p.act.style; if (b.sw && k === 'hit' && g !== 'b') { D.sw = true; { const l = this.bond.libero || 0; this.heat = l >= 3 ? .75 : l >= 2 ? .5 : .25; } this.emit('swallow', { p: b.p, P: b.P }); } }, { miss: () => {}, out: judge, hard: spd > 13, tight: info.sq === b.p && !touched ? 1.9 : 1, col: b.sw ? 'y' : b.p.act.style === 'dive' ? 'b' : 'r', ...(b.sw ? { both: 1 } : {}) });
+      this.at(b.tc, () => this.humanDig(D, judge), 'ball');
     } else if (!provisional) { if (judge) this.at(tl, () => this.floor(path, from), 'ball'); else this.at(b.tc, () => this.aiDig(this.dig), 'ball'); }
   }
 
@@ -409,7 +414,12 @@ export class Match {
   }
   humanDig(D, leave) {
     const { b, path, from, spd } = D, g = D.grade, tier = D.special ? 3 : D.tier; if (leave && !g) return this.at(D.tl, () => this.floor(path, from), 'ball'); if (D.sw) return this.finishDig(D, true, 1, false); if (!g) { D.idle = true; return this.finishDig(D, false, 0, b.m + b.dive < 0); } // nobody told her to play it
-    const L = LEVELS[this.opt.level], help = this.stickHelp(b, b.P), dv = b.p.act.style === 'dive', reach = b.m + b.dive + help + (dv ? ({ p: 1.05, g: .70, o: .25 }[g] || 0) * L.fly : 0), hard = (clamp((spd - 13) / 13, 0, 1.1) + tier * .10) * (L.bite || 1), rc = b.p.d.rec, far = clamp((-b.m - help * .9) / 1.2, 0, 1.4) * L.far; let ok, q;
+    const L = LEVELS[this.opt.level], help = this.stickHelp(b, b.P), dv = b.p.act.style === 'dive', hard = (clamp((spd - 13) / 13, 0, 1.1) + tier * .10) * (L.bite || 1), rc = b.p.d.rec, far = clamp((-b.m - help * .9) / 1.2, 0, 1.4) * L.far; let ok, q;
+    let reach = b.m + b.dive + help + (dv ? ({ p: 1.05, g: .70, o: .25 }[g] || 0) * L.fly : 0);
+    // An on-time dive can beat the forecast. Check the player's actual
+    // reach at contact, without granting a touch or waiving the difficulty roll.
+    if (D.liveAttack && dv && reach < 0 && (g === 'p' || g === 'g'))
+      reach = b.dive - hyp(b.P.x - b.p.x, b.P.z - b.p.z) + Math.min(0, help);
     if (reach < 0) ok = 0; else if (g === 'p') { ok = .99 - hard * .10 * (1.25 - rc) - far - (D.special ? L.sp : 0); q = 1 - hard * .10; } else if (g === 'g') { ok = 1 - hard * .24 * (1.35 - rc) - far * 1.5 - (D.special ? L.sp * 1.5 : 0); q = .84 - hard * .18; } else if (g === 'o') { ok = .97 - hard * .46 * (1.3 - rc * .8) - far * 1.8 - (D.special ? L.sp * 1.8 : 0); q = .62 - hard * .16; }
     else if (g === 'b') { ok = .72 - hard * .55 - far; q = .42; } else { ok = this.win.auto + .50 - hard * .95 + rc * .12 - far; q = .46; }
     if (D.info.sq === b.p && !D.touched && reach >= 0) { ok = clamp(({ p: .98, g: .52, o: .15, b: .04 }[g] ?? .06) + (g === 'p' ? 0 : (rc - .7) * .35 - (tier > 1 ? .04 : 0)), .02, .985); q = { p: .76, g: .50, o: .34 }[g] ?? .30; } // straight at her: no running, only nerve. In time she holds it, late it goes through her
@@ -658,7 +668,11 @@ export class Match {
   // Every touch falls on a beat of the music: the set three beats after the dig, the jump two beats later, the hit two beats after that. Whoever has the
   // pulse in her hand never has to guess. Time in the hall is stretched or squeezed a little so that ball and hand meet exactly on that beat.
   due(bt) {
-    if (bt.T1 !== undefined) return bt.T1; const lv = this.opt.level, hard = lv === 'hard', B = BEAT, st = hard ? B / 2 : B, S = this.natural(bt) + Math.max(0, this.freeze) * .6, run = this.lastT1 !== undefined && this.rt - this.lastT1 < 1.4, min = run ? (hard ? .34 : .42) : hard ? .46 : lv === 'easy' ? .70 : .60, gold = bt.kind === 'hit' && bt.col === 'y' && !bt.zero;
+    if (bt.T1 !== undefined) return bt.T1;
+    // A hard spike past the block is a new read. Give it the same
+    // reaction window as an isolated receive, even right after 'block'.
+    const defend = bt.kind === 'recv' && bt.hard && this.dig?.liveAttack;
+    const lv = this.opt.level, hard = lv === 'hard', B = BEAT, st = hard ? B / 2 : B, S = this.natural(bt) + Math.max(0, this.freeze) * .6, run = this.lastT1 !== undefined && this.rt - this.lastT1 < 1.4, min = run && !defend ? (hard ? .34 : .42) : hard ? .46 : lv === 'easy' ? .70 : .60, gold = bt.kind === 'hit' && bt.col === 'y' && !bt.zero;
     const ph = this.grid?.() ?? (this.lastT1 !== undefined && this.rt - this.lastT1 < 3 ? B - (this.rt - this.lastT1) % B : 0); let D; if (bt.zero && run) { D = this.lastT1 + B - this.rt; if (D < .20) D += B; } else { const want = gold ? 4 * B - (run ? this.rt - this.lastT1 : 0) : Math.max(min, S * (hard ? .92 : lv === 'easy' ? 1.12 : 1.04)); D = ph + Math.round((want - ph) / st) * st; while (D < min) D += st; }
     this.lastT1 = bt.T1 = this.rt + D; return bt.T1;
   }
