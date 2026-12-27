@@ -10,8 +10,8 @@ import { responseOf } from './rally-response.js';
 import { exchangeAt } from './exchange.js';
 import { HANDS, CLASP, rollFist } from './signs.js';
 import { TH, feel } from './hand.js';
-import { SIGN, WAITING, HABIT } from './own.js';
-import { warmUp,breakCues,gesture } from './rest-cues.js';
+import { WAITING, HABIT } from './own.js';
+import { warmUp,breakCues,gesture,faceOff } from './rest-cues.js';
 import { ARM } from './joy.js';
 import * as THREE from './vendor/three.module.min.js';
 import { displayBall } from './contact.js';
@@ -42,71 +42,6 @@ const TEMPER = {
   prank: { idle: ['cocky', 'grin', 'tongue'], ready: ['cocky', 'smirk', 'burn'], hit: ['roar', 'yah', 'haha'], joy: ['haha', 'cocky', 'wink', 'tongue', 'grin'], star: ['haha', 'cocky', 'tongue', 'wink'], sad: ['pout', 'tch', 'blank'], err: ['blank', 'haha', 'sorry'], run: 'cocky', gave: 'tongue', sat: 'haha' },
 };
 const NATURE = { ace: 'hot', setter: 'clever', quick: 'sunny', lefty: 'cool', elegant: 'gentle', tower: 'stoic', libero: 'sunny', xia: 'sunny', han: 'cool', tang: 'prank', i_goggle: 'clever', i_cannon: 'fierce', i_wall: 'fierce', i_violet: 'gentle', i_wave: 'sunny', i_giant: 'stoic', i_libero: 'shy', b_shadow: 'cool', b_wave: 'dreamy', b_spark: 'prank', b_violet: 'queen', b_cannon: 'sunny', b_wall: 'hot', b_libero: 'shy', c_shadow: 'stoic', c_queen: 'queen', c_giant: 'dreamy', c_goggle: 'clever', c_violet: 'fierce', c_spark: 'cool', c_libero: 'clever', referee: 'stoic' };
-
-// Entrance only. Support-side shift (mm), shoulder turn and head tilt
-// (degrees), seconds to settle, eye contact and answering expression.
-// Side and turn allow space for each player's own hand sign.
-const PRESENT = {
-  ace:      [ 46,-17, 3,.52,'bold','smirk'],
-  setter:   [-32, -8,-3,.63,'cool','smile'],
-  quick:    [ 37,  7, 5,.46,'open','wink'],
-  lefty:    [ 43, 16,-2,.65,'focus','cool'],
-  elegant:  [-41, 14,-4,.72,'easy','warm'],
-  tower:    [-36,-10, 1,.69,'calm','bold'],
-  libero:   [-39, -7,-5,.49,'star','grin'],
-  xia:      [ 34,  8, 3,.67,'smile','open'],
-  han:      [ 44, 12, 1,.59,'cool','smirk'],
-  tang:     [ 41, 16, 5,.51,'smirk','wink'],
-  i_goggle: [-31,-12,-2,.64,'easy','smirk'],
-  i_cannon: [ 48,-10, 2,.47,'focus','cocky'],
-  i_wall:   [ 42,  9, 1,.55,'focus','bold'],
-  i_violet: [ 33,  8, 4,.68,'warm','smile'],
-  i_wave:   [ 47, 15, 4,.57,'easy','open'],
-  i_giant:  [-38,-15,-1,.73,'calm','cool'],
-  i_libero: [ 32, -7, 5,.71,'calm','warm'],
-  b_shadow: [-45, 10,-3,.61,'cool','bold'],
-  b_wave:   [-39, 11,-4,.74,'calm','smile'],
-  b_spark:  [ 43, 18, 5,.45,'wink','grin'],
-  b_violet: [-47,-16,-2,.62,'smirk','cool'],
-  b_cannon: [ 36, -9,-5,.53,'open','grin'],
-  b_wall:   [-46, -7,-1,.56,'bold','cocky'],
-  b_libero: [ 38,  9, 4,.66,'easy','smile'],
-  c_shadow: [ 42, 16, 2,.67,'focus','easy'],
-  c_queen:  [-44,-18,-1,.70,'cool','smug'],
-  c_giant:  [ 33, -9, 4,.75,'warm','easy'],
-  c_goggle: [-40, -6,-3,.58,'smile','smirk'],
-  c_violet: [ 35, 13,-2,.48,'bold','grin'],
-  c_spark:  [-37, 15, 3,.54,'bold','cool'],
-  c_libero: [-43,-14,-4,.60,'smirk','smile']
-};
-
-// One shift onto the supporting leg. The pelvis rises over that foot,
-// the near shoulder settles, then the chin lifts to meet the lens.
-function present(u, pose, animator) {
-  const key=animator.p.key, nature=NATURE[key];
-  const [mm, turn, tilt, duration, first, answer]=PRESENT[key];
-  const t=u/duration;
-  const light=nature==='sunny'||nature==='prank';
-  const quiet=nature==='shy'||nature==='dreamy'||nature==='gentle';
-  const firm=nature==='hot'||nature==='fierce'||nature==='queen';
-  const weight=ss(0,firm?.74:.63,t);
-  const open=ss(firm?0:.12,quiet?.90:.75,t);
-  const greet=ss(0,quiet?.42:.31,t)*(1-ss(.34,.87,t));
-  const look=ss(light?.04:quiet?.36:.22,light?.67:1,t);
-  pose.shift=mm*.001*weight;
-  pose.bank=mm*.082*weight;
-  pose.roll=-mm*(light?.075:firm?.052:.061)*open;
-  pose.tw=turn*open;
-  pose.pitch=(quiet?3.6:light?2.2:1.1)*greet-(firm?2.1:1.1)*open;
-  pose.drop=(light?.012:quiet?.009:.005)*greet+.006*weight;
-  pose.turn=-turn*.12*look;
-  pose.nod=(quiet?4:light?2.6:1.2)*greet-(firm?3.2:quiet?1.3:2.2)*look;
-  pose.tilt=tilt*(.68*look+.32*open);
-  // Eyes find the panel first. Keep the chin slightly off-axis.
-  animator.S.look=.22+(quiet?.42:firm?.54:.49)*ss(0,quiet?.61:.35,t);
-  pose.greeting=t<(quiet?.62:firm?.55:.46)?first:answer;
-  if (answer==='wink' && t>1.05) pose.greeting=first;
-}
 
 // Favourite gestures while listening, tempo, knee bend, supporting
 // hand at the waist, and how she answers a call.
@@ -290,7 +225,7 @@ export class Animator {
     if (p.air && this.air0 !== p.air) { this.air0 = p.air; this.airA = a; this.ctS = null; this.ctT = t - (this.tG ?? -9) < .06 ? this.ctG : null; this.airL = 2 * p.air.v / G; } else if (p.air && this.airA && a !== this.airA && a.k === 'hit' && this.airA.k !== 'blk') this.airA = a; // the set came while she was already up
     // Only the named player is presenting. The other eleven can finish
     // their own preparations as the arrival camera comes down the aisle.
-    if (this.court && this.m?.state==='intro' && p.on && !a.on &&
+    if (this.court && this.m?.state==='intro' && p.on && (!a.on || a.still) &&
         ['pose','idle','ready','blkReady','bench'].includes(a.k)) {
       this.arrive(act,S);
       return;
@@ -394,9 +329,10 @@ export class Animator {
   }
 
   arrive(act,S) {
-    const p=this.p, i=p.act.v ?? p.slotNow ?? p.d.no, side=(i+p.team)%2?1:-1;
-    const phase=this.t*(.86+.03*(p.d.no%7))+(i*1.71+p.team*.43)%3.72;
-    act(i%3===0?'idle1':'idle2',phase,{half:.22,look:.28,stand:true,yaw:p.yaw});
+    const p=this.p, i=(!p.act.still ? p.act.v : null) ?? p.slotNow ?? p.d.no;
+    const side=(i+(p.team||0))%2?1:-1;
+    const phase=this.t*(.86+.03*(p.d.no%7))+(i*1.71+(p.team||0)*.43)%3.72;
+    act(i%3===0?'idle1':'idle2',phase,{half:.22,look:0,stand:true,yaw:p.yaw});
     const face=warmUp(p,phase,side,this.left,this.seed,S);
     this.cardE=[face,face];
     S.spread=[.018+.027*(i%3),side*(.044+.035*(i%4))];
@@ -1423,7 +1359,29 @@ export class Animator {
   comfort(act, t, a) {
     const S = this.S, q = a.q, u = t - (a.c0 ??= t), dx = q.x - this.p.x, dz = q.z - this.p.z; act('idle2', this.t + this.seed * 9, { half: .14, look: .7, stand: true }); S.re = true; S.look = .7; const left = a.hd ??= this.side(q) + .12 > 0 ? 'L' : 'R', pat = Math.abs(Math.sin(u * 5.2)) * (u < 2.0 ? 1 : 0); S.ik = { h: left, w: ss(.05, .45, u) * (1 - ss(2.6, 3.1, u)), k: 'pat', p: { x: q.x - dx * .16, y: q.d.h * .835 + .05 * pat, z: q.z - dz * .16 } }; this.exM = u % 2.2 < 1.1 ? 1 : 7; this.exE = u > 1.6 && u < 2.8 ? 2 : 0;
   }
-  posing(act, t, a) { const u = a.on ? t - a.t0 : -1, K = { setter: ['heart', .2, 3.4, 1.7, 2, 0], ace: ['joy', .30, 2.62, 1.1, 1, 0, -.85], quick: ['cheer3', 1.6, 9, 1, 8, 2], lefty: ['wag', .15, 2.4, 1.4, 2, 0], elegant: ['cheer1', .3, 3.4, 1.4, 2, 0], tower: ['muscle', 0, 1.0, 1, 3, 0], libero: ['excited', .1, 8, 1.15, 8, 2] }, L = K[this.p.key] || ['cheer2', .1, 99, 1, 2, 0]; if (u < 0) { act('idle2', this.t + this.seed * 9, { half: .12, look: a.still ? 0 : .5, stand: true }); return; } const sg = SIGN[this.p.key]; if (sg) { act('idle2', this.t + this.seed * 9, { half: .12, look: a.still ? 0 : .8, stand: true }); this.S.re = true; this.exM = 1; this.exE = 0; this.play(this.S, null, sg.J = sg.J || { T: 99, k: [[0, .22, sg.o]], e: [[0, sg.e]], f: present }, u); return; } act(L[0], Math.min(L[2], L[1] + u * L[3]), { half: .10, look: .75, yaw: this.p.yaw + (L[6] || 0) }); this.S.re = true; this.exM = L[4]; this.exE = u > .35 ? L[5] : 0; this.S.hop = 1; }
+  posing(act,t,a) {
+    const p=this.p, S=this.S, u=t-(a.t0??0);
+    if(a.still){
+      // No portrait or victory gesture is queued in the opening panels.
+      act('idle2',this.t+this.seed*9,{half:.16,stand:true,yaw:p.yaw,look:0});
+      S.entry=faceOff(p,u,this.left,S);
+      return;
+    }
+    // Keep the player's existing preparation running on the same clock.
+    // On hearing her name she looks up, acknowledges it and carries on.
+    this.arrive(act,S);
+    if(!a.on || u<0 || u>=.87)return;
+    const nature=NATURE[p.key], lively=nature==='sunny'||nature==='prank';
+    const nod=nature==='shy'||nature==='gentle'?7:lively?5:3;
+    const accent=ss(.04,.29,u)*(1-ss(.29,.63,u));
+    const glance=ss(0,.19,u)*(1-ss(.47,.87,u));
+    S.look=.48*glance;
+    S.cp.turn*=1-.88*glance;
+    S.cp.nod=S.cp.nod*(1-glance)+nod*accent-1.5*glance;
+    S.cp.pitch=1.75*accent;
+    S.cp.roll*=1-.47*glance;
+    S.entry=glance>.36 ? (lively?'easy':'calm') : this.cardE[1];
+  }
 
   // ---------- where the clip would meet the ball, in the player's own frame ----------
   meet(name, time, mir, kind) {
@@ -1754,6 +1712,7 @@ export class Animator {
       c.fkFrom(28);
     }
     if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
+    c.u.uHairLift.value=ss(.025,.68,p.y||0);
     c.sway(dt, airFlow); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
     c.clearChest();
     if (S.ik?.k === 'slide') {
@@ -2769,15 +2728,12 @@ export class Animator {
     if (k === 'recv') { if (a.style === 'sit') { const u = t - a.t1; return u < .55 ? ['hurt', 'ow'] : u < 1.5 ? ['silly', T.sat || 'sorry'] : ['back', 'grit']; } const d = t - (a.tc ?? t + 9); if (a.style === 'dive') return d < -.06 ? ['reach', 'strain'] : d < .34 ? ['dig', this.seed > .5 ? 'yah' : 'kiai'] : d < .85 ? ['floor', 'ow'] : ['up', 'phew']; if (d > .10) return ['dug', ['easy', 'hurry', 'bold'], .8]; if (d > -.16) return ['take', 'grit']; return ['read', ['focus', 'hurry', 'oh'], .9]; }
     if (k === 'set') { const d = t - (a.tc ?? t + 9); return d > .02 && d < .5 ? ['gave', T.gave || 'huff'] : d > -.2 && d <= .02 ? ['touch', 'oh'] : d >= .5 ? ['see', T.ready, .9] : ['think', ['think', 'focus', 'hurry'], .7]; }
     if (k === 'blk' || k === 'blkReady') { if (p.air) return ['wall', T.blk || 'yah']; if (a.tj !== undefined && a.tj - t < .4) return ['load', 'grit']; return ['guard', ['glare', 'focus', T.ready[0]], 1.4]; }
+    if (S.entry) return ['entry:'+S.entry,S.entry];
     if (S.warm && this.cardE) return ['warm'+S.warm+this.cardE[0],this.cardE[1]];
     if (this.S.listen) return ['listen'+this.cardE[0],this.cardE[1]];
     if (this.fid && this.fid.J && this.cardE) return ['wait' + this.fidL + this.cardE[0], this.cardE[1]]; if ((k === 'joy' || k === 'sad' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T && this.cardE) return ['card' + this.card.nm + this.cardE[0], this.cardE[1]];
     if (k === 'joy') { const u = t - a.t0; if (a.star) return u < .85 ? ['yes', T.star[0]] : ['star', T.star.slice(1).concat(T.joy.slice(0, 2)), 1.25]; return u < .25 ? ['oh', 'oh'] : ['joy', T.joy, 1.15]; }
     if (k === 'five') return ['five', ['grin', 'laugh', 'open'], .8]; if (k === 'comfort') return ['comfort', T.warm || ['warm', 'smile', 'grin'], 1.3];
-    if (k === 'pose') {
-      if (S.cp?.greeting) return ['greeting:'+S.cp.greeting,S.cp.greeting];
-      return ['pose', a.on && a.still ? 'easy' : T.star, 1.6];
-    }
     if (k === 'sad') { const u = t - a.t0; if (a.err) return u < .55 ? ['no', T.err[0]] : u < 3.4 ? ['err', T.err.slice(1).concat(T.sad[0]), 1.2] : ['shake', ['huff', 'grit', 'focus'], .9]; return u < .45 ? ['ah', this.seed > .5 ? 'oh' : 'shock'] : u < 2.8 ? ['sad', T.sad, 1.25] : ['again', T.ready, 1.2]; }
     if (k === 'serveIdle') return ['serve', ['focus', 'huff', T.ready[0], 'focus'], 1.3];
     if (k === 'bench') { if (m && m.state === 'point') return m.lastWin === p.team ? ['bYes', T.joy, 1.1] : ['bNo', T.sad, 1.3]; return ['bench', ['easy', 'hurry', 'focus', 'bold', 'worry'], 1.6]; }

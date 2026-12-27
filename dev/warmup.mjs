@@ -75,9 +75,15 @@ for(const [home,six] of teams){
     assert(actions.size>=2,p.key);
     assert.equal(new Set(preparation[p.key]).size,6);
     sequences.add(preparation[p.key].slice(0,2).join());
+    // Calling her name leaves stance, wrists and local drill clock alone.
+    const {warm,solo,spread}=a.S;
     p.act.on=true;
+    p.act.t0=6.71;
     a.choose(7,dt);
-    assert(!a.S.warm);
+    assert.equal(a.S.warm,warm);
+    assert.deepEqual(a.S.solo,solo);
+    assert.deepEqual(a.S.spread,spread);
+    assert(a.S.entry && a.S.look>.4);
   }
 }
 console.log({players:seen.size,sequences:sequences.size,cues:[...cues],speed,worst,count});

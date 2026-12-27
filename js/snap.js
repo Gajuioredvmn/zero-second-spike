@@ -13,8 +13,11 @@ export function snap(R, scene, cam, w, h, o = {}) {
 // a player who stands somewhere and does something. o: x, z, yaw (degrees from the lens), J (a gesture card), t (seconds into it), face, at ('cam', or a point she looks at), cam (where the lens is)
 const point = v => ({ wp: [, , , , , v] });
 export function strike(c, key, o = {}) {
-  const d = PLAYERS[key], p = { key, d, x: o.x || 0, z: o.z || 0, y: 0, vx: 0, vz: 0, yaw: (o.yaw || 0) * Math.PI / 180, s: 1, team: 0, on: true, air: null, down: -9, landT: -9, goal: { x: o.x || 0, z: o.z || 0, spd: 3 }, act: { k: 'joy', t0: 0, star: false, v: .5 }, lx: () => 0 }; p.goal.face = p.yaw; const a = new Animator(c, p); a.seed = o.seed ?? .3; a.camP = o.cam || { x: 0, y: 1.45, z: 4 }; a.near = 1; a.placeFeet(); if (o.J) a.card = { nm: 'snap', J: o.J, t0: .3, T: 99, at: o.at === 'cam' || !o.at ? 'cam' : point(o.at) };
-  const m = { state: 'point', lastWin: 0, stats: { rallies: [1] }, over: false, serving: 0, hit: null }, b = { x: 0, y: 1.5, z: 5 }, T = (o.t ?? 1) + .3, dt = 1 / 60; c.view(1600, true); for (let t = 0; t < T; t += dt) { a.update(t, dt, dt, m, b); if (o.face) { a.mi.set?.(o.face, 9, 99); a.mi.bl = -1; a.mi.next = 9; } }
+  const d = PLAYERS[key], p = { key, d, x: o.x || 0, z: o.z || 0, y: 0, vx: 0, vz: 0, yaw: (o.yaw || 0) * Math.PI / 180, s: 1, team: 0, on: true, air: null, down: -9, landT: -9, goal: { x: o.x || 0, z: o.z || 0, spd: 3 }, act: { k: 'joy', t0: 0, star: false, v: .5 }, lx: () => 0 }; p.goal.face = p.yaw;
+  // For a prematch portrait sample the same preparation as the VS panel.
+  if (o.entry) p.act = { k:'pose', t0:.3, still:true, on:true };
+  const a = new Animator(c, p); a.seed = o.seed ?? .3; a.camP = o.cam || { x: 0, y: 1.45, z: 4 }; a.near = 1; a.placeFeet(); if (o.J) a.card = { nm: 'snap', J: o.J, t0: .3, T: 99, at: o.at === 'cam' || !o.at ? 'cam' : point(o.at) };
+  const m = { state: o.entry ? 'preServe' : 'point', lastWin: 0, stats: { rallies: [1] }, over: false, serving: 0, hit: null }, b = { x: 0, y: 1.5, z: 5 }, T = (o.t ?? 1) + .3, dt = 1 / 60; c.view(1600, true); for (let t = 0; t < T; t += dt) { a.update(t, dt, dt, m, b); if (o.face) { a.mi.set?.(o.face, 9, 99); a.mi.bl = -1; a.mi.next = 9; } }
   c.shadow.visible = false; c.group.visible = true; return a;
 }
 export const lens = (x, y, z, lx, ly, lz, fov) => { const c = new THREE.PerspectiveCamera(fov, 1, .1, 40); c.position.set(x, y, z); c.lookAt(lx, ly, lz); return c; };

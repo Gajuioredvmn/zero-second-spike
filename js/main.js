@@ -25,7 +25,7 @@ import { RushInk } from './rush.js';
 import { Ghosts, Streaks, Brush } from './drama.js';
 import { Skids } from './skid.js';
 import { Film } from './film.js';
-import { cardOf, SIGN } from './own.js';
+import { cardOf } from './own.js';
 import { Title } from './title.js';
 import { Referee } from './referee.js';
 import { Arts, LOOK } from './arts.js';
@@ -304,7 +304,11 @@ class Game {
   }
   near_(a, b, n, up) { const e = $('bond'), l = bond.lv(b.key); e.className = up ? 'up' : ''; e.innerHTML = `<p>${a.d.name}<span>${HEART(l)}</span>${b.d.name}</p>` + (up ? `<h4>默契 ${l} 級！</h4><small>${(b.role === 'L' ? GIFT_L : GIFT)[l]}</small>` : `<div><i style="width:${Math.round(bond.part(b.key) * 100)}%"></i></div><small>默契 +${n}</small>`); void e.offsetWidth; e.classList.add('in'); if (up) { snd.chain(3); snd.speak('bo', b, { must: 1, at: .25 }) || snd.speak('good', b, { must: 1, at: .25 }); } this.bondT = up ? 3.2 : 1.5; }
   // the team steps forward one by one before the first serve
-  lineUp() { const m = this.m, L = m.teams[0].all, n = L.length, x0 = -3.6, dx = 1.2, z = 5.4; this.lu = { L, n, i: -1, T: n * .82, t: 0, z }; show('vs'); $('hud').classList.add('hide'); $('vs').replaceChildren(); L.forEach((p, i) => { p.on = true; p.x = p.goal.x = x0 + i * dx; p.z = p.goal.z = z; p.vx = p.vz = 0; p.yaw = 0; p.goal.face = 0; p.act = { k: 'pose', t0: 0, v: i }; this.an.get(p).placeFeet(); }); for (const p of m.teams[1].all) { p.on = true; } m.hold = true; m.state = 'intro'; this.dir.hold = 0; this.dir.shot('line', { n, T: this.lu.T, x0, dx, z }, true); }
+  lineUp() { const m = this.m, L = m.teams[0].all, n = L.length, x0 = -3.6, dx = 1.2, z = 5.4; this.lu = { L, n, i: -1, T: n * .82, t: 0, z }; show('vs'); $('hud').classList.add('hide'); $('vs').replaceChildren(); L.forEach((p, i) => { p.on = true; p.x = p.goal.x = x0 + i * dx; p.z = p.goal.z = z; p.vx = p.vz = 0; p.yaw = 0; p.goal.face = 0; p.act = { k: 'pose', t0: 0, v: i }; this.an.get(p).placeFeet(); }); for (const p of m.teams[1].all) {
+      p.on = true;
+      if (p.act.k === 'pose') p.act = { k:'idle', t0:m.t };
+    }
+    m.hold = true; m.state = 'intro'; this.dir.hold = 0; this.dir.shot('line', { n, T: this.lu.T, x0, dx, z }, true); }
   lineTick(dt) {
     const u = this.lu;
     if (!u.skip && this.dir.arrival()) return;
@@ -593,11 +597,9 @@ let rival = RIVALS.find(r => !save.d.won[r]) || 'crown', busy = false;
 const portraits = {}, STAR = { iron: 'i_wall', bolt: 'b_spark', crown: 'c_queen' }; async function portrait(id) { // live picture of each rival star for the choice screen and the season's poster
   if (!portraits[id]) {
     const star = STAR[id], c = await figure(star, id), scene = new THREE.Scene();
-    const { o, e } = SIGN[star];
-    const J = { k: [[0, .22, o]], e: [[0, e]], T: 99 };
     scene.add(c.group);
     const cam = lens(0, 1.50, 3.5, 0, 1.36, 0, 24);
-    const a = strike(c, star, { J, face:e, t:1.25, yaw:-8, cam:cam.position });
+    const a = strike(c, star, { entry:true, t:.91, yaw:-8, cam:cam.position });
     a.wristCap(18, 16);
     c.upload();
     portraits[id] = snap(renderer, scene, cam, 560, 760);
@@ -669,7 +671,7 @@ async function startMatch(id, o = {}) {
   if (snd.arenaVoice && snd.ctx) snd.calls.preparePA();
   show('load'); bar.style.width = '4%'; await preload(['gale', id], p => bar.style.width = 4 + p * 92 + '%'); if (G_) { G_.dispose(); G_ = null; } titleOff(); const g = await new Game(id, o).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); const T = TEAMS[id]; for (const [k, t] of [['sA', 'gale'], ['sB', id]]) { $(k).style.setProperty('--c', TINT[t][0]); $(k).lastElementChild.textContent = TEAMS[t].short; } g.setScore([0, 0]); $('mp').classList.add('hide'); $('cap').classList.add('hide'); $('say').classList.add('hide'); g.grades = [0, 0, 0, 0]; busy = false;
   if (o.quick) { show(''); return g; } // opening face-off: both aces in slanted panels
-  show('vs'); $('hud').classList.add('hide'); const v = $('vs'); v.replaceChildren(); for (const t of [TEAMS.gale.name, T.name]) { const h = document.createElement('h2'); h.textContent = t; v.append(h); } const b = document.createElement('b'); b.textContent = 'VS'; v.append(b); const A = g.m.teams[0].rot[1], star = g.m.teams[1].rot.find(p => p.d.star && p.role !== 'S') || g.m.teams[1].rot[1], L = W > H; g.vs = [A, star]; for (const [p, y] of [[A, Math.PI], [star, 0]]) { p.act = { k: 'pose', t0: g.m.t + (p === A ? .42 : .60), v: 0, on: true, still: true }; /* each with her own sign */ p.goal.face = y; p.yaw = y; g.an.get(p).placeFeet(); } g.m.hold = true; g.vsT = 2.3; g.fx.panel(0, L ? [[0, 1], [.60, 1], [.40, 0], [0, 0]] : [[0, .47], [1, .56], [1, 0], [0, 0]], 2.4, PANEL.body(g.ch.get(A), Math.PI + .35, 1.7, '#ff6a4d', true), { from: L ? 'left' : 'bottom' }); g.fx.panel(1, L ? [[.62, 1], [1, 1], [1, 0], [.42, 0]] : [[0, 1], [1, 1], [1, .58], [0, .49]], 2.4, PANEL.body(g.ch.get(star), .35, 1.7, T.col.main, true), { from: L ? 'right' : 'top' }); snd.start(); snd.more(); snd.away = id; snd.whoosh(1, true); if (o.final) snd.pa('final', .3); snd.pa('vs_' + id, o.final ? 1.6 : .35); g.later(.17, () => { snd.floor(1); g.fx.shake = 1; }); g.later(2.3, () => g.lineUp()); return g;
+  show('vs'); $('hud').classList.add('hide'); const v = $('vs'); v.replaceChildren(); for (const t of [TEAMS.gale.name, T.name]) { const h = document.createElement('h2'); h.textContent = t; v.append(h); } const b = document.createElement('b'); b.textContent = 'VS'; v.append(b); const A = g.m.teams[0].rot[1], star = g.m.teams[1].rot.find(p => p.d.star && p.role !== 'S') || g.m.teams[1].rot[1], L = W > H; g.vs = [A, star]; for (const [p, y] of [[A, Math.PI], [star, 0]]) { p.act = { k: 'pose', t0: g.m.t + (p === A ? .42 : .60), v: 0, on: true, still: true }; p.goal.face = y; p.yaw = y; g.an.get(p).placeFeet(); } g.m.hold = true; g.vsT = 2.3; g.fx.panel(0, L ? [[0, 1], [.60, 1], [.40, 0], [0, 0]] : [[0, .47], [1, .56], [1, 0], [0, 0]], 2.4, PANEL.body(g.ch.get(A), Math.PI + .35, 1.7, '#ff6a4d', true), { from: L ? 'left' : 'bottom' }); g.fx.panel(1, L ? [[.62, 1], [1, 1], [1, 0], [.42, 0]] : [[0, 1], [1, 1], [1, .58], [0, .49]], 2.4, PANEL.body(g.ch.get(star), .35, 1.7, T.col.main, true), { from: L ? 'right' : 'top' }); snd.start(); snd.more(); snd.away = id; snd.whoosh(1, true); if (o.final) snd.pa('final', .3); snd.pa('vs_' + id, o.final ? 1.6 : .35); g.later(.17, () => { snd.floor(1); g.fx.shake = 1; }); g.later(2.3, () => g.lineUp()); return g;
 }
 function endMatch(g) {
   if (g.ended) return; g.ended = true; g.repDone = null; g.fx.clearPanels(1); g.endRep();

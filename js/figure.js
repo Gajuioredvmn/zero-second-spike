@@ -37,16 +37,34 @@ vec3 swayTuft(vec3 p){ if(aN.w<1.) return p; float a_=(mod(aT.w+.5,64.)-.5)*.2; 
 uniform vec4 uRuffle;
 uniform vec4 uTousle;
 uniform vec4 uPalm;
-attribute float aFringe;
+attribute vec2 aFringe; // signed fringe spread, loose-hair lift
 uniform vec2 uFringe;
 uniform vec4 uBangs;
+uniform float uHairLift;
 // Head-space combing. Roots stay attached. Neighbouring guides part as
 // groups, with different bends at their tips. Never move pins or the cap.
 vec3 tuft(vec3 raw) {
   bool split=aT.w<0.;
   if (split && uTousle.x<=0.) return vec3(0.,1.63,0.);
   vec3 p=swayTuft(raw);
-  if (aFringe!=0.) {
+  // Release the outer layer from the nape in an arc, then open
+  // the ends. The short locks close to the ear keep their shape.
+  float wind=uHairLift*aFringe.y;
+  if (wind>0.) {
+    // No ease-out along the last third: a folded-under tip needs
+    // to undo its original curl before it can point into the wind.
+    float t=clamp((uv.y-.33)/.67,0.,1.);
+    float pull=wind*t*t;
+    float reach=.053+.151*wind;
+    p.z-=.196*pull;
+    p.y+=reach*pull*(2.08-1.08*t);
+    p.x*=1.+.05*pull;
+  }else if (wind<0.) {
+    float u=uv.y;
+    p.y-=wind*u*u*(.13-.07*u);
+    p.z+=wind*.082*u*u;
+  }
+  if (aFringe.x!=0.) {
     // The two spring responses are blended by length, then by distance
     // from the root. Keep all vertices of a cross-section together.
     float end=smoothstep(.09,.95,uv.y);
@@ -57,7 +75,8 @@ vec3 tuft(vec3 raw) {
     p=mix(p,raw,.58*end);
     // Use each lock's signed guide. Split the fringe gently on a
     // change of direction, independent of the teammate hair ruffle.
-    offset.x+=aFringe*(.32*abs(offset.x)+.46*abs(offset.y));
+    offset.x+=aFringe.x*(.32*abs(offset.x)+.46*abs(offset.y));
+    offset+=vec2(.018*aFringe.x,.017)*uHairLift;
     offset*=end*(1.-.85*uRuffle.z);
     vec3 center=vec3(0.,1.628,-.010);
     vec3 r=p-center;
@@ -98,12 +117,12 @@ vec3 tuft(vec3 raw) {
     p.x+=free*s*s*(.021*wave+.012*lag+.015*side);
     p.z+=free*.014*bend*cos(6.28*pick);
   }
-  if (aFringe!=0.) {
+  if (aFringe.x!=0.) {
     // Sweep each lock around the forehead. The roots stay planted and the
     // ends arc outwards before falling back to the ordinary animated pose.
     float fall=mix(uFringe.x,uFringe.y,.18+.57*tip+.24*pick);
     float opening=loose*front*tip;
-    float arc=opening*(aFringe*(.30+.047*wave+.056*abs(lag))+.113*lag);
+    float arc=opening*(aFringe.x*(.30+.047*wave+.056*abs(lag))+.113*lag);
     vec2 v=rest.xz-vec2(0.,-.010);
     float cs=cos(arc), sn=sin(arc);
     vec2 turn=vec2(cs*v.x+sn*v.y,cs*v.y-sn*v.x);
@@ -155,6 +174,7 @@ float on(float d,float px){ return 1.-smoothstep(-px,px,d); }
 float ln(float d,float w,float px){ return 1.-smoothstep(w,w+1.5*px,abs(d)); }
 void seam(inout vec3 c,float d,vec3 k,vec3 g,float cut){ float px=aa(g); c=mix(c,k,on(d,px)*cut); c=mix(c,uK[3],ln(d,.00048+.17*px,px)*.53*cut); }
 ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
+  bool cutPanel=part==28. || part==29.;
   if(part>=19.5){
     if(part<20.5)return uSkin;
     if(part<21.5)return mix(uK[4],uK[1],1.-smoothstep(.733-px,.736+px,p.y));
@@ -217,6 +237,8 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
       else { vec2 q=vec2(ax,y-1.215); float h=length(q-vec2(.024,.020))-.030; float k=max((q.x+abs(q.y+.0)*0.)*.75-(q.y+.052)*.72,q.y-.018); h=min(h,max(k,-q.y-.055)); if(p.z>0.) seam(c,h,uK[1],vec3(sx*.7,.7,0.),1.); } }
     else { float v=y-1.205-.95*ax; vec3 g=vec3(-.95*sx,1.,0.); seam(c,abs(v)-.012,uK[1],g,1.); seam(c,abs(v+.034)-.004,uK[1],g,1.); float f=1.02+.95*abs(y-1.09),cs=cos(f),sn=sin(f),ds=ax*cs-abs(p.z-.002)*sn; seam(c,max(-ds,y-1.285),uK[2],vec3(cs*sx,0.,-sn*(p.z<0.?-1.:1.)),1.); }
     if(uPat<3.5&&(ax<.150||y<1.27)){ vec2 q=vec2(p.x*sd,y-(sd>0.?1.196:1.205))/(sd>0.?.25:.31)+.5; if(q.x>.0&&q.x<1.&&q.y>0.&&q.y<1.&&abs(n.z)>.28){ vec2 k=vec2(sd*.5,1.)/(sd>0.?.25:.31); vec4 t=textureGrad(uPrint,vec2((q.x+(sd>0.?0.:1.))*.5,q.y),gX.xy*k,gY.xy*k); printCover=max(t.g,t.r); c=mix(c,uK[3],t.g); c=mix(c,uK[7],t.r); } }
+    // The tailored kit has its own V binding and sewn armholes.
+    if(cutPanel) return c;
     float nr=length(vec2(p.x/.074,(p.z+.008+.20*(y-1.42))/.0665)); seam(c,-.0135-(1.-nr)*.070,uK[2],vec3(p.x*12.8,0.,(p.z+.008+.20*(y-1.42))*15.8)/max(nr,.1),step(1.30,y)*step(ax,.12)); seam(c,(uPat<3.5?.223:.258)-(ax+.10*(y-1.39)),uK[2],X_,1.); seam(c,y-.876,uK[2],Y_,1.);
     if(y>1.30 && ax<.12) {
       // A narrow piping highlight and contact shadow along the ribbed trim.
@@ -457,39 +479,48 @@ void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skin
   vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.+waistBias()); }`;
 // One brush treatment for athletes and spectators, in head bind space.
 export const HAIR_INK = /* glsl */`
-      // Use each swept lock as the paper. Brush weight, the shadow notch
-      // and dry ends of the glint follow the same guide through the swing.
-      float x=vBind.x,z=vBind.z,u=vUv.x,v=vUv.y, seed=vX.y;
-      float s=mix(u,1.-u,step(.5,seed)), inset=1.-smoothstep(.31,.76,vX.z);
-      float du=max(fwidth(u),.001), pen=1.-smoothstep(.22,.73,du);
-      float arc=s-.13-.18*(v-.35)*(v-.35)-.09*seed;
-      float taper=max(0.,1.-abs(v-.43-.15*seed)*2.1);
-      float spine=(1.-smoothstep(.001,.022+.74*du,abs(arc)))
-                 *min(1.,.053*taper/du);
-      float edge=1.-smoothstep(.005,.055+.38*du,min(u,1.-u));
-      // Stagger the shadow points between locks so the fringe and the
-      // side pieces read as separate overlapping shapes, not a halo.
-      float fold=abs(arc+.11)+.62*abs(s-.70+.33*v);
-      float line=y-1.576-.27*x+.11*z+.048*(seed-.5)+.012*sin(38.*x+18.*z);
-      line+=.040*(fold-.54);
-      float aa=clamp(.62*fwidth(line),.00085,.011);
+      // One connected field of colour across overlapping guides. Only
+      // the shadow boundary and a few broken strokes describe the locks.
+      float x=vBind.x,z=vBind.z,u=vUv.x,v=vUv.y,seed=vX.y;
+      float s=mix(u,1.-u,step(.52,seed));
+      float du=max(fwidth(u),.001);
+      float pen=1.-smoothstep(.19,.68,du);
+      float back=1.-smoothstep(-.125,.064,z);
+      float arc=s-.14-.26*(v-.57)*(v-.57)-.078*seed;
+      float tip=smoothstep(.17,.42,v)*(1.-smoothstep(.83,.99,v));
+      float curl=smoothstep(.57,.86,v)*(1.-smoothstep(.86,1.,v));
+      float notch=.035*abs(arc+.09)*tip+.022*curl*seed;
+      float line=y-1.564-.17*x+.29*z-.022*sin(28.*x-8.*z)
+                 -.035*back+.027*(seed-.5)-notch;
+      float aa=clamp(fwidth(line)*.60,.0007,.008);
       float castHair=1.-smoothstep(-aa,aa,line);
-      vec3 dark=alb*vec3(.54,.43,.53)+vec3(.018,.011,.028);
-      vec3 nib=alb*vec3(.29,.23,.30)+vec3(.035,.015,.036);
-      c=mix(alb,dark,min(1.,.79*castHair+.41*inset));
-      float root=1.-smoothstep(.02,.36,v);
-      float deep=1.-smoothstep(.1,.45,seed);
-      c=mix(c,nib,pen*min(.89,spine*(.92-.4*deep)+edge*.34+.19*root));
-      // A few tapered gouache accents, painted only on the lit side.
-      float vein=y-1.665+.20*abs(x)-.27*x-.017*sin(21.*x+7.*z);
-      float reach=1.-smoothstep(.020,.097,abs(x+.054-.026*z));
-      float width=.009+.012*seed;
-      float mark=abs(vein-.014*(seed-.5))+.050*abs(s-.39-.27*v);
-      float lightStroke=1.-smoothstep(width-aa,width+aa,mark);
-      float tail=1.-smoothstep(.005,.023+.5*du,abs(arc-.12));
-      float glint=lightStroke*reach*(.16+.62*smoothstep(.23,.91,seed));
-      float thread=tail*min(1.,.052/du)*taper*seed*.38;
-      c=mix(c,uH[2],pen*max(glint,thread)*(1.-.80*inset));
+      // Opposite edges of the same tuft share a tone. Leave the dark
+      // crescents under the fringe and the little gaps between layers.
+      float deep=1.-smoothstep(.32,.68,vX.z);
+      float dark=max(castHair,.76*deep);
+      vec3 base=alb*vec3(1.025,.974,.936)+vec3(.013,.004,.006);
+      vec3 shadow=base*vec3(.593,.496,.555)+vec3(.010,.006,.018);
+      vec3 ink=base*vec3(.26,.185,.235)+vec3(.042,.014,.029);
+      c=mix(base,shadow,dark);
+      float fan=smoothstep(.31,.53,seed);
+      float tail=abs(s-.74+.25*v+.19*v*v);
+      float w=.023+.068*tip*seed;
+      float slash=1.-smoothstep(w-.56*du,w+.56*du,abs(arc));
+      float lineEnd=1.-smoothstep(.015-.52*du,.015+.52*du,tail);
+      float edge=1.-smoothstep(.0,.10+.5*du,min(u,1.-u));
+      float thin=clamp(.16/du,0.,1.);
+      float blade=(.24+.76*fan)*tip*slash+.82*lineEnd*curl;
+      c=mix(c,ink,min(1.,.33*deep+.19*edge+pen*thin*blade));
+      // Tapered light on the outer sweep, with gaps at the part.
+      // Use the local guide instead of a specular highlight from the eye.
+      float streak=abs(arc-.17+.075*v);
+      float rim=1.-smoothstep(.035-.43*du,.035+.43*du,streak);
+      float wedge=y-1.625-.19*x+.19*z-.018*sin(26.*x+10.*z);
+      float brush=abs(wedge+.021*(seed-.5))+.047*abs(s-.36-.21*v);
+      float width=.006+.017*seed;
+      float paint=(1.-smoothstep(width-aa,width+aa,brush))*smoothstep(.39,.69,seed);
+      float sweep=tip*rim*fan*thin;
+      c=mix(c,uH[2],max(.33*paint,.37*sweep)*(1.-.76*dark)*pen);
 `;
 
 const FRAG = /* glsl */`
@@ -523,7 +554,10 @@ void main(){
   gX=dFdx(vBind); gY=dFdy(vBind); float part=floor(vX.x+.5), px=max(length(dFdx(vBind)),length(dFdy(vBind)))*.75; vec3 N=normalize(vN), V=normalize(cameraPosition-vW); vec3 alb=dress(part,vBind,vN0,vUv,px); bool hair=part>6.5&&part<7.5, skin=part<.5||(part>11.5&&part<20.5), inner=part>9.5&&part<10.5;
   float fr=1.-max(dot(N,V),0.), nl=dot(N,uLight), lit, sat, ax=abs(vBind.x), y=vBind.y; vec3 c; { float mx=max(alb.r,max(alb.g,alb.b)), mn=min(alb.r,min(alb.g,alb.b)); sat=(mx-mn)/max(mx,.001); }
   if(hair && uDraw>.5){
-    float g=smoothstep(uH[4].x,uH[4].y,vUv.y+(vX.y-.5)*.17);
+    // A flat base, including the scalp between locks. Retain the coloured
+    // ends of deliberately dip-dyed styles and the separate dyed streaks.
+    float dip=1.-smoothstep(.7,.98,uH[4].y);
+    float g=mix(.42, smoothstep(uH[4].x,uH[4].y,vUv.y),dip);
     alb=mix(mix(uH[0],uH[1],g),uH[5],step(.5,vDye));
     lit=smoothstep(-.14,.12,nl);
     c=alb;
@@ -596,10 +630,10 @@ void main(){
       vec3 mid=uSkin*vec3(.896,.748,.704);
       vec3 litSkin=uSkin*vec3(1.019,.988,.956)+vec3(.012,.005,.007);
       c=mix(mix(mid,cool,core),litSkin,sun);
-      float edgeL=smoothstep(.73,.89,fr)*smoothstep(-.22,.41,dot(N,uRim));
+      float edgeL=smoothstep(.77,.91,fr)*smoothstep(-.22,.41,dot(N,uRim));
+      // A narrow dry accent at the terminator, away from the outline.
       float trim=(1.-smoothstep(.011,.048+w,abs(side+.040)))*sun;
-      c+=sqrt(uSkin)*vec3(.052,.076,.09)*edgeL;
-      c*=1.-trim*vec3(.008,.116,.101);
+      c*=1.-trim*vec3(.009,.079,.075);
       float muscle=y-1.426+.042*smoothstep(.17,.31,ax);
       float hairline=1.-smoothstep(.001,.004+px,abs(muscle-.011*sin(42.*ax)));
       float fade=smoothstep(.164,.20,ax)*(1.-smoothstep(.239,.294,ax));
@@ -617,14 +651,44 @@ void main(){
       // Hatch only at the shadow turn. Avoid fine stripes on far figures.
       c*=1.-vec3(.105,.18,.22)*pencil*(1.-sun)*smoothstep(-.29,-.09,side)
         *smoothstep(.06,.15,ax)*(1.-smoothstep(.37,.52,ax));
+      // Use a long taper along the outside of each leg and a small
+      // brush of shade under the hem. Both stay pinned through a jump.
       if(uRest>0. && part==20.) {
-        // Keep the shadow narrow and attached to the hem in a lunge.
-        if(y>.52 && y<.844) {
+        if(y>.214 && y<.844) {
+          float a=clamp(px,.0008,.0065);
           float cuff=.772+.040*smoothstep(.042,.184,ax)-y;
-          float quad=1.-smoothstep(.008,.053,abs(ax-.103-.048*(y-.62)));
-          float turn=quad*smoothstep(.16,.85,nl)*smoothstep(.52,.71,y);
-          c+=turn*vec3(.033,.059,.074);
-          c*=mix(vec3(.87,.68,.63),vec3(1.),smoothstep(.0,.037,cuff));
+          float t=clamp((y-.551)/.237,0.,1.);
+          float high=smoothstep(.477,.56,y);
+          float shin=clamp((y-.230)/.247,0.,1.);
+          float legX=ax-mix(.114-.024*shin,.089+.017*t,high);
+          float curve=vBind.z+.010+.34*legX+.01*sin(29.*y+vBind.x*7.);
+          float inner=legX+.045+.01*high+.18*vBind.z;
+          float shadow=1.-smoothstep(-a,a,min(curve,inner));
+          float width=mix(.52,.71,high);
+          vec3 leg=mix(litSkin,mid,width*shadow);
+          float along=mix(shin,t,high);
+          float tip=smoothstep(.084,.42,along)*(1.-smoothstep(.43,.79,along));
+          float line=curve-.022-.017*along+.061*along*along;
+          float nib=tip*(1.-smoothstep(.0008*tip,.0044*tip+a,abs(line)));
+          leg=mix(leg,mid*vec3(.81,.69,.68),nib*smoothstep(.018,.053,legX)*.87);
+          float dropShadow=1.-smoothstep(.009-a,.011+a,cuff+.07*vBind.z);
+          leg=mix(leg,mid*.89,.61*dropShadow);
+          float mask=smoothstep(.228,.265,y)*(1.-smoothstep(.803,.843,y));
+          c=mix(c,leg,mask);
+        }
+        // A continuous curved shadow from the chin. Keep the bright skin
+        // connected all the way across the V on an open collar.
+        if(y>1.313 && ax<.104) {
+          float a=clamp(px,.0008,.006);
+          float x=vBind.x-.010;
+          float arc=y-1.425-3.66*x*x-.13*x+.12*(vBind.z-.043);
+          float dropShadow=smoothstep(-a,a,arc);
+          float front=smoothstep(-.04,.029,vBind.z);
+          float under=mix(.19+.57*smoothstep(1.414,1.469,y),dropShadow,front);
+          vec3 neck=mix(litSkin,mid,under);
+          neck*=1.-vec3(.056,.119,.107)*dropShadow*smoothstep(1.455,1.508,y);
+          float weight=smoothstep(1.313,1.353,y)*(1.-smoothstep(.065,.104,ax));
+          c=mix(c,neck,weight);
         }
         // One tapered brush stroke on each collarbone.
         if(y>1.337 && y<1.44 && vBind.z>.022) {
@@ -643,13 +707,14 @@ void main(){
       // turning edge. No individual glossy cylinders on curled fingers.
       if(ax>.535 && (part<.5 || part==12.)){
         float paper=smoothstep(.535,.565,ax);
-        float shade=1.-smoothstep(-.48-aa7,-.26+aa7,nl);
-        // Tie the accent to the trailing side of the drawing. Keep
-        // it as a thin crescent instead of modelling each joint.
-        vec3 inView=mat3(viewMatrix)*N;
-        float sweep=smoothstep(.49,.64,-inView.y+.19*inView.x);
-        float turn=smoothstep(.57,.96,fr);
-        vec3 paint=mix(litSkin,mid,.61*max(shade,sweep)+.05*turn);
+        // Carry a single brush of shadow from the wrist across the
+        // heel of the hand, fading before the knuckles.
+        float a=clamp(px,.0007,.005);
+        float heel=.614-ax+.37*vBind.z-5.*vBind.z*vBind.z;
+        float margin=.016+vBind.z-.23*(ax-.600);
+        float pad=smoothstep(-a,a,heel)*(1.-smoothstep(-a,a,margin));
+        float underside=1.-smoothstep(-.72-aa7,-.39+aa7,nl);
+        vec3 paint=mix(litSkin,mid,max(.64*pad,.27*underside));
         float detail=1.-smoothstep(.0016,.0046,px);
         if(vUv.y>.06) paint*=mix(vec3(1.),alb/max(uSkin,vec3(.01)),detail);
         c=mix(c,paint,paper);
@@ -681,11 +746,6 @@ void main(){
       c+=vec3(.045,.04,.028)*flex*smoothstep(.4,.8,nl);
       float jaw=smoothstep(1.449,1.518,y)*(1.-smoothstep(.047,.081,ax));
       c*=mix(vec3(1.),vec3(.94,.83,.79),jaw);
-      if(part==20. && y>1.36 && ax<.079){
-        float neck=y-1.435+.24*vBind.x+.21*ax;
-        float occlusion=smoothstep(-px,px,neck)*(1.-smoothstep(.050,.067,ax));
-        c=mix(mix(litSkin,mid,.21+.13*step(0.,vBind.x)),mid,.85*occlusion);
-      }
     }else{
       // White knit takes a cool shadow. Saturated stripes keep their hue.
       float white=smoothstep(.69,.92,min(alb.r,min(alb.g,alb.b)));
@@ -713,16 +773,13 @@ void main(){
         // One shadow shape for the pinch at the side. No radial lighting
         // across the shirt number or separate ribbons on individual ribs.
         float waist=smoothstep(.905,1.090,y)*(1.-smoothstep(1.127,1.325,y));
-        float tuck=ax-.133+.037*waist+.011*side*sign(x)+.009*pull;
+        float tuck=ax-.132+.036*waist+.009*side*smoothstep(-.090,.090,x)+.009*pull;
         float edge=smoothstep(-a,a,tuck);
-        float arc=abs(x-.017)+.05*pull*x;
-        float chestShade=1.-smoothstep(-a,a,y-1.154-.53*arc+.02*sin(16.*x));
-        chestShade*=smoothstep(1.077,1.15,y)*(1.-back);
-        float sideShadow=mix(.45+.38*edge,.02+.42*edge+.20*chestShade,flank);
-        float falloff=1.-.35*pull*slack;
-        float value=max(sideShadow,marks.r*falloff*flank*.88);
+        float sideShadow=mix(.39+.36*edge,.013+.29*edge,flank);
+        float falloff=1.-.26*pull*slack;
+        float value=max(sideShadow,marks.r*falloff*flank*.91);
         vec3 dye=mix(alb,alb*.85+vec3(.069,.044,.057),.59-.48*white);
-        vec3 halfTone=mix(dye*vec3(.61,.56,.65)+vec3(.024,.013,.027),vec3(.704,.689,.764),white);
+        vec3 halfTone=mix(dye*vec3(.65,.61,.72)+vec3(.018,.008,.019),vec3(.708,.684,.768),white);
         vec3 paint=mix(dye,halfTone,clamp(value,0.,1.)*(1.-.57*printCover));
         vec3 ink=mix(halfTone*.54,vec3(.269,.16,.24),.23);
         float detail=1.-smoothstep(.0024,.008,px);
@@ -730,10 +787,10 @@ void main(){
         paint+=marks.b*flank*detail*(1.-printCover)*vec3(.106,.094,.091);
         // The binding is dyed cloth, held together by one fine inner line.
         if(part==30.) {
-          paint=dye*(.83+.17*smoothstep(-.07,.08,nl))+.034*max(0.,vN0.y);
+          paint=dye*(.90+.09*smoothstep(-.045,.015,vBind.z));
         }else{
           float bottom=y-.939-.009*smoothstep(.11,.15,ax);
-          float tape=min(abs(bottom),max(bindingDistance(ax,y,vBind.z),1.27-y));
+          float tape=min(abs(bottom),max(bindingDistance(ax,y,vBind.z),max(1.27-y,.09-ax)));
           paint=mix(paint,ink,(1.-smoothstep(.0003,.0022+a,tape))*.56);
           paint+=detail*vec3(.033,.031,.044)*(1.-smoothstep(.001,.003+a,abs(tape-.006)));
         }
@@ -750,26 +807,30 @@ void main(){
         float turn=1.-smoothstep(.011,.045,abs(k+.6*z));
         float fold=(1.-smoothstep(.001,.006+aa,d))*turn;
         float line=1.-smoothstep(.0004,.0018+aa,e);
-        vec3 litDye=alb*.82+vec3(.077,.045,.056);
-        float occlusion=1.-smoothstep(-.26-aa7,-.26+aa7,nl+.10*sin(23.*s+34.*z));
-        c=mix(litDye,shade,.82*max(occlusion,.89*fold));
-        c*=1.-line*.44*smoothstep(.002,.031,-z);
-        c+=.055*turn*(1.-smoothstep(.001,.004+aa,abs(d-.007)));
-        c+=vec3(.069,.064,.072)*smoothstep(.74,.93,fr)*(1.-occlusion);
-        c*=1.-.25*(1.-smoothstep(.001,.0022+aa,abs(ax-.534)));
+        vec3 litDye=alb*.80+vec3(.068,.048,.069);
+        float taper=clamp(s/.178,0.,1.);
+        float arc=y-1.365+.30*z-.030*taper*(1.-taper);
+        float underside=1.-smoothstep(-aa,aa,arc);
+        c=mix(litDye,shade,.85*max(underside,.85*fold));
+        c*=1.-line*.43*smoothstep(.002,.031,-z);
+        float ridge=abs(z+.021-.17*s+.74*s*s);
+        float tip=smoothstep(.006,.046,s)*(1.-smoothstep(.072,.156,s));
+        c+=vec3(.045,.049,.063)*tip*(1.-smoothstep(.001,.004+aa,ridge))
+           *smoothstep(1.382,1.406,y);
+        c*=1.-.22*(1.-smoothstep(.001,.0022+aa,abs(ax-.534)));
       }
       // Keep a simple plane along the thigh and anchor the waistband.
       if(uRest>0. && part==21. && y>.65) {
-        float lightBand=1.-smoothstep(.018,.103,abs(ax-.097));
-        float leg=1.-smoothstep(.855,.978,y);
-        vec3 indigo=alb*.675+vec3(.078,.068,.093);
+        float a=clamp(px,.0008,.007);
+        vec3 indigo=alb*.712+vec3(.073,.062,.093);
         float curl=y-.833+3.9*(ax-.137)*(ax-.137)-.22*vBind.z;
-        float ink=1.-smoothstep(.001,.003+px,abs(curl));
-        float reach=smoothstep(.052,.083,ax)*(1.-smoothstep(.114,.141,ax));
-        c=mix(shade,indigo,.24+.76*light);
-        c*=1.-.34*ink*reach;
-        c+=leg*lightBand*vec3(.025,.024,.038)*smoothstep(.38,.64,nl);
-        c*=1.-.15*smoothstep(.88,.955,y);
+        float reach=smoothstep(.052,.083,ax)*(1.-smoothstep(.114,.157,ax));
+        float ink=1.-smoothstep(.0007,.003*reach+.0008+a,abs(curl));
+        float plane=min(ax-.061+.19*vBind.z+.21*(y-.841),y-.795-.069*ax+.10*vBind.z);
+        float folded=1.-smoothstep(-a,a,plane);
+        c=mix(indigo,shade,.69*folded);
+        c*=1.-.38*ink*reach;
+        c*=1.-.12*smoothstep(.88,.955,y);
         // A curved yoke and a split stripe wrap from the back onto
         // the outer thigh. Read the club colours in the same light as
         // the base fabric, including the alternate libero uniform.
@@ -780,27 +841,20 @@ void main(){
         float trim=smoothstep(.125,.161,ax)*(1.-smoothstep(.92,.952,y));
         float inside=inset-(.016+.018*height);
         float w=clamp(px,.0008,.008);
-        vec3 tape=uK[1]*(.67+.33*light);
+        vec3 tape=uK[1]*(.98-.22*folded);
         c*=1.-.21*smoothstep(-w,w,band);
         c=mix(c,tape,trim*(1.-smoothstep(-w,w,inside))*.93);
         c=mix(c,uK[0],trim*(1.-smoothstep(.001,.004+w,abs(inside-.007)))*.87);
         c+=vec3(.018,.021,.028)*(1.-smoothstep(.001,.003+w,abs(band+.006)));
-        float glint=smoothstep(.34,.93,fr)*smoothstep(.008,.026,seam);
-        c+=leg*glint*vec3(.014,.019,.029);
-        // Soft brush of reflected arena light across the curved knit.
-        // Leave the piping, folded edge and central seam in shadow.
-        float rear=smoothstep(.055,.119,-vBind.z)*(1.-smoothstep(.889,.938,y));
-        float turn=smoothstep(-.76,.62,dot(N,uRim));
-        float arc=(y-.863+.62*(ax-.094)*(ax-.094))/.046;
-        float sheen=rear*lightBand*max(0.,1.-arc*arc)*turn;
-        c+=sheen*(.035*alb+vec3(.009,.014,.024));
-        c*=1.-.12*rear*(1.-smoothstep(.812,.858,y));
+        // Only a fine, broken touch along the outside fold.
+        float ridge=abs(y-.839+.15*vBind.z+2.4*(ax-.154)*(ax-.154));
+        c+=vec3(.027,.024,.041)*reach*(1.-smoothstep(.001,.004+w,ridge));
         float bias=seam-.022-(ax-.112)*.47;
         float tension=smoothstep(.08,.135,ax)*(1.-smoothstep(.138,.184,ax));
         c*=1.-.23*tension*(1.-smoothstep(.001,.005+px,abs(bias)));
         float lip=1.-smoothstep(.001,.004+px,abs(seam));
         c*=1.-.21*lip;
-        c+=.022*(1.-smoothstep(.001,.005+px,abs(seam-.005)))*lightBand;
+        c+=.021*(1.-smoothstep(.001,.005+px,abs(seam-.005)))*reach;
         // One continuous surface under the moving shirt. The waistband
         // rises at the hip and dips into a shallow V at the front.
         // The lower panel settles at foot contact, leaving a fold to grasp.
@@ -848,7 +902,7 @@ void main(){
       }
     }
     // Leave the underside of the silhouette a little of the pen colour.
-    c=mix(c,vec3(.221,.118,.192),smoothstep(.87,.985,fr)*(hair?.085:.22));
+    c=mix(c,vec3(.221,.118,.192),smoothstep(.87,.985,fr)*(hair?0.:.087));
   }
   // A glancing view catches the overlapping fabric. Let the arm on
   // this side pull it into view. Use the same gate for both surfaces.
@@ -971,10 +1025,11 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   // stroke turns its inside faces into black spikes along the leg.
   if(!hair && aX.x==21. && position.y>.65)
     px*=.26+.74*smoothstep(.0,.029,position.y-.779-.040*smoothstep(.042,.184,abs(position.x)));
-  px*=hair?(aX.x<7.5?.10+.35*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
+  px*=hair?(aX.x<7.5?.20+.47*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
 void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.27,.129,.114),c,.3);
+  if(pt==7.)c=mix(a*.20,vec3(.114,.047,.071),.53);
   if(pt>=20.&&pt<=33.) c=mix(c,vec3(.154,.092,.139),pt==20.?.78:.70);
   c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
 
@@ -1352,7 +1407,7 @@ function freeAt(a0, a1, b0, b1, rho, n, t0) {
 const TAU2 = Math.PI * 2;
 const zTurn = q => { const a = 2 * Math.atan2(q.z, q.w); return a > Math.PI ? a - TAU2 : a < -Math.PI ? a + TAU2 : a; }; // how far something is turned around its z axis
 const bytes = s => { const a = atob(s), u = new Uint8Array(a.length); for (let i = 0; i < u.length; i++) u[i] = a.charCodeAt(i); return u; };
-const cache = {}; const get = file => cache[file] = cache[file] || fetch('assets/' + file + '.json').then(r => r.json()).then(j => { if (j.g) return grow(j); const h = j.h, u = bytes(j.d); let o = 0; const take = (T, n) => { const a = new T(u.buffer.slice(o, o + n * T.BYTES_PER_ELEMENT)); o += Math.ceil(n * T.BYTES_PER_ELEMENT / 4) * 4; return a; }; const nv = h.nv, q = take(Uint16Array, nv * 4), n = take(Int8Array, nv * 4), uv = take(Uint16Array, nv * 2), j4 = take(Uint8Array, nv * 4), w = take(Uint8Array, nv * 4), x = take(Uint8Array, nv * 4), ix = take(Uint16Array, h.nt * 3), lo = take(Uint16Array, h.nl * 3), j2 = h.s2 ? take(Uint8Array, nv * 4) : j4, w2 = h.s2 ? take(Uint8Array, nv * 4) : w; const p = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = h.lo[k] + q[i * 4 + k] * h.s; const m = { h, p, n, t: new Int8Array(nv * 4), uv, j: j4, w, x, ix, lo, j2, w2 }; if (!(h.j && h.j.length > 19)) return m; wristed(p, j4, w); if (w2 !== w) wristed(p, j2, w2); return graft(m); });
+const cache = {}; const get = file => cache[file] = cache[file] || fetch('assets/' + file + '.json').then(r => r.json()).then(j => { if (j.g) return grow(j,file.slice(5)); const h = j.h, u = bytes(j.d); let o = 0; const take = (T, n) => { const a = new T(u.buffer.slice(o, o + n * T.BYTES_PER_ELEMENT)); o += Math.ceil(n * T.BYTES_PER_ELEMENT / 4) * 4; return a; }; const nv = h.nv, q = take(Uint16Array, nv * 4), n = take(Int8Array, nv * 4), uv = take(Uint16Array, nv * 2), j4 = take(Uint8Array, nv * 4), w = take(Uint8Array, nv * 4), x = take(Uint8Array, nv * 4), ix = take(Uint16Array, h.nt * 3), lo = take(Uint16Array, h.nl * 3), j2 = h.s2 ? take(Uint8Array, nv * 4) : j4, w2 = h.s2 ? take(Uint8Array, nv * 4) : w; const p = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = h.lo[k] + q[i * 4 + k] * h.s; const m = { h, p, n, t: new Int8Array(nv * 4), uv, j: j4, w, x, ix, lo, j2, w2 }; if (!(h.j && h.j.length > 19)) return m; wristed(p, j4, w); if (w2 !== w) wristed(p, j2, w2); return graft(m); });
 // how far the hair stands off the head, to the side and to the back
 // Ignore isolated cowlick tips when finding the surface under a resting palm.
 function crownHeight(m) {
@@ -1380,9 +1435,12 @@ const fused = {}; function fuse(name, list) {
     const at = { position: new THREE.BufferAttribute(cat(Float32Array, 'p', 3), 3), aN: new THREE.BufferAttribute(cat(Int8Array, 'n', 4), 4), aT: new THREE.BufferAttribute(cat(Int8Array, 't', 4), 4), uv: new THREE.BufferAttribute(cat(Uint16Array, 'uv', 2), 2, true), aJ: new THREE.BufferAttribute(cat(Uint8Array, 'j', 4), 4), aW: new THREE.BufferAttribute(cat(Uint8Array, 'w', 4), 4, true), aX: new THREE.BufferAttribute(cat(Uint8Array, 'x', 4), 4), aJ2: new THREE.BufferAttribute(cat(Uint8Array, 'j2', 4), 4), aW2: new THREE.BufferAttribute(cat(Uint8Array, 'w2', 4), 4, true) };
     const hair=list.at(-1);
     if (hair.fringe) {
-      const fringe=new Int8Array(nv);
-      fringe.set(hair.fringe,nv-hair.h.nv);
-      at.aFringe=new THREE.BufferAttribute(fringe,1,true);
+      const fringe=new Int8Array(2*nv);
+      for(let i=0,j=2*(nv-hair.h.nv);i<hair.h.nv;i++){
+        fringe[j++]=hair.fringe[i];
+        fringe[j++]=hair.flight[i];
+      }
+      at.aFringe=new THREE.BufferAttribute(fringe,2,true);
     }
     at.aDrape = new THREE.BufferAttribute(new Float32Array(at.position.count * 4), 4);
     const mk = i => { const g = new THREE.BufferGeometry(); for (const k in at) g.setAttribute(k, at[k]); g.setIndex(new THREE.BufferAttribute(i, 1)); return g; }; const all = idx('ix'), n0 = list[0].ix.length + (list.length === 3 ? list[1].ix.length : 0);
@@ -1972,7 +2030,7 @@ export class Character {
     this.hemFit = new THREE.Vector4(0,0,0,0);
     this.seat = new THREE.Vector4(0,0,0,0);
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = { uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;

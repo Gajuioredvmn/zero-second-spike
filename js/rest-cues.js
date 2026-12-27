@@ -1,7 +1,7 @@
 // Small movements while a teammate has the floor. The first two are
 // preparations on entry. The last two are quieter reminders in the arc
 // around the coach, interleaved with the player's normal listening habits.
-import { POSE } from './ways.js';
+import { POSE, WAY } from './ways.js';
 import { WAITING, HABIT } from './own.js';
 import { ARM } from './joy.js';
 
@@ -77,6 +77,73 @@ const rise=(a,b,x)=>{
 };
 const beat=(x,a,b,c,d)=>rise(a,b,x)*(1-rise(c,d,x));
 
+// Low rehearsal targets. Keep hands between waist and shoulder and
+// fingers relaxed until the real play. The cue names also occur in the
+// coach huddle, whose higher tactical signals stay separate.
+const readyArm={
+  windup: ['hips',.253,.121,.133, .06,-.59,.78, -.95,.24,.25, .65,-.38,-1,'soft'],
+  press: ['chest',.206,-.097,.238, .03,.54,.81, -.66,-.51,.55, .70,-.8,-.25,'read'],
+  reach: ['hips',.235,.162,.269, .06,-.08,.97, -.84,-.44,.16, .65,-.48,-.88,'soft'],
+  set: ['chest',.155,-.098,.259, -.23,.55,.78, -.75,.43,.28, .76,-.71,-.3,'cradle'],
+  reset: ['hips',.186,.083,.235, -.32,-.38,.86, -.83,.49,-.21, .69,-.41,-.92,'soft'],
+  dig: arms.dig, spring: arms.spring, shake: arms.shake, release: arms.release,
+  wall: arms.wall, cover: POSE.one.b
+};
+const lowTarget=move=>readyArm[move]||readyArm.reset;
+
+// The four starting attackers all warm the hitting arm. Give the
+// face-off its own first beat to keep the two panels from mirroring.
+const openers={
+  ace:      ['windup','press'],   // roll the hitting shoulder
+  i_cannon: ['spring','windup'],  // load both legs
+  b_wave:   ['reach','release'],  // loosen one forearm
+  c_queen:  ['measure','shake']   // drop the shoulders, flex the fingers
+};
+
+// The hands follow the shift of support and settle at different times.
+export function faceOff(p,u,left,S){
+  const [move,next]=openers[p.key]||routines[p.key];
+  const side=left?1:-1;
+  const phase=.43*p.d.no+9*(p.d.h-1.75);
+  const speed=1.01+.10*Math.sin(phase);
+  const t=u*speed;
+  const read=beat(t,-.24,.29,1.21,1.94);
+  const step=beat(t,-.12,.48,.80,1.58);
+  const load=beat(t,.12,.66,1.05,1.80);
+  const follow=beat(t,.30,.86,1.12,1.89);
+  const guard=move==='dig'||move==='cover';
+  const blocker=move==='wall'||move==='press';
+  const set=move==='set'||move==='count'||move==='measure';
+  const power=move==='windup'||move==='release'||move==='reach';
+  const both=guard||blocker||move==='set'||move==='spring';
+  const turn=WAY[p.key].r[3]*.52+side*(power?8:blocker?4:2);
+  const swing=Math.sin(phase+u*2.6);
+  const motion=Math.sin(t*5.6);
+  S.cp={
+    shift:side*(.031*step-.017*follow+.009*swing),
+    bank:side*(1.9*step-.93*follow),
+    roll:side*(-2.1*step+1.3*follow),
+    tw:turn*(.25+.66*step-.38*follow),
+    hinge:(guard?13:blocker?5:power?3:7)*load,
+    nod:(set?4:2)*step-(guard?8:3)*follow, turn:-turn*(.58*step-.21*follow),
+    lift:(set?.020:.012)*step+.004*swing-(set?.011:0)*follow
+  };
+  S.drop=(guard?.081:move==='spring'?.055:.021)*load;
+  S.drr=12; S.re=true; S.look=0;
+  const arm=(type,e,trail)=>({
+    q0:ARM.hang,q1:lowTarget(type),e,
+    x:.012*e*motion, y:.024*e*(trail?-motion:motion),
+    z:(power?.058:.018)*e*motion+.011*swing*(trail?-1:1),
+    wp:(type==='shake'?12:4)*e*motion,wag:0
+  });
+  S.solo={
+    [side]:arm(move,(move==='shake'?.63:.89)*load,false),
+    [-side]:arm(both?move:next,(both?.77:.23)*follow,true)
+  };
+  S.rest={side,kind:set?'fingers':'loose',amp:.76*load,u:rise(.12,1.72,t)};
+  return read>.26 ? (power||guard||blocker||move==='spring'?'focus':'cool') : 'calm';
+}
+
 // u is a shared local clock, in seconds. End every beat back at the
 // same relaxed wrist targets, even when the next beat swaps sides.
 export function gesture(move,u,side,active,other,S){
@@ -148,6 +215,12 @@ export function warmUp(p,phase,side,left,seed,S){
     turn:side*11*Math.sin(phase*.88),tw:side*5*Math.sin(phase),nod:3*Math.sin(phase*1.7),
     hinge:0,lift:0,tilt:0};
   gesture(move,u,own,active,other,S);
+  active.q1=lowTarget(move);
+  if(other.q1===arms[move])other.q1=active.q1;
+  // Continue the motion below the face when the camera passes the row.
+  if(move==='set'||move==='press'||move==='reach'){
+    active.y*=.30; other.y*=.30; S.cp.nod*=.55;
+  }
   S.solo={[own]:active,[-own]:other};
   S.drr=13;S.re=true;S.warm=move;
   S.rest={kind:move==='measure'?'fingers':'loose',side:own,u:u/3.4,amp:move==='measure'||move==='shake'?1:0};
@@ -156,6 +229,6 @@ export function warmUp(p,phase,side,left,seed,S){
   if(u<.32 || u>3.08) return 'calm';
   if(move==='count' || move==='measure' || move==='show') return u<2.09?'think':'easy';
   if(move==='tuck' || move==='hum' || move==='drum' || move==='shake') return 'easy';
-  if(move==='reach' || move==='release' || move==='sweat') return u>1.65?'relief':'calm';
+  if(move==='reach' || move==='release' || move==='sweat') return u>1.65?'easy':'calm';
   return u<2.12?'focus':'calm';
 }

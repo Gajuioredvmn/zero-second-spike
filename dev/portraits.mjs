@@ -7,8 +7,8 @@ import { Film, SIGNATURE } from '../js/film.js';
 import { CAM } from '../js/joy.js';
 import { cardOf, SIGN } from '../js/own.js';
 
-// Isolate the presentation layer above idle2. Both the VS panel and the
-// named introduction must finish one greeting without an airborne frame.
+// Intro and VS are independent of the earned photo deck. A player looks
+// up during her name call, then continues the same preparation.
 const bearings = new Set(), greetings = new Set();
 const panel = {};
 assert.equal(PANEL.body(panel,.35,1.7,'white',true).look,true);
@@ -18,34 +18,46 @@ function entrance(key, still) {
     p:{key,d:PLAYERS[key]},left:!!PLAYERS[key].lefty,seed:.3,t:0
   });
   const act=player.p.act={k:'pose',on:true,t0:0,still};
-  const expressions=new Set();
-  const side=player.left?1:-1, sign=SIGN[key], track=[];
-  for(const frame of [-1,0,6,12,18,24,30,36,42,48,72,135]){
+  const track=[];
+  for(let frame=-1;frame<=135;frame+=2){
+    const t=frame/60;
+    player.t=2+t;
     const S=player.S={drop:0};
-    player.posing(()=>{},frame/60,act);
-    if(frame<0){assert(!S.solo);continue;}
-    assert.equal(S.hy,0,key+' jump');
-    assert(!S.legp,key+' kick');
-    assert.equal(S.solo[side].q1,sign.o.a,key+' dominant hand');
-    assert.equal(S.solo[-side].q1,sign.o.b,key+' other hand');
-    assert.equal(player.cardE[1],sign.e,key+' expression');
-    const {shift,bank,roll,tw,pitch,drop,turn,nod,tilt,greeting}=S.cp;
-    assert(MOODS[greeting] && player.feel(frame/60)[1]===greeting,key+' presentation expression');
-    expressions.add(greeting);
-    const body=[shift,bank,roll,tw,pitch,drop,turn,nod,tilt];
-    assert(body.every(Number.isFinite));
-    assert(Math.abs(shift)<=.05 && Math.abs(bank)<=4 && Math.abs(tilt)<=6 && Math.abs(nod)<=5,key);
-    if(frame===0)assert(body.every(v=>v===0),key+' abrupt entry');
-    if(frame>=48){
-      assert(Math.abs(shift)>.03 && shift*bank>0 && bank*roll<0,key+' missing counterbalance');
-      assert(S.look>.6 && nod<0,key+' never lifted gaze');
-      assert.notEqual(greeting,'wink',key+' held wink');
-      if(frame>48)assert.deepEqual(body,track.at(-1),key+' repetitive sway');
+    player.posing((_,__,opts)=>Object.assign(S,opts),t,act);
+    assert(!S.hy && !S.legp && !S.hop,key+' airborne');
+    const side=player.left?1:-1;
+    assert.notDeepEqual([S.solo[side].q1,S.solo[-side].q1],
+      [SIGN[key].o.a,SIGN[key].o.b],key+' queued a portrait');
+    for(const arm of Object.values(S.solo)){
+      assert(['hips','chest','knee'].includes(arm.q1[0]),key+' hand at face');
+      assert(arm.e>=0 && arm.e<=1,key+' invalid weight');
     }
-    track.push(body);
+    const face=player.feel(t)[1];
+    assert(MOODS[face] && ['easy','calm','cool','focus','think'].includes(face),key+' '+face);
+    assert(Object.values(S.cp).every(Number.isFinite));
+    assert(Math.abs(S.cp.shift)<.1 && Math.abs(S.cp.nod)<16 && S.drop<.14,key);
+    if(still){
+      assert(!S.warm && !S.look);
+      if(frame===51)assert(S.solo[player.left?1:-1].e>.6,key+' missing preparation');
+      if(frame===135)assert(Object.values(S.solo).every(q=>q.e===0),key+' frozen pose');
+    }else{
+      const quiet=player.S={drop:0};
+      player.arrive((_,__,opts)=>Object.assign(quiet,opts),quiet);
+      assert.deepEqual(S.solo,quiet.solo,key+' interrupted preparation');
+      assert.deepEqual(S.spread,quiet.spread,key+' shifted stance');
+      if(t>=.87 || t<=0)assert.deepEqual(S,quiet,key+' held greeting');
+      if(frame===17)assert(S.look>.4 && S.cp.nod>0,key+' no acknowledgement');
+    }
+    track.push([S.cp,face,S.drop]);
   }
-  assert.equal(expressions.size,2);
-  greetings.add([...expressions].join('/'));
+  // The opposing captain can still have her VS action assigned when
+  // the home introductions start. It must not replay the panel pose.
+  if(still){
+    Object.assign(player,{court:true,m:{state:'intro'}});
+    Object.assign(player.p,{on:true,vx:0,vz:0});
+    player.choose(1,1/60);
+    assert(player.S.warm && !player.S.entry,key+' stale VS');
+  }
   return track;
 }
 
@@ -57,7 +69,9 @@ for (const key in PLAYERS) {
   assert(cardOf(special).T>0 && big.card({key},true)!==special);
   const photo=JSON.stringify(cardOf(key+':photo0').k), sign=JSON.stringify(SIGN[key].o);
   const first=entrance(key,true);
-  assert.deepEqual(entrance(key,false),first);
+  const line=entrance(key,false);
+  assert.notDeepEqual(line,first);
+  greetings.add(JSON.stringify(line));
   bearings.add(JSON.stringify(first));
   assert.equal(JSON.stringify(SIGN[key].o),sign);
   assert.equal(JSON.stringify(cardOf(key+':photo0').k),photo);

@@ -36,26 +36,32 @@ export const photos = { list: null, all() { if (!this.list) { try { this.list = 
 export class Booth {
   constructor(R, cam, get, size) { this.size = size; this.R = R; this.cam = cam; this.get = get; this.S = new THREE.Scene(); this.t = 0; this.yaw = 0; this.vy = 0; this.on = false; const f = this.floor = new THREE.Mesh(new THREE.CircleGeometry(1.05, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55 })); f.rotation.x = -Math.PI / 2; f.position.y = .002; const r = new THREE.Mesh(new THREE.RingGeometry(1.10, 1.16, 64), new THREE.MeshBasicMaterial({ color: 0xffffff })); r.rotation.x = -Math.PI / 2; r.position.y = .002; this.S.add(f, r); }
   async set(key, team, col) {
-    const n = this.n = (this.n || 0) + 1, c = await this.get(key, team); if (n !== this.n || !this.on) { c.free(); return; } if (this.c) { this.S.remove(this.c.group); this.c.free(); } this.c = c; this.wall(col, PLAYERS[key].no); this.S.add(c.group); const d = PLAYERS[key], p = this.p = { key, d, x: 0, z: 0, y: 0, vx: 0, vz: 0, yaw: 0, s: 1, team: 0, on: true, air: null, down: -9, landT: -9, goal: { x: 0, z: 0, spd: 3, face: 0 }, act: { k: 'idle', t0: 0 }, lx: () => 0 }; this.a = new Animator(c, p); this.a.placeFeet(); this.t = 0; this.yaw = .28; this.vy = 0; this.a.near = 1; this.z = 0; this.c.group.visible = true;
+    const n = this.n = (this.n || 0) + 1, c = await this.get(key, team); if (n !== this.n || !this.on) { c.free(); return; } if (this.c) { this.S.remove(this.c.group); this.c.free(); } this.c = c; this.wall(col, PLAYERS[key].no); this.S.add(c.group); const d = PLAYERS[key], p = this.p = { key, d, x: 0, z: 0, y: 0, vx: 0, vz: 0, yaw: 0, s: 1, team: 0, on: true, air: null, down: -9, landT: -9, goal: { x: 0, z: 0, spd: 3, face: 0 }, act: { k: 'idle', t0: 0 }, lx: () => 0 }; this.a = new Animator(c, p); this.a.placeFeet(); this.t = this.till = 0; this.yaw = .28; this.vy = 0; this.a.near = 1; this.z = 0; this.c.group.visible = true;
   }
   wall(col, no) {
     const [w, h] = this.size(), tall = w < h, k = document.createElement('canvas'); k.width = Math.round(w * .75); k.height = Math.round(h * .75); const g = k.getContext('2d'); g.scale(.75, .75); g.fillStyle = col; g.fillRect(0, 0, w, h); const x = tall ? w / 2 : w * .24, y = tall ? h * .27 : h * .56, R = Math.hypot(w, h); g.fillStyle = 'rgba(255,255,255,.17)'; for (let i = 0; i < 18; i++) { const a = (i + .25) / 18 * Math.PI * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.lineTo(x + Math.cos(a + .175) * R, y + Math.sin(a + .175) * R); g.fill(); }
     const f = tall ? Math.min(w * 1.02, h * .50) : h * .98; g.font = `400 ${f}px Vn,Impact,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.42)'; g.fillText(String(no), x, (tall ? h * .245 : h * .50)); const t = this.S.background; if (t?.isTexture) t.dispose(); const T = this.S.background = new THREE.CanvasTexture(k); T.colorSpace = THREE.NoColorSpace;
+  }
+  prepare() {
+    this.till = 0;
+    this.c.signs = false;
+    this.a.card = null;
+    this.p.act = { k:'pose', on:true, still:true, t0:this.t };
   }
   play(id, wait = .05) { const J = cardOf(id); if (!J || !this.p) return 0; this.p.act = { k: 'joy', t0: this.t, star: true, v: .5 }; this.a.card = { nm: id + this.t, J, t0: this.t + wait, T: J.T, at: 'cam' }; this.c.signs = !!J.sign; this.till = this.t + wait + J.T; return J.T; }
   // The pose stays in world space. Only the camera and the eyelids move.
   startOrbit(arena) {
     if (!this.c || !arena) return;
     if (!this.orbit) {
-      const key = this.p.key, J = cardOf(key + ':photo0'), face = J.e[1][1];
+      const key = this.p.key;
       const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .08, 90);
       scene.background = new THREE.Color('#dff1f8');
       cam.userData.aperture = 1.15;
       const z = 5, shadow = this.c.shadow.visible;
-      const { mi } = strike(this.c, key, { J, face, t: 1.22, z, cam: { x: .32, y: 1.5, z: z + 2.5 } });
+      const { mi } = strike(this.c, key, { entry:true, t:.91, z, cam: { x: .32, y: 1.5, z: z + 2.5 } });
       mi.look = null;
       mi.jx = mi.jy = 0;
-      mi.set(face, Infinity, 99);
+      mi.set(mi.name, Infinity, 99);
       this.orbit = { arena, scene, cam, mi, shadow, z, x: this.c.wp[3].x * .5 };
     }
     const o = this.orbit;
@@ -108,7 +114,11 @@ export class Booth {
   }
   frame(dt, W, H) {
     if (this.orbit) return this.orbitFrame(dt, W, H);
-    if (!this.c) { this.R.setRenderTarget(null); this.R.setClearColor(0xdff3f9, 1); this.R.clear(); this.R.setClearColor(0, 1); return; } this.t += dt; if (!this.held) { this.vy *= Math.exp(-dt * 2.6); this.yaw += this.vy * dt; const g = Math.round((this.yaw - .28) / (Math.PI * 2)) * Math.PI * 2 + .28; if (Math.abs(this.vy) < .25) this.yaw += (g - this.yaw) * (1 - Math.exp(-dt * .9)); } if (this.till && this.t > this.till) { this.till = 0; this.p.act = { k: 'idle', t0: this.t }; this.a.card = null; }
+    if (!this.c) { this.R.setRenderTarget(null); this.R.setClearColor(0xdff3f9, 1); this.R.clear(); this.R.setClearColor(0, 1); return; } this.t += dt;
+    if (this.p.act.k === 'pose' && this.t - this.p.act.t0 > 2.25) {
+      this.p.act = { k: 'idle', t0: this.t };
+    }
+    if (!this.held) { this.vy *= Math.exp(-dt * 2.6); this.yaw += this.vy * dt; const g = Math.round((this.yaw - .28) / (Math.PI * 2)) * Math.PI * 2 + .28; if (Math.abs(this.vy) < .25) this.yaw += (g - this.yaw) * (1 - Math.exp(-dt * .9)); } if (this.till && this.t > this.till) { this.till = 0; this.p.act = { k: 'idle', t0: this.t }; this.a.card = null; }
     const tall = W < H, s = this.c.scale, cam = this.cam, m = { state: 'preServe', lastWin: 0, serving: 0, stats: { rallies: [1] }, over: false, hit: null }; if (this.till) m.state = 'point'; /* all of her while she waits, closer when she shows something: hands and face */ this.z = (this.z || 0) + ((this.till ? 1 : 0) - (this.z || 0)) * (1 - Math.exp(-dt * 3.2)); const z = this.z, a = this.yaw, f = tall ? 34 : 24, tot = tall ? lerp(4.45, 3.15, z) : lerp(2.02, 1.52, z), D = tot / 2 / Math.tan(f * Math.PI / 360), ly = lerp(.93, 1.42, z) * s; cam.clearViewOffset(); if (tall) cam.setViewOffset(W, H, 0, H * .255, W, H); else cam.setViewOffset(W, H, W * .26, 0, W, H); cam.fov = f; cam.up.set(0, 1, 0); cam.position.set(Math.sin(a) * D, ly + .30, Math.cos(a) * D); cam.lookAt(0, ly, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.a.camP = cam.position; this.c.view(1500, true); this.a.update(this.t, dt, dt, m, { x: cam.position.x, y: cam.position.y, z: cam.position.z }); this.R.info.reset(); this.R.setRenderTarget(null); this.R.render(this.S, cam);
   }
   close() { this.stopOrbit(); this.on = false; this.n = (this.n || 0) + 1; if (this.c) { this.S.remove(this.c.group); this.c.free(); this.c = null; } this.cam.clearViewOffset(); }
@@ -126,7 +136,7 @@ export class Album {
       if (this.booth.orbit) {
         this.booth.stopOrbit();
         this.orbitUI(false);
-        this.again();
+        this.booth.prepare();
       } else {
         this.leave();
         this.show();
@@ -198,7 +208,7 @@ export class Album {
     const { $, show, snd } = this.io, t = teamOf(k); this.k = k; if (!this.booth) this.booth = this.io.booth(); this.booth.on = true; show('card'); this.io.live(this.booth); this.sheet(k); await this.io.load(t); if (this.k !== k || !this.booth.on) return; await this.booth.set(k, t, PAGE[t]); if (this.k !== k || !this.booth.on) return;
     $('kOrbit').hidden = !this.io.arena?.();
     snd.whoosh(.3);
-    this.again(.7);
+    this.booth.prepare();
   }
   leave() { this.io.snd.calls.stopPreview(); this.booth?.close(); this.k = null; this.io.live(null); }
   again(wait) { const L = this.io.save.d.got[this.k] || [], M = L.length ? L : [this.k + ':photo0']; this.booth.play(M[Math.random() * M.length | 0], wait); }

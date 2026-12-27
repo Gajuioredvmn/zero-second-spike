@@ -38,15 +38,22 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
       for (const geo of [model.hair,model.lowHair]) {
         const weights=geo.attributes.aFringe;
         let left=false, right=false;
+        const layers=new Set();
         const ix=geo.index.array;
         for(let i=0;i<ix.length;i+=3) {
           const side=weights.getX(ix[i]);
           assert.equal(side,weights.getX(ix[i+1]));
           assert.equal(side,weights.getX(ix[i+2]));
+          const lift=weights.getY(ix[i]);
+          assert.equal(lift,weights.getY(ix[i+1]));
+          assert.equal(lift,weights.getY(ix[i+2]));
+          layers.add(lift);
           left ||= side<0;
           right ||= side>0;
         }
         assert(left && right);
+        assert(layers.has(0) && layers.size>5, "rooted hair and independently lifted layers");
+        assert(Math.min(...layers)<0 && Math.max(...layers)>0, "crown and nape arc independently");
       }
     }
     let low=1, travel=0, released=false;

@@ -67,7 +67,7 @@ export class Replay {
       fists: this.ch.map(() => [{}, {}]),
       fingers: this.ch.map(c => c.u.uFg.value.map(v => v.clone())),
       support: this.ch.map(c => c.support.clone()),
-      hair: this.ch.map(c=>new Float32Array(4+3*c.u.uSw.value.length)),
+      hair: this.ch.map(c=>new Float32Array(5+3*c.u.uSw.value.length)),
       drift: new Float32Array(this.ch.length),
       hem: this.ch.map(c => c.hemFit.clone()),
       seat: this.ch.map(c => c.seat.clone()),
@@ -90,8 +90,9 @@ export class Replay {
         o.fists[i][k].phase = f?.phase || 0;
         o.fists[i][k].from = f?.from;
       }
+      o.hair[i][4]=c.u.uHairLift.value;
       c.u.uBangs.value.toArray(o.hair[i]);
-      c.u.uSw.value.forEach((v,j)=>v.toArray(o.hair[i],4+3*j));
+      c.u.uSw.value.forEach((v,j)=>v.toArray(o.hair[i],5+3*j));
       o.support[i].copy(c.support);
       o.drift[i] = c.u.uDrift.value;
       o.hem[i].copy(c.hemFit);
@@ -233,9 +234,10 @@ export class Replay {
       c.seat.lerpVectors(a.seat[i], b.seat[i], u);
       c.tug.lerpVectors(a.tug[i], b.tug[i], u); c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u);
       const ha=a.hair[i], hb=b.hair[i], bangs=c.u.uBangs.value;
+      c.u.uHairLift.value=lerp(ha[4],hb[4],u);
       for(let k=0;k<4;k++) bangs.setComponent(k,lerp(ha[k],hb[k],u));
       c.u.uSw.value.forEach((v,j)=>{
-        const k=4+3*j;
+        const k=5+3*j;
         v.set(lerp(ha[k],hb[k],u),lerp(ha[k+1],hb[k+1],u),lerp(ha[k+2],hb[k+2],u));
       });
       c.support.lerpVectors(a.support[i], b.support[i], u);

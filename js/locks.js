@@ -8,7 +8,7 @@ const reader = s => { const u = bytes(s); let o = 0; return (T, n) => { const a 
 // cross-sections: across, up, and which way the surface looks there
 const BROAD = [[-1, 0, -.86, .50], [-.55, .74, -.45, .89], [0, 1, 0, 1], [.55, .74, .45, .89], [1, 0, .86, .50], [0, -.40, 0, -1]], FINE = [[-1, 0, -.82, .55], [0, 1, 0, 1], [1, 0, .82, .55], [0, -.50, 0, -1]], THIN = [[-1, 0, -.8, .6], [0, 1, 0, 1], [1, 0, .8, .6]];
 
-export function grow(file) {
+export function grow(file, style) {
   const h = file.h, take = reader(file.d), nv0 = h.nv, q0 = take(Uint16Array, nv0 * 4), n0 = take(Int8Array, nv0 * 4), uv0 = take(Uint16Array, nv0 * 2), j0 = take(Uint8Array, nv0 * 4), w0 = take(Uint8Array, nv0 * 4), x0 = take(Uint8Array, nv0 * 4), i0 = take(Uint16Array, h.nt * 3);
   const gt = reader(file.g), gq = gt(Uint16Array, h.ng * NG * 4), go = gt(Int8Array, h.ng * NG * 4), gp = gt(Float32Array, h.ng * 12), R = rng(h.seed * 7919 + 13);
   const P = [], N = [], T = [], UV = [], X = [], SW = [], BJ = [], BW = [], HI = [], LO = []; const count = () => P.length / 3;
@@ -32,7 +32,7 @@ export function grow(file) {
     if (o.cap) for (let k = 1; k < m - 1; k++) o.to.push(b0, b0 + k + 1, b0 + k); if (rows[n - 1].w > .0009) for (let k = 1; k < m - 1; k++) o.to.push(b0 + (n - 1) * m, b0 + (n - 1) * m + k, b0 + (n - 1) * m + k + 1);
   };
   const G_ = Array.from({ length: GROUPS }, () => ({ w: 0, L: 0, r: [0, 0, 0], t: [0, 0, 0] }));
-  const splits = [], bangs = [], wisps = [];
+  const splits = [], bangs = [], flights = [], wisps = [];
   for (let g = 0; g < h.ng; g++) {
     const K = [], U = [], W_ = [], H_ = []; for (let i = 0; i < NG; i++) { const k = (g * NG + i) * 4, w = gq[k + 3] / 65535 * .08; K.push([h.lo[0] + gq[k] * h.s, h.lo[1] + gq[k + 1] * h.s, h.lo[2] + gq[k + 2] * h.s]); U.push([go[k], go[k + 1], go[k + 2]]); W_.push(w); H_.push(w * Math.max(0, go[k + 3]) / 60); }
     const [shade, jit, st, part, ch, va, vb, kids, sway, dye] = gp.subarray(g * 12, g * 12 + 12); let L = 0, wm = 0; const cum = [0]; for (let i = 1; i < NG; i++) { L += Math.hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1], K[i][2] - K[i - 1][2]); cum.push(L); wm = Math.max(wm, W_[i]); }
@@ -40,6 +40,37 @@ export function grow(file) {
       const a = U[i], c = U[i + 1]; let ox = mix(a[0], c[0], u), oy = mix(a[1], c[1], u), oz = mix(a[2], c[2], u); l = ox * d[0] + oy * d[1] + oz * d[2]; ox -= d[0] * l; oy -= d[1] * l; oz -= d[2] * l; l = Math.hypot(ox, oy, oz) || 1; ox /= l; oy /= l; oz /= l; return { p: o, t: d, o: [ox, oy, oz], s: [d[1] * oz - d[2] * oy, d[2] * ox - d[0] * oz, d[0] * oy - d[1] * ox], w: mix(W_[i], W_[i + 1], u), h: mix(H_[i], H_[i + 1], u), a: mix(cum[i], cum[i + 1], u) }; };
     const hair = part === 7 && st > .9, tp = K[NG - 1], az = Math.atan2(K[NG - 5][0], K[NG - 5][2] + .01), gi = Math.floor((az / Math.PI * .5 + .5) * GROUPS + .5) % GROUPS, back = sm(1.75, 2.35, Math.abs(az)), hold = 1 - back * (((Math.imul(g + 1, 2654435761) >>> 0) / 4294967296) < .55 ? .74 : .30), sw = ch < 0 && hair ? sway * (.86 + .28 * R()) * hold : 0, grp = ((Math.round((az / Math.PI * .5 + .5) * GROUPS * 5 + (R() - .5) * 4) % (GROUPS * 5)) + GROUPS * 5) % (GROUPS * 5) + 64 * dye, bend = a => sw * Math.pow(cl(a / Math.max(L, .05), 0, 1.1), 1.65) * cl(L / .17, .35, 1.7);
     if (sw > .05) { const q = G_[gi], k = wm * L; q.w += k; q.L += L * k; for (let c = 0; c < 3; c++) { q.r[c] += K[0][c] * k; q.t[c] += tp[c] * k; } }
+    // Break the even cap into overlapping clumps. Shape the guide
+    // before sweeping it so the silhouette, baby hairs, fringe bones
+    // and distance mesh all follow the same curve.
+    const bob=hair && ch<0 && L>.14 && vb>.85 && tp[1]>1.434 && tp[1]<1.602
+      && tp[2]<.094 && Math.hypot(tp[0],tp[2]+.01)>.062;
+    // Let the outer layer fan into points. Keep the shadow layer
+    // beside the ear. Both detail levels and the wisps on each lock
+    // share a flight weight so that the hair moves in small groups.
+    let flight=0;
+    if(bob){
+      const side=Math.sign(K[10][0])||1;
+      const pitch=Math.sin(5*az+.52*h.seed)+.38*Math.sin(9*az-.9);
+      const wind=sm(.29,1.32,pitch)*(.52+.48*jit);
+      const nape=sm(-.02,.105,-tp[2]);
+      const ear=sm(.04,.12,Math.abs(K[10][0]));
+      const swept=1-sm(.008,.066,tp[2]);
+      const layer=sm(.003,.019,-tp[2]-.086+ear*.055);
+      flight=(.09+.91*swept)*(.47+.34*jit+.25*wind+.09*layer);
+      for(let i=1;i<NG;i++){
+        const u=i/(NG-1),end=sm(.68,1,u),sweep=sm(.30,1,u);
+        const hook=sm(.47,.85,u)*(1.-sm(.85,1,u));
+        K[i][0]+=side*ear*(.003*hook+(.009+.019*wind)*end);
+        K[i][1]+=.014*wind*sweep+(.024*jit-.012)*end+.006*pitch*hook;
+        K[i][2]-=swept*((.008+.012*nape)*sweep+(.009+.038*wind+.021*jit)*end);
+        W_[i]*=1+.26*hook;
+        // A small crest on alternating groups breaks the round dome.
+        const crest=sm(.02,.26,u)*(1-sm(.26,.58,u));
+        K[i][1]+=.018*crest*wind;
+        K[i][2]-=.010*crest*wind;
+      }
+    }
     const begin=count();
     const main = (nr, sec, to) => { const rows = []; for (let i = 0; i <= nr; i++) { const t = i / nr, q = at(t); rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t), m: bend(q.a) }); } sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp }); };
     main(cl(Math.round(L / .0165), L < .045 ? 3 : 6, 22), wm > .010 ? BROAD : FINE, HI); main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
@@ -54,7 +85,7 @@ export function grow(file) {
         const zone=(side>0?2:0)+(mid[2]>-.033?1:0);
         const score=side*mid[0]+wm*.33;
         if (!wisps[zone] || score>wisps[zone].score)
-          wisps[zone]={score,side,jit,shade,at,bend,grp,va,vb,wm};
+          wisps[zone]={score,side,jit,shade,at,bend,grp,va,vb,wm,flight};
       }
     }
     // Pick a few shorter wisps from the actual guides at the crown.
@@ -69,8 +100,9 @@ export function grow(file) {
       }
     }
     for (let j = 0; j < kids; j++) { // finer locks that leave the edge of the big one
-      const sd = kids === 1 ? (R() < .5 ? -1 : 1) : j % 2 ? 1 : -1, c0 = sd * (.35 + .45 * R()), cw = wm * (.16 + .20 * R()), t0 = .22 + .30 * R(), t1 = .84 + .26 * R(), out = sd * wm * (.25 + .70 * R()), up = .0012 + .0035 * R(), nr = cl(Math.round(L * (t1 - t0) / .02), 5, 12), rows = [], ji = cl(jit * .5 + R() * .5, 0, 1); for (let i = 0; i <= nr - (cw < .0022 ? 1 : 0); i++) { const u = i / nr, t = mix(t0, t1, u), q = at(t), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < .4 ? .15 + .85 * sm(0, .4, u) : Math.pow(1 - Math.pow((u - .4) / .6, 1.4), .85)), lift = q.h * .55 + up * sm(0, .4, u); rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, .0007), h: Math.max(w, .0007) * .5, v: mix(va, vb, Math.min(1, t)), m: bend(q.a) * (1 + .25 * R()) }); } sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
+      const sd = kids === 1 ? (R() < .5 ? -1 : 1) : j % 2 ? 1 : -1, c0 = sd * (.35 + .45 * R()), cw = wm * (.16 + .20 * R()), t0 = .22 + .30 * R(), t1 = .84 + .26 * R(), out = sd * wm * (.25 + .70 * R()), up = .0012 + .0035 * R(), nr = cl(Math.round(L * (t1 - t0) / .02), 5, 12), rows = [], ji = cl(jit * .5 + R() * .5, 0, 1); for (let i = 0; i <= nr - (cw < .0022 ? 1 : 0); i++) { const u = i / nr, t = mix(t0, t1, u), q = at(t), f = u * u, lat = c0 * q.w + out * f, w = cw * (u < .4 ? .15 + .85 * sm(0, .4, u) : Math.pow(1 - Math.pow((u - .4) / .6, 1.4), .85)), lift = q.h * .55 + up * sm(0, .4, u); rows.push({ p: q.p.map((v, e) => v + q.s[e] * lat + q.o[e] * lift), o: q.o, w: Math.max(w, .0007), h: Math.max(w, .0007) * .5, v: mix(va, vb, Math.min(1, t)), m: bend(q.a) * (1 + .25 * R()) }); } if(!hair || (bob ? ji>.76 : ji>.60 || kids>1 && !j)) sweep(THIN, rows, { shade, part, jit: ji, st: 0, ch, to: HI, grp });
     }
+    if(flight) flights.push([begin,count(),flight]);
     // One side per guide, including its fine strands and both LODs. Deciding
     // per vertex instead would split a wide lock that crosses the part.
     if (hair && ch<0 && tp[2]>.072 && tp[1]<1.68 && Math.abs(tp[0])<.095) {
@@ -80,7 +112,7 @@ export function grow(file) {
   }
   for (const lock of wisps) {
     if (!lock) continue;
-    const {side,jit,shade,at,bend,grp,va,vb,wm}=lock;
+    const {side,jit,shade,at,bend,grp,va,vb,wm,flight}=lock;
     // Leave the two sides unequal, as if tucked back behind one ear.
     const tuck=side===(h.seed%2?1:-1);
     const t0=.25+.19*jit+(tuck ? .06 : 0), end=.82+.14*jit-(tuck ? .085 : 0);
@@ -96,7 +128,37 @@ export function grow(file) {
       p[2]+=(.004-.016*jit)*lift;
       rows.push({p,o:q.o,w,h:w*.64,v:mix(va,vb,t),m:bend(q.a)*(1+.19*u)});
     }
+    const begin=count();
     sweep(FINE,rows,{shade,part:7,jit,st:0,ch:-1,to:HI,grp});
+    if(flight) flights.push([begin,count(),flight]);
+  }
+  // Open, tapered strokes around the part of the loose bobs. Draw
+  // in profile (back, height), then fan over the actual crown. Reuse
+  // the same indices at distance so a fine tip never pops on a zoom.
+  if(['quick','inkbob','setter','tuck','spark'].includes(style)){
+    const spread=style==='quick'?1:.65;
+    const flip=h.seed%2 ? 1 : -1;
+    // Start just under the part. Last two controls set the free end.
+    const strokes=[
+      [ .011, .052,1.748,  .007,1.820, -.060,1.824, -.090,1.778, .006, .30],
+      [-.035, .040,1.742, -.014,1.791, -.129,1.770, -.160,1.705, .011, .78],
+      [ .040, .029,1.743, -.035,1.786, -.133,1.728, -.161,1.670, .014, .93],
+      [-.052, .030,1.734, -.040,1.770, -.150,1.678, -.170,1.615, .013, .68],
+      [ .067, .040,1.724, -.023,1.776, -.146,1.693, -.148,1.598, .009, .82]
+    ];
+    for(const [x,z0,y0,z1,y1,z2,y2,z3,y3,width,height] of strokes){
+      const rows=[], begin=count(), start=HI.length;
+      for(let k=0;k<=14;k++){
+        const t=k/14,b=1-t,w=width*(.46+.70*Math.sin(t*Math.PI))*(1-t*t)+.00012;
+        const arc=(a,d,e,f)=>a*b*b*b+3*d*t*b*b+3*e*t*t*b+f*t*t*t;
+        const z=arc(z0,z1,z2,z3), y=arc(y0,y1,y2,y3);
+        const p=[flip*x*(.27+1.16*t), y-.031*(1-spread)*t,z];
+        rows.push({p,o:[Math.sign(x)*flip,.38,0],w,h:w*.50,v:t,m:.18*t*t});
+      }
+      sweep(BROAD,rows,{shade:.54,part:7,jit:height,st:.85,ch:-1,to:HI,cap:true,grp:x<0?47:13});
+      flights.push([begin,count(),-height*spread]);
+      for(let j=start;j<HI.length;j++)LO.push(HI[j]);
+    }
   }
   // A lifted wisp comes out of the middle of its parent, not the scalp.
   // Use the same path and random seed at both detail levels.
@@ -122,7 +184,8 @@ export function grow(file) {
   for (let i = 0; i < nv; i++) if (X[i * 4] === 7 && SW[i*2+1]>=0) { const [a, e, r] = bin(i), d = r > .185 ? 0 : look(a, e) - r; X[i * 4 + 2] *= 1 - .78 * sm(.004, .030, d); }
   const p = Float32Array.from(P), n = new Int8Array(nv * 4), t = new Int8Array(nv * 4), uv = new Uint16Array(nv * 2), x = new Uint8Array(nv * 4), j = Uint8Array.from(BJ), wt = Uint8Array.from(BW); for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { n[i * 4 + k] = Math.round(N[i * 3 + k] * 127); t[i * 4 + k] = Math.round(T[i * 3 + k] * 127); } n[i * 4 + 3] = Math.round(cl(SW[i * 2] / 2, 0, 1) * 127); t[i * 4 + 3] = SW[i * 2 + 1]; uv[i * 2] = cl(UV[i * 2], 0, 1) * 65535; uv[i * 2 + 1] = cl(UV[i * 2 + 1], 0, 1) * 65535; for (let k = 0; k < 4; k++) x[i * 4 + k] = cl(X[i * 4 + k], 0, 255); }
   const sway = G_.map(g => g.w ? { L: g.L / g.w, r: g.r.map(v => v / g.w), t: g.t.map(v => v / g.w) } : null);
-  const fringe=new Int8Array(nv);
+  const fringe=new Int8Array(nv), flight=new Int8Array(nv);
+  for(const [start,end,w] of flights) flight.fill(Math.round(127*Math.min(1,w)),start,end);
   for (const [start,end,w] of bangs) fringe.fill(w,start,end);
-  const T_ = nv > 65535 ? Uint32Array : Uint16Array; return { h: { ...h, nv, nt: HI.length / 3, nl: LO.length / 3 }, p, n, t, uv, j, w: wt, x, ix: T_.from(HI), lo: T_.from(LO), j2: j, w2: wt, sway, fringe };
+  const T_ = nv > 65535 ? Uint32Array : Uint16Array; return { h: { ...h, nv, nt: HI.length / 3, nl: LO.length / 3 }, p, n, t, uv, j, w: wt, x, ix: T_.from(HI), lo: T_.from(LO), j2: j, w2: wt, sway, fringe, flight };
 }
