@@ -41,44 +41,69 @@ const TEMPER = {
 };
 const NATURE = { ace: 'hot', setter: 'clever', quick: 'sunny', lefty: 'cool', elegant: 'gentle', tower: 'stoic', libero: 'sunny', xia: 'sunny', han: 'cool', tang: 'prank', i_goggle: 'clever', i_cannon: 'fierce', i_wall: 'fierce', i_violet: 'gentle', i_wave: 'sunny', i_giant: 'stoic', i_libero: 'shy', b_shadow: 'cool', b_wave: 'dreamy', b_spark: 'prank', b_violet: 'queen', b_cannon: 'sunny', b_wall: 'hot', b_libero: 'shy', c_shadow: 'stoic', c_queen: 'queen', c_giant: 'dreamy', c_goggle: 'clever', c_violet: 'fierce', c_spark: 'cool', c_libero: 'clever', referee: 'stoic' };
 
-// Entrances only. Support-side shift in mm, shoulder turn, head tilt
-// (degrees), time to settle. Leave the floor planted for every sign.
-// The first and third columns account for the hand on a hip or by a cheek.
+// Entrance only. Support-side shift (mm), shoulder turn and head tilt
+// (degrees), seconds to settle, eye contact and answering expression.
+// Side and turn allow space for each player's own hand sign.
 const PRESENT = {
-  ace:[25,-11,3,.52], setter:[-14,-5,-3,.63], quick:[18,4,5,.46],
-  lefty:[22,10,-2,.65], elegant:[-22,9,-4,.72], tower:[-15,-7,1,.69],
-  libero:[-18,-4,-5,.49], xia:[15,3,3,.67], han:[23,7,1,.59], tang:[20,11,5,.51],
-  i_goggle:[-13,-8,-2,.64], i_cannon:[27,-6,2,.47], i_wall:[24,5,1,.55],
-  i_violet:[16,5,4,.68], i_wave:[25,10,4,.57], i_giant:[-17,-10,-1,.73], i_libero:[15,-4,5,.71],
-  b_shadow:[-23,6,-3,.61], b_wave:[-19,7,-4,.74], b_spark:[21,12,5,.45],
-  b_violet:[-26,-11,-2,.62], b_cannon:[17,-6,-5,.53], b_wall:[-24,-4,-1,.56], b_libero:[19,6,4,.66],
-  c_shadow:[21,11,2,.67], c_queen:[-23,-12,-1,.70], c_giant:[14,-5,4,.75],
-  c_goggle:[-20,-3,-3,.58], c_violet:[16,8,-2,.48], c_spark:[-18,10,3,.54], c_libero:[-21,-9,-4,.60]
+  ace:      [ 46,-17, 3,.52,'bold','smirk'],
+  setter:   [-32, -8,-3,.63,'cool','smile'],
+  quick:    [ 37,  7, 5,.46,'open','wink'],
+  lefty:    [ 43, 16,-2,.65,'focus','cool'],
+  elegant:  [-41, 14,-4,.72,'easy','warm'],
+  tower:    [-36,-10, 1,.69,'calm','bold'],
+  libero:   [-39, -7,-5,.49,'star','grin'],
+  xia:      [ 34,  8, 3,.67,'smile','open'],
+  han:      [ 44, 12, 1,.59,'cool','smirk'],
+  tang:     [ 41, 16, 5,.51,'smirk','wink'],
+  i_goggle: [-31,-12,-2,.64,'easy','smirk'],
+  i_cannon: [ 48,-10, 2,.47,'focus','cocky'],
+  i_wall:   [ 42,  9, 1,.55,'focus','bold'],
+  i_violet: [ 33,  8, 4,.68,'warm','smile'],
+  i_wave:   [ 47, 15, 4,.57,'easy','open'],
+  i_giant:  [-38,-15,-1,.73,'calm','cool'],
+  i_libero: [ 32, -7, 5,.71,'calm','warm'],
+  b_shadow: [-45, 10,-3,.61,'cool','bold'],
+  b_wave:   [-39, 11,-4,.74,'calm','smile'],
+  b_spark:  [ 43, 18, 5,.45,'wink','grin'],
+  b_violet: [-47,-16,-2,.62,'smirk','cool'],
+  b_cannon: [ 36, -9,-5,.53,'open','grin'],
+  b_wall:   [-46, -7,-1,.56,'bold','cocky'],
+  b_libero: [ 38,  9, 4,.66,'easy','smile'],
+  c_shadow: [ 42, 16, 2,.67,'focus','easy'],
+  c_queen:  [-44,-18,-1,.70,'cool','smug'],
+  c_giant:  [ 33, -9, 4,.75,'warm','easy'],
+  c_goggle: [-40, -6,-3,.58,'smile','smirk'],
+  c_violet: [ 35, 13,-2,.48,'bold','grin'],
+  c_spark:  [-37, 15, 3,.54,'bold','cool'],
+  c_libero: [-43,-14,-4,.60,'smirk','smile']
 };
 
-// One response to the call of her name: accept weight, open the shoulders,
-// look up. Only the underlying idle clip keeps moving after the greeting.
+// One shift onto the supporting leg. The pelvis rises over that foot,
+// the near shoulder settles, then the chin lifts to meet the lens.
 function present(u, pose, animator) {
   const key=animator.p.key, nature=NATURE[key];
-  const [mm, turn, tilt, duration]=PRESENT[key];
+  const [mm, turn, tilt, duration, first, answer]=PRESENT[key];
   const t=u/duration;
   const light=nature==='sunny'||nature==='prank';
   const quiet=nature==='shy'||nature==='dreamy'||nature==='gentle';
   const firm=nature==='hot'||nature==='fierce'||nature==='queen';
-  // The quicker players lead with the eyes. A shy player glances down
-  // before lifting her chin, while the captains turn their shoulders first.
-  const weight=ss(0,.65,t);
+  const weight=ss(0,firm?.74:.63,t);
   const open=ss(firm?0:.12,quiet?.90:.75,t);
   const greet=ss(0,quiet?.42:.31,t)*(1-ss(.34,.87,t));
   const look=ss(light?.04:quiet?.36:.22,light?.67:1,t);
   pose.shift=mm*.001*weight;
-  pose.roll=pose.shift*61;
+  pose.bank=mm*.082*weight;
+  pose.roll=-mm*(light?.075:firm?.052:.061)*open;
   pose.tw=turn*open;
-  pose.pitch=(quiet?2.4:light?1.8:.9)*greet-(firm?1.8:.8)*open;
-  pose.drop=(light?.009:quiet?.006:.003)*greet;
-  pose.turn=-turn*.42*look;
+  pose.pitch=(quiet?3.6:light?2.2:1.1)*greet-(firm?2.1:1.1)*open;
+  pose.drop=(light?.012:quiet?.009:.005)*greet+.006*weight;
+  pose.turn=-turn*.12*look;
   pose.nod=(quiet?4:light?2.6:1.2)*greet-(firm?3.2:quiet?1.3:2.2)*look;
   pose.tilt=tilt*(.68*look+.32*open);
+  // Eyes find the panel first. Keep the chin slightly off-axis.
+  animator.S.look=.22+(quiet?.42:firm?.54:.49)*ss(0,quiet?.61:.35,t);
+  pose.greeting=t<(quiet?.62:firm?.55:.46)?first:answer;
+  if (answer==='wink' && t>1.05) pose.greeting=first;
 }
 
 // Favourite gestures while listening, tempo, knee bend, supporting
@@ -1463,7 +1488,17 @@ export class Animator {
     if(S.gather && S.warp && S.ik?.k!=='hit')S.warp.d+=S.gather;
     // slide the body so the clip's meeting point lands on the real ball
     const W = S.warp; if (W) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), e = W.e; const lead = Math.max(0, -W.d), px = p.x + p.vx * lead, pz = p.z + p.vz * lead; let wx = W.p.x - (px + e.x * cy + e.z * sy), wz = W.p.z - (pz - e.x * sy + e.z * cy); const l = Math.hypot(wx, wz); if (W.d <= 0 || !this.wl) { if (l > W.lim) { wx *= W.lim / l; wz *= W.lim / l; } this.wl = { x: wx, z: wz, y: clamp((W.p.y - (p.y + (this.airA ? p.heightAt?.(t + lead) - p.y || 0 : 0) + e.y)) * W.y, -.24, W.up || .10) }; } this.warp.set(this.wl.x * W.w, this.wl.y * W.w, this.wl.z * W.w); } else { this.wl = null; this.warp.multiplyScalar(Math.exp(-10 * dt)); }
-    const air = p.y > .012 || !!p.air || hy > .012; const F_ = this.cf = this.cf || { pitch: 0, roll: 0, tw: 0, nod: 0, turn: 0, tilt: 0, lift: 0, shift: 0, hinge: 0, ahead: 0 }, P_ = S.cp, kF = 1 - Math.exp(-24 * dt); let on_ = false; for (const k in F_) { F_[k] += (((P_ && P_[k]) || 0) - F_[k]) * kF; if (Math.abs(F_[k]) > .002) on_ = true; } if (S.legp) for (const [b, d, w, z_] of S.legp) { const o = b * 4; q1.set(T.q[o], T.q[o + 1], T.q[o + 2], T.q[o + 3]).slerp(q2.setFromAxisAngle(z_ ? Z : X, d * D2R), w); T.q[o] = q1.x; T.q[o + 1] = q1.y; T.q[o + 2] = q1.z; T.q[o + 3] = q1.w; } this.pose(T, p.x + this.dg.x + this.warp.x + Math.cos(this.yaw) * F_.shift + Math.sin(this.yaw) * F_.ahead, p.y + hy + this.warp.y * (air && !W ? .35 : 1) - this.pdy, p.z + this.dg.z + this.warp.z - Math.sin(this.yaw) * F_.shift + Math.cos(this.yaw) * F_.ahead, this.yaw, this.drop + sink); if (on_) { if (Math.abs(F_.hinge) > .05) { const m0 = v1.copy(this.mid).applyQuaternion(c.q[0]), qi = q2.copy(c.q[0]).invert().multiply(q3.setFromAxisAngle(X, -F_.hinge * D2R)).multiply(c.q[0]); c.q[20].premultiply(qi); c.q[24].premultiply(qi); c.q[0].premultiply(q1.setFromAxisAngle(X, F_.hinge * D2R)); c.hip.add(m0).sub(v2.copy(this.mid).applyQuaternion(c.q[0])); c.hip.z -= Math.sin(F_.hinge * D2R) * .16 * this.s; } /* the seat goes back, the legs stay */ S.pitch += F_.pitch; (S.add = S.add || []).push([1, 0, F_.roll * .35, F_.tw * .28], [2, 0, F_.roll * .35, F_.tw * .36], [3, 0, F_.roll * .30, F_.tw * .36]); if (F_.lift) { c.q[6].premultiply(q1.setFromAxisAngle(Z, F_.lift * 1.6)); c.q[13].premultiply(q1.setFromAxisAngle(Z, -F_.lift * 1.6)); } }
+    const air = p.y > .012 || !!p.air || hy > .012; const F_ = this.cf = this.cf || { pitch: 0, roll: 0, tw: 0, nod: 0, turn: 0, tilt: 0, lift: 0, shift: 0, bank: 0, hinge: 0, ahead: 0 }, P_ = S.cp, kF = 1 - Math.exp(-24 * dt); let on_ = false; for (const k in F_) { F_[k] += (((P_ && P_[k]) || 0) - F_[k]) * kF; if (Math.abs(F_[k]) > .002) on_ = true; } if (S.legp) for (const [b, d, w, z_] of S.legp) { const o = b * 4; q1.set(T.q[o], T.q[o + 1], T.q[o + 2], T.q[o + 3]).slerp(q2.setFromAxisAngle(z_ ? Z : X, d * D2R), w); T.q[o] = q1.x; T.q[o + 1] = q1.y; T.q[o + 2] = q1.z; T.q[o + 3] = q1.w; } this.pose(T, p.x + this.dg.x + this.warp.x + Math.cos(this.yaw) * F_.shift + Math.sin(this.yaw) * F_.ahead, p.y + hy + this.warp.y * (air && !W ? .35 : 1) - this.pdy, p.z + this.dg.z + this.warp.z - Math.sin(this.yaw) * F_.shift + Math.cos(this.yaw) * F_.ahead, this.yaw, this.drop + sink); if (on_) { if (Math.abs(F_.hinge) > .05) { const m0 = v1.copy(this.mid).applyQuaternion(c.q[0]), qi = q2.copy(c.q[0]).invert().multiply(q3.setFromAxisAngle(X, -F_.hinge * D2R)).multiply(c.q[0]); c.q[20].premultiply(qi); c.q[24].premultiply(qi); c.q[0].premultiply(q1.setFromAxisAngle(X, F_.hinge * D2R)); c.hip.add(m0).sub(v2.copy(this.mid).applyQuaternion(c.q[0])); c.hip.z -= Math.sin(F_.hinge * D2R) * .16 * this.s; } /* the seat goes back, the legs stay */ S.pitch += F_.pitch; (S.add = S.add || []).push([1, 0, F_.roll * .35, F_.tw * .28], [2, 0, F_.roll * .35, F_.tw * .36], [3, 0, F_.roll * .30, F_.tw * .36]); if (F_.lift) { c.q[6].premultiply(q1.setFromAxisAngle(Z, F_.lift * 1.6)); c.q[13].premultiply(q1.setFromAxisAngle(Z, -F_.lift * 1.6)); } }
+    if (Math.abs(F_.bank) > .01) {
+      // Turn around the midpoint of the hip sockets and undo that
+      // rotation at the spine and thighs. The stance solver can now
+      // bend the free knee without sweeping either foot sideways.
+      const center=v1.copy(this.mid).applyQuaternion(c.q[0]);
+      c.q[0].multiply(q1.setFromAxisAngle(Z,F_.bank*D2R));
+      c.hip.add(center).sub(v2.copy(this.mid).applyQuaternion(c.q[0]));
+      q1.invert();
+      for(const b of [1,20,24]) c.q[b].premultiply(q1);
+    }
     if(this.court)this.lastStep(S,t);
     // her own bearing comes and goes softly
     { const e = 1 - Math.exp(-8 * dt); this.wpi = (this.wpi || 0) + ((S.wpi || 0) - (this.wpi || 0)) * e; this.wro = (this.wro || 0) + ((S.wro || 0) - (this.wro || 0)) * e; S.pitch += this.wpi; if (Math.abs(this.wro) > .02) (S.add = S.add || []).push([0, 0, this.wro]); }
@@ -2310,7 +2345,11 @@ export class Animator {
     if (this.S.listen) return ['listen'+this.cardE[0],this.cardE[1]];
     if (this.fid && this.fid.J && this.cardE) return ['wait' + this.fidL + this.cardE[0], this.cardE[1]]; if ((k === 'joy' || k === 'sad' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T && this.cardE) return ['card' + this.card.nm + this.cardE[0], this.cardE[1]];
     if (k === 'joy') { const u = t - a.t0; if (a.star) return u < .85 ? ['yes', T.star[0]] : ['star', T.star.slice(1).concat(T.joy.slice(0, 2)), 1.25]; return u < .25 ? ['oh', 'oh'] : ['joy', T.joy, 1.15]; }
-    if (k === 'five') return ['five', ['grin', 'laugh', 'open'], .8]; if (k === 'comfort') return ['comfort', T.warm || ['warm', 'smile', 'grin'], 1.3]; if (k === 'pose') return ['pose', T.star, 1.6];
+    if (k === 'five') return ['five', ['grin', 'laugh', 'open'], .8]; if (k === 'comfort') return ['comfort', T.warm || ['warm', 'smile', 'grin'], 1.3];
+    if (k === 'pose') {
+      if (S.cp?.greeting) return ['greeting:'+S.cp.greeting,S.cp.greeting];
+      return ['pose', a.on && a.still ? 'easy' : T.star, 1.6];
+    }
     if (k === 'sad') { const u = t - a.t0; if (a.err) return u < .55 ? ['no', T.err[0]] : u < 3.4 ? ['err', T.err.slice(1).concat(T.sad[0]), 1.2] : ['shake', ['huff', 'grit', 'focus'], .9]; return u < .45 ? ['ah', this.seed > .5 ? 'oh' : 'shock'] : u < 2.8 ? ['sad', T.sad, 1.25] : ['again', T.ready, 1.2]; }
     if (k === 'serveIdle') return ['serve', ['focus', 'huff', T.ready[0], 'focus'], 1.3];
     if (k === 'bench') { if (m && m.state === 'point') return m.lastWin === p.team ? ['bYes', T.joy, 1.1] : ['bNo', T.sad, 1.3]; return ['bench', ['easy', 'hurry', 'focus', 'bold', 'worry'], 1.6]; }

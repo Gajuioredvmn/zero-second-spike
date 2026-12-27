@@ -38,7 +38,12 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
         const loose=1-smooth((py-.98)/.28), seam=smooth((Math.abs(px)-.018)/.124);
         const phase=py*85+px*(17+32*(c.cloth.x-c.cloth.y))-up*4;
         const fold=.0022*seam*loose*smooth((py-.91)/.1)*6*Math.sin(phase);
-        y+=up*loose*(.047+.062*seam); x+=px*fold; z+=pz*fold;
+        const stretch=smooth(up/.19), takeIn=seam*stretch*loose*.082;
+        y+=loose*(up*(.047+.062*seam)+stretch*(.007+.010*seam));
+        // Only the cloth is drawn in. cutAt adds the body shape separately.
+        const {x:width,y:depth}=c.cutAt(py);
+        x+=px*fold-(x-px*(width-1))*takeIn;
+        z+=pz*fold-(z-pz*(depth-1))*takeIn;
       }
     }
     let a=0,b=0,q=0; for(let j=0;j<4;j++){ const g=W[i*4+j]/255; if(!g) continue; const o=J[i*4+j]*12; a+=g*(B[o]*x+B[o+1]*y+B[o+2]*z+B[o+3]); b+=g*(B[o+4]*x+B[o+5]*y+B[o+6]*z+B[o+7]); q+=g*(B[o+8]*x+B[o+9]*y+B[o+10]*z+B[o+11]); } S[i*3]=a; S[i*3+1]=b; S[i*3+2]=q; };

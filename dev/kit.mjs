@@ -187,7 +187,8 @@ function checkShorts(rig,key) {
   const {index,attributes:{position:p,aX,aDrape}}=rig.uniform.geometry;
   const delta=Buffer.from(source.h.shapes[rig.look.style],'base64');
   const tops=[new THREE.Vector3(),new THREE.Vector3()], lips=[Infinity,Infinity];
-  let pads=0;
+  const sideHem=[Infinity,Infinity], waistTop=[0,0];
+  let pads=0, neck=Infinity;
   for(let i=0;i<source.h.nv;i++){
     const tag=aX.getX(i), x=p.getX(i), y=p.getY(i);
     if(tag===21 && y<.60) {
@@ -199,10 +200,20 @@ function checkShorts(rig,key) {
       pads++;
     }
     const side=+(x>0), top=tops[side];
+    if(tag===30 && Math.abs(x)<.015 && y>1.27 && p.getZ(i)>.075) neck=Math.min(neck,y);
+    if(tag===30 && Math.abs(x)>.135 && y<1.02) sideHem[side]=Math.min(sideHem[side],y);
+    if(tag===21 && Math.abs(x)>.094) waistTop[side]=Math.max(waistTop[side],y);
     if(tag===20 && Math.abs(x)>.12 && y<.90 && y>top.y) top.fromBufferAttribute(p,i);
     if(tag===21 && Math.abs(x)>.145 && y>.60) lips[side]=Math.min(lips[side],y);
   }
   assert.equal(pads,724,key+' kneepad shells');
+  assert(neck>1.305 && neck<1.35,key+' V binding: '+neck);
+  for(const side of [0,1]){
+    // At full extension one side rises by up to 38.1 mm. Leave another
+    // centimetre inside the turn so there is no open strip under it.
+    const rise=.28*.69*(.047+.062)+.007+.010;
+    assert(waistTop[side]>sideHem[side]+rise+.01,key+' exposed seam '+side);
+  }
   const tri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()], hit=new THREE.Vector3();
   for(const side of [-1,1]){
     const top=tops[+(side>0)];
