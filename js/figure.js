@@ -2069,7 +2069,7 @@ export class Character {
     this.support = new THREE.Vector2();
     this.bank = this.bankSpeed = this.bankOffset = this.bankRate = 0;
     this.sideX = this.sideZ = this.sideVX = this.sideVZ = this.drift = this.driftRate = 0;
-    this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
+    this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = this.travel = 0;
     this.tug = new THREE.Vector2();
     this.hemFit = new THREE.Vector4(0,0,0,0);
     this.seat = new THREE.Vector4(0,0,0,0);
@@ -2562,7 +2562,7 @@ export class Character {
     if (this.fitY === null || dt > .1 || Math.abs(y - this.fitY) > .25 ||
         (this.restFit && dx*dx + dz*dz > .36)) {
       this.sideVX = this.sideVZ = this.drift = this.driftRate = 0;
-      this.fitSpeed = this.fitOffset = this.fitRate = 0;
+      this.fitSpeed = this.fitOffset = this.fitRate = this.travel = 0;
       this.bankSpeed = this.bankOffset = this.bankRate = 0;
     } else if (dt > .0001) {
       const vx=dx/dt, vz=dz/dt;
@@ -2571,16 +2571,28 @@ export class Character {
       this.sideVX=vx;
       this.sideVZ=vz;
       const speed = (y - this.fitY) / dt;
-      const target = clampN(this.fitSpeed - speed, -.85, .70) / (9.81 * dt);
+      // Limit an impulse in velocity units. The old per-frame acceleration
+      // clamp coupled the response to the display rate on take-off.
+      const dv=this.fitSpeed-speed;
+      const target = this.restFit ? clampN(dv,-3.7,3.7)/(9.81*dt) : clampN(dv,-.85,.70)/(9.81*dt);
       const tiltSpeed = (bank - this.bank) / dt;
       const tilt = clampN(this.bankSpeed - tiltSpeed, -.48, .48) / (9.81 * dt);
       this.bankSpeed = tiltSpeed;
       this.fitSpeed = speed;
-      const steps = Math.ceil(dt * 120), h = dt / steps;
-      const damping = this.restFit ? 18 - 4 * this.fullness : 30;
+      const steps = Math.ceil(dt * (this.restFit ? 240 : 120)), h = dt / steps;
+      const damping = this.restFit ? 22 - 2 * this.fullness : 30;
+      const stiffness = this.restFit ? 310 : 550;
       for (let i = 0; i < steps; i++) {
-        this.fitRate += ((target - this.fitOffset) * 550 - damping * this.fitRate) * h;
+        this.fitRate += ((target - this.fitOffset) * stiffness - damping * this.fitRate) * h;
         this.fitOffset += this.fitRate * h;
+        if(this.restFit) {
+          // Smooth speed limit on the supported panel, in fractions of
+          // its travel per second. Integrate with the spring, so even a
+          // hard landing must pass through the middle of the range.
+          const pull=.57*this.fitOffset;
+          const goal=pull/Math.sqrt(Math.sqrt(1+pull**4));
+          this.travel+=h*15*Math.tanh((goal-this.travel)*6);
+        }
         // The fabric resists shear more strongly than vertical loading.
         this.bankRate += ((tilt - this.bankOffset) * 720 - 34 * this.bankRate) * h;
         this.bankOffset += this.bankRate * h;
@@ -2597,10 +2609,11 @@ export class Character {
       // has more travel than a shoulder turn. Neither adds idle motion.
       const lift = up * (.020 + .014 * this.fullness);
       this.u.uDrift.value = (.011 + .004 * this.fullness) * Math.tanh(this.drift);
-      const shift = this.fitOffset * 1.60;
+      const shift = this.travel;
       const split = .46 * Math.tanh(this.bankOffset * 1.15);
-      const l = lift * Math.tanh(shift + split);
-      const r = lift * Math.tanh(shift - split);
+      const differential=(1-Math.abs(shift))*split;
+      const l = lift * (shift + differential);
+      const r = lift * (shift - differential);
       this.support.set(l, r);
       this.fit.set(this.depth, this.restFit + (l + r) * .5);
       return;
