@@ -27,6 +27,12 @@ for(const key of Object.keys(PLAYERS)) {
       assert(l.add(r).length()/eps<.001,key+' discontinuous seam');
     }
   }
+  // Profile at equal distances from the support. The neckline eases
+  // into the fabric sooner than the transition towards the waist.
+  const at=h=>rig.jerseyFront(.076,rig.restFit+h), eps=.0001;
+  assert(at(.065)<at(-.065) && at(.065)>0,key+' upper panel');
+  assert(Math.abs(at(eps)-at(-eps))/eps<.002,key+' pointed profile');
+  assert(rig.jerseyStretch(rig.restFit,.11)<1.10,key+' stretched armhole');
   for(let i=0;i<=40;i++) {
     const x=i*.005, y=rig.restFit+.032;
     assert.equal(rig.jerseyFront(x,y),rig.jerseyFront(-x,y));
