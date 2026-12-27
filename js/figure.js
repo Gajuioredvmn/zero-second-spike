@@ -451,7 +451,10 @@ ${SMEAR}
 attribute vec4 aJ2,aW2; vec3 skinS(vec3 n){ vec3 r=vec3(0.); for(int k=0;k<4;k++){ float w=aW2[k]; if(w<.002) continue; int i=int(aJ2[k]+.5)*3; r+=w*vec3(dot(uB[i].xyz,n),dot(uB[i+1].xyz,n),dot(uB[i+2].xyz,n)); } return normalize(r); }
 uniform float uBuild; varying vec3 vN, vW, vBind, vN0, vT; varying float vDye; varying vec2 vUv; varying vec4 vX;
 ${DEFORM}
-void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; vT=hair?skinN(aT.xyz/127.):vec3(0.); vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.+waistBias()); }`;
+void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; // Hair needs its tangent. On the body use the rib axis, including in
+  // replays, so a head turn cannot reveal or hide the side of the shirt.
+  vT=hair?skinN(aT.xyz/127.):normalize(vec3(uB[9].x,uB[10].x,uB[11].x));
+  vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.+waistBias()); }`;
 // One brush treatment for athletes and spectators, in head bind space.
 export const HAIR_INK = /* glsl */`
       // Use each swept lock as the paper. Brush weight, the shadow notch
@@ -847,6 +850,12 @@ void main(){
     // Leave the underside of the silhouette a little of the pen colour.
     c=mix(c,vec3(.221,.118,.192),smoothstep(.87,.985,fr)*(hair?.085:.22));
   }
+  // A glancing view catches the overlapping fabric. Let the arm on
+  // this side pull it into view. Use the same gate for both surfaces.
+  float sideView=dot(vT,V)*sign(vBind.x);
+  float stretch=1.-mix(uCloth.y,uCloth.x,step(0.,vBind.x));
+  float peek=smoothstep(.55,.955,sideView)*(.26+.74*smoothstep(-.08,.12,stretch));
+  peek*=1.-smoothstep(.003,.008,px);
   // Single-layer knit filters the colour underneath. Keep an opaque
   // depth pass so the far sleeve and the court cannot bleed through.
   // The binding, print area and doubled hem stay dense.
@@ -867,6 +876,18 @@ void main(){
     vec3 base=mix(uSkin*(.66+.27*dye),vec3(.34,.37,.48),under);
     c=mix(c,base,reveal);
     c+=vec3(.98,.92,.81)*thin*through*(.04+.05*dye)*(1.-.82*uDraw);
+    // A short crescent of contact shadow shows through the light panel.
+    // Keep the number, the doubled binding and the back at full density.
+    if(uRest>0. && vDye<.5) {
+      float corner=smoothstep(.041,.092,vBind.z)*smoothstep(.057,.113,ax);
+      float arc=y-uRest+.078-.034*pow(abs(ax-.061)/.085,2.)-.022*stretch;
+      float lip=1.-smoothstep(.001,.005+.42*aa,abs(arc));
+      float facing=smoothstep(-.012,.014,arc)*(1.-smoothstep(.022,.086,arc));
+      float wash=peek*corner*(1.-printCover);
+      vec3 rim=mix(c*.65+vec3(.014,.007,.026),vec3(.47,.413,.541),dye*dye);
+      c=mix(c,rim,wash*(.42*lip+.26*facing));
+      c+=vec3(.031,.024,.026)*wash*(1.-smoothstep(.004,.023,abs(arc+.011)));
+    }
     if(uSweat.y>.025){
       // Work in pattern coordinates. A continuous wicking front grows
       // out from the neck, shoulder blades and side panels, never the print.
@@ -894,6 +915,26 @@ void main(){
     vec3 tone=mix(vec3(.83,.651,.625),vec3(.903,.758,.731),occlusion);
     alb=uSkin;
     c=mix(alb*tone,vec3(.30,.135,.178),.81*seam);
+  }
+  // The cast and the thin edge of the inner jersey continue across
+  // the shoulder skin and the inset. Keep the z-buffer fully opaque.
+  if(uRest>0. && (part==20. || (part==29. && vDye>.5)) && y>1.24 && y<1.406) {
+    float z=vBind.z, a=clamp(px,.0007,.005);
+    float front=smoothstep(-.006,.045,z)*(1.-smoothstep(.132,.181,ax));
+    float side=front*(1.-smoothstep(1.338,1.401,y));
+    float d=y-1.280-.40*(z-.024)-3.85*(z-.024)*(z-.024)-.027*stretch;
+    float tape=1.-smoothstep(-a,a,d);
+    float thread=1.-smoothstep(.0003,.0015+a,abs(d+.004));
+    vec3 lining=mix(uK[2],uK[0],.14)*.81+vec3(.057,.029,.059);
+    vec3 tint=mix(c,uSkin*vec3(.986,.941,.894),.84*smoothstep(.019,.069,z));
+    float turn=z-.024-4.3*(y-1.316)*(y-1.316)+.17*(y-1.316);
+    float brush=1.-smoothstep(.0004,.0022+a,abs(turn));
+    float tip=smoothstep(1.286,1.315,y)*(1.-smoothstep(1.326,1.364,y));
+    tint*=1.-vec3(.22,.32,.35)*tip*brush;
+    tint*=1.-vec3(.13,.21,.20)*(1.-smoothstep(.0,.011,abs(d)));
+    tint=mix(tint,lining+thread*.064,tape*.95);
+    c=mix(c,tint,peek*side);
+
   }
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
   if(uInk>.001){ float l=dot(alb,vec3(.3,.55,.15)), k=smoothstep(.40,.44,l*(.72+.28*smoothstep(.40,.60,lit))); vec3 ic=vec3(k); if(!hair&&sat>.55&&alb.r>.5) ic=uInkCol; c=mix(c,ic,uInk); }
@@ -1177,6 +1218,109 @@ ${SKIN}
 uniform vec2 uRes; uniform float uDpr, uWide;
 void main(){ vec3 p=skinP(position), n=skinN(aN.xyz/127.); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy*c.w-c.xy*q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.); float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr)*(.535-.144*d.y+.095*sin(position.y*83.+position.x*49.))*aX.y/255.; float nk=aX.x>2.5&&aX.x<3.5?smoothstep(1.480,1.440,position.y):0.; px*=1.-smoothstep(.3,.9,nk); vec4 g=put(p,.005+(aX.x>2.5?.012:0.)+.045*nk+.03*(1.-smoothstep(0.,60.,aX.y))); g.xy+=d/uRes*px*2.*g.w; gl_Position=g; }`;
 const FOFRAG = /* glsl */`precision mediump float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol,uSkin; void main(){ vec3 a=uSkin, c=mix(a*a*vec3(.41,.30,.30),vec3(.21,.101,.14),.53); c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
+// A narrow contact patch follows each sole independently. Knees, wrists
+// and hips use the same pass on low digs. Sample the actual pose buffer
+// here, so live, slow motion and replay all agree without another clock.
+let contactPlane;
+function contactGeometry(){
+  if(contactPlane) return contactPlane;
+  const corners=[], indices=[];
+  for(let i=0;i<7;i++){
+    const v=4*i;
+    corners.push(-1,-1,i, 1,-1,i, 1,1,i, -1,1,i);
+    indices.push(v,v+1,v+2,v,v+2,v+3);
+  }
+  const g=contactPlane=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(corners,3));
+  g.setIndex(indices);
+  return g;
+}
+const CONTACT_V=/* glsl */`
+uniform vec4 uB[${NB*3}];
+varying vec2 vFloor;
+varying vec4 vSize;
+varying vec3 vLightFoot;
+vec3 anchor(int bone,vec3 p){
+  int i=bone*3;
+  return vec3(dot(uB[i],vec4(p,1.)),dot(uB[i+1],vec4(p,1.)),dot(uB[i+2],vec4(p,1.)));
+}
+void main(){
+  int part=int(position.z+.5);
+  float s=mod(position.z,2.)<.5?1.:-1.;
+  vec3 a,b;
+  float radius;
+  float scale=length(uB[0].xyz);
+  if(part<2){
+    // Shoe rubber on the fitted kit is bound to the foot, even at
+    // the toe. Let a raised heel lose contact before the toe releases.
+    int foot=part==0?22:26;
+    a=anchor(foot,vec3(.131*s,-.006,-.031));
+    b=anchor(foot,vec3(.131*s,-.006, .136));
+    radius=.059;
+  }else if(part<4){
+    a=anchor(part==2?21:25,vec3(.089*s,.528,.012));
+    a.y-=.067*scale;
+    b=a;
+    radius=.076;
+  }else if(part<6){
+    a=anchor(part==4?9:16,vec3(.594*s,1.382,.001));
+    b=anchor(part==4?9:16,vec3(.685*s,1.382,.002));
+    a.y-=.018*scale;
+    b.y-=.012*scale;
+    radius=.042;
+  }else{
+    a=anchor(0,vec3(.082,.891,.0));
+    b=anchor(0,vec3(-.082,.891,.0));
+    a.y-=.123*scale;
+    b.y-=.123*scale;
+    radius=.151;
+  }
+  vec2 axis=b.xz-a.xz;
+  float len=length(axis);
+  axis=len>.001?axis/len:vec2(0.,1.);
+  vec2 across=vec2(axis.y,-axis.x);
+  vec2 pivot=(a.xz+b.xz)*.5;
+  float low=max(0.,min(a.y,b.y));
+  float shoe=part<2?1.:0.;
+  float range=mix(.35,.68,shoe);
+  float extent=radius*scale*2.95+.32*min(range,low)+.062*shoe;
+  vec2 local=position.xy*vec2(extent,extent+len*.5);
+  vec2 xz=pivot+local.x*across+local.y*axis;
+  vec3 eye=normalize(cameraPosition-vec3(pivot.x,0.,pivot.y));
+  vFloor=local;
+  vSize=vec4(radius*scale,len*.5,max(a.y,0.),max(b.y,0.));
+  vLightFoot=vec3(dot(eye.xz,across),dot(eye.xz,axis),shoe);
+  gl_Position=low<range ? projectionMatrix*viewMatrix*vec4(xz.x,.004,xz.y,1.) : vec4(2.,2.,2.,1.);
+}`;
+const CONTACT_F=/* glsl */`
+precision highp float;
+varying vec2 vFloor;
+varying vec4 vSize;
+varying vec3 vLightFoot;
+uniform float uFade,uInk;
+uniform vec3 uS[3];
+void main(){
+  float r=vSize.x, span=vSize.y;
+  float t=clamp(.5+.5*vFloor.y/max(span,.001),0.,1.);
+  float height=mix(vSize.z,vSize.w,t);
+  float shoe=vLightFoot.z;
+  float sep=length(vec2(vFloor.x,max(0.,abs(vFloor.y)-span)));
+  float gap=1.-smoothstep(.003,.081,height);
+  float foot=r*(1.-.15*shoe*(1.-smoothstep(.04,.71,t)));
+  float aa=clamp(fwidth(sep),.001,.022);
+  float core=1.-smoothstep(foot*.91-aa,foot*1.23+aa+.033*height,sep);
+  float soft=1.-smoothstep(0.,r*2.94+.33*height,sep);
+  float density=.48*core*gap+soft*mix(.34,.46,gap)*(1.-smoothstep(.0,mix(.35,.68,shoe),height));
+  // A short brush of reflected shoe colour on the observer's side.
+  // Keep it soft and let the varnish break the reflection into strokes.
+  vec2 q=vFloor-vLightFoot.xy*.105;
+  float spread=length(vec2(q.x,max(0.,abs(q.y)-span*.86)));
+  float dry=.83+.17*sin(181.*dot(vFloor,vLightFoot.xy));
+  float shine=shoe*gap*dry*(1.-smoothstep(.028,.123,spread))*(1.-core);
+  float alpha=density+.22*shine;
+  vec3 pigment=mix(vec3(.064,.085,.17),uS[0],.22*shine/max(.001,alpha));
+  gl_FragColor=vec4(pigment,min(alpha,.81)*uFade*(1.-uInk));
+}`;
 // flat, light shadow on the floor
 const SVERT = /* glsl */`
 ${SKIN}
@@ -1840,6 +1984,16 @@ export class Character {
     this.lineHair = mesh(this.contours[1][1],mat(OVERT,OFRAG,this.u,{defines:{ HAIR_PASS:1 },side:THREE.BackSide}),4);
     this.lineB = mesh(this.contours[1][0], mat(OVERT, OFRAG, this.u, { side: THREE.BackSide }), 4); this.lineF = mesh(this.face.geo, mat(FOVERT, FOFRAG, this.fu, { side: THREE.BackSide }), 4);
     this.shadow = mesh(model.low, mat(SVERT, SFRAG, { ...shared, uB: this.u.uB, uSun: { value: V(.22, 1, .26) } }, { transparent: true, depthWrite: false, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1);
+    if(this.court){
+      const uniforms={ uB:this.u.uB, uS:this.u.uS, uFade:this.u.uFade, uInk:shared.uInk };
+      const material=mat(CONTACT_V,CONTACT_F,uniforms,{
+        transparent:true, depthWrite:false, side:THREE.DoubleSide,
+        polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1
+      });
+      material.forceSinglePass=true;
+      this.contactShade=mesh(contactGeometry(),material,1.1);
+      this.shadow.add(this.contactShade);
+    }
     this.mesh = new THREE.Group(); this.mesh.add(this.body, this.hair, this.skin, this.over);
     if (this.layers) {
       this.uniform = mesh(this.layers[1][1], this.body.material, 3);
@@ -1853,7 +2007,7 @@ export class Character {
       if (this.uniform) [this.body.geometry, this.uniform.geometry] = this.layers[+hi];
       else this.body.geometry = hi ? this.gT : this.lowTorso; } if (this.uniform) this.uniform.visible = seen; this.px = px; this.seen = seen; this.body.visible = this.skin.visible = this.lineB.visible = seen; this.lineHair.visible = this.hair.visible = seen && !!this.hairGeo[1]; this.lineF.visible = seen && px > 200; this.over.visible = seen && hi && px > 400; }
   // gives back what belongs to this figure alone
-  free() { for (const k in this.face.F.at) this.face.geo.deleteAttribute(k); this.face.geo.setIndex(null); this.face.geo.dispose(); for (const o of [this.body, this.hair, this.skin, this.over, this.lineB, this.lineHair, this.lineF, this.shadow]) o.material.dispose(); }
+  free() { this.contactShade?.material.dispose(); for (const k in this.face.F.at) this.face.geo.deleteAttribute(k); this.face.geo.setIndex(null); this.face.geo.dispose(); for (const o of [this.body, this.hair, this.skin, this.over, this.lineB, this.lineHair, this.lineF, this.shadow]) o.material.dispose(); }
   // someone standing right in front of the lens melts away instead of filling the picture
   fade(want, dt) { const k = this.fd + (want - this.fd) * (1 - Math.exp(-dt * (want < this.fd ? 26 : 9))); this.fd = k > .985 ? 1 : k < .02 ? 0 : k; const t = this.fd < 1, v = this.fd > 0; if (this.body.material.transparent !== t) for (const o of [this.body, this.hair, this.lineB, this.lineHair, this.lineF]) o.material.transparent = t; this.mesh.visible = this.line.visible = v; this.u.uFade.value = this.fd; }
 

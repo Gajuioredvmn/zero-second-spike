@@ -52,6 +52,14 @@ for (const px of [1000, 110, 900]) {
     }
   }
   if(c.court){
+    // Changing LOD, hiding the shadow or seeking a replay must keep the
+    // contact patches in sync with the same live pose and visibility.
+    const patches=c.contactShade;
+    assert.equal(patches.parent,c.shadow);
+    assert.equal(patches.geometry.index.count,7*6);
+    assert.equal(patches.material.uniforms.uB,c.u.uB);
+    assert.equal(patches.material.uniforms.uFade,c.u.uFade);
+    assert.equal(patches.material.depthWrite,false);
     // Turning the head must never pull the jersey up over the chin.
     // A triangle spanning arm and chest used to tear on overhead strokes.
     const {aJ,aW,position}=shirt.attributes;

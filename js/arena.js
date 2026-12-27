@@ -31,6 +31,60 @@ const COURTS = {
   }
 };
 
+// One print for the whole playing area, in metres. Red holds rubber scuffs,
+// green the scraped polish and blue the long strokes of a floor buffer.
+// Use a local generator so opening another venue cannot affect a rally.
+let floorPrint;
+function courtWear(){
+  if(floorPrint)return floorPrint;
+  floorPrint=canvas(1024,1536,(ctx,w,h)=>{
+    let state=18791;
+    const roll=()=>((state=Math.imul(state,1664525)+1013904223|0)>>>0)/4294967296;
+    ctx.fillStyle='#000';
+    ctx.fillRect(0,0,w,h);
+    ctx.translate(w/2,h/2);
+    ctx.scale(w/18,-h/27);
+    ctx.globalCompositeOperation='lighter';
+    // Stagger the ends of the strokes and leave gaps in their centres.
+    const swipe=(x,y,len,bow,width)=>{
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      ctx.quadraticCurveTo(x+.44*len,y+bow+width,x+len,y);
+      ctx.quadraticCurveTo(x+.52*len,y+bow-width,x,y);
+      ctx.fill();
+    };
+    ctx.fillStyle='#0000ff';
+    for(let i=0;i<580;i++){
+      const x=roll()*17-8.5,y=roll()*27-13.5;
+      ctx.globalAlpha=.035+.12*roll();
+      swipe(x,y,(x>0?-1:1)*(1.3+roll()*7),roll()*.11-.055,.04+.42*roll());
+    }
+    // Pivot marks on the serving apron and where blockers land. Fewer
+    // in the back row. Each has a broad rub and broken, tapered treads.
+    for(let i=0;i<570;i++){
+      const side=roll()<.5?-1:1;
+      const x=(roll()-.5)*(i<230?9.1:14.6);
+      const z=side*(i<144?.32+roll()*1.42:i<230?9.35+roll()*1.73:roll()*12.8);
+      ctx.save();
+      ctx.translate(x,z);
+      ctx.rotate(roll()*Math.PI);
+      const len=.10+.34*roll(), bend=(roll()-.5)*.28, strong=roll();
+      const shade=roll()<.7?'#ff0000':'#00ff00';
+      ctx.globalAlpha=.12+.28*strong;
+      ctx.fillStyle=shade;
+      swipe(0,0,len,bend,.043+.058*roll());
+      for(let j=0;j<6;j++){
+        ctx.fillStyle=j===0?'#00ff00':shade;
+        ctx.globalAlpha=(.18+.47*strong)*(.46+.54*roll());
+        swipe(.025*roll(),j===0?-.033:.04*roll()-.02,len*(.61+.53*roll()),bend,.006+.016*roll());
+      }
+      ctx.restore();
+    }
+  });
+  floorPrint.anisotropy=4;
+  return floorPrint;
+}
+
 // A separate color/depth layer for stadium architecture and distant fans.
 // Resolve it first so a thin finger, the mesh and the ball never get
 // included in the defocus kernel, even while crossing a bright window.
@@ -146,9 +200,11 @@ export class Arena {
     });
   }
   render(r,scene,cam){
-    const run=this.floorM.material.uniforms.uApproach.value;
-    if(cam.userData.approach) run.copy(cam.userData.approach);
-    else run.z=0;
+    const run=this.floorM?.material.uniforms.uApproach.value;
+    if(run){
+      if(cam.userData.approach) run.copy(cam.userData.approach);
+      else run.z=0;
+    }
     if(this.stands?.ppl?.visible && this.g.visible){
       cam.updateMatrixWorld();
       this.stands.fans.frame(cam,true);
@@ -159,16 +215,32 @@ export class Arena {
   }
   floor() { // everything on the floor is computed, not painted, so lines never blur
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2*(FAR+2.25), 2*(FARZ+.15)), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
-        uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)}, uApproach:{value:new THREE.Vector3()} },
+        uWear:{value:courtWear()}, uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)}, uApproach:{value:new THREE.Vector3()} },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `precision highp float; varying vec3 vW; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim,uApproach; uniform float uInk,uDim; ${GL}
+      fragmentShader: `precision highp float; varying vec3 vW; uniform sampler2D uWear; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim,uApproach; uniform float uInk,uDim; ${GL}
         float h(float n){ return fract(sin(n*12.9898)*43758.5453); }
         void main(){ vec2 p=vW.xz; float ax=abs(p.x), az=abs(p.y); vec3 V=normalize(cameraPosition-vW);
-          // maple boards run along the hall, with quiet seams that fade before they could shimmer
-          float bw=.42, id=floor(p.x/bw), sh=h(id)*6., sg=floor((p.y+sh)/2.6); vec3 wood=uW*(.985+.03*h(id*3.1+sg*7.7)); float fd=1.-smoothstep(9.,20.,length(cameraPosition-vW)); wood*=1.-.075*fd*max(cov((fract(p.x/bw+.5)-.5)*bw,.004),cov((fract((p.y+sh)/2.6+.5)-.5)*2.6,.004));
-          float grain=sin(87.*p.x+2.4*sin(.88*p.y+sh)+3.*id);
-          wood*=1.+(.012*grain+.008*sin(p.x*157.+grain))*fd*(1.-smoothstep(.004,.021,fwidth(p.x)));
-          float f=max(fwidth(ax),fwidth(az)), in_=clamp((4.5-ax)/f+.5,0.,1.)*clamp((9.-az)/f+.5,0.,1.); vec3 crt=mix(uA,uB,clamp((3.-az)/f+.5,0.,1.)); crt*=1.+.014*sin(p.y*2.0944); vec3 c=mix(wood,crt,in_);
+          float f=max(fwidth(p.x),fwidth(p.y));
+          vec3 wear=texture2D(uWear,p/vec2(18.,27.)+.5).rgb;
+          wear*=1.-smoothstep(8.,8.95,max(ax,az*.667));
+          float fd=1.-smoothstep(9.,23.,length(cameraPosition-vW));
+          // Staggered maple with a dark cut and one warm bevel along it.
+          float bw=.195, id=floor(p.x/bw), sh=h(id)*6., sg=floor((p.y+sh)/2.6);
+          float board=h(id*3.1+sg*7.7)-.5;
+          vec2 joint=(fract(vec2(p.x/bw,(p.y+sh)/2.6)+.5)-.5)*vec2(bw,2.6);
+          vec2 aaBoard=clamp(fwidth(p),.001,.047);
+          vec2 seam=1.-smoothstep(vec2(.001),vec2(.005)+aaBoard*.56,abs(joint));
+          vec2 lip=1.-smoothstep(vec2(.001),vec2(.004)+aaBoard*.4,abs(joint-.007));
+          float grain=sin(87.*p.x+3.1*sin(.88*p.y+sh)+3.*id);
+          float grainLight=(.022*grain+.014*sin(p.x*157.+grain))*(1.-smoothstep(.004,.021,fwidth(p.x)));
+          vec3 wood=uW*(1.+fd*(board*vec3(.068,.122,.165)+grainLight
+                    +.071*max(lip.x,lip.y)-.171*max(seam.x,seam.y)));
+          float in_=clamp((4.5-ax)/f+.5,0.,1.)*clamp((9.-az)/f+.5,0.,1.);
+          vec3 crt=mix(uA,uB,clamp((3.-az)/f+.5,0.,1.));
+          crt*=.966+.018*sin(p.y*2.0944);
+          vec3 c=mix(wood,crt,in_);
+          c*=1.-fd*(wear.r*vec3(.31,.234,.19)+.084*wear.b);
+          c+=fd*(.154*wear.g+.034*wear.b)*vec3(.86,.95,1.);
           float L=0.; if(ax<4.52) L=max(L,max(cov(az-8.975,.026),max(cov(p.y,.026),cov(az-2.975,.026)))); if(az<9.02) L=max(L,cov(ax-4.475,.026)); if(ax>4.62&&ax<6.4) L=max(L,cov(az-2.975,.026)*step(fract((ax-4.62)/.35),.43)); L=max(L,cov(ax-4.475,.026)*(1.-smoothstep(.073,.077,abs(az-9.275))));
           c=mix(c,vec3(1.),L*step(az,9.36)); { vec2 k=abs(vec2(p.x+8.4,az-12.5)); float wm=max(cov(k.x-1.55,.026)*step(k.y,1.576),cov(k.y-1.55,.026)*step(k.x,1.576)); c=mix(c,vec3(1.,.47,.36),wm*.9); }
           // Keep the 9 x 18 court and the service marks clear. The house
@@ -193,8 +265,18 @@ export class Arena {
           vec2 windowPoint=p+R.xz*(6.85/max(R.y,.04));
           vec2 frame=abs(mod(windowPoint+1.6,3.2)-1.6);
           float wash=smoothstep(11.,17.,abs(windowPoint.x))*(1.-smoothstep(19.,27.,abs(windowPoint.x)))*(1.-smoothstep(1.,1.72,frame.y));
-          float sheen=(.058+.058*fr)*lamp+.16*wash*fr+.04*fr;
-          c+=vec3(.90,.965,1.)*sheen*(1.-.75*L);
+          // Broken, cool skylight bands. The scuffs remain fixed as the
+          // highlights move with the lens. Soften the long glancing rays.
+          float crossHall=p.y+.21*p.x+1.35*V.z;
+          float bar=abs(mod(crossHall+2.36,4.72)-2.36);
+          float soft=clamp(fwidth(crossHall),.015,1.5);
+          float broad=1.-smoothstep(.21,.87+soft,bar);
+          float lipLight=1.-smoothstep(.025,.09+soft,abs(bar-.35));
+          float window=(.089*broad+.039*lipLight)*smoothstep(.05,.67,1.-V.y)
+                       *(1.-smoothstep(.12,.68,soft))*(.43+.57*fd);
+          float sheen=(.094+.095*fr)*lamp+.17*wash*fr+.038*fr+window;
+          float polish=clamp(.93+wear.b*.50-.46*wear.r+.72*wear.g,.4,1.5);
+          c+=vec3(.86,.946,1.)*sheen*polish*(1.-.86*L);
           // Pool of light over the playing area, cooler falloff at the
           // advertising boards. The net tape casts a soft line across it.
           float rim=smoothstep(4.,10.7,ax)+smoothstep(9.,16.,az);
