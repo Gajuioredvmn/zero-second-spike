@@ -32,7 +32,7 @@ export function grow(file) {
     if (o.cap) for (let k = 1; k < m - 1; k++) o.to.push(b0, b0 + k + 1, b0 + k); if (rows[n - 1].w > .0009) for (let k = 1; k < m - 1; k++) o.to.push(b0 + (n - 1) * m, b0 + (n - 1) * m + k, b0 + (n - 1) * m + k + 1);
   };
   const G_ = Array.from({ length: GROUPS }, () => ({ w: 0, L: 0, r: [0, 0, 0], t: [0, 0, 0] }));
-  const splits = [], bangs = [];
+  const splits = [], bangs = [], wisps = [];
   for (let g = 0; g < h.ng; g++) {
     const K = [], U = [], W_ = [], H_ = []; for (let i = 0; i < NG; i++) { const k = (g * NG + i) * 4, w = gq[k + 3] / 65535 * .08; K.push([h.lo[0] + gq[k] * h.s, h.lo[1] + gq[k + 1] * h.s, h.lo[2] + gq[k + 2] * h.s]); U.push([go[k], go[k + 1], go[k + 2]]); W_.push(w); H_.push(w * Math.max(0, go[k + 3]) / 60); }
     const [shade, jit, st, part, ch, va, vb, kids, sway, dye] = gp.subarray(g * 12, g * 12 + 12); let L = 0, wm = 0; const cum = [0]; for (let i = 1; i < NG; i++) { L += Math.hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1], K[i][2] - K[i - 1][2]); cum.push(L); wm = Math.max(wm, W_[i]); }
@@ -43,6 +43,20 @@ export function grow(file) {
     const begin=count();
     const main = (nr, sec, to) => { const rows = []; for (let i = 0; i <= nr; i++) { const t = i / nr, q = at(t); rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t), m: bend(q.a) }); } sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp }); };
     main(cl(Math.round(L / .0165), L < .045 ? 3 : 6, 22), wm > .010 ? BROAD : FINE, HI); main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
+    // Give the outer contour a few hooks and open ends. Use the widest
+    // side guides, not random vertices. The wisp shares its parent's
+    // spring and grows out of the lock. Reserve these for the close LOD.
+    if (hair && ch<0 && L>.15 && wm>.006 && tp[1]<1.589 && tp[1]>1.422
+        && Math.abs(tp[0])>.045 && tp[2]<.093) {
+      const mid=at(.56).p, side=Math.sign(tp[0]);
+      const radius=Math.hypot(mid[0],mid[2]+.010);
+      if (radius>.085 && radius<.177 && side*mid[0]>.043) {
+        const zone=(side>0?2:0)+(mid[2]>-.033?1:0);
+        const score=side*mid[0]+wm*.33;
+        if (!wisps[zone] || score>wisps[zone].score)
+          wisps[zone]={score,side,jit,shade,at,bend,grp,va,vb,wm};
+      }
+    }
     // Pick a few shorter wisps from the actual guides at the crown.
     // Their part, direction and colour follow this haircut, including short cuts.
     if (hair && ch<0 && L>.074 && wm>.005) {
@@ -63,6 +77,26 @@ export function grow(file) {
       const spread=1-sm(.014,.105,Math.abs(tp[0]));
       bangs.push([begin,count(),(tp[0]<0?-1:1)*Math.max(1,Math.round(127*spread))]);
     }
+  }
+  for (const lock of wisps) {
+    if (!lock) continue;
+    const {side,jit,shade,at,bend,grp,va,vb,wm}=lock;
+    // Leave the two sides unequal, as if tucked back behind one ear.
+    const tuck=side===(h.seed%2?1:-1);
+    const t0=.25+.19*jit+(tuck ? .06 : 0), end=.82+.14*jit-(tuck ? .085 : 0);
+    const rows=[];
+    for(let k=0;k<=13;k++) {
+      const u=k/13, t=mix(t0,end,u), q=at(t);
+      const lift=sm(.02,.58,u), curl=u*u*(1-u)*6.75;
+      const h=(.004+.014*jit)*curl*(tuck ? .60 : 1);
+      const w=Math.min(tuck ? .0021 : .0033,.27*wm)*(.18+.82*sm(0,.30,u))*(1-u*u)+.00015;
+      const p=q.p.slice();
+      p[0]+=side*((q.h+.004)*lift+h+.009*u*u);
+      p[1]+=h*.38-.008*lift;
+      p[2]+=(.004-.016*jit)*lift;
+      rows.push({p,o:q.o,w,h:w*.64,v:mix(va,vb,t),m:bend(q.a)*(1+.19*u)});
+    }
+    sweep(FINE,rows,{shade,part:7,jit,st:0,ch:-1,to:HI,grp});
   }
   // A lifted wisp comes out of the middle of its parent, not the scalp.
   // Use the same path and random seed at both detail levels.

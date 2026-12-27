@@ -49,7 +49,7 @@ export const KITS = {
 // numbers and names, printed on the shirt: red channel = figure, green = its outline
 const prints = {}; export function print(no, team, name) {
   const id = [no, team, name].join('|'); if (prints[id]) return prints[id]; const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d', { willReadFrequently: false }); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter';
-  const put = (t, x, y, px, f, sq = 1, o = .15) => { g.save(); g.translate(x, y); g.scale(sq, 1); g.font = `${px}px ${f === 'VB' ? 'Vb' : 'Vn'}, "Vb", "Noto Sans TC", sans-serif`; g.strokeStyle = '#0f0'; g.lineWidth = px * o; g.strokeText(t, 0, 0); g.fillStyle = '#f00'; g.fillText(t, 0, 0); g.restore(); };
+  const put = (t, x, y, px, f, sq = 1, o = .090) => { g.save(); g.translate(x, y); g.scale(sq, 1); g.font = `${px}px ${f === 'VB' ? 'Vb' : 'Vn'}, "Vb", "Noto Sans TC", sans-serif`; g.strokeStyle = '#0f0'; g.lineWidth = px * o; g.strokeText(t, 0, 0); g.fillStyle = '#f00'; g.fillText(t, 0, 0); g.restore(); };
   if (team) put([...team].join('\u2009'), 256, 136, 82, 'VB', 1, .05); put(String(no), 256, 446, 276, 'VN'); if (name) put([...name].join('\u2009'), 768, 122, 80, 'VB', 1, .05); put(String(no), 768, 486, 340, 'VN');
   const t = new THREE.CanvasTexture(c); t.format = THREE.RGFormat; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return prints[id] = t;
 }
