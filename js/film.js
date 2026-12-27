@@ -28,7 +28,7 @@ export const SIGNATURE = {
   i_wave:'harvest', i_giant:'pearl', i_libero:'fish',
   b_shadow:'fox', b_wave:'kite', b_spark:'bolt', b_violet:'quickdraw',
   b_cannon:'fingerheart', b_wall:'mountain', b_libero:'antlers',
-  c_shadow:'brush', c_queen:'coronation', c_giant:'cloud', c_goggle:'book',
+  c_shadow:'brush', c_queen:'salute', c_giant:'cloud', c_goggle:'book',
   c_violet:'fistpalm', c_spark:'twoguns', c_libero:'pinkyswear'
 };
 

@@ -614,7 +614,7 @@ let board = null, sixFrom = 'pick'; function openSix(from) {
 $('bSix').onclick = () => { snd.start(); snd.tap(); openSix('pick'); }; $('sBack').onclick = $('sOk').onclick = () => { snd.go(); if (sixFrom === 'lg') lgp.show(); else { show('pick'); six_(); } }; $('sTurn').onclick = () => { board?.turn(); const k = board.six[board.slots.indexOf(1)]; $('sCard').replaceChildren(card(k, squad.form)); }; $('sReset').onclick = () => { squad.set(TEAMS.gale.six, 0); snd.tap(); openSix(); };
 // ---- the scrapbook ----
 snd.onHear = n => { if (G_ && !G_.demo) book.hear(n); };
-const album = new Album({ $, show, snd, save, book, bond, at: toStage, disc: n => disc(n), home: () => { show('title'); T_?.frameUp(); }, booth: () => new Booth(renderer, cam, figure, () => [W, H]), live: b => { V_ = b; }, load: t => Promise.all([loadMotion(), ...crew(t).map(k => loadModel(styleOf(k)))]), read: k => comic.play(k) });
+const album = new Album({ $, show, snd, save, book, bond, at: toStage, disc: n => disc(n), arena: () => T_?.arena, home: () => { show('title'); T_?.frameUp(); }, booth: () => new Booth(renderer, cam, figure, () => [W, H]), live: b => { V_ = b; }, load: t => Promise.all([loadMotion(), ...crew(t).map(k => loadModel(styleOf(k)))]), read: k => comic.play(k) });
 $('bAl').onclick = () => { snd.start(); snd.go(); snd.more(); album.show('gale'); };
 // ---- the practice court ----
 async function startDrill(kind) { const id = kind === 'dig' ? RIVALS[Math.random() * 3 | 0] : 'iron'; await startMatch(id, { drill: kind, quick: 1, target: 999, level: kind === 'dig' ? 'easy' : 'normal' }); show(''); }

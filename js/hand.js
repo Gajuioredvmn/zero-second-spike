@@ -45,7 +45,7 @@ function build(ring) {
     // Extra arcs only across the hinge and thumb pad. Keep the original
     // sample positions for the far index buffer and fingertip contacts.
     const u = [], knots = [];
-    const refine = i < 4 ? [2,3,5,6,7,8,9,10,12,13,14,15] : [2,3,4,5,6,7,8,9,10,13,14,15];
+    const refine = i < 4 ? [2,3,5,6,7,8,9,10,12,13,14,15] : [0,1,2,3,4,5,6,7,8,9,10,13,14,15];
     coarse.forEach((x,k)=>{
       knots.push(u.length);
       u.push(x);
@@ -164,7 +164,16 @@ void fing(inout vec3 p,inout vec3 n){ int f=int(aT.w+.5)-1; if(f<0||f>6||aN.w>.5
     else { vec3 q=p-C; q=vec3(dot(q,X),dot(q,Y),dot(q,Z)); vec3 m=vec3(dot(n,X),dot(n,Y),dot(n,Z)); float x=q.x;
       // Thenar pad tapers into the thumb. It flattens in opposition.
       float fullness=smoothstep(0.,.023,x)*(1.-smoothstep(.025,.046,x))*(1.-smoothstep(.20,.60,max(abs(uFg[h].x),length(r))));
-      q.yz*=1.+.26*fullness; fold_(q,m,${f5(TH.L[1])},-.0012,g.y*smoothstep(${f5(TH.L[1] - .0058)},${f5(TH.L[1] + .0058)},x)); fold_(q,m,${f5(TH.L[0])},-.0010,g.x*smoothstep(${f5(TH.L[0] - .0085)},${f5(TH.L[0] + .0085)},x)); p=C+X*q.x+Y*q.y+Z*q.z; n=X*m.x+Y*m.y+Z*m.z; turn_(p,n,C,r); } }
+      q.yz*=1.+.26*fullness; fold_(q,m,${f5(TH.L[1])},-.0012,g.y*smoothstep(${f5(TH.L[1] - .0058)},${f5(TH.L[1] + .0058)},x)); fold_(q,m,${f5(TH.L[0])},-.0010,g.x*smoothstep(${f5(TH.L[0] - .0085)},${f5(TH.L[0] + .0085)},x)); p=C+X*q.x+Y*q.y+Z*q.z; n=X*m.x+Y*m.y+Z*m.z; turn_(p,n,C,r);
+      // Join the turning thumb pad to the palm in a fist. The directional
+      // light can cross this seam without a second shadow or shifting contact.
+      float seam=smoothstep(.35,.95,g.z)*(1.-smoothstep(.0,.026,x));
+      if(seam>0.) {
+        vec3 pad=vec3(min(0.,p.x-.570)*6.,(p.y-1.383)*60.,p.z*15.);
+        n=normalize(mix(n,pad/max(length(pad),.0001),.68*seam));
+      }
+    }
+  }
   p.x*=sd; n.x*=sd; }
 `;
 // lines and warmth of the skin, and the nails (part 12). uv: along the finger, and which part of the hand it is; on a nail along and across it

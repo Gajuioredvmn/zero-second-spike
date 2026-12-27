@@ -4,6 +4,7 @@ import { TEAMS, PLAYERS, SP_COL, RIVALS } from './config.js';
 import { face } from './faces.js';
 import { MINE, cardOf } from './own.js';
 import { Animator } from './anim.js';
+import { strike } from './snap.js';
 import { STORIES } from './stories.js';
 import { moodOf } from './squad.js';
 import { CUP } from './league.js';
@@ -42,16 +43,138 @@ export class Booth {
     const f = tall ? Math.min(w * 1.02, h * .50) : h * .98; g.font = `400 ${f}px Vn,Impact,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.42)'; g.fillText(String(no), x, (tall ? h * .245 : h * .50)); const t = this.S.background; if (t?.isTexture) t.dispose(); const T = this.S.background = new THREE.CanvasTexture(k); T.colorSpace = THREE.NoColorSpace;
   }
   play(id, wait = .05) { const J = cardOf(id); if (!J || !this.p) return 0; this.p.act = { k: 'joy', t0: this.t, star: true, v: .5 }; this.a.card = { nm: id + this.t, J, t0: this.t + wait, T: J.T, at: 'cam' }; this.c.signs = !!J.sign; this.till = this.t + wait + J.T; return J.T; }
+  // The pose stays in world space. Only the camera and the eyelids move.
+  startOrbit(arena) {
+    if (!this.c || !arena) return;
+    if (!this.orbit) {
+      const key = this.p.key, J = cardOf(key + ':photo0'), face = J.e[1][1];
+      const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .08, 90);
+      scene.background = new THREE.Color('#dff1f8');
+      cam.userData.aperture = 1.15;
+      const z = 5, shadow = this.c.shadow.visible;
+      const { mi } = strike(this.c, key, { J, face, t: 1.22, z, cam: { x: .32, y: 1.5, z: z + 2.5 } });
+      mi.look = null;
+      mi.jx = mi.jy = 0;
+      mi.set(face, Infinity, 99);
+      this.orbit = { arena, scene, cam, mi, shadow, z, x: this.c.wp[3].x * .5 };
+    }
+    const o = this.orbit;
+    o.t = 0;
+    o.yaw = .13;
+    o.manual = false;
+    o.mi.bl = -1;
+    o.mi.next = .65;
+    o.mi.dbl = false;
+    o.mi.jt = 9;
+  }
+  stopOrbit() {
+    if (!this.orbit) return;
+    this.c.shadow.visible = this.orbit.shadow;
+    this.orbit = null;
+    this.held = false;
+  }
+  orbitFrame(dt, W, H) {
+    const o = this.orbit, { arena, cam, scene, x, z } = o;
+    o.t += dt;
+    if (!o.manual) {
+      const u = clamp((o.t - 1.35) / 6.7, 0, 1);
+      o.yaw = .13 + u * u * (3 - 2 * u) * Math.PI * 2;
+    }
+    o.mi.update(dt, 1);
+    // A single blink before the move. Leave the natural cadence alone
+    // once she turns away, including when the user parks the camera.
+    if (o.t < 1.35 && o.mi.bl >= 0) o.mi.dbl = false;
+    const a = o.yaw, turn = .5 - .5 * Math.cos(a - .13);
+    cam.aspect = W / H;
+    const span = Math.max(1, .84 / Math.max(.46, cam.aspect));
+    const d = (span + .28 * turn) * this.c.scale / (2 * Math.tan(cam.fov * Math.PI / 360));
+    const y = (1.38 - .10 * turn - .16 * (span - 1)) * this.c.scale;
+    cam.position.set(x + d * Math.sin(a), y + .055 + .15 * turn, z + d * Math.cos(a));
+    cam.lookAt(x, y, z);
+    cam.userData.focusDistance = d;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.R.info.reset();
+    this.R.setRenderTarget(null);
+    // Borrow only the court, not the title actors or overlays.
+    const parent = arena.g.parent;
+    scene.add(arena.g, this.c.group);
+    try {
+      arena.render(this.R, scene, cam);
+    } finally {
+      parent.add(arena.g);
+      this.S.add(this.c.group);
+    }
+  }
   frame(dt, W, H) {
+    if (this.orbit) return this.orbitFrame(dt, W, H);
     if (!this.c) { this.R.setRenderTarget(null); this.R.setClearColor(0xdff3f9, 1); this.R.clear(); this.R.setClearColor(0, 1); return; } this.t += dt; if (!this.held) { this.vy *= Math.exp(-dt * 2.6); this.yaw += this.vy * dt; const g = Math.round((this.yaw - .28) / (Math.PI * 2)) * Math.PI * 2 + .28; if (Math.abs(this.vy) < .25) this.yaw += (g - this.yaw) * (1 - Math.exp(-dt * .9)); } if (this.till && this.t > this.till) { this.till = 0; this.p.act = { k: 'idle', t0: this.t }; this.a.card = null; }
     const tall = W < H, s = this.c.scale, cam = this.cam, m = { state: 'preServe', lastWin: 0, serving: 0, stats: { rallies: [1] }, over: false, hit: null }; if (this.till) m.state = 'point'; /* all of her while she waits, closer when she shows something: hands and face */ this.z = (this.z || 0) + ((this.till ? 1 : 0) - (this.z || 0)) * (1 - Math.exp(-dt * 3.2)); const z = this.z, a = this.yaw, f = tall ? 34 : 24, tot = tall ? lerp(4.45, 3.15, z) : lerp(2.02, 1.52, z), D = tot / 2 / Math.tan(f * Math.PI / 360), ly = lerp(.93, 1.42, z) * s; cam.clearViewOffset(); if (tall) cam.setViewOffset(W, H, 0, H * .255, W, H); else cam.setViewOffset(W, H, W * .26, 0, W, H); cam.fov = f; cam.up.set(0, 1, 0); cam.position.set(Math.sin(a) * D, ly + .30, Math.cos(a) * D); cam.lookAt(0, ly, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.a.camP = cam.position; this.c.view(1500, true); this.a.update(this.t, dt, dt, m, { x: cam.position.x, y: cam.position.y, z: cam.position.z }); this.R.info.reset(); this.R.setRenderTarget(null); this.R.render(this.S, cam);
   }
-  close() { this.on = false; this.n = (this.n || 0) + 1; if (this.c) { this.S.remove(this.c.group); this.c.free(); this.c = null; } this.cam.clearViewOffset(); }
+  close() { this.stopOrbit(); this.on = false; this.n = (this.n || 0) + 1; if (this.c) { this.S.remove(this.c.group); this.c.free(); this.c = null; } this.cam.clearViewOffset(); }
 }
 
 // ---------------- the pages ----------------
 export class Album {
-  constructor(io) { this.io = io; this.tab = 'gale'; const { $, snd } = io; $('aBack').onclick = () => { snd.tap(); io.home(); }; $('kBack').onclick = () => { snd.tap(); this.leave(); this.show(); }; const S = $('kSpin'); let x0 = null; S.onpointerdown = e => { x0 = io.at(e)[0]; this.booth.held = true; try { S.setPointerCapture(e.pointerId); } catch (q) {} this.mv = 0; }; S.onpointermove = e => { if (x0 === null) return; const x = io.at(e)[0], d = (x - x0) * .0105; x0 = x; this.mv += Math.abs(d); this.booth.yaw -= d; this.booth.vy = -d * 40; }; S.onpointerup = S.onpointercancel = () => { if (x0 === null) return; x0 = null; this.booth.held = false; if (this.mv < .05) this.again(); }; }
+  constructor(io) {
+    this.io = io;
+    this.tab = 'gale';
+    const { $, snd } = io, S = $('kSpin');
+    $('aBack').onclick = () => { snd.tap(); io.home(); };
+    $('kBack').onclick = () => {
+      snd.tap();
+      if (this.booth.orbit) {
+        this.booth.stopOrbit();
+        this.orbitUI(false);
+        this.again();
+      } else {
+        this.leave();
+        this.show();
+      }
+    };
+    $('kOrbit').onclick = () => {
+      snd.tap();
+      this.clipButton?.classList.remove('on');
+      this.clipButton = null;
+      snd.calls.stopPreview();
+      this.booth.a.mi.hush();
+      this.booth.startOrbit(io.arena());
+      this.orbitUI(!!this.booth.orbit);
+    };
+    let x0 = null;
+    S.onpointerdown = e => {
+      x0 = io.at(e)[0];
+      this.booth.held = true;
+      try { S.setPointerCapture(e.pointerId); } catch (q) {}
+      this.mv = 0;
+    };
+    S.onpointermove = e => {
+      if (x0 === null) return;
+      const x = io.at(e)[0], d = (x - x0) * .0105;
+      x0 = x;
+      this.mv += Math.abs(d);
+      const o = this.booth.orbit;
+      if (o) {
+        if (this.mv < .015) return;
+        o.manual = true;
+        o.yaw -= d;
+      } else {
+        this.booth.yaw -= d;
+        this.booth.vy = -d * 40;
+      }
+    };
+    S.onpointerup = S.onpointercancel = () => {
+      if (x0 === null) return;
+      x0 = null;
+      this.booth.held = false;
+      if (this.mv < .05 && !this.booth.orbit) this.again();
+    };
+  }
+  orbitUI(active) {
+    const { $ } = this.io;
+    $('card').classList.toggle('orbit', active);
+    $('kOrbit').textContent = active ? '再看一次' : '環繞 360°';
+  }
   get book() { return this.io.book; }
   show(tab) {
     const { $, show, snd } = this.io; if (tab) this.tab = tab; show('album'); const [a, b] = this.book.count(); $('aN').textContent = `貼紙 ${a}／${b}`; const T = [['gale', '颶風'], ['iron', '鐵壁'], ['bolt', '閃電'], ['crown', '王座'], ['photo', '照片'], ['comic', '漫畫'], ['cup', '獎盃']]; $('aTab').replaceChildren(...T.map(([k, n]) => { const e = el('button', k === this.tab ? 'on' : '', n); e.style.setProperty('--c', PAGE[k] || { photo: '#8fd8e2', comic: '#ffb79a', cup: '#ffe08a' }[k]); e.onclick = () => { snd.whoosh(.35); this.show(k); }; return e; })); const P = $('aPage'); P.style.setProperty('--c', PAGE[this.tab] || { photo: '#8fd8e2', comic: '#ffb79a', cup: '#ffe08a' }[this.tab]); P.scrollTop = 0; P.className = 'pg ' + this.tab; P.replaceChildren(); this[TEAMS[this.tab] ? 'team' : this.tab](P);
@@ -69,7 +192,13 @@ export class Album {
   }
   // ---- one player ----
   async open(k) {
-    const { $, show, snd } = this.io, t = teamOf(k); this.k = k; if (!this.booth) this.booth = this.io.booth(); this.booth.on = true; show('card'); this.io.live(this.booth); this.sheet(k); await this.io.load(t); if (this.k !== k || !this.booth.on) return; await this.booth.set(k, t, PAGE[t]); if (this.k !== k) return; snd.whoosh(.3); this.again(.7);
+    this.booth?.stopOrbit();
+    this.orbitUI(false);
+    this.io.$('kOrbit').hidden = true;
+    const { $, show, snd } = this.io, t = teamOf(k); this.k = k; if (!this.booth) this.booth = this.io.booth(); this.booth.on = true; show('card'); this.io.live(this.booth); this.sheet(k); await this.io.load(t); if (this.k !== k || !this.booth.on) return; await this.booth.set(k, t, PAGE[t]); if (this.k !== k || !this.booth.on) return;
+    $('kOrbit').hidden = !this.io.arena?.();
+    snd.whoosh(.3);
+    this.again(.7);
   }
   leave() { this.io.snd.calls.stopPreview(); this.booth?.close(); this.k = null; this.io.live(null); }
   again(wait) { const L = this.io.save.d.got[this.k] || [], M = L.length ? L : [this.k + ':photo0']; this.booth.play(M[Math.random() * M.length | 0], wait); }

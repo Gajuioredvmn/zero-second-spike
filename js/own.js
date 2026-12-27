@@ -283,6 +283,9 @@ const W = {
     fanpalm: '0 fh.u.flat hip n-3 @glare | .6 fr.n.flat hip /.16 @cool | 1.2 fr.D.flat hip /.16 | 1.8 fh.D.grip hip /.1 p5 @burn | 2.5 hip hip p0 n-6 @smug',
     embers: '0 fl.D.cup hip n8 @cool | .5 fc.D.cup hip /.4 +flut9x4 n4 @calm | 1.3 mo.j.flat hip n3 @huff | 1.9 up.a.five hip /.18 +flut14x6 n-8 @bold | 2.7 hip hip @cocky',
     scepter: '0 rb.f.grip hip n-3 @proud | .6 up.f.grip hip /.35 n-7 @bold | 1.3 fh.d.grip hip /.12 p5 n0 @glare | 2.2 cu.f.grip hip p0 t5 @smug',
+    // The captain acknowledges the stand with a single open palm.
+    // The other arm stays loose as her weight shifts through the nod.
+    salute: '0 hang.soft hang.soft n6 w-7 @calm | .35 fl.p.soft:95,15,-95 lo.N.soft:28,28,-72 /.38 n2 w-4 @focus | .82 hi.u.read:18,-144,76 hang.soft /.48 n-4 w4 t-3 @proud | 1.36 hi.T.open:60,-123,78 hang.soft /.43 n2 t2 w8 @smile | 2.03 hi.u.read:50,-153,102 hang.soft /.32 n-3 t-1 w4 @smirk | 2.39 fl.p.soft:98,-6,-96 lo.N.soft:18,8,-66 /.5 n2 t0 w0 | 2.94 hang.soft hang.soft /.38 n0 @calm',
   },
   c_giant: { keep: ['overclap'], // 雲朵: a cloud, far up and half asleep
     cloud: '0 fl.f.soft fl.f.soft n6 @calm | .4 fl.f.soft fl.f.soft +circB.034x1.1 @smile | 1.5 hi.a.soft hi.a.soft /.5 n-8 @warm | 2.4 hi.a.soft hi.a.soft +sway4x.6 @star',

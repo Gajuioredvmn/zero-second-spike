@@ -134,6 +134,48 @@ const LISTEN_ARM={
 const CROSSF = ARM.crossA.map((v, i) => i === 1 ? v + .12 : i === 2 ? v + .05 : i === 3 ? v + .15 : v);
 // roughly how far it is from one place to another
 const AT = { chest: 1.33, head: 1.506, hips: .98 }, reach_ = (a, b) => Array.isArray(a) && Array.isArray(b) && AT[a[0]] && AT[b[0]] ? Math.hypot(a[1] - b[1], AT[a[0]] + a[2] - AT[b[0]] - b[2], a[3] - b[3]) * 1.2 : 0;
+// A numeric curl on a legacy rest key used to be applied to the bones
+// on top of the previous sign's finger angles for a few frames. Give
+// both kinds of key the same coordinates while playing a solo card.
+const signFor = x => typeof x === 'string' ? HANDS[x]
+  : x >= 1.3 ? HANDS.fist : x >= .8 ? HANDS.grip
+  : x >= .22 ? HANDS.soft : HANDS.open;
+
+function drawSign(from, to, u, fingers, offset, thumb, fist) {
+  const closing=to===HANDS.fist;
+  if (closing || from===HANDS.fist) {
+    // The thumb goes around the index. Keep the replay's clearance
+    // curve, but sample it on the same clock as the arm and wrist.
+    fist.from=closing ? (from===to ? HANDS.soft : from) : to;
+    const t=closing ? u : 1-u;
+    // Give the middle of the roll more exposure without changing
+    // either cue. Most of the visible bend is at 25–60% of the roll.
+    fist.phase=from===to ? 1 : t+.36*t*(1-t)*(1-2*t);
+    rollFist(fist.from,fist.phase,fingers,offset,thumb);
+    return;
+  }
+  fist.phase=0;
+  for(let i=0;i<4;i++){
+    const a=from.g[i], b=to.g[i], curl=b[1]>a[1];
+    // Ring and little fingers scoop in first. Index leads the release.
+    // Unfold before splaying, particularly into a V.
+    const delay=.047*(curl ? 3-i : i);
+    const k=ss(.07+delay,.88+delay*.7,u);
+    const mid=ss(delay,.82+delay,u);
+    const fan=curl ? ss(0,.66,u) : ss(.27,1,u);
+    fingers[offset+i].set(lerp(a[0],b[0],k),lerp(a[1],b[1],mid),lerp(a[2],b[2],fan),0);
+  }
+  // Uncover folded fingers before extending them; cover them last on
+  // the way in. The outside arc keeps the thumb clear of the knuckles.
+  const lift=ss(0,.34,u), lay=ss(.64,1,u);
+  const a=from.g[4], b=to.g[4];
+  const open=from.e[1]>.30 || to.e[1]>.30;
+  const arc=(x,y,via)=>open && from!==to ? lerp(lerp(x,via,lift),y,lay) : lerp(x,y,ss(.1,.88,u));
+  thumb[0]=arc(from.e[1],to.e[1],-.18);
+  thumb[1]=arc(-from.e[2],-to.e[2],.52);
+  fingers[offset+4].set(arc(a[0],b[0],.28),arc(a[1],b[1],.19),0,0);
+}
+
 const NO_ = { x: 0, z: 0 }, TRUNK_ = [[5, .10, .115], [3, .06, .115], [2, .05, .125], [1, .02, .125], [0, -.02, .125]], BY_ = [...TRUNK_, [7, 0, .06], [8, .04, .05], [14, 0, .06], [15, .04, .05]]; // head, upper chest, chest, belly, hips: bone, metres above it, radius; for whoever only stands nearby the shoulders and elbows as well
 // One player takes a short breather between points. The arms are targeted
 // in local torso space so rotations and the dominant side mirror together.
@@ -1110,8 +1152,22 @@ export class Animator {
     if (!J.tr) { J.tr = {}; for (const [t, d, o] of J.k || []) for (const k in o) { const L = J.tr[k] = J.tr[k] || []; if (k === 'a' && o.a === ARM.crossA && o.b === ARM.crossB) L.push([t + .02, .18, CROSSF], [t + .20, d, o.a]); else L.push([t, d, o[k]]); } } /* folding arms: the inner one first */ const P = this.P_ = {}, own = this.left ? 1 : -1;
     const back = x => { x = clamp(x, 0, 1) - 1; return 1 + 1.9 * x * x * x + .9 * x * x; }, cub = x => { x = 1 - (1 - clamp(x, 0, 1)) ** 1.75; return x * x * (3 - 2 * x); }; // an arm starts from rest and lands softly
     for (const k in J.tr) if (k !== 'a' && k !== 'b') { let v = 0; for (const [t, d, w] of J.tr[k]) if (u > t) v = lerp(v, w, back((u - t) / d)); P[k] = v; }
-    for (const k of ['a', 'b']) { const L = J.tr[k]; if (!L) continue; let i = -1; while (i + 1 < L.length && u >= L[i + 1][0]) i++; if (i >= 0) { let d = 1; if (i) { d = Math.max(.17, L[i][1], reach_(L[i - 1][2], L[i][2]) / 4.2); if (L[i + 1]) d = Math.min(d, Math.max(.10, L[i + 1][0] - L[i][0])); } P['mix' + k] = [i ? L[i - 1][2] : L[i][2], L[i][2], i ? cub((u - L[i][0]) / d) : 1]; } } /* a hand arrives before it leaves again */ { const w = .6 + this.seed * .5, o = this.seed * 7; P.nod = (P.nod || 0) + 2.2 * Math.sin(u * w * TAU + o); P.roll = (P.roll || 0) + 1.3 * Math.sin(u * w * .5 * TAU + o); P.drop = (P.drop || 0) + .008 * (1 + Math.sin(u * w * TAU + o + 1)); } if (J.f) J.f(u, P, this, q); if (P.armL) P[own > 0 ? 'mixa' : 'mixb'] = P.armL; if (P.armR) P[own > 0 ? 'mixb' : 'mixa'] = P.armR;
-    const arm = (m, sd, up, x, y, z, w, pt) => m && m[0] ? { q0: m[0], q1: m[1], e: m[2], y: (up || 0) + (y || 0), x: x || 0, z: z || 0, wag: w || 0, wp: pt || 0 } : null; S.solo = { [own]: arm(P.mixa, own, P.lifta, (P.sway || 0) + (P.circa ? P.circa[0] : 0), P.rolla ? P.rolla[0] : 0, (P.rolla ? P.rolla[1] : 0) + (P.circa ? P.circa[1] : 0), P.wag, P.wave ? P.wave[0] : P.wagp), [-own]: arm(P.mixb, -own, P.liftb, 0, P.rollb ? P.rollb[0] : 0, P.rollb ? P.rollb[1] : 0, 0, P.wave ? P.wave[1] : -(P.wagp || 0)) }; if (P.oa) for (const [q, o, w, p] of [[S.solo[own], P.oa, P.wa, P.pa], [S.solo[-own], P.ob, P.wb, P.pb]]) if (q) { q.x += o[0]; q.y += o[1]; q.z += o[2]; q.wag += (w || 0) * (q === S.solo[own] ? 1 : 1); q.wp += p || 0; }
+    for (const k of ['a','b']) {
+      const L=J.tr[k];
+      if (!L) continue;
+      let i=-1;
+      while (i+1<L.length && u>=L[i+1][0]) i++;
+      if (i<0) continue;
+      const [t,d,to]=L[i], from=i ? L[i-1][2] : to;
+      let duration=Math.max(.17,d,reach_(from,to)/4.2);
+      if (L[i+1]) duration=Math.min(duration,Math.max(.10,L[i+1][0]-t));
+      // Share the timing, not the arm's fast ease-out. The fingers
+      // finish unfolding as the hand arrives at its destination.
+      const phase=i ? clamp((u-t)/duration,0,1) : 1;
+      P['mix'+k]=[from,to,cub(phase),phase];
+    }
+    /* a hand arrives before it leaves again */ { const w = .6 + this.seed * .5, o = this.seed * 7; P.nod = (P.nod || 0) + 2.2 * Math.sin(u * w * TAU + o); P.roll = (P.roll || 0) + 1.3 * Math.sin(u * w * .5 * TAU + o); P.drop = (P.drop || 0) + .008 * (1 + Math.sin(u * w * TAU + o + 1)); } if (J.f) J.f(u, P, this, q); if (P.armL) P[own > 0 ? 'mixa' : 'mixb'] = P.armL; if (P.armR) P[own > 0 ? 'mixb' : 'mixa'] = P.armR;
+    const arm = (m, sd, up, x, y, z, w, pt) => m && m[0] ? { q0: m[0], q1: m[1], e: m[2], phase:m[3], y: (up || 0) + (y || 0), x: x || 0, z: z || 0, wag: w || 0, wp: pt || 0 } : null; S.solo = { [own]: arm(P.mixa, own, P.lifta, (P.sway || 0) + (P.circa ? P.circa[0] : 0), P.rolla ? P.rolla[0] : 0, (P.rolla ? P.rolla[1] : 0) + (P.circa ? P.circa[1] : 0), P.wag, P.wave ? P.wave[0] : P.wagp), [-own]: arm(P.mixb, -own, P.liftb, 0, P.rollb ? P.rollb[0] : 0, P.rollb ? P.rollb[1] : 0, 0, P.wave ? P.wave[1] : -(P.wagp || 0)) }; if (P.oa) for (const [q, o, w, p] of [[S.solo[own], P.oa, P.wa, P.pa], [S.solo[-own], P.ob, P.wb, P.pb]]) if (q) { q.x += o[0]; q.y += o[1]; q.z += o[2]; q.wag += (w || 0) * (q === S.solo[own] ? 1 : 1); q.wp += p || 0; }
     S.cp = P; S.drop += (P.drop || 0) + (P.kneel || 0) * .565; S.drr = 17; if (P.kneel > .01) { S.kneel = clamp(P.kneel, 0, 1); S.kside = -own; } S.spread = [P.side || 0, P.fore || 0]; S.spq = 15; S.hy = 0; const G_ = [];
     for (const [t, H] of J.h || []) { const D = 2 * Math.sqrt(2 * H / G); if (u >= t && u < t + D) { const x = (u - t) / D; S.hy = 4 * H * x * (1 - x); const w = ss(0, .22, x) * (1 - ss(.72, .98, x)); G_.push([20, 12, w * .5], [24, 6, w * .5], [21, 42, w * .6], [25, 58, w * .6]); } }
     if (J.star) for (let i = 0; i < J.star.length; i += 2) { const x = (u - J.star[i]) / J.star[i + 1]; if (x > 0 && x < 1) { const w = ss(0, .25, x) * (1 - ss(.70, 1, x)); G_.length = 0; G_.push([20, 27, w, 1], [24, -27, w, 1], [21, 5, w], [25, 5, w]); } } if (J.click) for (const [t, d, sd] of J.click) { const x = (u - t) / d; if (x > 0 && x < 1) { const w = ss(0, .22, x) * (1 - ss(.70, 1, x)); G_.length = 0; G_.push([20, sd > 0 ? 34 : -9, w, 1], [24, sd > 0 ? 9 : -34, w, 1], [21, 26, w], [25, 26, w]); } } if (G_.length) S.legp = G_;
@@ -1201,6 +1257,37 @@ export class Animator {
       // or five differently delayed springs to a closed hand.
       const closing = H === HANDS.fist, kHand = sd > 0 ? 0 : 1;
       const fist = (c.fists ??= [null, null])[kHand] ??= { phase: 0, from: HANDS.soft };
+      let add = null; if (H && fx) for (const [fn, a, x, both, mir, u, f] of fx) if (own || both) { add = add || (this.fad = this.fad || [0, 0, 0, 0, 0].map(() => [0, 0, 0])); if (add !== this.fon) { for (const r of add) r[0] = r[1] = r[2] = 0; this.fon = add; } fn(add, x + (mir && !own ? Math.PI : 0), a, mir && !own ? Math.max(0, u - .12) : u, f); } this.fon = null;
+      // Only authored solo keys use the continuous path. Partner and
+      // ball contacts still use their fitted targets below.
+      if (q?.[2] && !this.S.ik && !this.S.hold && !this.hemReach) {
+        const thumb=(this.fth??={})[sd]??=[0,0];
+        const [to,,from,u]=q;
+        drawSign(from,to,u,U,o,thumb,fist);
+        // Keep authored finger waves, curls and snaps on top of the
+        // moving base. They must not loosen a closed fist.
+        if (add && !fist.phase) {
+          for(let i=0;i<4;i++){
+            const g=U[o+i], [a,b,z]=add[i];
+            g.x=clamp(g.x+D2R*a,-.26,1.62);
+            g.y=clamp(g.y+D2R*b,-.05,2);
+            g.z+=D2R*z;
+          }
+          const g=U[o+4], [r,d,z]=add[4];
+          g.x=clamp(g.x+D2R*z*1.1,-.26,TH.mcpMax);
+          g.y=clamp(g.y+D2R*z*.9,TH.ipMin,1.42);
+          thumb[0]+=r*.45*D2R;
+          thumb[1]+=d*.70*D2R;
+        }
+        if (w<1) {
+          fist.phase=0;
+          for(let i=0;i<5;i++) U[o+i].multiplyScalar(w);
+        }
+        V_.fill(0,o*3,o*3+15);
+        c.q[h+3].slerp(q1.setFromEuler(e1.set(0,sd*thumb[0],-sd*thumb[1])),w);
+        this.one(h+3);
+        continue;
+      }
       if (H === HANDS.pwrap || H === HANDS.pfist) fist.phase = 0;
       if (closing || fist.phase > 0) {
         if (closing && !fist.phase) fist.from = M.was || HANDS.soft;
@@ -1221,7 +1308,6 @@ export class Animator {
         }
         M.was = null;
       }
-      let add = null; if (H && fx) for (const [fn, a, x, both, mir, u, f] of fx) if (own || both) { add = add || (this.fad = this.fad || [0, 0, 0, 0, 0].map(() => [0, 0, 0])); if (add !== this.fon) { for (const r of add) r[0] = r[1] = r[2] = 0; this.fon = add; } fn(add, x + (mir && !own ? Math.PI : 0), a, mir && !own ? Math.max(0, u - .12) : u, f); } this.fon = null;
       for (let i = 0; i < 5; i++) {
         const g = U[o + i], late = (M.up ? i : 4 - i) * .020, S_ = t - M.t < late && M.was ? M.was : H, T = S_ ? S_.g[i] : null, A = add && T ? add[i] : null, f = fl && T && i < 4 ? (own ? fl[0] : fl[1]) * D2R * Math.sin(t * fl[2] * TAU - i * 1.15) : 0, ls = T ? 0 : life, n1 = this.seed * 40 + o * 3 + i * 2.1;
         let x = (T ? T[0] * w : 0) + f, y = (T ? T[1] * w : 0) + f * .6, z = T ? (T[2] || 0) * w : 0; if (A && i < 4) { x += A[0] * D2R * w; y += A[1] * D2R * w; z += A[2] * D2R * w; } else if (A) { x += A[2] * 1.1 * D2R * w; y += A[2] * .9 * D2R * w; }
@@ -1304,7 +1390,16 @@ export class Animator {
         const turn=solo ? e-.56*e*(1-e) : e;
         fr(o.F, o.N, q1).slerp(fr(b.F, b.N, q2), turn); o.F.set(0, 0, 1).applyQuaternion(q1); o.N.set(0, 1, 0).applyQuaternion(q1); o.E.lerp(b.E, e).normalize(); o.cu = typeof o.cu === 'string' || typeof b.cu === 'string' ? turn < .35 ? o.cu : b.cu : lerp(o.cu, b.cu, e); }
       if (g.x || g.y || g.z) o.tg.add(v1.set(g.x * sd * (g.wag ? 1 : 1), g.y, g.z).multiplyScalar(s).applyQuaternion(c.wq[2])); if (g.wag) { q1.setFromAxisAngle(v1.set(0, 0, 1).applyQuaternion(c.wq[3]), -g.wag * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); } if (g.wp) { q1.setFromAxisAngle(v1.set(1, 0, 0).applyQuaternion(c.wq[3]), g.wp * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); }
-      o.sign = typeof g.q0[13] === 'string' || typeof g.q1?.[13] === 'string' ? 2 : Array.isArray(g.q0) && Array.isArray(g.q1) ? 1 : 0; const w = K.w * K.w * (3 - 2 * K.w); this.putArm(sd, o, w);
+      o.sign = typeof g.q0[13] === 'string' || typeof g.q1?.[13] === 'string' ? 2 : Array.isArray(g.q0) && Array.isArray(g.q1) ? 1 : 0; const w = K.w * K.w * (3 - 2 * K.w);
+      // Hold on to this path during the gesture's short fade-out. Let
+      // a subsequent ball or partner interaction take over immediately.
+      if(q) K.draw=this.card?.J?.sign && g.phase!=null;
+      const tween=K.draw && this.p.act.k==='joy' && !this.card?.J?.paired &&
+        !this.card?.x && !S.ik && !S.hold && !this.hemReach;
+      const from=tween && signFor(g.q0[13]), to=tween && signFor(g.q1[13]);
+      if(from && to) o.cu=0;
+      this.putArm(sd, o, w);
+      if(from && to) (this.fgt??={})[sd]=[to,w,from,g.phase];
     }
   }
   // An arm has weight. Whatever the reckoning decides from one picture to the next, hand and elbow follow it like something that hangs on a muscle: no zigzag on the way, no trembling at the end of it.

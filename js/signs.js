@@ -147,7 +147,32 @@ const arm = token => {
   offset.forEach((mm, i) => { out[i + 1] += mm / 1000; });
   return out;
 };
-const wrist = q => { const [a, b, c] = q.split('.'); if (NAMED[a]) { const r = ARM[NAMED[a]]; return b && r ? [...r.slice(0, 13), b] : r; } const P = POS[a], O = ORI[b]; if (!P || !O || !HANDS[c]) throw Error('sign ' + q); const l = Math.hypot(O[0], O[1], O[2]), g = FISTS.has(c) ? .055 : .085, x = P[1] - O[0] / l * g, y = P[2] - O[1] / l * g; let z = P[3] - O[2] / l * g; if (P[3] > .1) { if (P[0] === CH && Math.abs(x) < .22 && y < .14) z = Math.max(z, .170); if (P[0] === HP && Math.abs(x) < .20) z = Math.max(z, .175); if (P[0] === HD && Math.abs(x) < .10 && y < .20) z = Math.max(z, y < -.07 ? .165 : .150); } return [P[0], x, y, z, ...O, P[4], P[5], P[6], c]; }; // a wrist needs room in front of her, too
+const wrist = q => {
+  const [a, b, c] = q.split('.');
+  if (NAMED[a]) {
+    const r = ARM[NAMED[a]];
+    return b && r ? [...r.slice(0, 13), b] : r;
+  }
+  // Two fingers beside the temple need room to face forward. Otherwise the
+  // head clearance roll turns the palm edge-on, hiding one finger behind the
+  // other and stacking the folded ring and little fingers over the thumb.
+  const temple = a === 'tp' && (c === 'two' || c === 'duo');
+  const facing = temple && b === 'a' ? 's' : temple && b === 'i' ? 'u' : b;
+  const P = POS[a], O = ORI[facing];
+  if (!P || !O || !HANDS[c]) throw Error('sign ' + q);
+  const l = Math.hypot(O[0], O[1], O[2]), g = FISTS.has(c) ? .055 : .085;
+  let x = P[1] - O[0] / l * g, y = P[2] - O[1] / l * g, z = P[3] - O[2] / l * g;
+  if (P[3] > .1) {
+    if (P[0] === CH && Math.abs(x) < .22 && y < .14) z = Math.max(z, .170);
+    if (P[0] === HP && Math.abs(x) < .20) z = Math.max(z, .175);
+    if (P[0] === HD && Math.abs(x) < .10 && y < .20) z = Math.max(z, y < -.07 ? .165 : .150);
+  }
+  if (temple && (facing === 'u' || facing === 'T')) {
+    x = Math.max(x, .130);
+    z = Math.max(z, .195);
+  }
+  return [P[0], x, y, z, ...O, P[4], P[5], P[6], c];
+};
 const BODY = { p: 'pitch', n: 'nod', r: 'roll', w: 'tw', t: 'tilt', u: 'turn', d: 'drop', h: 'hinge', s: 'side', f: 'fore', l: 'lift', k: 'kneel' };
 // what a hand keeps doing until the next key: how far, how often a second
 const MOVE = {
