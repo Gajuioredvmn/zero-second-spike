@@ -1,3 +1,4 @@
+import { acknowledgements } from './acknowledge.js';
 import { encore, ENCORE } from './encore.js';
 import { portraits } from './portraits.js';
 // Everybody celebrates in her own way, and nobody else does it like her. The ideas come from what they are called and what they are known for on the court:
@@ -33,7 +34,7 @@ const W = {
     bird: '0 ct.w.five:24 ct.w.five:24 @smile | .3 cu.w.five:24 cu.w.five:24 +flutB26x3.2 n-4 @open | 1.2 hi.w.five hi.w.five /.7 +flutB26x3.6 n-14 @star | 2.4 wd.Y.open wd.Y.open +wagB14x2 @laugh',
     zero: '0 ch.a.fist fl.a.flat n14 @focus | .45 ch.a.fist fl.a.flat +push.01x3 n16 @hurry | 1.15 fc.u.ok hip /.14 n0 p5 t6 @wink | 2.0 up.u.ok up.u.ok ^.16 n-6 @cheer',
     feather: '0 hi.a.pinch hip n-12 @smile | .6 fl.a.soft hip /1.1 +shake.09x1.3 n10 @warm | 1.8 fl.D.flat fl.D.flat /.2 n12 @oh | 2.35 mo.j.flat mo.j.flat n-6 p6 @star',
-    seven: '0 bf.u.five bf.u.two @grin | .6 fc.u.five fc.u.two /.14 p7 ^.1 @cheer | 1.25 fc.u.five fc.u.two /.14 +pumpB.02x3 | 1.9 up.u.open up.u.two p-4 +wagB12x1.6 @laugh',
+    seven: '0 bf.u.five bf.u.two @grin | .6 fh.u.five fh.u.two /.18 p7 ^.1 @cheer | 1.25 bf.u.five bf.u.two /.21 +pumpB.02x3 | 1.9 hi.u.five hi.u.two p-4 +wagB9x1.6 @laugh',
     swoosh: '0 sh.c.flat hang u-24 w-18 @focus | .4 sd.x.flat hang /.1 u24 w22 @yah | .85 sh.c.flat sd.x.flat /.12 u-24 w-22 | 1.3 sd.x.flat sh.c.flat /.12 u24 w22 @haha | 1.8 hip up.u.two u0 w0 ^.14 @cheer',
     hatch: '0 ck.i.fist ck.i.fist d.2 p14 n16 @shy | .75 bf.u.five bf.u.five /.1 d0 p-4 n-4 ^.14 +flutB12x6 @yah | 1.8 ck.i.flat ck.i.flat t8 +sway5x1.2 @star',
     ticker: '0 fc.u.one hip @smile | .3 fc.u.one hip +wag34x2 t0 @tongue | 1.4 fc.u.one hip +wag34x3.4 @hurry | 2.1 up.u.fist up.u.fist /.12 ^.2 n-8 @roar',
@@ -77,7 +78,7 @@ const W = {
     jingle: '0 up.u.five up.u.five @open | .25 up.u.five up.u.five +flutB20x5 +sway6x1.2 @haha | 1.3 fl.d.five fl.d.five /.9 +flutB20x5 n8 @smile | 2.4 bf.o.five bf.o.five /.16 n0 t7 +flutB16x6 @star',
     floor: '0 lo.d.flat lo.d.flat d.22 p18 n-12 @grit | .5 lo.d.flat lo.d.flat d.26 p22 +pumpM.05x3 @burn | 1.4 up.u.five up.u.five /.13 d0 p-6 n-8 ^.24 @yah | 2.4 bf.u.two bf.u.two t7 @tongue',
     tiny: '0 bf.f.pinch hip t8 @smirk | .6 fc.f.pinch hip p5 +push.015x2 @tongue | 1.4 up.T.five up.T.five /.14 p-6 n-8 ^.14 @roar | 2.4 fc.f.pinch hip t-7 p3 @wink',
-    two: '0 ey.v.two hip t7 @wink | .7 ey.v.two hip /.14 t-7 +shake.02x2 @haha | 1.5 bf.u.two bf.u.two /.16 +wagB14x2.2 ^.1 @cheer | 2.5 ey.v.two ey.v.two t6 @star',
+    two: '0 ey.v.two hip t7 @wink | .7 ey.v.two hip /.14 t-7 +shake.02x2 @haha | 1.5 bf.u.two dn.f.fist /.16 +wag14x2.2 ^.1 @cheer | 2.5 bf.u.two hip t6 @star',
     catchme: '0 ck.c.one hip t10 @tongue | .8 fc.D.one hip /.16 p4 +nodh24x2.2 @cocky | 1.9 ck.c.one hip t-8 @wink | 2.6 hi.w.five hip +wag22x2 @laugh',
     windup: '0 er.f.pinch hip u10 @bored | .4 er.f.pinch hip +turn.04x2.2 @hurry | 1.3 yes yes /.1 u0 p6 +bob.05x3.2 +twist10x3.2 @haha | 2.3 hi.u.five hi.u.five ^.16 p-3 @yah',
   },
@@ -89,7 +90,7 @@ const W = {
     paddle: '0 sh.c.fist fl.c.fist w-16 d.06 @focus | .45 fl.c.fist sh.c.fist /.25 w16 | .9 sh.c.fist fl.c.fist /.25 w-16 | 1.35 fl.c.fist sh.c.fist /.25 w16 @grit | 1.95 up.u.fist up.u.fist /.14 w0 d0 n-8 ^.1 @cheer',
     gull: '0 wd.Y.flat wd.Y.flat p8 n-4 @smile | .3 wd.Y.flat wd.Y.flat +flutB9x2.2 r6 | 1.2 wd.Y.flat wd.Y.flat +flutB9x2.2 r-6 @open | 2.2 bf.f.beak hip p0 r0 ~talk1x4 @haha',
     fishing: '0 ch.c.fist ct.c.fist p-4 @focus | .4 ch.c.fist ct.c.fist +pushM.03x2.6 n8 @grit | 1.35 hi.t.fist fh.t.fist /.12 p-10 n-8 @yah | 2.2 fl.i.flat fl.i.flat /.2 p0 n8 @oh | 2.7 wd.i.flat wd.i.flat /.2 n-4 @laugh',
-    eight8: '0 bf.i.gun hip t6 @smile | .6 fc.u.gun hip /.16 p5 t0 | 1.2 fc.u.gun hip +wag13x1.6 @cheer | 2.2 up.u.gun hip ^.1 n-6 p0 @laugh',
+    eight8: '0 bf.i.fist bf.i.fist t6 @smile | .6 bf.u.five bf.u.three /.2 p5 t0 | 1.2 bf.u.five bf.u.three +wagB10x1.6 @cheer | 2.2 hi.u.five hi.u.three ^.1 n-6 p0 @laugh',
     breeze: '0 nape hip n-8 t8 @relief | .9 sd.x.soft hip /.5 n-6 t-4 @calm | 1.7 sd.X.five sd.X.five /.4 n-10 t0 ~waveB.8x1.2 @smile | 2.7 hh.c.flat hip n4 @warm',
     splash: '0 lo.n.cup lo.n.cup d.12 p14 n8 @grin | .5 up.T.five up.T.five /.12 d0 p-6 n-10 ~wigB1x4 @laugh | 1.4 fc.n.five fc.n.five /.5 ~wigB1x4 n0 p0 | 2.2 ck.i.flat ck.i.flat t8 @haha',
   },
@@ -109,7 +110,7 @@ const W = {
     jackbox: '0 ct.h.flat ct.h.flat n10 @grin | .5 ct.h.flat ct.h.flat +shake.02x5 @tongue | 1.1 up.T.five up.T.five /.1 p-6 n-8 ^.14 @haha | 2.2 mo.j.flat:12 mo.j.flat:12 n4 t7 p0 @haha',
     whichhand: '0 lo.D.fist:95,0,50 lo.D.fist:95,0,50 n-2 @smirk | .6 fr.D.fist lo.D.fist:95,0,50 /.28 @grin | 1.2 lo.D.fist:95,0,50 fr.D.fist /.28 @tongue | 1.8 fr.D.five fr.D.five /.16 p6 @haha | 2.6 hip hip t8 p0 @wink',
     looky: '0 fr.f.one hip u0 @open | .5 sd.x.one hip /.12 u24 @tongue | 1.1 sh.c.one hip /.18 u-22 | 1.7 up.u.one hip /.16 u0 n-12 @haha | 2.4 bf.u.two hip t7 n0 @wink',
-    tenten: '0 bf.u.fist hip @grin | .5 bf.u.fist hip +wag16x2 @tongue | 1.4 fc.u.one bf.u.ok /.16 p5 @open | 2.3 fc.u.one bf.u.ok t8 @wink',
+    tenten: '0 bf.u.fist hip @grin | .5 bf.u.fist hip +wag16x2 @tongue | 1.4 fc.u.one bf.i.ok /.16 p5 @open | 2.3 fc.u.one bf.i.ok t8 @wink',
     ghosty: '0 ch.n.soft ch.n.soft t8 n6 @blank | .7 ch.n.soft ch.n.soft /.4 t-8 +sway5x.9 @tongue | 1.7 up.T.five up.T.five /.1 p8 n-4 t0 @haha | 2.6 hip hip p0 t6 @grin',
     lolly: '0 mo.i.one hip n3 @tongue | .5 mo.i.one hip +circ.012x1.6 @warm | 1.4 up.u.one hip /.2 n-8 @star | 2.2 up.u.one hip +wag15x2 @laugh',
     gum: '0 mo.e.pinch hip @focus | .5 ct.i.cup ct.i.cup /.3 n-2 @huff | 1.2 cu.i.five cu.i.five /.6 n-4 @huff | 2.0 up.T.five up.T.five /.09 p-5 @shock | 2.6 mo.a.flat hip t8 p0 @haha',
@@ -121,7 +122,7 @@ const W = {
     tick: '0 fh.p.one hip n0 @cool | .35 fl.p.one hip /.16 | .55 hi.p.one hip /.2 r-4 @proud | 1.5 hip hip r0 n8 @smug | 2.4 hip hip n-5 t6 @grin',
     frame: '0 ck.T.gun ck.T.gun n4 @think | .7 ck.T.gun ck.T.gun +sway5x.7 @focus | 1.6 fc.T.gun fc.T.gun /.2 p5 @smile | 2.3 ck.T.gun hip t6 p0 @wink',
     chalk: '0 fh.p.pinch hip u10 @calm | .3 fh.p.pinch hip +shake.11x1.1 @focus | 1.2 fl.p.pinch hip /.14 | 1.5 fl.p.pinch hip +shake.09x1.4 | 2.3 ch.a.flat ch.D.flat /.16 u0 n8 +pushM.03x3 @phew',
-    three: '0 bf.u.axes hip t-6 @cool | .7 bf.u.axes hip +wag22x.9 @think | 1.5 fc.u.axes hip /.2 p5 @smile | 2.2 fc.u.axes hip +nodh14x1.4 t5 @smirk',
+    three: '0 bf.u.three hip t-6 @cool | .7 bf.u.three hip +wag22x.9 @think | 1.5 fc.u.three hip /.2 p5 @smile | 2.2 fc.u.three hip +nodh14x1.4 t5 @smirk',
     antenna: '0 tp.i.duo tp.i.duo n8 @focus | .5 tp.i.duo tp.i.duo +sway3x1.5 @think | 1.4 an.T.duo an.T.duo /.14 n-6 @star | 2.3 an.T.duo an.T.duo t8 n0 @bold',
     herb: '0 rb.a.grip ct.A.cup n14 @focus | .3 rb.a.grip ct.A.cup +circ.035x2.2 | 1.4 ct.j.cup ct.j.cup /.25 n12 @relief | 2.3 ct.j.cup ct.j.cup t7 n0 @smile',
     plan: '0 fl.D.flat fc.d.duo n14 @think | .4 fl.D.flat fc.d.duo +pushB.025x2 @focus | 1.2 ct.c.flat ct.c.flat /.2 n4 @smug | 2.0 cn.v.fist hip t8 n0 @smirk',
@@ -235,7 +236,7 @@ const W = {
     bazooka: '0 cu.f.grip fr.f.cup d.12 p5 @focus | .6 cu.f.grip fr.f.cup +shakeB.004x9 @grit | .95 cu.f.grip fr.f.cup /.06 p-9 f-.05 @kiai | 1.5 cu.f.grip fr.f.cup /.2 p2 @smirk | 2.1 pump hip d0 p0 @cheer',
     twintail: '0 er.a.grip er.a.grip t8 @smile | .4 er.a.grip er.a.grip +pumpB.04x2.2 t-8 @haha | 1.4 sd.x.soft sd.x.soft /.16 n-4 @bold | 2.3 ck.v.fheart hip t8 @wink',
     poke: '0 ck.c.one ck.c.one t7 @huff | .7 ck.c.one ck.c.one +pushB.012x2.4 t-7 | 1.5 hi.o.five hi.o.five /.12 t0 ^.12 @yah | 2.4 ck.c.one ck.c.one t8 @tongue',
-    nine9: '0 fc.u.hook hip @smile | .4 fc.u.hook fc.u.hook /.16 @open | 1.0 up.u.hook up.u.hook /.2 ^.1 +wagB14x1.8 @laugh | 2.0 ck.i.hook ck.i.hook n3 t7 @grin',
+    nine9: '0 fc.u.fist fc.u.fist @smile | .4 bf.u.five bf.u.four /.2 @open | 1.0 hi.u.five hi.u.four /.24 ^.1 +wagB10x1.8 @laugh | 2.0 bf.u.five bf.u.four n3 t7 @grin',
     blush: '0 ck.i.cup ck.i.cup n10 @shy | .6 ck.i.cup ck.i.cup +twist9x1.6 @shy | 1.5 mo.c.flat:6 mo.c.flat:6 n4 @oh | 2.2 bf.u.flat bf.u.flat /.14 n-4 t6 @haha',
     load: '0 ct.d.grip rb.f.grip n8 @focus | .35 rb.d.grip rb.f.grip /.1 @grit | .7 ct.d.grip rb.f.grip /.1 | 1.1 fr.f.fist rb.f.grip /.08 p8 @kiai | 1.8 mo.j.fist hip p0 @huff | 2.5 hip hip t6 @grin',
     candy: '0 mo.q.pinch hip t7 @tongue | .5 mo.q.pinch hip +wag10x1.4 t-7 @smile | 1.4 ck.v.pinch hip t6 @star | 2.1 fr.i.pinch hip /.16 p5 t0 @wink',
@@ -289,7 +290,7 @@ const W = {
     pick: '0 up.t.five hip n-16 @oh | .6 up.t.pinch hip /.16 @star | 1.1 ct.D.pinch ct.A.cup /.4 n10 @smile | 1.9 ct.D.five ct.A.cup /.12 +flut10x4 | 2.5 fr.D.soft fr.D.soft /.25 p5 n0 @warm',
     pillow: '0 rb.c.soft rb.c.soft n8 @calm | .3 rb.c.soft rb.c.soft +pushB.03x2.4 @smile | 1.2 ov.C.soft ov.C.soft /.35 p-4 n-4 @relief | 2.2 ov.C.soft ov.C.soft t9 @calm',
     drizzle: '0 hi.a.soft hi.a.soft @smile | .3 fc.m.five fc.m.five /.9 +flutB16x4 n8 @warm | 1.4 up.t.arch up.t.arch /.4 n-8 | 2.2 sd.w.five sd.w.five /.4 n-3 @star',
-    twenty: '0 cu.u.fist cu.u.fist @calm | .5 fc.u.five fc.u.five /.2 p4 @smile | 1.1 cu.u.fist cu.u.fist /.2 p0 | 1.6 fc.u.five fc.u.five /.2 p4 @star | 2.4 bf.w.five bf.w.five t8 p0 @laugh',
+    twenty: '0 cu.u.fist cu.u.fist @calm | .5 bf.u.two bf.i.ok /.2 p4 @smile | 1.1 cu.u.fist cu.u.fist /.2 p0 | 1.6 fh.u.two fh.i.ok /.2 p4 @star | 2.4 bf.u.two bf.i.ok t8 p0 @laugh',
     weather: '0 fo.q.flat hip n-14 @think | .8 up.D.flat hip /.3 n-12 @oh | 1.5 sd.Y.soft sd.Y.soft l.07 t7 n-3 @smile | 2.4 hi.U.flat hip l0 t0 @laugh',
     bulb: '0 up.u.claw hip n-14 @focus | .4 up.u.claw hip +wag26x1.7 @think | 1.6 hi.T.five hip /.14 n-4 +flut12x6 @star | 2.5 hip hip t6 n0 @haha',
     float: '0 dn.d.soft dn.d.soft @calm | .5 sd.d.soft sd.d.soft /.7 n-6 +flutB5x1.4 @warm | 1.3 dn.d.soft dn.d.soft /.5 n3 | 1.9 sd.d.soft sd.d.soft /.5 n-8 ^.12 @star',
@@ -300,7 +301,7 @@ const W = {
     pen: '0 fl.d.pinch fl.A.flat n14 @focus | .2 fl.d.pinch fl.A.flat +shake.05x2.6 | 1.2 fl.n.pinch fl.A.flat /.1 n10 | 1.6 er.b.pinch hip /.25 n0 @smug | 2.4 er.b.pinch hip t6 @cool',
     autumn: '0 hi.t.pinch hip n-8 @calm | .6 hi.t.pinch hip +wag18x1.6 @smile | 1.4 ct.n.pinch ct.D.flat /.3 n12 | 2.0 ct.i.flat ct.i.flat /.14 n4 @warm | 2.6 ct.i.flat ct.i.flat n0 @smile',
     lens: '0 mo.j.pinch hip n6 @huff | .5 ct.c.pinch:15 ct.c.flat n10 +circ.02x2.4 @calm | 1.4 fh.U.pinch hip n-7 @think | 2.0 ey.v.pinch hip /.2 n-2 @smug',
-    seven7: '0 fc.U.sev hip n6 @focus | .6 bf.u.sev hip /.2 n0 @cool | 1.3 fc.u.sev hip /.16 p5 +nodh12x2 @smile | 2.2 ch.i.sev:8,0,46 hip p0 t5 @smirk',
+    seven7: '0 fc.U.fist fc.U.fist n6 @focus | .6 bf.u.five bf.u.two /.24 n0 @cool | 1.3 fh.u.five fh.u.two /.2 p5 +nodhB9x2 @smile | 2.2 bf.u.five bf.u.two p0 t5 @smirk',
     quote: '0 bf.T.two bf.T.two @cool | .3 bf.T.claw bf.T.claw /.12 | .55 bf.T.two bf.T.two /.12 t5 | .8 bf.T.claw bf.T.claw /.12 @smirk | 1.4 dn.Y.flat dn.Y.flat l.06 t-5 @smug | 2.4 hip hip l0 t0 @cool',
     stamp7: '0 up.f.grip fl.A.flat n6 @focus | .5 fl.d.grip fl.A.flat /.1 p6 @bold | 1.2 fr.U.flat hip /.25 p0 n4 @proud | 2.2 fr.U.flat hip n-3 t5 @smug',
     hourglass: '0 ct.a.cup cu.D.cup n8 @calm | .7 cu.D.cup ct.a.cup /.4 | 1.4 cu.D.cup ct.a.cup +flutB5x3 @cool | 2.1 ch.a.fist hip n12 @bored | 2.7 hip hip n-4 @smug',
@@ -333,7 +334,7 @@ const W = {
     ribbon: '0 ct.c.pinch ct.c.pinch n12 @focus | .3 ct.c.pinch ct.c.pinch +circM.035x1.8 | 1.1 sd.a.pinch sd.a.pinch /.2 n0 @smile | 1.8 ck.w.five ck.w.five /.2 t7 @star | 2.6 ck.w.five ck.w.five t-7 @laugh',
     letter: '0 fl.D.flat fl.d.pinch n12 @focus | .3 fl.D.flat fl.d.pinch +shakeB.03x2.4 | 1.1 mo.a.flat hip n0 @warm | 1.6 fh.A.flat hip /.2 p6 n-4 @huff | 2.4 hi.o.flat hip p0 +wag14x1.8 @laugh',
     candle: '0 cu.i.one hip n6 @calm | .8 cu.i.one hip n8 p3 @huff | 1.3 cu.i.fist hip /.1 n0 @oh | 1.8 ct.h.flat ct.h.flat /.2 n10 @calm | 2.6 bf.u.pinky hip n0 t6 @wink',
-    three3: '0 ck.v.three hip t8 @smile | .7 fc.u.three hip /.16 t0 | 1.2 fc.u.three fc.u.three /.16 +wagB12x1.6 @open | 2.1 up.u.three up.u.three ^.14 @cheer',
+    three3: '0 ck.v.three hip t8 @smile | .7 fc.u.three hip /.16 t0 | 1.2 bf.u.three dn.f.fist /.2 +wag12x1.6 @open | 2.1 up.u.three bf.u.fist ^.14 @cheer',
     knot: '0 rb.c.grip rb.c.grip n12 @focus | .3 rb.c.grip rb.c.grip +shakeB.02x3 | .9 dn.c.grip dn.c.grip /.12 n-2 @bold | 1.6 yes yes /.12 p6 @grit | 2.3 fc.u.pinky hip p0 t6 @smile',
     key: '0 ct.f.pinch hang n8 @focus | .4 ct.f.pinch hang +wag40x1.3 | 1.2 fr.A.five:25 hang /.2 n-2 @open | 1.8 hh.c.grip hip /.25 n6 @warm | 2.6 hh.c.grip hip t6 n0 @wink',
   },
@@ -363,7 +364,7 @@ const FINGERS = {
   i_goggle: { calc: '0 fl.n.five ct.A.flat n14 ~roll1x3.2 @focus | 1.2 fl.n.five ct.A.flat ~drum1x4 n12 @think | 2.0 fl.n.one ct.A.flat /.1 ~nod1x2 | 2.6 hh.i.flat hip n-4 @proud',
     binary: '0 bf.u.five hip ~count1x2 n4 @think | 2.3 bf.u.ok hip t5 @smirk' },
   i_cannon: { gallop: '0 fl.d.five fl.d.five d.08 n10 ~drumM1x3.4 @burn | 1.3 fl.d.five fl.d.five ~drumB1x5 p6 @grit | 2.1 up.T.five up.T.five /.1 d0 p-5 n-8 ^.14 ~clawB1x3 @roar',
-    breaker: '0 fc.a.five hip ~wave1x1.6 @bold | 1.2 sd.x.five hip /.3 r-6 ~wave1x2.2 @open | 2.2 bf.u.shaka hip /.14 r0 +wag16x2.6 @grin' },
+    breaker: '0 fc.a.five hip ~wave1x1.6 @bold | 1.2 sd.x.five hip /.3 r-6 ~wave1x2.2 @open | 2.2 bf.u.five bf.u.three /.22 r0 +wagB10x2 @grin' },
   i_wall: { come5: '0 fr.D.five hip p4 @glare | .4 fr.D.five hip ~beck1x1.1 | 1.5 fr.D.four hip ~beck1x1.8 @smirk | 2.5 ch.i.fist hip /.1 p6 @cool',
     crush: '0 fh.u.five hip n3 ~close1x1 p4 @glare | 1.2 fh.u.fist hip +shake.008x8 @grit | 2.0 fr.c.fist hip /.08 p10 @kiai | 2.7 hip hip p0 @cool' },
   i_violet: { ripple: '0 fl.d.five hip n10 ~wave1x1.2 @calm | 1.1 fl.d.five fl.d.five ~waveB1x1.5 n6 @smile | 2.2 bf.D.five bf.D.five n-8 ~starB1x2.4 @laugh',
@@ -407,6 +408,7 @@ for (const w in FINGERS) Object.assign(W[w], FINGERS[w]);
 // What somebody does with herself while she waits for the whistle. Little things: hair behind the ear, a fringe that is in the way, cold fingers, a wave to somebody in the stands.
 const WAIT = {
   tuck: '0 er.i.soft hang n6 t4 @calm | .35 er.c.soft hang /.25 t8 @smile | 1.2 ch.c.soft hang /.3 t0 n0 @smile | 1.7 hang hang =2.2',
+  twintails: '0 er.i.soft er.i.soft n5 @calm | .4 er.a.grip er.a.grip /.26 t5 +pumpM.018x1.6 @smile | 1.3 er.i.soft er.i.soft t-4 | 1.8 hang hang /.35 t0 n-2 @focus =2.5',
   ponytail: '0 nape nape n8 @focus | .5 nape nape +pumpM.02x2.6 n4 | 1.6 nape nape t6 | 2.0 yes yes /.2 t0 n-3 @bold =2.8',
   fringe: '0 hip hip n-6 @pout | .4 hip hip n-11 @huff | .9 fo.a.five hip ~wave.6x2 n0 @smile | 1.9 hip hip =2.4',
   cheeks: '0 ck.i.flat ck.i.flat n4 @focus | .3 ck.i.flat ck.i.flat +pushB.02x3 @grit | 1.2 yes yes /.16 p4 @burn =2.2',
@@ -428,9 +430,9 @@ const WAIT = {
 };
 export const WAITING = {}; for (const k in WAIT) WAITING[k] = sign(WAIT[k]);
 export const HABIT = {
-  ace: ['knuckle', 'cheeks', 'sweat', 'fringe'], setter: ['hum', 'hello', 'think', 'tuck', 'plan', 'okay'], quick: ['peace', 'stretchfingers', 'hello', 'reachup', 'hum'], lefty: ['stretchfingers', 'tuck', 'hum', 'reachup', 'snaps'], elegant: ['tuck', 'ponytail', 'drum', 'stretchfingers', 'fringe'], tower: ['neck', 'drum', 'knuckle', 'dust', 'sweat'], libero: ['peace', 'hello', 'shy', 'cheeks', 'hum', 'okay'], xia: ['hello', 'ponytail', 'stretchfingers', 'hum', 'reachup'], han: ['neck', 'knuckle', 'dust', 'reachup'], tang: ['peace', 'snaps', 'shy', 'fringe', 'okay'],
-  i_goggle: ['think', 'plan', 'dust', 'tuck'], i_cannon: ['knuckle', 'cheeks', 'neck'], i_wall: ['knuckle', 'neck', 'dust', 'drum'], i_violet: ['sweat', 'stretchfingers', 'ponytail', 'tuck'], i_wave: ['tuck', 'hello', 'dust', 'reachup'], i_giant: ['reachup', 'neck', 'okay', 'sweat'], i_libero: ['reachup', 'cheeks', 'peace'],
-  b_shadow: ['fringe', 'shy', 'drum', 'stretchfingers'], b_wave: ['tuck', 'stretchfingers', 'hum', 'fringe'], b_spark: ['snaps', 'peace', 'hum'], b_violet: ['ponytail', 'drum', 'snaps', 'neck'], b_cannon: ['ponytail', 'cheeks', 'peace', 'shy', 'okay'], b_wall: ['knuckle', 'reachup', 'cheeks', 'dust'], b_libero: ['shy', 'hello', 'cheeks', 'peace', 'hum'],
+  ace: ['knuckle', 'cheeks', 'sweat', 'fringe'], setter: ['hum', 'hello', 'think', 'tuck', 'plan', 'okay'], quick: ['peace', 'stretchfingers', 'hello', 'reachup', 'hum'], lefty: ['stretchfingers', 'tuck', 'hum', 'reachup', 'snaps'], elegant: ['tuck', 'ponytail', 'drum', 'stretchfingers', 'fringe'], tower: ['neck', 'drum', 'knuckle', 'dust', 'sweat'], libero: ['peace', 'hello', 'shy', 'cheeks', 'hum', 'okay'], xia: ['hello', 'tuck', 'stretchfingers', 'hum', 'reachup'], han: ['neck', 'knuckle', 'dust', 'reachup'], tang: ['peace', 'snaps', 'shy', 'fringe', 'okay'],
+  i_goggle: ['think', 'plan', 'dust', 'tuck'], i_cannon: ['knuckle', 'cheeks', 'neck'], i_wall: ['knuckle', 'neck', 'dust', 'drum'], i_violet: ['sweat', 'stretchfingers', 'fringe', 'tuck'], i_wave: ['tuck', 'hello', 'dust', 'reachup'], i_giant: ['reachup', 'neck', 'okay', 'sweat'], i_libero: ['reachup', 'cheeks', 'peace'],
+  b_shadow: ['fringe', 'shy', 'drum', 'stretchfingers'], b_wave: ['tuck', 'stretchfingers', 'hum', 'fringe'], b_spark: ['snaps', 'peace', 'hum'], b_violet: ['ponytail', 'drum', 'snaps', 'neck'], b_cannon: ['twintails', 'cheeks', 'peace', 'shy', 'okay'], b_wall: ['knuckle', 'reachup', 'cheeks', 'dust'], b_libero: ['shy', 'hello', 'cheeks', 'peace', 'hum'],
   c_shadow: ['fringe', 'drum', 'snaps', 'dust'], c_queen: ['fringe', 'drum', 'tuck', 'neck'], c_giant: ['reachup', 'neck', 'hum', 'shy'], c_goggle: ['think', 'plan', 'tuck', 'drum'], c_violet: ['stretchfingers', 'dust', 'ponytail', 'neck'], c_spark: ['snaps', 'hello', 'okay', 'peace'], c_libero: ['cheeks', 'tuck', 'plan', 'shy'],
 };
 // the hand that has nothing to say is part of her style too
@@ -590,6 +592,10 @@ for (const key in MINE) {
   const J = OWN[key + ':photo0'];
   // List the new clips in her album in the same order as the original cards.
   MINE[key].push(...ENCORE[key]);
+  acknowledgements(key).forEach((J,i)=>{
+    const id=key+':ack'+i;
+    OWN[id]=J; MINE[key].push(id);
+  });
   SIGN[key] = { o: { ...J.k[0][2], ...J.k[1][2] }, e: J.e[1][1] };
 }
 // Two halves of her gestures make a new one: what she does behind the scorer, and what is left when she has shown all the others in one match.

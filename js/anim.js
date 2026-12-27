@@ -317,7 +317,7 @@ export class Animator {
         const nm = a.how === 'setj' || a.how === 'setlow' ? a.how : 'set', M = CLIP[nm].m, pre = nm === 'setj' ? .62 : nm === 'setlow' ? .72 : .46; if (d > -pre && d < (nm === 'set' ? .46 : .56)) { const du = a.dump && d > 0, bk = a.dir === 'back' && d > 0 && nm !== 'setlow'; up = du ? { c: CLIP.spike, t: CLIP.spike.m.hit + d * .15, m } : bk ? { c: CLIP.setb, t: CLIP.setb.m.hit + d * .8, m: false } : { c: CLIP[nm], t: M.hit + d, m: false }; S.half = du ? .05 : bk ? .07 : .08; S.ik = { h: a.dump || a.how === 'one' && !this.court ? (this.left ? 'L' : 'R') : 'LR', w: ss(-.15, -.02, d) * (1 - ss(.012, .07, d)), f: a.dump || a.how === 'one' && !this.court ? 0 : ss(-.44, -.20, d) * (1 - ss(0, .08, d)), k: 'set', p: a.p }; S.warp = this.warpTo(nm, M.hit, false, a, d, .5, 'set'); if (a.dir === 'back' && nm === 'setlow') S.pitch = -16 * ss(0, .1, d) * (1 - ss(.3, .46, d)); S.look = d < .05 ? .6 : .7; this.exM = d > 0 && d < .4 ? 1 : 0; } break; }
       case 'blk': if (a.tj !== undefined && !p.air) { const left = a.tj - t, M = CLIP.block.m; if (left < .34 && left > -.40 && v < 2.4) { act('block', clamp(M.tk - left, .02, a.soft ? .47 : M.tk - .004), { half: .09, yaw: p.yaw, tw: 0, look: .6 }); S.re = true; this.exM = 3; return; } } break;
       case 'five': this.five(act, t, a); return;
-      case 'joy': { const q = this.card; if (q && t >= q.t0 && t < q.t0 + q.T) { const J = q.J, u = t - q.t0; this.play(S, q, J, u); if (v < 1.1 || S.hy > .01) { if (J.clip) act(J.clip, Math.min(J.c0 + u * J.cr, J.c1 - .01), { half: .13, look: this.camP ? .5 : 0 }); else act('idle2', this.t * .9 + this.seed * 9, { half: .15, look: q.look ?? .55, stand: true }); S.u.m = S.l.m = J.clip ? this.seed > .5 : false; S.re = true; return; } this.exM = 2; break; } if (q && t < q.t0) { S.pose = 'fist'; this.cardE = null; if (v < 1.1) { act('bounce', this.t * 1.1 + this.seed * 5, { half: .16, look: .4, stand: true }); S.re = true; return; } this.exM = 2; break; } if (v < 1.1) { this.cheer(act, t, a); return; } this.exM = 2; this.exE = a.v > .4 ? 2 : 0; break; }
+      case 'joy': { const q = this.card; if (q && t >= q.t0 && t < q.t0 + q.T) { const J = q.J, u = t - q.t0; this.play(S, q, J, u); if (v < 1.1 || S.hy > .01) { if (J.clip) act(J.clip, Math.min(J.c0 + u * J.cr, J.c1 - .01), { half: .13, look: this.camP ? .5 : 0 }); else act('idle2', this.t * .9 + this.seed * 9, { half: .15, look: q.look ?? .55, stand: true }); S.u.m = S.l.m = J.clip ? this.seed > .5 : false; S.re = true; return; } this.exM = 2; break; } if (q && t < q.t0) { S.pose = null; this.cardE = null; if (v < 1.1) { act('bounce', this.t * 1.1 + this.seed * 5, { half: .16, look: .4, stand: true }); S.re = true; return; } this.exM = 2; break; } if (v < 1.1) { this.cheer(act, t, a); return; } this.exM = 2; this.exE = a.v > .4 ? 2 : 0; break; }
       case 'comfort': if (v < .8) { this.comfort(act, t, a); return; } this.exM = 5; break;
       case 'talk': { const q = this.card;
         if (this.m?.state==='timeout' && q?.nm?.startsWith('ear') && v<1.1 && Number.isInteger(p.arc) &&
@@ -832,7 +832,8 @@ export class Animator {
     const m = this.m, p = this.p, st = m && m.state, F = this.fid; if (!m || !p.on || m.over || (st !== 'preServe' && st !== 'serveWait') || p === m.server || v > .5) { this.fid = null; return false; }
     // Someone still holding a seam cannot answer a hand signal.
     const pause=breaks.get(m);
-    const busy=pause?.point===m.score[0]+m.score[1] && t-pause.t<1.09 ? pause.player : null;
+    // Album figures can idle between cards without a match or a score.
+    const busy=pause && m.score && pause.point===m.score[0]+m.score[1] && t-pause.t<1.09 ? pause.player : null;
     const e=this.court && exchangeAt(m,p,t,busy);
     if(e) {
       this.fid=null;
@@ -871,6 +872,9 @@ export class Animator {
         return true;
       }
     }
+    // Coverage calls, gaze and small adjustments already fill the wait.
+    // Reserve gallery gestures and cheering clips for outside live play.
+    if (this.court) { this.fid = null; return false; }
     if (F && F.J) { F.u += dt; if (F.u >= F.J.T) { this.fid = null; this.fidT = .7 + Math.random() * 2.2; return false; } act('idle2', this.t + this.seed * 9, { half: .16, look: .55, stand: true }); S.re = true; this.play(S, null, F.J, F.u); return true; }
     if (F) { F.u += dt * F.r; if (F.u >= F.b) { this.fid = null; this.fidT = .5 + Math.random() * 2.4; return false; } act(F.c, F.u, { half: .13, look: F.look ?? .55 }); S.u.m = S.l.m = F.m; S.re = true; this.exM = F.x || 0; this.exE = F.y || 0; return true; }
     if ((this.fidT -= dt) > 0) return false; const H_ = HABIT[p.key]; if (H_ && Math.random() < .72) { let k = H_[Math.random() * H_.length | 0]; if (k === this.fidL) k = H_[(H_.indexOf(k) + 1) % H_.length]; this.fidL = k; this.fid = { J: WAITING[k], u: 0, k: p.act.k }; return this.fidget(act, S, t, 0, v); } const mine = m.lastWin === p.team, tired = (m.stats.rallies[m.stats.rallies.length - 1] || 0) >= 6, L = [['bounce', 0, 2.95, 1.05, 3], ['bounce', 0, 1.6, 1.1, 3], ['cheer2', .05, 1.25, 1, 2, 2], ['rally', 3.0, 5.6, 1.1, 2, 1], ['hop', .12, 1.85, 1.1, 2, 2], ['excited', 3.35, 4.7, 1, 1.6, 1], ['breath', 0, 2.4, 1, tired ? 7 : .8, 0], ['thumb', .15, 2.9, 1.1, mine ? 2 : .7, 2]]; let sum = 0; for (const q of L) sum += q[4]; let r = Math.random() * sum, q = L[0]; for (const e of L) if ((r -= e[4]) <= 0) { q = e; break; } this.fid = { c: q[0], u: q[1], b: q[2], r: q[3], x: q[5] || 0, y: q[5] === 2 && Math.random() < .5 ? 2 : 0, m: Math.random() < .5, k: p.act.k, look: q[0] === 'breath' ? .2 : .55 }; return this.fidget(act, S, t, 0, v);
@@ -1292,7 +1296,13 @@ export class Animator {
   cardArms(S, dt) {
     const c = this.c, s = this.s, t = this.t, M = this.cm = this.cm || { 1: { q: null, w: 0 }, [-1]: { q: null, w: 0 } }; for (const sd of [1, -1]) {
       const K = M[sd], q = S.solo && !S.ik && !S.hold ? S.solo[sd] : null; if (q) { K.q = q; K.w = Math.min(1, K.w + dt * 4.2); } else K.w = Math.max(0, K.w - dt * 4.5); if (K.w < .01 || !K.q) continue; const g = K.q, o = this.armSpot(g.q0, sd); if (g.q1 !== g.q0 && g.e > .001) { const b = this.armSpot(g.q1, sd), e = clamp(g.e, 0, 1); this.bow(o.tg, b.tg, e, sd, o.tg);
-        const fr = (F, N, q) => { const n = v3.copy(N).addScaledVector(F, -N.dot(F)).normalize(); return q.setFromRotationMatrix((this.m6 = this.m6 || new THREE.Matrix4()).makeBasis(v4.crossVectors(n, F), n, F)); }; fr(o.F, o.N, q1).slerp(fr(b.F, b.N, q2), e); o.F.set(0, 0, 1).applyQuaternion(q1); o.N.set(0, 1, 0).applyQuaternion(q1); o.E.lerp(b.E, e).normalize(); o.cu = typeof o.cu === 'string' || typeof b.cu === 'string' ? e < .35 ? o.cu : b.cu : lerp(o.cu, b.cu, e); }
+        const fr = (F, N, q) => { const n = v3.copy(N).addScaledVector(F, -N.dot(F)).normalize(); return q.setFromRotationMatrix((this.m6 = this.m6 || new THREE.Matrix4()).makeBasis(v4.crossVectors(n, F), n, F)); };
+        // In a solo gesture, lead with the arm, then turn the wrist and
+        // finish the sign. The hand catches up just before the hold.
+        // Keep paired contacts and all live ball targets on their clocks.
+        const solo=this.p.act.k==='joy' && !this.card?.J?.paired && !this.card?.x;
+        const turn=solo ? e-.56*e*(1-e) : e;
+        fr(o.F, o.N, q1).slerp(fr(b.F, b.N, q2), turn); o.F.set(0, 0, 1).applyQuaternion(q1); o.N.set(0, 1, 0).applyQuaternion(q1); o.E.lerp(b.E, e).normalize(); o.cu = typeof o.cu === 'string' || typeof b.cu === 'string' ? turn < .35 ? o.cu : b.cu : lerp(o.cu, b.cu, e); }
       if (g.x || g.y || g.z) o.tg.add(v1.set(g.x * sd * (g.wag ? 1 : 1), g.y, g.z).multiplyScalar(s).applyQuaternion(c.wq[2])); if (g.wag) { q1.setFromAxisAngle(v1.set(0, 0, 1).applyQuaternion(c.wq[3]), -g.wag * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); } if (g.wp) { q1.setFromAxisAngle(v1.set(1, 0, 0).applyQuaternion(c.wq[3]), g.wp * D2R); o.F.applyQuaternion(q1); o.N.applyQuaternion(q1); }
       o.sign = typeof g.q0[13] === 'string' || typeof g.q1?.[13] === 'string' ? 2 : Array.isArray(g.q0) && Array.isArray(g.q1) ? 1 : 0; const w = K.w * K.w * (3 - 2 * K.w); this.putArm(sd, o, w);
     }
@@ -2629,8 +2639,12 @@ export class Animator {
       // The whistle is the one stable origin across a delayed portrait,
       // a high five and the return to the team. Never restart on a new clip.
       const since=t-m.stT, lag=.029*(p.d.no%7)+.11*this.seed;
-      const paired=this.card?.J?.paired && t>=this.card.t0 && t<this.card.t0+this.card.T;
-      if(since>.63+lag && !paired && !this.wince && !(p.fell && t<p.down+.9)) {
+      // Don't overwrite a timed glance/smile with a random point face.
+      const live=this.card && t>=this.card.t0 && t<this.card.t0+this.card.T;
+      const scripted=live && p.act.k==='joy' && this.card.J?.e?.length && this.cardE;
+      if (scripted) expression=this.cardE[1];
+      const paired=live && this.card.J?.paired;
+      if(!scripted && since>.63+lag && !paired && !this.wince && !(p.fell && t<p.down+.9)) {
         const beat=since<1.60+lag?0:since<2.83+lag?1:2;
         if(this.smileAt!==m.stT || this.smileBeat!==beat){
           const book=this.smileBook ??= {}, n=book[p.key] ?? 0;

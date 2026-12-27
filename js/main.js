@@ -25,7 +25,7 @@ import { RushInk } from './rush.js';
 import { Ghosts, Streaks, Brush } from './drama.js';
 import { Skids } from './skid.js';
 import { Film } from './film.js';
-import { cardOf } from './own.js';
+import { cardOf, SIGN } from './own.js';
 import { Title } from './title.js';
 import { Referee } from './referee.js';
 import { Arts, LOOK } from './arts.js';
@@ -37,7 +37,6 @@ import { Comic } from './comic.js';
 import { League, LeaguePage, PLAN } from './league.js';
 import { Drill, DRILLS, medalOf } from './drill.js';
 import { Album, Book, Booth, photos, crew } from './album.js';
-import { sign } from './signs.js';
 import { snap, strike, lens } from './snap.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -278,10 +277,25 @@ class Game {
     // Theirs: one soft change to whoever has a face worth seeing, and that is all.
     if (us) this.closer(e, by, info);
     const q = m.ball, F = this.film, big = info.spd > 15 && e.why !== 'net' && e.why !== 'stuff' && Math.abs(q.z) < 11, slow = e.special || e.over; d.hold = 0; d.queue = []; let at = .75; if (this.wild === m.rally && !us) { /* the ball is somewhere under the seats: stay with the one who could not hold it */ } else if (big || info.kind === 'tip') d.shot('impact', { q: { x: big ? q.x : clamp(q.x, -5, 5), z:q.z }, driven:big }); else if (e.why === 'stuff') { at = 1.45; const h_ = this.shut; if (us && h_ && h_.r === m.rally && h_.p.team === 0) this.later(.04, () => { if (!this.gone) this.film.stuff(h_.p, h_.vic); }); } /* the big page only when the ball is really down */ if (slow) { this.slowmo(.35, .5); at += .25; }
-    const mk = e.why === 'stuff' ? this.mkB : this.mk, chase = this.rep.ballCam && us && e.why === 'kill' && mk && mk.p === by, want = (e.over || chase) && mk && info.kind !== 'tip' && info.kind !== 'roll', star = by && by.team === e.win ? by : us ? m.teams[0].rot.find(p => p.on && p.role !== 'S') : m.teams[1].rot[1], err = m.players.find(p => p.on && p.team !== e.win && p.err_) || m.teams[1 - e.win].rot[3];
-    // Ours: the scorer, then the whole team. Theirs: whoever made the point; if we gave it away, one of them or all of them. Nothing of it comes twice in a match (see film.js).
-    const tail = t0 => us ? F.team(star, t0, e) : 0, scene = t0 => F.star(star, t0, e);
-    F.mourn(1 - e.win); if (want) { m.pauseLen = 9; F.when(at + .05, () => { fx.clearPanels(1); if (this.startRep(mk, chase ? 'chase' : e.why === 'stuff' ? 'stuff' : 'hit') === false) this.repDone(); }); this.repDone = () => { this.repDone = null; if (m.state !== 'point' || this.gone) return; const n = scene(.04), k = tail(n + .04); m.pauseLen = m.rt - m.stR + n + k; if (e.over) this.later(n + k, () => { if (G_ === this) endMatch(this); }); }; } else { const n = scene(at), k = tail(at + n); m.pauseLen = at + n + k; if (e.over) this.later(at + n + k + .4, () => { if (G_ === this) endMatch(this); }); }
+    const mk = e.why === 'stuff' ? this.mkB : this.mk, chase = this.rep.ballCam && us && e.why === 'kill' && mk && mk.p === by, want = (e.over || chase) && mk && info.kind !== 'tip' && info.kind !== 'roll';
+    F.mourn(1 - e.win);
+    if (want) {
+      m.pauseLen = 9;
+      F.when(at + .05, () => {
+        fx.clearPanels(1);
+        if (this.startRep(mk, chase ? 'chase' : e.why === 'stuff' ? 'stuff' : 'hit') === false) this.repDone();
+      });
+      this.repDone = () => {
+        this.repDone = null;
+        if (m.state !== 'point' || this.gone) return;
+        const duration = F.celebrate(e, .04);
+        m.pauseLen = m.rt - m.stR + duration;
+        if (e.over) this.later(duration, () => { if (G_ === this) endMatch(this); });
+      };
+    } else {
+      m.pauseLen = at + F.celebrate(e, at);
+      if (e.over) this.later(m.pauseLen + .4, () => { if (G_ === this) endMatch(this); });
+    }
     if (e.over) m.hold = true;
   }
   // the setter and whoever scored know each other a little better now
@@ -408,7 +422,13 @@ class Game {
     if (this === G_) charge.show(!this.repB && this.smash.mode !== 'hold' ? activeMatch() : null);
     // the ring sits on the spot where the ball will be met; it closes at an even speed, whatever time does
     if (us && col !== this.colL) { this.colL = col; R.material.uniforms.uC.value.set({ r: '#ff4a2b', b: '#1f6dff', y: '#ffb800' }[col]); $('cue').className = col; if (bt.kind === 'hit' && col !== 'y' && m.hit?.wall && bt.sw && m.t >= bt.sw.t) snd.tap(); if (bt.kind === 'block' && bt.sw && m.t >= bt.sw.t) { snd.tap(); navigator.vibrate?.(18); if (bt.sw.p) fx_mark(this, bt.sw.p); } } if (!us) this.colL = '';
-    const wait = us && bt.kind === 'set' && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
+    // Ease the set overlay in as the ball leaves the platform. Urgent
+    // sets get the full cue immediately, including during hit stop.
+    const setting = us && bt.kind === 'set';
+    const reveal = setting ? Math.max(THREE.MathUtils.smoothstep(m.t-bt.t0,0,.18),
+      1-THREE.MathUtils.smoothstep(m.realLeft(bt),.62,.80)) : 1;
+    $('beats').classList.toggle('low', !!setting);
+    const wait = setting && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
       let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = { x: bt.who.x, y: 1.22, z: bt.who.z }; else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
       let [sx, sy] = bt.kind==='recv' ? receiveCue(q,cam,W,H) : this.proj(q.x, q.y, q.z);
       if (this.smash.on) { this.gx = lerp(this.gx, .5, 1 - Math.exp(-dt * 22)); this.gy = lerp(this.gy, .585, 1 - Math.exp(-dt * 22)); sx = this.gx; sy = this.gy; } else { this.gx = sx; this.gy = sy; } sx = clamp(sx, .14, .86);
@@ -421,7 +441,7 @@ class Game {
       if (this.shakeR > 0) this.shakeR -= dt;
       R.position.set(sx * W + (this.shakeR > 0 ? Math.sin(this.shakeR * 70) * this.shakeR * W * .10 : 0), sy * H, 3); const dial=px*7*(1-.23*gathered);
       R.scale.set(dial,dial,1);
-      un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = (bt.load && on_ ? .58 : left > lead ? .7 : 1)*(1-.45*gathered); un.uN.value += ((on_ ? 1 : 0) - un.uN.value) * (1 - Math.exp(-dt * 45)); un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
+      un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = (bt.load && on_ ? .58 : left > lead ? .7 : 1)*(1-.45*gathered)*reveal; un.uN.value += ((on_ ? 1 : 0) - un.uN.value) * (1 - Math.exp(-dt * 45)); un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.opacity = reveal; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
       if (!meter.hidden) {
         const edge = sx * W + px * 1.7;
         // The tossed ball comes down through the top of the serve ring.
@@ -444,7 +464,7 @@ class Game {
     const D = m.dig; const dl = D && D.def === 0 && D.b; this.mLand.visible = this.mLandIn.visible = !!dl && !this.aimed; /* a ball that will hit her has no landing spot */ if (dl) { const q = D.path.at(D.tl); this.mLand.position.set(q.x, .021, q.z); this.mLandIn.position.copy(this.mLand.position); this.mLand.scale.setScalar(1 + (m.rt * 2.2 % 1) * .6); const c = D.out ? 0xffd36b : 0xff3b1f; this.mLand.material.color.set(c); this.mLandIn.material.color.set(c); if (D.out && !this.outSaid) { this.say('這球會出界，別碰！', 1.0); this.outSaid = true; } } else this.outSaid = false;
     // aim marker and dotted path while attacking or serving
     const pv = bt && (bt.kind === 'hit' || (bt.kind === 'jump')) ? m.preview() : null; this.mAim.visible = !!pv; this.path.visible = !!pv && bt.kind === 'hit' && m.hit?.opt !== 'SV'; if (pv) { const k = charge.hold?.locked ? 1 : 1 - Math.exp(-dt * 24); this.ax = lerp(this.ax ?? pv.x, pv.x, k); this.az = lerp(this.az ?? pv.z, pv.z, k); this.mAim.position.set(this.ax, .022, this.az); const bad = pv.block > .8, mid = pv.block > .3, c = bad ? 0xff4730 : mid ? 0xffd36b : 0xffffff; this.aimO.material.color.set(c); this.aimI.material.color.set(c); this.mAim.rotation.y = m.rt * 1.6; this.mAim.scale.setScalar(1.05 + Math.sin(m.rt * 10) * .06); if (this.path.visible) this.dash(m.hit.pc, this.ax, this.az, c); } else this.ax = this.az = undefined;
-    this.tags(us && bt.kind === 'set' && !wait ? m.setPlan : null); if (this.foe) this.foeAt(dt);
+    this.tags(setting && !wait ? m.setPlan : null, reveal); if (this.foe) this.foeAt(dt);
     { const n = m.dead && !this.repB && m.wantT === undefined ? m.tmo[0] : 0; if (n !== this.toN) { this.toN = n; const b = $('toB'); b.classList.toggle('off', !n); b.dataset.n = m.tmo[0]; } if (n && m.streak[1] >= 3 && m.state !== 'point') this.tut('tmo', '對手連得三分！', '按右上角的<b>喊暫停</b>，把大家叫到場邊。<br>教練會說對手在等什麼，她們記住的習慣會忘掉一半，也可以<b>換人上場</b>。<br>每場可以喊兩次。'); }
   }
   way() { return this.m.setDirection(); }
@@ -463,10 +483,11 @@ class Game {
     snd.tick(e.off ? 'b' : e.grade); navigator.vibrate?.(gold ? [90, 30, 160] : e.off || e.grade === 'b' ? 8 : { p: 36, g: 24, o: 14 }[e.grade]); if (gold) { Brush.uncount(); this.fx.lu.uFc.value.set('#ffe9a8'); this.fx.flash = 1; } save.d.cal = +this.m.cal.toFixed(3);
   }
   dash(a, x, z, c) { const P = this.path.geometry.attributes.position, n = 22; let k = 0; for (let i = 0; i < n; i++) { const u0 = (i + .15 + (this.m.rt * 3 % 1) * .0) / n, u1 = (i + .62) / n; const pt = u => [lerp(a.x, x, u), lerp(a.y, .03, u) + Math.sin(u * Math.PI) * .22, lerp(a.z, z, u)]; const p = pt(u0), q = pt(u1), w = .022 + u0 * .026; for (const v of [[p, -w], [p, w], [q, -w], [q, -w], [p, w], [q, w]]) P.setXYZ(k++, v[0][0] + v[1], v[0][1], v[0][2]); } P.needsUpdate = true; this.path.material.color.set(c); }
-  tags(pl) {
+  tags(pl, reveal) {
+    if (pl) $('opts').style.opacity = .22 + .78 * reveal;
     const box = $('opts'); if (!pl) { if (box.childElementCount) box.replaceChildren(); this.tg = null; return; } const ar = { L: 'M11 3 4 9l7 6V3', R: 'M7 3l7 6-7 6V3', Q: 'M3 12l6-8 6 8H3', P: 'M3 6l6 8 6-8H3' }; const full = this.m.ready(), who = (p, f) => f && LOOK[p.key] ? `<b>${LOOK[p.key].n}</b>` : p.d.name + ' ' + HEART(bond.lv(p.key)); if (this.tg !== pl) { this.tg = pl; box.replaceChildren(...['L', 'Q', 'R', 'P'].filter(k => pl.opt[k]).map(k => { const b = document.createElement('button'); b.className = 'opt' + (k === 'Q' ? ' q' : '') + (full ? ' full' : ''); b.dataset.k = k; b.innerHTML = `<svg viewBox="0 0 18 18"><path d="${ar[k]}z" fill="currentColor"/></svg><span>${OPTION_NAME[k]}<small>${who(pl.opt[k].p, full)}</small></span><svg class="eye" viewBox="0 0 40 29"><path d="M2 15C9 2 31 2 38 15 31 28 9 28 2 15Z" fill="#fff" stroke="#1b2a5c" stroke-width="3"/><circle cx="20" cy="15" r="8.5" fill="${TEAMS[this.away].col.acc}"/><circle cx="20" cy="15" r="4.2" fill="#1b2a5c"/><circle cx="23" cy="11.6" r="1.8" fill="#fff"/></svg>`; const E = this.eye; if (E && E.k === k && this.m.guess?.k === k && this.m.opt.level !== 'hard') { b.classList.add('seen'); this.later(.05, () => this.tut('eye', '她被看穿了！', '旗子上有<b>眼睛</b>的人，對手已經料到球會托給她，攔網的人正往那邊靠。<br>托給<b>別人</b>，攔網就會慢半拍；硬要托給她，就得打得更準。')); } return b; })); }
     // she fills the picture now, so the four ways stand at its edges, where the stick points: left, right, up, down
-    const sel = this.m.setRoute(pl, this.way() || 'Q'), T = H > W, at = { L: [T ? 62 : W * .20, H * .47], R: [T ? W - 62 : W * .80, H * .47], Q: [W / 2, H * (T ? .168 : .15)], P: [W / 2, H * (T ? .845 : .88)] }; for (const e of [...box.children]) { const k = e.dataset.k, o = pl.opt[k], [px, py] = at[k]; e.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%)`; e.classList.toggle('sel', sel === k && o.ok); e.classList.toggle('no', !o.ok); if (this.dr) { e.classList.toggle('want', k === pl.want); e.classList.toggle('dimm', k !== pl.want); } }
+    const sel = this.m.setRoute(pl, this.way() || 'Q'), T = H > W, at = { L: [T ? 62 : W * .20, H * .40], R: [T ? W - 62 : W * .80, H * .40], Q: [W / 2, H * (T ? Math.max(.168,109/H) : Math.max(.15,88/H))], P: [W / 2, T ? H - Math.min(218,H*.33) : H*.88] }; for (const e of [...box.children]) { const k = e.dataset.k, o = pl.opt[k], [px, py] = at[k]; e.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%)`; e.classList.toggle('sel', sel === k && o.ok); e.classList.toggle('no', !o.ok); if (this.dr) { e.classList.toggle('want', k === pl.want); e.classList.toggle('dimm', k !== pl.want); } }
   }
 }
 
@@ -572,14 +593,11 @@ let rival = RIVALS.find(r => !save.d.won[r]) || 'crown', busy = false;
 const portraits = {}, STAR = { iron: 'i_wall', bolt: 'b_spark', crown: 'c_queen' }; async function portrait(id) { // live picture of each rival star for the choice screen and the season's poster
   if (!portraits[id]) {
     const star = STAR[id], c = await figure(star, id), scene = new THREE.Scene();
-    const [pose, face] = {
-      iron: ['bf.T.two hip t-7 n3', 'wink'],
-      bolt: ['bloom.petal.flat bloom.petal.flat t6', 'smile'],
-      crown: ['mini.cross.fheart hip t5', 'warm']
-    }[id];
+    const { o, e } = SIGN[star];
+    const J = { k: [[0, .22, o]], e: [[0, e]], T: 99 };
     scene.add(c.group);
     const cam = lens(0, 1.50, 3.5, 0, 1.36, 0, 24);
-    const a = strike(c, star, {J:sign('0 ' + pose + ' @' + face + ' =99'), face, t:1.25, yaw:-8, cam:cam.position});
+    const a = strike(c, star, { J, face:e, t:1.25, yaw:-8, cam:cam.position });
     a.wristCap(18, 16);
     c.upload();
     portraits[id] = snap(renderer, scene, cam, 560, 760);
@@ -657,7 +675,18 @@ function endMatch(g) {
   if (g.ended) return; g.ended = true; g.repDone = null; g.fx.clearPanels(1); g.endRep();
   const m = g.m, win = m.score[0] > m.score[1], s = m.stats, k = {}; if (win) { save.d.won[g.away] = 1; save.put(); } let after = null; if (g.o.league) { after = league.done(m.score, m.teams[0].rot.map(p => p.key), m.brain[1].share()); } else squad.newDay(); const stk = book.earn(g.away, win); book.dirty = 1; book.put(); g.keepPics(); snd.fanfare(win); const announced = snd.pa((g.o.final ? 'champ_' : 'win_') + (win ? 'gale' : g.away), 1.0);
   if (after && !after.fin) g.later(Math.max(2.4, announced + .18), () => snd.word(win ? 'lg_coach_0' : 'lg_coach_1', .8));
-  show('res'); $('hud').classList.add('hide'); const best = m.teams[win ? 0 : 1].rot.slice().sort((a, b) => (b.kills || 0) - (a.kills || 0))[0]; { const s = best.team ? -1 : 1, T = m.teams[best.team].all.filter(p => p !== best && p.on), cx = clamp(best.x, -2.2, 2.2), cz = s * 4.4, A = [-2.35, -1.62, 3.02, 1.70, 2.42, .0]; best.x = cx; best.z = cz; m.cancel?.('react'); for (const [i, p] of [[-1, best], ...T.map((p, i) => [i, p])]) { if (i >= 0) { const a = A[i % 6], r = 1.12 + (i % 2) * .24; p.x = cx + Math.sin(a) * r; p.z = cz + s * Math.cos(a) * r; } p.y = 0; p.air = null; p.vx = p.vz = 0; p.down = -9; p.goal.x = p.x; p.goal.z = p.z; p.goal.face = 'cam'; p.yaw = s > 0 ? 0 : Math.PI; p.act = { k: 'joy', t0: m.t - .25 - Math.random() * .4, v: i < 0 ? .9 : (i * .37 + .2) % 1, star: i < 0 }; g.an.get(p).placeFeet(); } m.heroAt = { x: cx, z: cz }; const F = g.film, next = (p, big) => { if (G_ !== g || !g.ended) return; const k = big ? F.card(p) : F.half(p); F.play(p, k, cardOf(k), .02, { T: 99, at: big || Math.random() < .5 ? 'cam' : g.ch.get(best) }); g.later((big ? 4.3 : 4.6) + Math.random() * .5, () => next(p, big)); }; next(best, 1); T.forEach((p, i) => g.later(.15 + i * .22, () => next(p, 0))); } g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: win }, true); m.hold = true; const R = $('res'), nx = RIVALS[RIVALS.indexOf(g.away) + 1]; R.replaceChildren(); const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; R.append(e); return e; }; el('h1', win ? '勝利！' : '惜敗'); el('div', `${m.score[0]} : ${m.score[1]}`, 'big'); const tb = el('table'); for (const [a, b] of [['扣球得分', s.kills[0]], ['攔網得分', s.blocks[0]], ['發球得分', s.aces[0]], ['完美出手', s.perfect], ['最長來回', s.longest]]) { const tr = tb.insertRow(); tr.insertCell().textContent = a; const c = tr.insertCell(), bb = document.createElement('b'); bb.textContent = b; c.append(bb); } if (!win) el('p', TEAMS[g.away].hint + '。'); if (stk.length) { const q = el('div', undefined, 'gift'); q.append(...stk.map(k => face(k))); const t = document.createElement('span'); t.textContent = `拿到貼紙：${stk.map(k => PLAYERS[k].name).join('、')}`; q.append(t); } const r = document.createElement('div'); r.className = 'row'; const bt = (t, f, alt) => { const b = document.createElement('button'); b.className = 'go' + (alt ? ' alt' : ''); b.textContent = t; b.onclick = f; r.append(b); }; const nm = document.createElement('p'); nm.innerHTML = ''; nm.textContent = `${win ? '最佳球員' : '對手王牌'}　${best.d.name}　${best.d.pos}　${best.kills || 0} 分`; nm.style.cssText = 'font:400 17px/1.2 var(--b)'; R.insertBefore(nm, tb); if (after) bt('回聯賽', async () => { const id = lgp.comic(); if (G_) { G_.dispose(); G_ = null; } titleOn(); await story(id); lgp.show(after); }); else if (win && nx) bt('下一隊', () => { rival = nx; startMatch(nx); }); else bt(win ? '再打一次' : '再挑戰', () => startMatch(g.away)); if (!after) bt('換對手', () => { toTitle(); openPick(); }, 1); R.append(r);
+  show('res'); $('hud').classList.add('hide'); const best = m.teams[win ? 0 : 1].rot.slice().sort((a, b) => (b.kills || 0) - (a.kills || 0))[0]; { const s = best.team ? -1 : 1, T = m.teams[best.team].all.filter(p => p !== best && p.on), cx = clamp(best.x, -2.2, 2.2), cz = s * 4.4, A = [-2.35, -1.62, 3.02, 1.70, 2.42, .0]; best.x = cx; best.z = cz; m.cancel?.('react'); for (const [i, p] of [[-1, best], ...T.map((p, i) => [i, p])]) { if (i >= 0) { const a = A[i % 6], r = 1.12 + (i % 2) * .24; p.x = cx + Math.sin(a) * r; p.z = cz + s * Math.cos(a) * r; } p.y = 0; p.air = null; p.vx = p.vz = 0; p.down = -9; p.goal.x = p.x; p.goal.z = p.z; p.goal.face = 'cam'; p.yaw = s > 0 ? 0 : Math.PI; p.act = { k: 'joy', t0: m.t - .25 - Math.random() * .4, v: i < 0 ? .9 : (i * .37 + .2) % 1, star: i < 0 }; g.an.get(p).placeFeet(); } m.heroAt = { x: cx, z: cz };
+    const F = g.film.results();
+    const next = (p, big) => {
+      if (G_ !== g || !g.ended) return;
+      const k = big ? F.card(p) : F.half(p);
+      F.play(p, k, cardOf(k), .02, { T: 99, at: big || Math.random() < .5 ? 'cam' : g.ch.get(best) });
+      g.later((big ? 4.3 : 4.6) + Math.random() * .5, () => next(p, big));
+    };
+    next(best, true);
+    T.forEach((p, i) => g.later(.15 + i * .22, () => next(p, false)));
+  }
+  g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: win }, true); m.hold = true; const R = $('res'), nx = RIVALS[RIVALS.indexOf(g.away) + 1]; R.replaceChildren(); const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; R.append(e); return e; }; el('h1', win ? '勝利！' : '惜敗'); el('div', `${m.score[0]} : ${m.score[1]}`, 'big'); const tb = el('table'); for (const [a, b] of [['扣球得分', s.kills[0]], ['攔網得分', s.blocks[0]], ['發球得分', s.aces[0]], ['完美出手', s.perfect], ['最長來回', s.longest]]) { const tr = tb.insertRow(); tr.insertCell().textContent = a; const c = tr.insertCell(), bb = document.createElement('b'); bb.textContent = b; c.append(bb); } if (!win) el('p', TEAMS[g.away].hint + '。'); if (stk.length) { const q = el('div', undefined, 'gift'); q.append(...stk.map(k => face(k))); const t = document.createElement('span'); t.textContent = `拿到貼紙：${stk.map(k => PLAYERS[k].name).join('、')}`; q.append(t); } const r = document.createElement('div'); r.className = 'row'; const bt = (t, f, alt) => { const b = document.createElement('button'); b.className = 'go' + (alt ? ' alt' : ''); b.textContent = t; b.onclick = f; r.append(b); }; const nm = document.createElement('p'); nm.innerHTML = ''; nm.textContent = `${win ? '最佳球員' : '對手王牌'}　${best.d.name}　${best.d.pos}　${best.kills || 0} 分`; nm.style.cssText = 'font:400 17px/1.2 var(--b)'; R.insertBefore(nm, tb); if (after) bt('回聯賽', async () => { const id = lgp.comic(); if (G_) { G_.dispose(); G_ = null; } titleOn(); await story(id); lgp.show(after); }); else if (win && nx) bt('下一隊', () => { rival = nx; startMatch(nx); }); else bt(win ? '再打一次' : '再挑戰', () => startMatch(g.away)); if (!after) bt('換對手', () => { toTitle(); openPick(); }, 1); R.append(r);
 }
 async function toTitle() { show('title'); $('hud').classList.add('hide'); if (G_) { G_.dispose(); G_ = null; } await titleOn(); }
 

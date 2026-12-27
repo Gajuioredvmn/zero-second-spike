@@ -1,5 +1,6 @@
 // Four beats of a scorer's reaction. Each line gives both hand targets and
 // the body mechanics. Keep the hands in separate lanes as they change shape.
+import { PLAYERS } from './config.js';
 import { sign } from './signs.js';
 
 // Gather, look to the bench, recover balance or catch breath.
@@ -21,12 +22,29 @@ const burst = [
   'up.u.fist fl.f.fist:45,0,0 ^.115 p-8 w17 r-6',
   'fh.T.five dn.Y.five w-15 p6 r6',
   'wd.T.five wd.T.five ^.075 p-7 r3',
-  'sd.Y.five bf.u.one:16,0,42 w14 t7',
+  'sd.Y.soft bf.u.fist:16,0,42 w14 t7',
   'fh.u.thumb:55,0,0 fh.u.thumb:55,0,0 p10 w-4',
   'dn.f.fist hi.u.fist w-17 r8 p-3',
   'wd.u.rock sd.x.five p-4 w-10 r-7',
   'fr.f.fist:46,0,0 bf.i.fist:10,0,48 w-18 p8'
 ];
+// Face the stands. 'a' is the dominant arm, so swap the digits on a lefty.
+// A double-digit number reads left to right. For 16–18, where the units
+// would need both hands, keep the athlete's own motif instead of a false count.
+const digits = ['ok','one','two','three','four','five'];
+function jerseyReply(key) {
+  const {no, lefty} = PLAYERS[key];
+  if (key === 'c_shadow' && no === 16) return 'tp.a.flat hang n5 t-7 w-10'; // 沈墨 tips her hat
+  if (key === 'i_wave' && no === 17) return 'bf.u.fheart:16,0,35 bf.u.fheart:16,0,35 t8 p4 w6'; // 鄭穗
+  if (key === 'c_queen' && no === 18) return 'wd.x.five wd.x.five n-6 p-5 w-9'; // 趙凰 spreads her wings
+  if (no <= 6) return 'bf.u.' + (no === 6 ? 'shaka' : digits[no]) + ':16,0,35 hang t9 p-4 w-12';
+  const [tens, units] = no < 10 ? [5, no-5] : [Math.floor(no/10), no%10];
+  // Turning the palm inwards makes the thumb-index loop of zero visible.
+  if (!digits[tens] || !digits[units]) return 'bf.i.fist hang n-4 t5 w-10';
+  const hands = [tens, units].map(n=>(n ? 'bf.u.' : 'bf.i.')+digits[n]+':18,0,30');
+  return (lefty ? hands.reverse() : hands).join(' ')+' t5 p3 w0';
+}
+
 // Acknowledge the setter, bench or spectators.
 const reply = [
   'fc.u.thumb:60,0,0 dn.n.soft w10 t6 n-4',
@@ -35,7 +53,7 @@ const reply = [
   'bf.i.fist:18,0,38 bf.i.fist:18,0,38 n7 p7 d.046',
   'sd.x.one fc.u.thumb:56,0,0 u14 w16 n-3',
   'fh.T.love dn.Y.five r6 t-8 w-10',
-  'bf.u.shaka:16,0,35 hang t9 p-4 w-12',
+  jerseyReply,
   'fl.D.five:20,0,0 fh.u.five w12 r-6 n6'
 ];
 // End on a stable silhouette. No looping wrist noise during the hold.
@@ -66,10 +84,10 @@ const cast = {
   c_goggle:[4,3,.62,10], c_violet:[5,5,.61,-10], c_spark:[6,4,.53,12], c_libero:[1,6,.55,-14]
 };
 const eyes = [
-  'focus oh phew think easy bold grit huff relief calm',
-  'roar cheer yah warm grin kiai laugh open',
-  'proud wink smile smug cool tongue smirk shy',
-  'grin warm bold laugh star cheer open easy haha yah'
+  'focus open phew think easy bold grit relief warm calm',
+  'roar open cheer warm grin yah smile proud',
+  'smile shy warm proud bold open grin easy',
+  'proud relief smile warm bold grin open easy shy cheer'
 ].map(row=>row.split(' '));
 const reset='p0 n0 r0 w0 t0 u0 d0 s0 l0';
 
@@ -89,8 +107,11 @@ export function encore(id) {
   const [a,b,tempo,turn]=cast[key], number=Number(part.slice(6));
   const i=Math.floor(number/10), j=number%10;
   const x=(a+3*i+j)%8, y=(b+5*j+i)%8;
-  const face=[i,(a+i+3*j)%8,(b+3*i+j)%8,j];
-  const beats=[take[i],burst[x],reply[y],end[j]];
+  // The face belongs to the actual beat. A thumbs-up gets a smile,
+  // a finger heart a shy look, a fist pump a proud one.
+  const face=[i,x,y,j];
+  const response=reply[y]===jerseyReply ? jerseyReply(key) : reply[y];
+  const beats=[take[i],burst[x],response,end[j]];
   const times=[0,tempo,tempo+1.01,tempo+1.95];
   const duration=[.25,.32,.39,.42];
   const text=beats.map((beat,k)=>{

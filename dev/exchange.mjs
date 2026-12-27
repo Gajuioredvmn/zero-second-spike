@@ -36,6 +36,14 @@ for(const [index,key] of keys.entries()) {
     assert(p.mate===b && q.mate===a && p.reply!==q.reply);
     assert(p.glance>.9 && q.glance>.9 && p.side===-q.side);
     assert(!p.opening.EYE_Extra && !p.finish.EYE_Extra);
+    for(const e of [p,q]) for(const frame of [e.first,e.last]){
+      assert.equal(frame.b[13],'soft',key);
+      assert(['read','soft','open'].includes(frame.a[13]),key);
+      assert(frame.a[0]==='chest' && frame.a[2]<0,key);
+    }
+    const reply=p.reply?p:q;
+    assert(!('JAW' in reply.opening) && !('MTH_A' in reply.opening),key);
+    assert(reply.last.a[2]<-.10 && reply.first.a[2]<reply.last.a[2],key);
     if(i<60) faces.push(p.opening,p.finish);
     used.push(p.card);
     gestures.push(p.reply?[p.last,p.first]:[p.first,p.last]);

@@ -38,15 +38,66 @@ const words=[
   {MTH_Fun:.18,MTH_Small:.32}
 ];
 
-export function exchangeFace(key,n,answer=false) {
+const listening=[
+  {MTH_Fun:.15}, {MTH_Fun:[.16,.30]}, {MTH_Small:.25},
+  {MTH_Fun:[.25,.14]}, {MTH_Small:.16,MTH_Fun:.22}
+];
+export function exchangeFace(key,n,answer=false,listen=false) {
   const id=roster.indexOf(key), i=(n*7+id)%12;
   const j=(n+Math.floor(n/12)*4+id*3)%5;
-  return {...attentive[i],...words[j+(answer?5:0)],CHEEK:.16+.3*id/roster.length};
+  return {...attentive[i],...(listen?listening[j]:words[j+(answer?5:0)]),CHEEK:.16+.3*id/roster.length};
 }
 
-// Reuse the actor's own two-handed preparation and finish. Keep hops,
-// face-covering poses and the big celebratory accents for the point.
-const calls=[1,5,4,9,6,0,3,8,7,2], replies=[3,7,2,0,4,9,8,6,1,5];
+// A coverage check uses the near hand only. Each player has ten
+// possible starts and ten releases, timed to her existing rhythm. Keep
+// the unused arm low and the fingers curved while listening.
+const low=['chest',.238,-.260,.184,.02,-.61,.80,-.90,.13,.13,.7,-.6,-.2,'soft'];
+function signal(x,y,z,out,lift,turn,shape='soft'){
+  return {a:['chest',x,y,z,out,lift,.86,-.80,turn,.12,.7,-.6,-.2,shape],b:low};
+}
+const show=[
+  signal(.304,-.094,.29,.45,.30,-.16,'read'),  // indicate a seam
+  signal(.268,-.034,.25,.35,.75,-.03,'open'),
+  signal(.353,-.178,.26,.54,-.19,-.54,'read'), // keep it low
+  signal(.267,-.115,.29,.33,.21,-.66,'read'),
+  signal(.222,-.147,.31,.15,-.12,.44),
+  signal(.327,-.073,.29,.44,.06,.10,'read'),
+  signal(.249,-.063,.27,.13,.53,.23),
+  signal(.237,-.138,.32,.16,.25,.38,'read'),
+  signal(.292,-.164,.27,.31,-.16,-.24),
+  signal(.280,-.087,.26,.21,.68,.05,'open')
+];
+const settle=[
+  signal(.235,-.24,.23,.10,-.60,.14),
+  signal(.272,-.20,.26,.28,-.44,-.18),
+  signal(.253,-.17,.27,.10,-.27,.10,'read'),
+  signal(.222,-.22,.24,.03,-.46,.22),
+  signal(.276,-.18,.23,.27,-.31,.25),
+  signal(.239,-.25,.20,.04,-.69,.10),
+  signal(.254,-.22,.25,.16,-.30,-.28,'read'),
+  signal(.237,-.19,.26,.08,-.28,.27),
+  signal(.268,-.25,.23,.20,-.48,-.11),
+  signal(.230,-.20,.28,.05,-.34,.08)
+];
+
+// A reply is a nod with a small lift of the wrist. Keep the mouth
+// closed while she listens, then soften it as she acknowledges the call.
+const acknowledge=show.map(({a})=>{
+  const hand=a.slice();
+  hand[1]=.5*(hand[1]+low[1]);
+  hand[2]=.42*hand[2]-.090;
+  hand[4]*=.65;
+  hand[5]*=.72;
+  hand[13]=hand[13]==='open'?'read':'soft';
+  return {a:hand,b:low};
+});
+function soften(face,gain) {
+  for(const [key,v] of Object.entries(face)){
+    const g=key==='CHEEK'?.44:gain;
+    face[key]=Array.isArray(v)?v.map(x=>x*g):v*g;
+  }
+}
+
 function part(p,mate,reply,kind,plan) {
   const key=p.key, id=roster.indexOf(key);
   // A point reaction retains its existing paired hand card. Give those
@@ -57,27 +108,23 @@ function part(p,mate,reply,kind,plan) {
   // j visits all ten endings before repeating. Every ten turns the
   // starting position shifts by one, giving each player all 100 paths.
   const i=(id%5+7*n+Math.floor(n/10))%10, j=(id%5+3*n)%10;
-  const card=ENCORE[key][calls[i]*10+replies[j]], src=encore(card);
+  const card=ENCORE[key][i*10+j], src=encore(card);
   const pace=.86+.24*src.k[1][0];
   // x is outward in the arm rig, so mirroring does not reverse a palm.
   const side=(mate.x-p.x)*Math.cos(p.yaw)-(mate.z-p.z)*Math.sin(p.yaw)>0 ? 1 : -1;
-  // The "heart" signs are for celebrating. During preparation show
-  // the same arm path with an open hand or a coverage signal.
-  const hand=h=>kind==='ready' && ['love','fheart'].includes(h[13])
-    ? [...h.slice(0,13),h[13]==='love'?'five':'ok'] : h;
-  const frame=(index,flip)=>{
-    const {a,b}=src.k[index][2];
-    return {a:hand(flip?b:a),b:hand(flip?a:b)};
-  };
-  const first=frame(0,i===2||i===3), last=frame(3,j===4||j===6);
-  const opening=exchangeFace(key,n), finish=exchangeFace(key,n,true);
+  const first=reply?settle[j]:show[i], last=reply?acknowledge[i]:settle[j];
+  const opening=exchangeFace(key,n,false,kind==='ready' && reply), finish=exchangeFace(key,n,true);
+  if(kind==='ready') {
+    soften(opening,reply?.65:.88);
+    soften(finish,.84);
+  }
   if(kind==='sad') {
     opening.BRW_InUp=.62;
     opening.EYE_Sorrow=.18;
     finish.MTH_Fun=.16;
     finish.BRW_InUp=.34;
   }
-  return {mate,reply,kind,card,pace,side,first:reply?last:first,last:reply?first:last,opening,finish,delay:reply ? .26+.026*(id%5) : 0};
+  return {mate,reply,kind,card,pace,side,first,last,opening,finish,delay:reply ? .26+.026*(id%5) : 0};
 }
 
 function free(m,p,kind) {
@@ -145,7 +192,8 @@ export function exchangeAt(m,p,t,busy=null) {
   const u=(age-plan.at-e.delay)/e.pace;
   if(u<0 || u>1.24) return;
   const glance=ease(0,.28,u)*(1-ease(.80,1.23,u));
-  const nod=ease(.23,.40,u)*(1-ease(.45,.67,u));
-  const face=u<(e.reply ? .16 : .54)?e.opening:e.finish;
+  const answer=kind==='ready' && e.reply;
+  const nod=answer?ease(.39,.58,u)*(1-ease(.60,.86,u)):ease(.23,.40,u)*(1-ease(.45,.67,u));
+  const face=u<(answer?.44:e.reply?.16:.54)?e.opening:e.finish;
   return {...e,u,glance,nod,face};
 }

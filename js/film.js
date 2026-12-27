@@ -4,6 +4,7 @@ import { TEAMS, SP_COL, HALF_W, HALF_L, BALL_R } from './config.js';
 import { reaction } from './court-voice.js';
 import { PANEL } from './camera.js';
 import { CAM, PAGES, SHOTS, TEAM, Deck } from './joy.js';
+import { listen } from './acknowledge.js';
 import { photoBeat } from './encore.js';
 import { cardOf, MINE, PAIRS, LOSS, FAULT } from './own.js';
 import { SCENES, mirror } from './team.js';
@@ -182,15 +183,22 @@ export class Film {
   deal() { this.solo = {}; this.photos = new Set(); this.mates = {}; this.sads = {}; this.shots = new Deck(SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
   // what the last match has shown comes later in this one
   fresh(k) { return this.old.has(k) ? .22 : 1; } note(k) { this.memo.joy.push(k); return k; }
+  // The results screen can loop indefinitely. Continue from the player's
+  // last point without consuming her saved gestures for the next match.
+  results() {
+    const encores = {};
+    for (const [key, ids] of Object.entries(this.memo.encores || {})) encores[key] = ids.slice();
+    return new Film(this.g, this.snd, { encores, joy: this.memo.joy });
+  }
   // Keep the featured player's rotation across matches. Only a confirmed
   // point consumes a performance. No timers, input or match RNG are involved.
-  card(p, big) {
+  card(p, big, feature=false) {
     const key=p.key, personal=key+':'+SIGNATURE[key];
     const history=this.memo.encores ??= {};
     const used=history[key] ??= [];
     let deck=this.solo[key];
     if(!deck?.left.length){
-      const all=MINE[key].filter(id=>id.includes(':'));
+      const all=MINE[key].filter(id=>id.includes(':') && (!feature || !id.includes(':ack')));
       const remaining=all.filter(id=>!used.includes(id));
       if(!remaining.length) used.splice(0,used.length-1);
       deck=this.solo[key]=new Deck(remaining.length?remaining:all.filter(id=>!used.includes(id)));
@@ -198,8 +206,10 @@ export class Film {
     const shots=deck.played.length<4 ? deck.left.filter(id=>id.includes(':photo')||photoBeat(id)) : [];
     const fresh=shots.filter(id=>!this.photos.has(cardOf(id).portrait));
     const pool=fresh.length?fresh:shots.length?shots:deck.left;
+    const seven=feature && key==='quick' && deck.left.includes('quick:encore13');
     const signature=big && deck.left.includes(personal);
     const id=deck.draw(c=>{
+      if(seven) return +(c==='quick:encore13');
       if(signature) return +(c===personal);
       if(!pool.includes(c)) return 0;
       // Do not open two consecutive sequences with the same pickup
@@ -245,15 +255,89 @@ export class Film {
   play(p, nm, J, delay, o = {}) { const g = this.g, an = g.an.get(p); an.card = { nm, J, t0: g.m.t + delay, T: o.T || J.T, at: o.at === undefined ? 'cam' : o.at, x: o.x }; }
   // everybody forgets what she was doing: the next rally begins
   clear() { this.run = null; for (const a of this.g.an.values()) { a.card = null; a.c.signs = false; } }
-  // The scorer (or whoever stands for her team) plays her scene; returns how long it takes.
+  // Match.point is already bringing a pair to adjacent places. Keep their
+  // original run and spacing, turn to each other and stagger the replies.
+  // The rest of the team has time to settle instead of posing for a photo.
+  acknowledge(p, at, e, credit) {
+    const g=this.g, m=g.m, allies=m.players.filter(q=>q.on && q.team===p.team && q!==p);
+    const mate=m.pairs?.[0]?.[1] ?? allies[0];
+    const history=this.memo.responses ??= {};
+    const next=(q, avoid)=>{
+      const n=history[q.key]||0;
+      let id=q.key+':ack'+n;
+      if(cardOf(id).ack===avoid) id=q.key+':ack'+((n+1)%4);
+      history[q.key]=(Number(id.slice(-1))+1)%4;
+      return id;
+    };
+    const id=next(p), J=cardOf(id);
+    const wait=Math.max(.59,at), T=wait+2.30;
+    if(credit) {
+      g.book?.saw(p.key,id);
+      this.line(p,wait+J.k[1][0],e);
+    }
+    this.log.push({n:m.score[0]+m.score[1],p:credit?p.key:null,lead:p.key,
+      card:id,reply:mate?.key,shot:'grp'});
+    this.play(p,id,J,wait,{at:g.ch.get(mate)??null,T});
+    for(const q of allies) {
+      const reply=q===mate ? next(q,J.ack) : null;
+      this.play(q,reply??'listen',reply?cardOf(reply):listen(q.key),reply?wait+.37:.20,{at:g.ch.get(p),T});
+    }
+    this.when(wait,()=>{
+      if(mate) Object.assign(p.goal,{face:'mate',mate});
+      const spot=m.spot?.get(mate)??mate??p, a=m.heroAt??p;
+      const side=(spot.x-a.x)*(p.team?-1:1)>0?1:-1;
+      // A slight diagonal keeps the passer and scorer in the same frame.
+      const c=new THREE.Vector3((a.x+spot.x)*.5,0,(a.z+spot.z)*.5);
+      const fit=this.tall ? Math.max(2.15,1.65*g.fx.H/g.fx.W) : 2.15;
+      const K={a:[26,32],r:[3.6,3.35],y:[1.55,1.48],l:[1.28,1.25],
+        f:[fit+.24,fit],k:3.8};
+      g.dir.shot('grp',{p,c,K,T:T-wait,m:-side,face:p.team?Math.PI:0});
+    });
+    if(credit && !p.team) this.when(wait+.85,()=>g.shoot?.('point',p.d.name+'得分'));
+    return T-at;
+  }
+  // Both live play and the end of a replay arrive here. Match.point gathers
+  // around the setter on an error. Nobody earned a personal highlight then.
+  celebrate(e, at) {
+    const p = e.by;
+    const setter = this.g.m.teams[e.win].rot[0];
+    const scored=p?.team===e.win;
+    const {score,opt}=this.g.m;
+    const tight=Math.abs(score[0]-score[1])<=1 && Math.max(...score)>=opt.target-2;
+    if(!e.over && !e.special && !tight && (e.rally??0)<5)
+      return this.acknowledge(scored?p:setter,at,e,scored);
+    if (scored) {
+      const solo = this.star(p, at, e);
+      return solo + (e.win === 0 ? this.team(p, at + solo, e) : 0);
+    }
+    const group = e.over ? ['jumpall', 'mosh', 'stackLow', 'dance', 'bowall']
+      : ['stackTop', 'stackLow', 'row', 'wavechain', 'squad', 'jumpall', 'mosh', 'dance', 'saluteall'];
+    const available = group.filter(k => this.teams.left.includes(k));
+    const scene = this.pick(available.length ? available : group, 'error');
+    if (available.length) {
+      this.teams.left.splice(this.teams.left.indexOf(scene), 1);
+      this.teams.played.push(scene);
+    }
+    // Allow the players to actually reach the group before the shot opens,
+    // including after a replay where at is only a few frames.
+    const start = Math.max(.5, at) + (SCENES[scene].lead ?? .8);
+    return start - at + this.team(setter, start, e, scene);
+  }
+  // The scorer plays her scene. Returns its duration.
   star(p, at, e) {
     this.longRally=e.rally>=4;
-    this.why = e.why === 'stuff' ? 'b' : e.info?.kind === 'tip' ? 't' : 'k'; const g = this.g, m = g.m, fx = g.fx, s = this.snd, T = this.tall, c = g.ch.get(p), big = e.special || e.over, lead = Math.max(.01, at - .02), card = this.card(p, big), J = cardOf(card), k = (g.book?.saw(p.key, card), this.view(card, big)), pg = PAGES[k], late = J.sign ? LATE[k] || 0 : 0, dur = (pg ? 4.3 : Math.max(3.9, Math.min(4.3, J.T + .35))) + late * .5, sg = p.team ? -1 : 1; this.log.push({ n: m.score[0] + m.score[1], p: p.key, card, shot: k });
-    const an = g.an.get(p); an.card = { nm: card, J, t0: 1e9, T: J.T, at: 'cam' }; c.signs = !!J.sign; g.scene_ = k; for (const q of m.players) if (q.on && q.team === p.team && q !== p) { const h = this.half(q); this.play(q, h, cardOf(h), .95 + Math.random() * .35, { T: 99, at: Math.random() < .5 ? c : null }); } m.widen?.(J.run ? 1 : 0);
+    this.why = e.why === 'stuff' ? 'b' : e.info?.kind === 'tip' ? 't' : 'k'; const g = this.g, m = g.m, fx = g.fx, s = this.snd, T = this.tall, c = g.ch.get(p), big = e.special || e.over, lead = Math.max(.01, at - .02), card = this.card(p, big, true), J = cardOf(card), k = (g.book?.saw(p.key, card), this.view(card, big)), pg = PAGES[k], late = J.sign ? LATE[k] || 0 : 0, dur = (pg ? 4.3 : Math.max(3.9, Math.min(4.3, J.T + .35))) + late * .5, sg = p.team ? -1 : 1; this.log.push({ n: m.score[0] + m.score[1], p: p.key, card, shot: k });
+    const an = g.an.get(p); an.card = { nm: card, J, t0: 1e9, T: J.T, at: 'cam' };
+    c.signs = !!J.sign; g.scene_ = k;
+    for (const q of m.players) if (q.on && q.team === p.team && q !== p) {
+      const h = m.pairs?.[0]?.[1]===q ? this.half(q) : null;
+      this.play(q, h??'listen', h?cardOf(h):listen(q.key), h ? .95:.20, { T: 99, at: c });
+    }
+    m.widen?.(J.run ? 1 : 0);
     this.when(lead, () => {
       const wait = late || (!pg && !CAM[k].cut ? .28 : .02); this.play(p, card, J, wait, { T: J.T }); m.go(p, clamp(p.x + p.vx * .12, -4.3, 4.3), p.z + p.vz * .12, 3); const x0 = p.goal.x, z0 = p.goal.z, w = (t, fn) => this.when(t + wait, fn); p.goal.face = J.run ? 'dir' : 'cam'; for (const [t, sx, sz, v] of J.go || []) w(t, () => m.go(p, clamp(x0 + sx * sg, -4.3, 4.3), sg * clamp(Math.abs(z0) + sz, 1.0, 8.6), v, { face: J.run ? 'dir' : 'cam' }));
       for (const [t, H] of J.h || []) w(t + 2 * Math.sqrt(2 * H / 9.8), () => { s.land(clamp(.25 + H, 0, .8), g.pan(p)); fx.bits.dust(p.x, p.z, 4, .7); }); for (const t of J.thud || []) w(t, () => { s.boom(.42); fx.shake = Math.max(fx.shake, .5); fx.ring(p.x, .02, p.z + .3 * sg, 1.5, .34, '#fffaf0'); fx.bits.dust(p.x, p.z + .3 * sg, 9, 1.2); });
-      if (!p.team) this.when(pg ? 1.7 : 1.35, () => g.shoot?.(e.over ? 'end' : 'point', p.d.name + (e.over ? '拿下最後一分' : e.why === 'stuff' ? '攔網得分' : e.ace ? '發球得分' : '得分')));
+      if (!p.team) this.when(pg ? 1.7 : 1.35, () => g.shoot?.(e.over ? 'end' : 'point', p.d.name + (e.over ? '拿下最後一分' : e.why === 'stuff' ? '攔網得分' : e.why === 'ace' ? '發球得分' : '得分')));
       s.whoosh(.5); if (pg) this.page(k, p, dur, card); else g.dir.shot('cel', { p, K: CAM[k], T: dur, m: 0 });
     });
     this.line(p, at + (pg === 'u' && k !== 'photo' ? .62 : .8), e); return dur;
@@ -277,7 +361,9 @@ export class Film {
   }
   // the whole team: they come running while the picture is still on the scorer, and the camera opens up when they are there
   team(p, at, e, want) {
-    const g = this.g, m = g.m, T_ = p.team, all = m.players.filter(q => q.on && q.team === T_ && q !== p); if (all.length < 5) return 0; const k = want || this.teams.draw(c => { const q = SCENES[c].pos, room = Math.abs(p.z) - (q[0][1] - Math.min(...q.map(a => a[1]))) - .5; return this.fresh('#' + c) * (e?.over ? (GRAND.has(c) ? 6 : .5) : 1) * (room < 0 ? Math.max(.03, 1 + room * 1.6) : 1); }), Z = SCENES[k], mir = Math.random() < .5 ? -1 : 1, sg = T_ ? -1 : 1; this.log.push({ n: m.score[0] + m.score[1], p: p.key, team: k }); this.note('#' + k); g.teamed = k;
+    const g = this.g, m = g.m, T_ = p.team, all = m.players.filter(q => q.on && q.team === T_ && q !== p); if (all.length < 5) return 0; const k = want || this.teams.draw(c => { const q = SCENES[c].pos, room = Math.abs(p.z) - (q[0][1] - Math.min(...q.map(a => a[1]))) - .5; return this.fresh('#' + c) * (e?.over ? (GRAND.has(c) ? 6 : .5) : 1) * (room < 0 ? Math.max(.03, 1 + room * 1.6) : 1); }), Z = SCENES[k], mir = Math.random() < .5 ? -1 : 1, sg = T_ ? -1 : 1;
+    this.log.push({ n: m.score[0] + m.score[1], p: e?.by === p ? p.key : null, lead: p.key, team: k });
+    this.note('#' + k); g.teamed = k;
     const lead = Z.lead ?? .80, P = (mir > 0 ? Z.pos : mirror(Z.pos)); let X = null;
     const alone = !g.an.get(p).card; const off = Math.max(m.rt - m.stR < .4 ? .47 : .02, at - lead); this.when(off, () => {
       const zs = P.map(q => q[1]), lx = Math.max(1.2, 4.35 - Math.max(...P.map(q => Math.abs(q[0])))), C = { x: clamp(p.x - sg * P[0][0], -lx, lx), z: sg * clamp(Math.abs(p.z) - P[0][1], .55 - Math.min(...zs), 10.8 - Math.max(0, Z.far || 0, ...zs)) }, W = P.map(q => ({ x: C.x + sg * q[0], z: C.z + sg * q[1] })); let best = null, bs = 1e9; const R = all.slice(), go = (i, sum, L) => { if (sum >= bs) return; if (i > 5) { bs = sum; best = L.slice(); return; } for (const q of R) if (!L.includes(q)) { L.push(q); const d = Math.hypot(q.x - W[i].x, q.z - W[i].z); go(i + 1, sum + d * d, L); L.pop(); } }; go(1, 0, [p]);

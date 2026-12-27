@@ -599,11 +599,20 @@ void main(){
           c*=1.-vec3(.11,.21,.24)*contact;
         }
       }
-      // Preserve the illustrated creases and pads from hand_ in close shots.
-      // Fade them before a finger is only a few pixels wide on court.
-      if(ax>.535 && (part<.5 || part==12.) && vUv.y>.06){
+      // A matte cel for the whole hand, one warm shadow and a fine
+      // turning edge. No individual glossy cylinders on curled fingers.
+      if(ax>.535 && (part<.5 || part==12.)){
+        float paper=smoothstep(.535,.565,ax);
+        float shade=1.-smoothstep(-.48-aa7,-.26+aa7,nl);
+        // Tie the accent to the trailing side of the drawing. Keep
+        // it as a thin crescent instead of modelling each joint.
+        vec3 inView=mat3(viewMatrix)*N;
+        float sweep=smoothstep(.47,.70,-inView.y+.19*inView.x);
+        float turn=smoothstep(.57,.96,fr);
+        vec3 paint=uSkin*mix(vec3(1.035,1.018,.997),vec3(.955,.744,.712),.46*shade+.14*turn+.40*sweep);
         float detail=1.-smoothstep(.0012,.004,px);
-        c*=mix(vec3(1.),alb/max(uSkin,vec3(.01)),.87*detail);
+        if(vUv.y>.06) paint*=mix(vec3(1.),alb/max(uSkin,vec3(.01)),detail);
+        c=mix(c,paint,paper);
       }
       // Short deltoid and triceps accents as the hitting elbow extends.
       float armX=vBind.x*sign(uBrace);
@@ -828,9 +837,15 @@ ${DEFORM}
 void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy*c.w-c.xy*q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
   float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr); // Pen pressure follows the contour instead of jittering in screen space.
   float pressure=dot(position,vec3(34.,59.,22.));
+  float penWidth=px;
   px*=clamp(1.18-.28*d.y+.14*sin(pressure)+.06*sin(pressure*3.2),.72,1.56);
-  // Thin outlines between fingers so adjacent tips stay distinct at match scale.
-  if(!hair && aT.w>.5 && aT.w<5.5 && abs(position.x)>.57) px*=.57;
+  // Use one continuous pen across wrist, web and digits. Lift it on
+  // upper edges and tips and bear down a little under the palm.
+  if(!hair && aX.x<.5 && abs(position.x)>.535) {
+    float digit=aT.w>.5 && aT.w<5.5?1.:0.;
+    float nib=.88-.10*digit-.19*d.y+.08*sin(pressure*2.);
+    px=mix(px,penWidth*nib,smoothstep(.535,.588,abs(position.x)));
+  }
   if(!hair && aX.x>=28. && aX.x<=30.) px*=aX.x==30.?.57:.81;
   // The folded return is nearly edge-on. A full-width extruded
   // stroke turns its inside faces into black spikes along the leg.
@@ -1115,8 +1130,12 @@ async function courtBody() {
   let delta;
   try { delta = new Int8Array(bytes(fit.delta).buffer); }
   catch { return body; }
-  if (delta.length !== body.p.length) return body;
-  const p = body.p.map((v, i) => v + delta[i] / 8000);
+  // Grafted fingers follow the original body prefix. The exported fit
+  // contains zero padding for the old hands, whose sampling can change.
+  const seam = body.h.handStart * 3;
+  if (delta.length !== body.p.length &&
+      !(delta.length >= seam && delta.length % 3 === 0 && !delta.subarray(seam).some(Boolean))) return body;
+  const p = body.p.map((v, i) => i < delta.length ? v + delta[i] / 8000 : v);
   const j = body.h.j.slice();
   j[7] = fit.shoulder;
   j[14] = [-j[7][0], j[7][1], j[7][2]];
@@ -1125,13 +1144,16 @@ async function courtBody() {
 // The Blender kit has its own weighted anatomy, sleeveless uniform and equipment.
 // Retain the game's articulated grip from the wrist seam out and its animated face.
 function handsOnly(body) {
-  const ix = [];
-  for (let n=0;n<body.ix.length;n+=3) {
-    const tri=body.ix.subarray(n,n+3);
-    if (tri.every(i=>Math.abs(body.p[i*3])>.536)) ix.push(...tri);
-  }
-  const indices = new Uint16Array(ix);
-  return {...body,ix:indices,lo:indices};
+  const fromWrist = indices => {
+    const keep=[];
+    for (let i=0;i<indices.length;i+=3) {
+      const tri=indices.subarray(i,i+3);
+      if (tri.every(v=>Math.abs(body.p[v*3])>.536)) keep.push(...tri);
+    }
+    return new Uint16Array(keep);
+  };
+  // Keep the full finger arcs and nails for close-ups only.
+  return {...body,ix:fromWrist(body.ix),lo:fromWrist(body.lo)};
 }
 // Independent Blender mesh edits, stored relative to the common bind
 // vertices. Only topology and skinning weights are shared. Rebuild smooth

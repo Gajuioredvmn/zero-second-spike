@@ -47,15 +47,15 @@ const routines = {
 const hand=(pose,shape)=>[...pose.slice(0,13),shape];
 const first=name=>WAITING[name].k[0][2].a;
 const arms={
-  windup:hand(POSE.up.a,'smash'), press:hand(POSE.high.a,'five'),
-  wall:hand(POSE.chest.a,'five'), set:hand(POSE.high.a,'cradle'),
-  reach:first('reachup'), count:first('plan'), shake:hand(POSE.loose.a,'soft'),
+  windup:hand(POSE.up.a,'read'), press:hand(POSE.high.a,'open'),
+  wall:hand(POSE.chest.a,'read'), set:hand(POSE.high.a,'cradle'),
+  reach:first('reachup'), count:hand(first('plan'),'read'), shake:hand(POSE.loose.a,'soft'),
   dig:hand(POSE.low.a,'read'), spring:hand(POSE.open.a,'read'),
-  show:hand(first('stretchfingers'),'read'), measure:first('stretchfingers'),
-  route:hand(first('plan'),'one'), mark:hand(POSE.chest.a,'duo'),
+  show:hand(first('stretchfingers'),'read'), measure:hand(first('stretchfingers'),'soft'),
+  route:hand(first('plan'),'one'), mark:hand(POSE.chest.a,'read'),
   release:hand(POSE.open.a,'soft'), cover:POSE.one.a,
-  tuck:first('tuck'), sweat:first('sweat'), hum:first('hum'),
-  knuckle:first('knuckle'), drum:first('drum')
+  tuck:first('tuck'), sweat:first('sweat'), hum:hand(first('hum'),'soft'),
+  knuckle:first('knuckle'), drum:hand(first('drum'),'soft')
 };
 const habitCue={
   stretchfingers:'measure',plan:'count',reachup:'reach',fringe:'tuck',
@@ -114,12 +114,13 @@ export function gesture(move,u,side,active,other,S){
     cp.nod+=move==='count'?9*hold:4*accent;
   }else if(move==='shake'||move==='hum'){
     active.x+=.039*hold;active.y+=.024*wave*hold;
-    active.wp+=16*hold*Math.sin(11*u);
+    active.wp+=10*beat(u,.49,1.16,1.52,2.47)*Math.sin(10*u);
     cp.roll+=side*2.6*wave*hold;
   }else if(move==='measure'||move==='show'||move==='knuckle'){
-    if(move==='measure'){other.q1=active.q1;other.e=follow}
-    active.wp+=18*wave*hold;active.y+=.034*accent;
-    cp.nod+=7*hold;
+    // Look down before the fingers open. The free hand stays low.
+    const look=beat(u,.08,.90,1.97,2.84);
+    active.wp+=9*wave*hold;active.y+=.024*accent;
+    cp.nod+=10*look;cp.turn+=side*8*look;
   }else if(move==='tuck'||move==='sweat'||move==='drum'){
     active.x+=(move==='sweat'?-.043:.041)*accent;
     active.y+=.037*accent;cp.tilt+=side*4*hold;
@@ -136,7 +137,13 @@ export function warmUp(p,phase,side,left,seed,S){
   const move=list[index===0?first:next>=first?next+1:next], own=left?1:-1;
   const arm=()=>({q0:ARM.hang,q1:ARM.hang,e:0,x:0,y:0,z:0,wp:0,wag:0});
   const active=arm(), other=arm();
-  other.q1=ARM.hip;other.e=.92*beat(u,.34,1.2,2.03,3.45);
+  // A hand on the hip suits an occasional pause. Otherwise let the
+  // off arm trail a weight shift. Two-handed drills set their own targets.
+  if(move==='sweat' || (move==='tuck' && seed>.45)){
+    other.q1=ARM.hip;other.e=.92*beat(u,.34,1.2,2.03,3.45);
+  }else{
+    other.z=.027*beat(u,.44,1.45,1.62,3.32);
+  }
   S.cp={shift:side*.037*Math.sin(phase*1.4),roll:side*2.3*Math.sin(phase),
     turn:side*11*Math.sin(phase*.88),tw:side*5*Math.sin(phase),nod:3*Math.sin(phase*1.7),
     hinge:0,lift:0,tilt:0};
@@ -144,6 +151,11 @@ export function warmUp(p,phase,side,left,seed,S){
   S.solo={[own]:active,[-own]:other};
   S.drr=13;S.re=true;S.warm=move;
   S.rest={kind:move==='measure'?'fingers':'loose',side:own,u:u/3.4,amp:move==='measure'||move==='shake'?1:0};
-  return u<.64||u>2.86?'easy':move==='hum'||move==='tuck'?'smile':move==='count'?'think':
-    move==='release'||move==='reach'||move==='sweat'?'relief':'focus';
+  // Let the eyes lead the preparation. A brief exhale follows
+  // exertion as the shoulders drop, then the face settles again.
+  if(u<.32 || u>3.08) return 'calm';
+  if(move==='count' || move==='measure' || move==='show') return u<2.09?'think':'easy';
+  if(move==='tuck' || move==='hum' || move==='drum' || move==='shake') return 'easy';
+  if(move==='reach' || move==='release' || move==='sweat') return u>1.65?'relief':'calm';
+  return u<2.12?'focus':'calm';
 }

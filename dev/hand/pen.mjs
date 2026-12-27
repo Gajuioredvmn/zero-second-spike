@@ -19,16 +19,16 @@ function palm([x,y,z],g,side) {
   const pad=(1-ss(.18,.71,Math.abs(flex)+Math.abs(a-b)*t*(1-t)))*ss(.563,.613,x);
   const edge=ss(.589,.626,x), lip=pad*ss(.608,.638,x)*(1-ss(.023,.037,Math.abs(z)));
   const spread=(1-t)*(FI[j].a+g[j][2])+t*(FI[j+1].a+g[j+1][2]);
-  const fan=ss(.015,.38,Math.abs(spread));
+  const fan=ss(.015,.38,Math.abs(spread))*(1-ss(.021,.035,z));
   x+=.021*lip;
   const initialZ=z;
-  z*=1+(.088+edge*(.181*fan-.060))*pad;
+  z*=1+(.088+edge*(.181*fan-.060)-.053*ss(.020,.035,z))*pad;
   const w=(1-ss(.50,.98,Math.abs(g[3][0])))*ss(.35,.84,side);
   z+=w*(-ulnarWidth(x,FI[3].a+g[3][2])*side-z);
   y-=.029*flex*lip;
   const fist=ss(.35,.95,g[4][2]||0);
   const palmBand=ss(.596,.611,x)*(1-ss(.612,.628,x));
-  const heel=ss(-.008,.016,initialZ)*(1-ss(.026,.035,initialZ))*ss(.566,.574,x)*(1-ss(.577,.591,x));
+  const heel=ss(-.008,.016,initialZ)*(1-ss(.026,.035,initialZ))*ss(.566,.574,x)*(1-ss(.575,.586,x));
   y-=fist*ss(0,.009,1.384-y)*(.010*palmBand+.013*heel);
   return [x,y,z];
 }

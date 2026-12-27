@@ -594,12 +594,39 @@ export class Director {
     }
     const a=this.track ??= {eye:cam.position.clone(),q:cam.quaternion.clone(),f:cam.fov};
     const step=clamp(dt,0,.07);
+    // Pull back along the ball's line of flight on a hard return. Start
+    // straight back until the receive prompt actually reveals the defender.
+    const relay=this.relay && this.relay===m.attackInfo &&
+      (this.name==='theirs' || this.name==='dig' || this.name==='digLow');
+    const receive=relay && m.beat?.kind==='recv' && !m.beat.done ? this.mark : null;
+    const left=receive ? (m.beat.T1 ?? m.rt+.5)-m.rt : 0;
+    const pull=relay && !m.beat && this.duel?.rail>.35 && a.eye.z<6.6;
+    if (receive) {
+      // Keep the platform clear of the lower HUD. Let the usual low
+      // camera take over again as the defender meets the ball.
+      const back=v1.set(receive.x,Math.min(cam.position.y,2.04),receive.z+3.8);
+      cam.position.lerp(back,.93*ss(0,.39,left));
+    } else if (pull) {
+      cam.position.set(a.eye.x,a.eye.y,8.6);
+    }
     const move=v2.subVectors(cam.position,a.eye);
     const amount=1-Math.exp(-19*step);
-    move.multiplyScalar(amount).clampLength(0,12*step);
+    const speed=relay ? lerp(4.8,12,ss(.4,4.4,move.length())) : 12;
+    move.multiplyScalar(amount).clampLength(0,speed*step);
     cam.position.copy(a.eye).add(move);
+    if (receive || pull) {
+      // Aim from the eye we can reach this frame. Turning toward a marker
+      // behind us first would whip across the sideline and back again.
+      const at=v1.copy(ball);
+      at.y+=clamp((1.86-at.y)*.39,-.45,.42);
+      if (receive) at.lerp(receive,.39*ss(.25,2.2,cam.position.z-receive.z));
+      m4.lookAt(cam.position,at,UP);
+      cam.quaternion.slerp(qA.setFromRotationMatrix(m4),receive ? ss(.02,.25,left) : 1);
+      cam.fov=Math.max(cam.fov,lerp(48,69,ss(1,.52,cam.aspect)));
+    }
     const angle=a.q.angleTo(cam.quaternion);
-    cam.quaternion.slerp(a.q,1-Math.min(1-Math.exp(-24*step),(special?2.65:1.75)*step/Math.max(angle,1e-6)));
+    const turn=special ? 2.65 : relay ? 1.16 : 1.75;
+    cam.quaternion.slerp(a.q,1-Math.min(1-Math.exp(-24*step),turn*step/Math.max(angle,1e-6)));
     cam.fov=a.f+clamp((cam.fov-a.f)*amount,-58*step,85*step);
     // A hit stop holds the actual displayed pose, not a later target.
     if (this.rise && this.rise.heldAt===m.t && this.rise.contact && !this.mark) {
@@ -626,7 +653,7 @@ export class Director {
         this.name==='dig' || this.name==='digLow' || this.name==='fly')) {
       // A newly revealed receiver can be across the width of the court.
       // Ease towards the full composition, keeping the ball in shot.
-      this.fitRally(ball,this.mark,step);
+      this.fitRally(ball,this.mark,step,false,relay);
     }
     a.eye.copy(cam.position);
     a.q.copy(cam.quaternion);
@@ -657,8 +684,9 @@ export class Director {
   // side of the tape and only get close once the blocking decision is made.
   readNet(dt,tall,ball) {
     const {m,cam,name}=this, h=m.hit, beat=m.beat;
+    if (h || this.relay!==m.attackInfo || (name!=='theirs' && name!=='dig' && name!=='digLow')) this.relay=null;
     if (m.human!==0 || this.free || (this.only && this.only!=='square') || !LIVE.has(name) || m.over || m.state==='point') {
-      this.duel=null;
+      this.duel=this.relay=null;
       return;
     }
     const active=beat && !beat.done;
@@ -693,6 +721,7 @@ export class Director {
         this.duel=null;
       } else {
         const C=shot.hit.pc, side=shot.side;
+        if (released && shot.canRide && name!=='stuff') this.relay=m.attackInfo;
         const age=released ? Math.max(0,m.t-m.attackInfo.t) : 0;
         const fade=ss(0,name==='stuff' ? .31 : .15,age);
         // Leave room for the return before the rival makes contact.
@@ -720,7 +749,7 @@ export class Director {
           const wing=shot.hit.opt==='Q' ? shot.near : Math.abs(C.x)>1.45?Math.sign(C.x):side;
           const quick=shot.hit.opt==='Q', pair=m.blk?.list?.length>1;
           const offset=wing*(quick ? 2.18 : lerp(1.56,1.04,tall));
-          const eye=v1.set(C.x+offset,NET-.61+.37*high,1.55+.35*tall+(pair ? .48*tall : 0));
+          const eye=v1.set(C.x+offset,NET-.61+.37*high,2.05+.62*tall+(pair ? .38*tall : 0)+.44*high);
           const at=v2.set(C.x-(pair ? wing*.13*tall : 0),NET+.065+.105*high,-.30);
           cam.position.lerp(eye,rail);
           if(this.track){
@@ -732,7 +761,7 @@ export class Director {
           }else m4.lookAt(cam.position,at,UP);
           cam.quaternion.slerp(qA.setFromRotationMatrix(m4),rail);
           cam.rotateZ(-wing*.044*rail);
-          cam.fov=lerp(cam.fov,lerp(49,73,tall),rail);
+          cam.fov=lerp(cam.fov,lerp(43,61,tall),rail);
           this.netClose=rail;
         }
         if (fade>=1) this.duel=null;
@@ -756,7 +785,7 @@ export class Director {
   // In a portrait frame a cross-court set can leave one edge while the
   // timing ring enters at the other. Pan by the smallest necessary angle,
   // widening only if the ball and marker cannot fit at once.
-  fitRally(ball,mark,guardDt=0,court=false) {
+  fitRally(ball,mark,guardDt=0,court=false,relay=false) {
     const cam=this.cam;
     for (let axis=0;axis<2;axis++) {
       const inv=qB.copy(cam.quaternion).invert();
@@ -791,7 +820,7 @@ export class Director {
       }
       if (guardDt && dual) {
         const edge=clamp(0,a-l,a+l);
-        const limit=(court ? (cam.aspect<1 ? .61 : .48) : .84)*guardDt;
+        const limit=(court ? (cam.aspect<1 ? .61 : .48) : relay ? .08 : .84)*guardDt;
         delta=edge+clamp(delta-edge,-limit,limit);
       }
       if (axis) cam.rotateX(delta);

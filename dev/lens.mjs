@@ -86,10 +86,21 @@ for (const [w,h] of [[360,640],[390,844],[844,390]]) {
     const [sx,sy]=receiveCue(target,cam,w,h);
     assert((sx-.5)*x>0);
     assert(sy>=.18 && (1-sy)*h-.15*Math.min(w,h)>=99);
-    if(h>w)assert(sy*h>180+.15*w);
+    if(h>w) {
+      assert(sy*h>=148+.09*w-1e-6);
+      if(sx*w>=w-135)assert(sy*h>180+.15*w);
+    }
   }
   const a=new Vector3(.45,2,0);
   const r=projectLens(a.clone().project(cam),cam);
   assert.deepEqual(receiveCue(a,cam,w,h),[r.x*.5+.5,r.y*.5+.5]);
 }
 console.log('Deep receive cue and live projection OK');
+
+// The left half has room to line up the timing ring with the forearms.
+{
+  const cam=new PerspectiveCamera(70,360/640,.08,90);
+  const target=new Vector3(-.52,-.42,.95).unproject(cam);
+  const [x,y]=receiveCue(target,cam,360,640);
+  assert(Math.abs(x-.24)<1e-6 && Math.abs(y-.29)<1e-6);
+}
