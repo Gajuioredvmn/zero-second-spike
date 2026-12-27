@@ -1908,6 +1908,12 @@ export class Animator {
       c.wp[i].copy(c.matchPose[i]);
       c.wq[i].copy(this.beforeReach.q[i]);
     }
+    const before=this.beforeReach;
+    if(before.grip){
+      c.joined=before.joined;
+      c.fg.forEach((v,i)=>v.copy(before.fg[i]));
+      before.grip=false;
+    }
     c.matchPose=null;
   }
   finishReach(K,W,t,dt,air) {
@@ -1928,8 +1934,13 @@ export class Animator {
       this.readLine=null;
     if (!point) return;
     const range=Math.hypot(point.x-p.x,point.z-p.z);
-    if (waiting && range>.78 && this.readLine?.pos!==point) {
-      const dir=V(point.x-p.x,0,point.z-p.z).normalize();
+    // Even a short line ball may be played on the last input frame. The
+    // game can already have assigned the receiver her next attacking run
+    // by the time we draw it. Prepare low, out of the ball's path.
+    if (waiting && this.readLine?.pos!==point) {
+      const dir=V(point.x-p.x,0,point.z-p.z);
+      if(range<.16) dir.set(Math.sin(this.yaw),0,Math.cos(this.yaw));
+      dir.normalize();
       const flight=this.m.ball?.path?.vel?.(t);
       if (flight) {
         // A chased pass crosses the receiver's body. Open the platform
@@ -1941,7 +1952,7 @@ export class Animator {
           dir.addScaledVector(path,-into).addScaledVector(lateral,.28).normalize();
         }
       }
-      this.readLine={pos:point,tc:a.tc,start:t,dir};
+      this.readLine={pos:point,tc:a.tc,start:t,dir,near:range<=.78};
     }
     const judge=(waiting||yielding||pass) && this.readLine;
     const reach=hit?ss(.58,.75,range):dive?ss(.98,1.34,range):0;
@@ -1954,7 +1965,11 @@ export class Animator {
       before.q[i].copy(c.wq[i]);
     }
     if (judge) {
-      this.linePass(judge,point,t,pass,before.p);
+      // Only close the last gap on a confirmed reception. Reading a
+      // ball out or swinging early must leave it clear of the arms.
+      const received=yielding && this.m.lastTouch===p && this.m.touches===1 &&
+        t>=judge.tc && !this.S.missedDig && a.style!=='leave';
+      this.linePass(judge,point,t,pass || received,before.p);
       return;
     }
     // Reuse the display contact normal, including the curled fingers.
@@ -2014,12 +2029,29 @@ export class Animator {
       const pole=side.clone().multiplyScalar(j===7?.3:-.3).setY(-1);
       this.bend(j,j+1,j+2,wrist.clone().addScaledVector(side,j===7?.026:-.026),null,w,{dir:pole});
     }
+    // This late draw pass happens after fingers(). Fit the receiving
+    // grip now, so the old open fingers cannot push the wrists apart.
+    const before=this.beforeReach, target=this.fgt;
+    before.grip=true;
+    before.joined=c.joined;
+    before.fg??=c.fg.map(v=>v.clone());
+    this.fgt=null;
     this.clasp(w,'plat');
+    this.fgt=target;
+    c.joined=Math.max(c.joined||0,w);
+    c.fg.forEach((v,i)=>{
+      before.fg[i].copy(v);
+      const [x,y,z]=(i<5?HANDS.pwrap:HANDS.pfist).g[i%5];
+      v.set(lerp(v.x,x,w),lerp(v.y,y,w),lerp(v.z,z||0,w),v.w*(1-w));
+    });
     const grip=c.gripGap;
     c.clearGrip(0,true,true);
     c.gripGap=grip;
     const surface=touchBall(point,c,{p,type:'recv',pos:point,style:'plat'},BALL_R);
     const delta=V().subVectors(point,surface).addScaledVector(dir,-back).clampLength(0,.35).multiplyScalar(w);
+    // Lower the platform under an unplayed line ball so even the
+    // fingertips clear the descending ball as it goes past.
+    if(judge.near && !pass) delta.y-=.06*w;
     for(const q of c.wp)q.add(delta);
     hip.add(delta);
     for(const f of this.feet) {
