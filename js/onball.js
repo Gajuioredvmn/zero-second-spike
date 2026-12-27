@@ -2,6 +2,9 @@
 // They end on either side of the existing plant, toss and impact drawings.
 // Joint offsets only. The simulator, reach targets and finger rigs are read-only.
 import { FORM } from './ink7.js';
+import { strikeStyle } from './strikeStyle.js';
+import { digStyle } from './digStyle.js';
+import { netStyle } from './netStyle.js';
 
 // Player's preferred approach, receive, set and block. Other choices come
 // from the play itself. Even two players using the same technique keep
@@ -146,13 +149,16 @@ function interval(rig,a,after) {
 }
 
 export function onBall(rig,S,t) {
+  strikeStyle(rig,S,t);
+  digStyle(rig,S,t);
+  netStyle(rig,S,t);
   const {p,m}=rig, pref=habits[p.key];
   if(!pref || !p.on || !m || m.hold || m.over || (m.state!=='pass' && m.state!=='set' && m.state!=='toss') ||
      S.kick || S.hold || S.exchange || S.cp || S.solo || S.nofoot ||
      S.ik?.w>0 || p.down>t || rig.wince) return;
   const a=p.act, k=a.k;
   if(k!=='serve' && k!=='hit' && k!=='blk' && k!=='recv' && k!=='set')return;
-  if(a.none || a.whiff || a.wait || a.style==='leave' || a.style==='sit' ||
+  if(S.missedDig || a.none || a.whiff || a.wait || a.style==='leave' || a.style==='sit' ||
     k==='hit' && !a.run && !p.air || k==='blk' && a.tj==null ||
     rig.airA && rig.airA!==a && rig.airA.k!==k) return;
   const after=k==='blk' ? t>a.tj+.07 : t>a.tc;
@@ -186,7 +192,8 @@ export function onBall(rig,S,t) {
   // Keep hands and forearms under the original grip solver when linked.
   const open=(1-Math.max(S.ik?.j||0,S.ik?.f||0,rig.c?.joined||0))*
     (1+width)*(S.guard || k==='blk' ? .42 : 1);
-  const offset=(i,f=turn)=>w*(first[i]+f*(last[i]-first[i]));
+  const mix=1-.47*Math.max(S.strikeStyleWeight||0,S.digStyleWeight||0,S.netStyleWeight||0);
+  const offset=(i,f=turn)=>w*mix*(first[i]+f*(last[i]-first[i]));
   const pitch=offset(0)*load, bank=offset(1)*side, twist=offset(2)*side;
   const l=side===1 ? 6 : 13, r=19-l;
   (S.add??=[]).push(

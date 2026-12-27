@@ -222,6 +222,10 @@ export class Animator {
   // ---------- which clip, at which moment ----------
   choose(t, dt) {
     const p = this.p, a = p.fell && t < p.down + .12 && !p.air ? p.fell : p.act, S = this.S = { u: null, l: null, half: .085, yaw: null, tw: 1, look: .8, lowUp: 0, drop: 0, stand: false, nofoot: false, loco: false, warp: null, full: true, pitch: 0, arms: 0, yr: 13 }, v = Math.hypot(p.vx, p.vz), m = this.left; this.exM = 0; this.exE = 0;
+    if(a.k==='recv') {
+      if(this.m?.ev?.some(e=>e.type==='miss' && e.p===p))this.missedDig=a;
+      S.missedDig=!!(a.whiff || a.none!=null || this.missedDig===a);
+    }
     S.gather=this.gather(a,t);
     const act = (clip, time, o) => { S.u = S.l = { c: CLIP[clip], t: time, m }; Object.assign(S, o); }; if (this.fid && a.k !== this.fid.k) this.fid = null; this.sw = null;
     if (p.air && this.air0 !== p.air) { this.air0 = p.air; this.airA = a; this.ctS = null; this.ctT = t - (this.tG ?? -9) < .06 ? this.ctG : null; this.airL = 2 * p.air.v / G; } else if (p.air && this.airA && a !== this.airA && a.k === 'hit' && this.airA.k !== 'blk') this.airA = a; // the set came while she was already up
@@ -254,34 +258,37 @@ export class Animator {
           // A pancake needs a trailing lower body. The kneeling slide clip
           // plants the reaching-side shoe exactly where the palm must land.
           if (d<=-.30) break;
-          // Commit once on the last step. Do not switch limbs mid-save as
-          // the receiver turns or the ball crosses the centreline.
-          if (this.rescue?.a!==a) {
-            const low=this.court && a.p?.y>=.27 && a.p.y<.60;
-            const near=low && Math.hypot(a.p.x-(a.gx??p.x),a.p.z-(a.gz??p.z))<.71 &&
-              Math.hypot(a.p.x-p.x,a.p.z-p.z)<.72-d*p.spd*1.30;
-            const foot=near && a.how==='roll' ;
-            this.rescue={a, j:foot?(this.side(a.p)>0?22:26):0, fist:low && a.how==='slide'};
-          }
-          const {j,fist}=this.rescue;
+          // Choose one side from the last step in the receiver's frame.
+          // The ball can cross the midline while she is sliding. Switching
+          // a mirrored clip there swaps both knees and the reaching hand.
+          if (this.rescue?.a!==a) this.rescue=this.planSave(a,d);
+          const plan=this.rescue;
+          const {j,fist,md,sl,roll}=plan;
           if(j){
             if(d>=.45) break;
             act('pass', CLIP.pass.m.hit+clamp(d,-.26,.38),{half:.08,look:.95,yaw:p.yaw});
             S.kick={j,d,point:a.p};
             return;
           }
-          const sl = a.how === 'slide' || this.court && a.p?.y<.32, roll = !sl && a.how === 'roll';
           const nm = roll ? 'roll' : 'dive', M = CLIP[nm].m;
-          const end = roll ? 1.06 : sl ? .86 : 1.12;
+          // A low pancake may use the one-handed dive even on a longer
+          // fall. Spend the extra time pushing up, never snap to standing.
+          const end = a.how==='roll' ? 1.07 : a.how==='slide' ? .84 : 1.12;
           if (d <= -.30 || d >= end) break;
-          const md = sl ? (a.sd ?? 1) < 0 : (a.p ? this.side(a.p) : 0) < 0;
-          const u = sl && d > .10 ? .10 + (d - .10) * 1.34 : d;
+          const u = !roll && d>.10 ? .10+(d-.10)*1.02/(end-.10) : d;
           const ct = u < 0 ? M.hit + u : roll ? M.hit + u * 1.30 :
             u < .32 ? M.hit + u * 1.2 : u < .55 ? lerp(M.hit + .384, M.push, (u - .32) / .23) : M.push + (u - .55) * 1.46;
-          if (d < -.05 || a.dyaw === undefined) {
-            a.dyaw = (a.p ? Math.atan2(a.p.x - p.x, a.p.z - p.z) : p.yaw) - (roll ? .62 : sl ? .18 : 0) * (md ? -1 : 1); a.dyaw += this.aside(a);
+          if (d<-.05 && a.p) {
+            const dx=a.p.x-p.x,dz=a.p.z-p.z;
+            if(dx*dx+dz*dz>.09) {
+              const wanted=Math.atan2(dx,dz)-plan.bias;
+              const turn=wrap(wanted+this.aside(a,wanted)-plan.yaw);
+              const amount=Math.max(0,t-plan.time)*5.2;
+              plan.yaw+=clamp(turn,-amount,amount);
+            }
+            plan.time=t;
           }
-          act(nm, ct, { half: d < -.1 ? .05 : .075, yaw: a.dyaw, tw: 0, look: d < .25 ? .7 : roll && d < .75 ? 0 : .35, nofoot: u < (roll ? .86 : .92), yr: 22 });
+          act(nm, ct, { half: d < -.1 ? .05 : .075, yaw: plan.yaw, tw: 0, look: d < .25 ? .7 : roll && d < .75 ? 0 : .35, nofoot: u < (roll ? .86 : .92), yr: 22 });
           S.u.m = S.l.m = md;
           S.warp = this.warpTo(nm, M.hit, md, a, d, .85, 'dive');
           S.ik = { fist, h: sl ? (md ? 'R' : 'L') : 'LR', w: ss(-.13, -.02, d) * (1 - ss(.03, .16, d)), j: ss(-.30, -.12, d) * (1 - ss(.06, .20, d)), k: sl ? 'slide' : 'dive', p: a.p };
@@ -1505,8 +1512,32 @@ export class Animator {
   }
   warpTo(name, time, mir, a, d, lim, kind) { if (!a.p || d > .6) return null; const w = d < 0 ? ss(-.34, -.02, d) : 1 - ss(.05, .5, d); if (w <= 0) return null; return { e: this.meet(name, time, mir, kind), p: a.p, w, lim, d, y: name === 'dive' || name === 'roll' || name === 'slide' ? 0 : name === 'pass' || name === 'stepin' ? 1 : name === 'setlow' ? .9 : .6 }; }
   hitWarp(name, t, a) { const tc = a.tc ?? 1e9, d = t - tc; if (d < -.35 || d > .5 || !a.p) return null; const e = this.meet(name, CLIP[name].m.hit, this.left, 'hit'); return { e, p: a.p, w: d < 0 ? ss(-.30, -.01, d) : 1 - ss(.02, .35, d), lim: .32, d, y: 1 }; }
+  planSave(a,d) {
+    const p=this.p, target=a.p || p;
+    const x=target.x-p.x, z=target.z-p.z;
+    const dx=target.x-(a.gx??p.x), dz=target.z-(a.gz??p.z);
+    const cy=Math.cos(p.yaw), sy=Math.sin(p.yaw);
+    const side=dx*cy-dz*sy, forward=dx*sy+dz*cy;
+    const near=Math.hypot(dx,dz), reach=Math.hypot(x,z);
+    const low=this.court && target.y>=.27 && target.y<.60;
+    // A shoe can play a low ball just in front of that hip. Never lift
+    // the wrong foot across a planted leg, chase behind or kick on a miss.
+    const foot=low && a.how==='roll' && this.missedDig!==a && !a.whiff && a.none==null &&
+      near>.21 && near<.71 && forward>.09 && Math.abs(side)<.55 &&
+      x*sy+z*cy>0 && reach<.72-d*p.spd*1.30;
+    const sl=a.how==='slide' || this.court && target.y<.32;
+    const roll=!sl && a.how==='roll';
+    const lateral=x*cy-z*sy;
+    const md=(Math.abs(lateral)>.075 ? lateral : a.sd ?? side)<0;
+    const bias=(roll?.62:sl?.18:0)*(md?-1:1);
+    const aim=(reach>.12 ? Math.atan2(x,z) : p.yaw)-bias;
+    const yaw=this.yaw+clamp(wrap(aim+this.aside(a,aim)-this.yaw),-1.44,1.44);
+    return {a,sl,roll,md,bias,yaw,time:this.m?.t??a.tc+d,
+      j:foot ? ((Math.abs(side)>.055?side:lateral)>0?22:26) : 0,
+      fist:low && a.how==='slide'};
+  }
   // who throws herself after a ball that comes from behind her would have it fly through her back: she lies down across its line instead (radians to turn)
-  aside(a) { const P = this.m?.ball?.path; if (!P || !a.p) return 0; const v = P.vel(a.tc, this.av_ = this.av_ || {}); if (Math.hypot(v.x, v.z) < 4) return 0; const q = wrap(a.dyaw - Math.atan2(v.x, v.z)), need = 1.20 - Math.abs(q); return need > 0 ? (q < 0 ? -1 : 1) * Math.min(need, a.how === 'roll' ? .5 : .75) : 0; }
+  aside(a,yaw) { const P = this.m?.ball?.path; if (!P || !a.p) return 0; const v = P.vel(a.tc, this.av_ = this.av_ || {}); if (Math.hypot(v.x, v.z) < 4) return 0; const q = wrap(yaw - Math.atan2(v.x, v.z)), need = 1.20 - Math.abs(q); return need > 0 ? (q < 0 ? -1 : 1) * Math.min(need, a.how === 'roll' ? .5 : .75) : 0; }
   side(q) { const p = this.p, c = Math.cos(p.yaw), s = Math.sin(p.yaw); return (q.x - p.x) * c - (q.z - p.z) * s; }
 
   // ---------- pose -> skeleton ----------
@@ -1610,6 +1641,9 @@ export class Animator {
     const c = this.c, p = this.p, s = this.s; this.t += dt; this.dt_ = dt; this.m = m; this.choose(t, dt); const S = this.S, T = this.T, U = S.u, L = S.l, same = U === L || (U.c === L.c && U.m === L.m && Math.abs(U.t - L.t) < 1e-4);
     // target pose, and restart the blending spring when a different movement begins
     sample(L.c, L.t, T, L.m); if (!same) { sample(U.c, U.t, this.U, U.m); mix(T, T, this.U, 1, 1); } S.con = T.con;
+    // A miss may still play out the fall. It must never acquire a
+    // contact target, including a stale p.fell after the next assignment.
+    if(S.missedDig)S.ik=S.warp=S.kick=null;
     this.contactPose(S, U, L);
     const card=this.card;
     if(this.court && m?.state==='point' && S.cp && !S.ik && !S.hold &&
@@ -1667,7 +1701,7 @@ export class Animator {
     this.dodge(t, dt, m); // nobody lets the ball fly through her
     // The pose is still gathering; predict travel over the true time
     // remaining. The visual delay must never count as extra approach speed.
-    if (p.act.whiff) S.warp = S.ik = null;
+    if (S.missedDig || p.act.whiff) S.warp = S.ik = S.kick = null;
     if(S.gather && S.warp && S.ik?.k!=='hit')S.warp.d+=S.gather;
     // slide the body so the clip's meeting point lands on the real ball
     const W = S.warp; if (W) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), e = W.e; const lead = Math.max(0, -W.d), px = p.x + p.vx * lead, pz = p.z + p.vz * lead; let wx = W.p.x - (px + e.x * cy + e.z * sy), wz = W.p.z - (pz - e.x * sy + e.z * cy); const l = Math.hypot(wx, wz); if (W.d <= 0 || !this.wl) { if (l > W.lim) { wx *= W.lim / l; wz *= W.lim / l; } this.wl = { x: wx, z: wz, y: clamp((W.p.y - (p.y + (this.airA ? p.heightAt?.(t + lead) - p.y || 0 : 0) + e.y)) * W.y, -.24, W.up || .10) }; } this.warp.set(this.wl.x * W.w, this.wl.y * W.w, this.wl.z * W.w); } else { this.wl = null; this.warp.multiplyScalar(Math.exp(-10 * dt)); }
@@ -1792,8 +1826,17 @@ export class Animator {
         this.setHand(side,fore,V(-.78*side,.24,.43).applyQuaternion(c.rootQ),draw,'soft');
       }
     }
+    // Refit the grip after elbow extension. Otherwise the two wrists
+    // can diverge during the last step and the reversal damper carries
+    // the separation into the exact frame of a two-arm save.
+    if (this.court && S.ik?.k==='dive' && c.joined>.3) {
+      this.clasp(ss(.3,.95,c.joined),'dive');
+    }
     this.floorContact(S.ik); if (S.ik?.k !== 'slide') this.guardWrist(dt);
-    c.clearChest();
+    const claspedDive = this.court && S.ik?.k==='dive' && c.joined>.75 &&
+      c.wp[9].distanceTo(c.wp[16])<.064*c.scale;
+    if (claspedDive) c.clearPlatform();
+    else c.clearChest();
     if (this.court && S.ik?.k==='plat' && S.ik.w>.05){
       const W=c.wp, across=V().subVectors(W[7],W[14]).setY(0).normalize()
       const line=V(-across.z,-.15,across.x).normalize()
@@ -1812,7 +1855,7 @@ export class Animator {
     c.clearGrip(dt, receiving);
     // Once fitted, clearPlatform moves the two arms off the jersey
     // together. An independent elbow correction can undo the clasp.
-    const locked = this.court && S.ik?.k === 'plat' && c.joined > .98 &&
+    const locked = claspedDive || this.court && S.ik?.k === 'plat' && c.joined > .98 &&
       c.wp[9].distanceTo(c.wp[16]) < .058 * c.scale;
     if (!locked && c.clearChest()) c.clearGrip(dt, receiving, true);
     if (this.court) this.finishWrists(dt, receiving, locked);
@@ -1870,7 +1913,7 @@ export class Animator {
   finishReach(K,W,t,dt,air) {
     if (!this.court) return;
     const c=this.c, p=this.p, a=p.act;
-    const waiting=a.k==='recv' && a.style==='leave' && a.p && !a.none &&
+    const waiting=!this.S.missedDig && a.k==='recv' && a.style==='leave' && a.p && !a.none &&
       this.m?.beat?.who===p && t<a.tc && t>a.tc-.29;
     const pass=K?.k==='plat', dive=K?.k==='slide'||K?.k==='dive';
     const hit=K?.k==='hit' && air && !K.tip;

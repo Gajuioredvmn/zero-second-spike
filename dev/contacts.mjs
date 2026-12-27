@@ -58,9 +58,21 @@ function measure(c, e, visual) {
 
 let worst = Infinity, checked = 0;
 let grips = 0, gripGap = Infinity, reversal = 0, maxSpan = 0, platforms = 0;
+// N=16 CHARGE=auto FPS=30 exercises the crossover in match 8 and the
+// low elbow clearance on the roll in match 15. Check the pose as well as
+// the distance to the nearest surface, which can hide a split grip.
+let linkedDives=0, diveSpan=0;
 const wrists = new WeakMap();
 function checkHands(a, time) {
   const c = a.c;
+  if (a.S.ik?.k==='dive' && a.S.ik.h==='LR' && a.S.ik.w>.99 && c.joined>.99) {
+    const width=c.wp[7].distanceTo(c.wp[14])/c.scale;
+    const span=c.wp[9].distanceTo(c.wp[16])/c.scale;
+    assert(width>.20 && width<.38, 'displaced shoulders '+a.p.key+' at '+time+'s, width '+width);
+    assert(span<.08,'split dive grip '+a.p.key+' at '+time+'s, span '+span);
+    linkedDives++;
+    diveSpan=Math.max(diveSpan,span);
+  }
   if (c.joined > .999 && a.S.ik?.k === 'plat' && a.S.ik.w > .99) {
     const span = c.wp[9].distanceTo(c.wp[16]) / c.scale;
     assert(span < .060, 'loose platform ' + a.p.key + ' at ' + time + 's, span ' + span);
@@ -196,6 +208,7 @@ console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
 assert(checked && worst >= 0);
 console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'league wrist reversal mm', reversal * 1000);
 assert(grips && gripGap >= 0);
+console.log('Two-arm dive frames',linkedDives,'maximum relative wrist span (mm)',diveSpan*1000);
 console.log('Full platforms', platforms, 'maximum wrist span (mm)', maxSpan * 1000);
 assert(platforms > 0);
 

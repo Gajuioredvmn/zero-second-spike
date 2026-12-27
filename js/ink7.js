@@ -161,7 +161,7 @@ const GUIDE = {
 };
 export function drawPose(anim, t, S) {
   const { p, c } = anim;
-  if (!anim.court || S.kick) return;
+  if (!anim.court || S.kick || S.missedDig) return;
   const mirror=anim.left?-1:1;
   const [lead,arch,elbow,heel,loadFactor,finish]=FORM[p.key] || FORM.quick;
   const a = anim.airA?.k === 'hit' && p.air ? anim.airA : p.act;
@@ -549,7 +549,13 @@ export function touchBall(ball, c, e, radius) {
     const j=k?16:9, distal=new Vector3().subVectors(c.wp[j],c.wp[j-1]).normalize();
     const origin=center.clone(), chosen=center.clone();
     let gap=distances[k];
-    for(const offset of [0,.012,.025,.042,.068,-.024]){
+    // On a low roll the shoulder can be directly over the elbow.
+    // The upper-arm capsule is wider than the forearm. Step past this
+    // shared joint toward the wrist before accepting an elbow-only exit.
+    const probes = e.style==='dive' && c.joined>.5
+      ? [0,.012,.025,.042,.068,-.024,.082,.098,.116,.138]
+      : [0,.012,.025,.042,.068,-.024];
+    for(const offset of probes){
       center.copy(origin).addScaledVector(distal,offset);
       sample(k);
       center.addScaledVector(normals[k],-distances[k]);

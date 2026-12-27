@@ -16,6 +16,10 @@ const directions = [new Vector3(0, 1, 0), new Vector3(1, 0, 0), new Vector3(-1, 
 export function displayBall(ball, players) {
   if (ball.held) return ball;
   centre.copy(ball);
+  // Never solve a wrist overlap by pushing a live ball through the floor.
+  // Leave a non-contact bounce at its original, compressed height.
+  const floor = ball.contact ? BALL_R : Math.min(BALL_R, ball.y);
+  centre.y = Math.max(floor, centre.y);
   contacts.length = 0;
   let platform = false;
   for (const c of players) {
@@ -35,8 +39,8 @@ export function displayBall(ball, players) {
       for (let i = 0; i < hand.a.length; i++) contacts.push(hand.a[i], hand.b[i], hand.r[i]);
     }
   }
-  if (!contacts.length) return ball;
-  let near = false;
+  let near = centre.y !== ball.y;
+  if (!contacts.length && !near) return ball;
   function clear(a, b, radius, dir) {
     axis.subVectors(b, a);
     offset.subVectors(centre, a);
@@ -69,13 +73,18 @@ export function displayBall(ball, players) {
   start.copy(centre);
   let pass = 0;
   while (pass < 12 && project(platform ? directions[0] : null)) pass++;
-  if (pass === 12) {
+  // A low rolling platform can sit beneath the player's own shoulder.
+  // Going straight up through the torso would make the ball teleport
+  // past the head. Prefer a short exit along the side of the forearms.
+  const high = platform && centre.y - start.y > .075;
+  if (pass === 12 || centre.y < floor || high) {
     let shortest = Infinity;
     for (const dir of directions) {
+      if (platform && dir.y < 0) continue;
       centre.copy(start);
       for (let n = 0; n < 32; n++) {
         const d = centre.distanceToSquared(start);
-        if (d >= shortest) break;
+        if (d >= shortest || centre.y < floor) break;
         if (!project(dir)) {
           best.copy(centre);
           shortest = d;
@@ -83,7 +92,7 @@ export function displayBall(ball, players) {
         }
       }
     }
-    if (shortest < Infinity) centre.copy(best);
+    centre.copy(shortest < Infinity ? best : start);
   }
   return near ? { ...ball, x: centre.x, y: centre.y, z: centre.z, contact: true } : ball;
 }
