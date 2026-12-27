@@ -2149,7 +2149,7 @@ export class Character {
 
   // Recorded people have other bodies than ours, so an elbow or a hand can end up inside the shirt or a thigh. Whatever is inside is turned out again,
   // the upper arm around the shoulder, the forearm around the elbow, just far enough to touch.
-  outOf(p, r, o, chestOnly = false) { // how far a point of the arm, r thick, has to move to be outside of trunk and thighs
+  outOf(p, r, o, chestOnly = false, braid = false) { // how far a point of the arm, r thick, has to move to be outside of trunk and thighs
     const s = this.scale; o.set(0, 0, 0); let b = 2; for (let i = 0; i < 2; i++) { t4.copy(p).sub(this.wp[b]).applyQuaternion(qc.copy(this.wq[b]).invert()).divideScalar(s).add(this.bind[b]); const n = t4.y > 1.33 ? 3 : t4.y > 1.19 ? 2 : t4.y > 1.02 ? 1 : 0; if (n === b) break; b = n; }
     if (chestOnly && (t4.y < 1.09 || t4.y > 1.36 || t4.z < .005)) return false;
     const y = t4.y; if (y > .80 && y < 1.455) { // Enclose the outer fold of the moving jersey as well as the fitted trunk.
@@ -2168,18 +2168,22 @@ export class Character {
       if (q < 1) { let gx = Math.sign(x) * u ** (pw - 1) / A, gz = Math.sign(z) * v ** (pw - 1) / B; const g = Math.hypot(gx, gz), far = .10 - .065 * clampN((y - 1.38) / .05, 0, 1), d = q > .05 ? Math.min((1 - q) * q ** (pw - 1) / g, far) : far; /* near the neck nobody is pushed far */ if (q > .05) { gx /= g; gz /= g; } else { gx = x < 0 ? -1 : 1; gz = 0; } const f = d * s * (1 - clampN((y - 1.425) / .03, 0, 1)) * clampN((y - .80) / .06, 0, 1); o.set(gx * f, 0, gz * f).applyQuaternion(this.wq[b]); } }
     // The rib-cage ellipse can clear the wrist while the thumb still
     // clips the outer curve. Check the nearer moving support as well.
-    if (this.restFit && y>1.11 && y<1.427 && t4.z>.091 && t4.z<.285) {
+    if (this.restFit && y>1.11 && y<1.427 && t4.z>(braid?.053:.091) && t4.z<.285) {
       const x=t4.x-this.u.uDrift.value;
       const side=THREE.MathUtils.smoothstep(x,-.062,.062);
       const lift=this.support.y+(this.support.x-this.support.y)*side;
       const rx=.097+r, ry=.103+r, rz=.039+this.fit.x+r;
       const u=(Math.abs(x)-.067)/rx, v=(y-this.restFit-.021-lift)/ry, w=(t4.z-.097)/rz;
       const d=1-u*u-v*v-w*w;
-      if (d>0 && w>0) {
+      if (d>0 && (w>0 || braid)) {
         // Glide along the front. Across the central seam, don't yank a
         // finger sideways when the closest support changes sides.
-        const gx=Math.sign(x)*Math.max(u,0)/rx, gz=w/rz;
-        const push=Math.min(.07,d/(2*Math.hypot(gx,gz)))*s;
+        // The loose front braid can straddle the side of the jersey.
+        // Blend the shoulder contact in before the guide crosses its
+        // centre plane, so it never snaps from one side to the other.
+        const gx=Math.sign(x)*Math.max(u,0)/rx, gz=(braid?Math.max(.07,w):w)/rz;
+        const cover=braid?THREE.MathUtils.smoothstep(t4.z,.053,.104):1;
+        const push=Math.min(.07,d/(2*Math.hypot(gx,gz)))*s*cover;
         if (push*push>o.lengthSq()) o.set(gx,0,gz).setLength(push).applyQuaternion(this.wq[b]);
       }
     }
@@ -2777,11 +2781,21 @@ export class Character {
       // In the chest frame a front braid opens to the side, clear
       // of the chin. A tied tail catches the air behind the neck.
       const side=Math.sign(this.bind[c.b[0]].x);
-      const cross=(this.hairDrift||0)*(c.front?.023:.116);
-      const gust=t6.set(side*(c.front?.083:.023)*floatHair+cross,
-        (c.front?.041:.10)*floatHair,(c.front?.042:-.114)*floatHair)
+      // Loose hair at the nape has short links and a much tighter
+      // bend limit than a ponytail. Open that cone gradually as the
+      // ends catch the air. A braid in front keeps its shoulder guide.
+      const loose=!!c.lim && !c.front;
+      const drift=this.hairDrift||0, trail=this.hairTrail||0;
+      const cross=c.front ? .023*drift : loose ? .205*drift : .168*drift;
+      const flare=loose ? Math.min(1,.64*floatHair+.82*Math.abs(trail)) : 0;
+      const gust=t6.set(side*(c.front?.083:loose?.061:.023)*floatHair+cross,
+        (c.front?.041:loose?.155:.10)*floatHair,
+        (c.front?.042:loose?-.205:-.114)*floatHair)
         .applyQuaternion(c.front?this.wq[3]:HQ).multiplyScalar(s);
       const wx=gust.x, wy=gust.y, wz=gust.z;
+      // The last link follows the hand reversal later than the root.
+      const late=t6.set(trail,.66*Math.abs(trail),-.58*Math.abs(trail))
+        .applyQuaternion(HQ).multiplyScalar(s);
       const base = this.wp[c.b[0]], F = c.front ? 1 : .30+.15*floatHair; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (dt>.10 || Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; c.b0.copy(base); Dx = Dy = Dz = 0; }
       if (n) { c.b0.copy(base); if (!c.front) for (const p of c.p) { p.x += Dx * (1 - F); p.y += Dy * (1 - F); p.z += Dz * (1 - F); } } const bx = Dx * F / Math.max(st, 1e-5), by = Dy * F / Math.max(st, 1e-5), bz = Dz * F / Math.max(st, 1e-5), ax = -bx / F * .42, ay = -by / F * .42, az = -bz / F * .42; // what the head does to the tail, and the air on the way
       for (let it = 0; it < n; it++) {
@@ -2793,11 +2807,12 @@ export class Character {
           const span=(k+1)/c.b.length;
           const force=c.front?span*span:Math.min(.80,c.L[k]/(.148*s))*(k?.37:.95);
           rest.x+=wx*force; rest.y+=wy*force; rest.z+=wz*force;
+          if (!c.front) rest.addScaledVector(late,(loose?.114:.061)*span*span);
           v.x += ((rest.x - p.x) * stiff + gx * gk - (v.x - (c.front ? 0 : u ? u.x : bx)) * damp + (ax - v.x) * air) * h; v.y += ((rest.y - p.y) * stiff + gy * gk - (v.y - (c.front ? 0 : u ? u.y : by)) * damp + (ay - v.y) * air) * h; v.z += ((rest.z - p.z) * stiff + gz * gk - (v.z - (c.front ? 0 : u ? u.z : bz)) * damp + (az - v.z) * air) * h; const ox = p.x, oy = p.y, oz = p.z; p.addScaledVector(v, h);
-          if (c.front) { const dx = p.x - rest.x, dy = p.y - rest.y, dz = p.z - rest.z, d = Math.hypot(dx, dy, dz), lm = (.030+.010*floatHair) * s * (k + 1); if (d > lm) { const m = lm / d; p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } for (const q of [7, 14]) keepOut(p, this.wp[q], this.wp[q + 1], .062 * s, SX, 0); if (this.outOf(p, .026, t6)) p.add(t6); r.copy(c.dir[k]).applyQuaternion(qb); }
+          if (c.front) { const dx = p.x - rest.x, dy = p.y - rest.y, dz = p.z - rest.z, d = Math.hypot(dx, dy, dz), lm = (.030+.010*floatHair) * s * (k + 1); if (d > lm) { const m = lm / d; p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } for (const q of [7, 14]) keepOut(p, this.wp[q], this.wp[q + 1], .062 * s, SX, 0); if (this.outOf(p, .026, t6, false, true)) p.add(t6); r.copy(c.dir[k]).applyQuaternion(qb); }
           else { if (k) { const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d < cr && d > 1e-5) { const m = cr / d; p.set(hx + dx * m, hy + dy * m, hz + dz * m); } } body(p, c.R[k]); }
           let dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z; const d = Math.hypot(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d; const L = c.front ? clampN(d, c.L[k] * .82, c.L[k] * 1.25) : c.L[k];
-          if (!c.front) { const co = dx * r.x + dy * r.y + dz * r.z, lim = (c.lim || (k ? .58 : .66)) * (1.+(k?.08:.32)*floatHair), cl = Math.cos(lim); if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = Math.hypot(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; } }
+          if (!c.front) { const co = dx * r.x + dy * r.y + dz * r.z, lim = (c.lim || (k ? .58 : .66)) * (1.+(k?.08:.32)*floatHair) + (k?.095:.31)*flare, cl = Math.cos(lim); if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = Math.hypot(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; } }
           p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); if (!c.front) { body(p, c.R[k]); dx = p.x - a.x; dy = p.y - a.y; dz = p.z - a.z; const m = 1 / (Math.hypot(dx, dy, dz) || 1); dx *= m; dy *= m; dz *= m; p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); }
           // Collision projection is a positional correction. Feeding all
           // of it back as velocity makes braids bounce at each substep.

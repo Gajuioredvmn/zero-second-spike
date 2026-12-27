@@ -49,12 +49,47 @@ function approach(c, key, fps) {
   }
 }
 
+// Observe the solved tips, not just the wind uniforms. A tight bend
+// limit can hide a swing even when the root is responding correctly.
+function checkTails(c,key,fps) {
+  if(!c.chains.length)return;
+  const dt=1/fps;
+  const tips=()=>c.chains.map(chain=>chain.p.at(-1).clone());
+  const gap=(a,b)=>Math.max(...a.map((p,i)=>p.distanceTo(b[i])));
+  c.liftHair(.12,0,0);
+  c.sway(.12);
+  for(let i=0;i<fps;i++){ c.liftHair(dt,0,0); c.sway(dt); }
+  const rest=tips();
+  let run=0;
+  for(let i=0;i<fps;i++){
+    c.liftHair(dt,0,0,1,Math.sin(4*Math.PI*i*dt));
+    c.sway(dt);
+    run=Math.max(run,gap(tips(),rest));
+  }
+  const sweep=sign=>{
+    for(let i=0;i<Math.round(.2*fps);i++){
+      c.liftHair(dt,.65,0,0,0,sign);
+      c.sway(dt);
+    }
+    return tips();
+  };
+  const swing=gap(sweep(-1),sweep(1));
+  const loose=c.chains.some(ch=>ch.lim && !ch.front);
+  assert(run>(loose?.10:.015) && swing>(loose?.20:.010),key+' tail response');
+  for(let i=0;i<2*fps;i++){ c.liftHair(dt,0,0); c.sway(dt); }
+  const settled=tips();
+  c.liftHair(dt,0,0);
+  c.sway(dt);
+  assert(gap(tips(),settled)<.002 && gap(tips(),rest)<.03,key+' tail recovery');
+}
+
 function jump(c, key, fps, speed) {
   const dt=1/fps, apex=speed/G, land=2*apex;
   const label=key+' at '+fps+' Hz';
   const {uHairLift:lift, uBangs:bangs, uSw:tips}=c.u;
   c.hip.copy(c.bind[0]).multiplyScalar(c.scale);
   c.fk();
+  checkTails(c,key,fps);
   approach(c,key,fps);
   c.liftHair(.12,0,0);
   c.sway(.12);
