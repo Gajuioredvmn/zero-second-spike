@@ -2,7 +2,7 @@ import {drawPose,driveSwing,finishFlight,instep} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
-import { Exertion } from './exertion.js';
+import { Exertion, readDig } from './exertion.js';
 import { prepareServe } from './serve-routines.js';
 import { SIGNATURE } from './arts.js';
 import { Mimic, pointSmile } from './mimic.js';
@@ -15,7 +15,7 @@ import { warmUp,breakCues,gesture } from './rest-cues.js';
 import { ARM } from './joy.js';
 import * as THREE from './vendor/three.module.min.js';
 import { displayBall } from './contact.js';
-import { BALL_R, G, CHEER, FLAIR } from './config.js';
+import { BALL_R, G, NET, CHEER, FLAIR } from './config.js';
 import { CLIP, newPose, copyPose, sample, mix, Inertia } from './motion.js';
 import { POSE, READY, WAIT, WAY, restBeat } from './ways.js';
 
@@ -1427,7 +1427,7 @@ export class Animator {
     if(!hard) return;
     const miss=e.type==='shank';
     const strength=(.35+.65*hard)*(1-.32*(e.brace||0))*(miss?1:.98-.18*e.q);
-    this.impact={t,strength,side:e.pos.x<this.p.x ? -1 : 1};
+    this.impact={t,strength,side:this.side(e.pos),low:(e.style ?? this.p.act.style)!=='plat'};
   }
 
   // Read the physical step during preparation. Leave the planted feet,
@@ -1479,22 +1479,7 @@ export class Animator {
   }
 
   exertion(t,S,m) {
-    this.wince=0;
-    if(this.impact) {
-      const {strength,side}=this.impact, age=t-this.impact.t;
-      if(age<0 || age>.51 || this.p.air || m.state==='point') this.impact=null;
-      else {
-        this.wince=strength*ss(.002,.073,age)*(1-ss(.135,.44,age));
-        // Leave the meeting frame alone. Shoulders yield after the ball
-        // is gone, before the chin tucks and she resumes tracking it.
-        const yieldBack=strength*ss(.040,.115,age)*(1-ss(.135,.36,age));
-        if(yieldBack>0 && !S.solo) {
-          const a=S.add??=[];
-          a.push([2,-5*yieldBack,side*3*yieldBack],[4,6*yieldBack,-side*4*yieldBack],
-            [6,0,4*yieldBack],[13,0,-4*yieldBack]);
-        }
-      }
-    }
+    readDig(this,t,S,m,SIGNATURE[this.p.key]);
     if(m.beat?.bracing && m.beat.who===this.p && this.p.act.style==='plat') {
       // Gather behind the platform, blend out before forearm contact.
       const set=m.beat.bracing*(1-ss(-.16,-.052,t-this.p.act.tc));
@@ -1620,6 +1605,7 @@ export class Animator {
     const ax = (p.vx - this.pv.x) / .09, az = (p.vz - this.pv.z) / .09; if (dt > 0) { const k = 1 - Math.exp(-dt / .09); this.pv.x += (p.vx - this.pv.x) * k; this.pv.z += (p.vz - this.pv.z) * k; } const lk = 1 - Math.exp(-7 * dt), full = !S.loco && !S.stand; this.lean.x += (clamp(ax * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.x) * lk; this.lean.z += (clamp(az * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.z) * lk;
     if (Math.abs(this.tw) > .004 || S.pitch) for (const [b, w] of [[1, .30], [2, .35], [3, .35]]) { q1.setFromEuler(e1.set(S.pitch * D2R * w, this.tw * w, 0, 'YXZ')); c.q[b].premultiply(q1); }
     if (S.add) for (const [b, x, z, y] of S.add) { q1.setFromEuler(e1.set(x * D2R, (y || 0) * D2R, (z || 0) * D2R)); c.q[b].premultiply(q1); }
+    if (this.court && S.arms) this.pressBlock(S,t);
     if (S.arms) { const k = S.arms; c.q[6].premultiply(q1.setFromAxisAngle(Z, .30 * k)); c.q[13].premultiply(q1.setFromAxisAngle(Z, -.30 * k)); q1.setFromAxisAngle(X, 8 * D2R * k); q2.copy(q1); c.q[7].premultiply(q1); c.q[14].premultiply(q2); q1.setFromAxisAngle(X, 2.5 * D2R * k); c.q[0].premultiply(q1); if (S.lean) { q1.setFromAxisAngle(Z, -S.lean * 1.6 * k * (p.s > 0 ? -1 : 1)); c.q[0].premultiply(q1); } }
     if (Math.abs(this.lean.x) + Math.abs(this.lean.z) > .004) { const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), f = this.lean.x * sy + this.lean.z * cy, sd = this.lean.x * cy - this.lean.z * sy; q1.setFromEuler(e1.set(f, 0, -sd)); c.q[0].premultiply(q1); c.hip.applyQuaternion(q2.setFromEuler(e1.set(f * .35, 0, -sd * .35))); }
     // Once the ball leaves, its live position can be a whole forearm away
@@ -2431,8 +2417,16 @@ export class Animator {
           const form=SIGNATURE[p.key];
           const width=form?.play==='blk' ? form.motion[0] : .06;
           if (K.h.length>1) tg.addScaledVector(side,(.106+.25*width)*s);
-          tg.addScaledVector(fw,-.10);
-          tg.y-=this.palm*.54;
+          // bp sits on our side of the tape. The actual rebound centre
+          // is on the other side, so meet the seam with the finger pads.
+          if(S.wall) {
+            const clearance=ss(NET+.04,NET+.20,bp.y);
+            tg.z=p.s*(.035+.112*S.wall.give+.070*(1-clearance));
+            tg.y-=this.palm*.54+.052*S.wall.snap;
+          } else {
+            tg.addScaledVector(fw,-.10);
+            tg.y-=this.palm*.54;
+          }
           pole=side.clone().multiplyScalar(.55).addScaledVector(fw,-.85);
         } else if (K.k === 'hit') {
           // Meet the back of the ball with the open palm, or the pads for a tip.
@@ -2448,7 +2442,8 @@ export class Animator {
         // inherits the elbow roll and turns in like an overhead set.
         const cue=SIGNATURE[p.key];
         const press=cue?.play==='blk' ? cue.motion[1] : .17;
-        const fingers=V(0,1,0).addScaledVector(fw,press).addScaledVector(left,.065*sd).normalize();
+        const roll=S.wall ? S.wall.roll : 0;
+        const fingers=V(0,1,0).addScaledVector(fw,press+roll).addScaledVector(left,.065*sd).normalize();
         this.setHand(sd,fingers,fw,kw,'five');
       }
       if (K?.k === 'slide' && K.j > .01) {
@@ -2500,6 +2495,43 @@ export class Animator {
     for (const q of [1, -1]) { const u = q > 0 ? 7 : 14, f = u + 1, h = u + 2, rel = q4.copy(c.wq[f]).invert().multiply(c.wq[h]), pole = kind === 'dive' ? V().copy(left).multiplyScalar(q).setY(.3) : V(0, -1, 0).addScaledVector(left, q * .4); this.bend(u, f, h, V().copy(mid).addScaledVector(off, q), pole, w); c.wq[h].copy(c.wq[f]).multiply(rel); }
     this.setHand(1, tr(G.L.F), tr(G.L.P), w, 'pwrap'); this.setHand(-1, tr(G.R.F), tr(G.R.P), w, 'pfist');
   }
+  // Push the shoulders upward first. The chest comes over the tape
+  // later, once the arms are high enough to penetrate above the net.
+  pressBlock(S,t) {
+    const p=this.p, m=this.m, a=this.airA;
+    if(!this.air0 || a?.k!=='blk') return;
+    const cue=SIGNATURE[p.key];
+    const lag=cue?.play==='blk' ? cue.motion[3]*.34 : 0;
+    const apex=this.air0.t0+this.airL*.5;
+    const d=t-apex, lift=S.arms;
+    const clear=ss(NET+.02,NET+.27,(p.reach??p.d.h*1.165)+p.y);
+    const over=ss(-.19,.005,d-lag)*(1-ss(.065,.218,d))*lift*clear;
+    // bt is assigned to every potential blocker. Only a confirmed
+    // touch may send a shock through the wrists, elbows and shoulders.
+    const age=a.bt===undefined ? -Infinity : t-a.bt;
+    if(m?.lastTouch===p && m.offBlock && age>=-.013 && age<.08 && this.blockTouch?.act!==a) {
+      this.blockTouch={act:a,power:.35+.65*ss(10,28,m.attackInfo?.spd||0),
+        down:m.attackInfo?.kind==='stuff'};
+    }
+    let give=0, snap=0;
+    if(this.blockTouch?.act===a) {
+      const {power,down}=this.blockTouch;
+      const kick=ss(.008,.057,age)*(1-ss(.060,.163,age))*power*lift;
+      give=down ? kick*.40 : kick;
+      if(down) snap=ss(.048,.092,age)*(1-ss(.104,.20,age))*power*lift;
+    }
+    // Shoulder elevation and protraction use the existing clavicles.
+    // Keep the pelvis on the jump arc and the eyes on the hitter.
+    const brace=over-.63*give+.4*snap;
+    for(const sd of [1,-1]) {
+      const q=this.c.q[sd>0 ? 6 : 13];
+      q.premultiply(q1.setFromAxisAngle(Z,sd*(.14*over-.14*give)));
+      q.premultiply(q1.setFromAxisAngle(Y,-sd*.19*brace));
+    }
+    this.c.q[2].premultiply(q1.setFromAxisAngle(X,.138*brace));
+    this.c.q[4].premultiply(q1.setFromAxisAngle(X,-.093*brace));
+    S.wall={over,give,snap,roll:.26*over-.69*give+.37*snap};
+  }
   // A wall: two arms straight up out of lifted shoulders, hands open, a little longer than nature made them.
   tower(k,t) {
     // Open on the way up, close the seam at the apex and withdraw
@@ -2508,10 +2540,28 @@ export class Animator {
     const [width,press,close,delay,tilt]=cue?.play==='blk' ? cue.motion : [.06,.17,0,0,0];
     const phase=this.air0 ? t-(this.airA?.bt ?? this.air0.t0+this.airL*.5) : 0;
     const drive=ss(-.145,.010,phase-delay)*(1-ss(.065,.204,phase));
-    const lean=close*drive, reach=.13+(press-.13)*drive;
-    const half=width+(1-drive)*Math.abs(close);
-    const c = this.c, fw = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), left = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); for (const sd of [1, -1]) { const u = sd > 0 ? 7 : 14, f = u + 1, h = u + 2, l1 = c.wp[f].distanceTo(c.wp[u]), l2 = c.wp[h].distanceTo(c.wp[f]), d = V(0, 1, 0).addScaledVector(left, sd*half+lean).addScaledVector(fw,reach).normalize(), rel = Q().copy(c.wq[f]).invert().multiply(c.wq[h]), pole = left.clone().multiplyScalar(sd).addScaledVector(fw, .35), tg = V().copy(c.wp[u]).addScaledVector(d, (l1 + l2) * .995).lerp(c.wp[h], 1 - k);
-      this.bend(u, f, h, tg, pole, 1); const x = .11 * k; c.wp[f].addScaledVector(d, l1 * x); c.wp[h].addScaledVector(d, (l1 + l2) * x); c.wq[h].copy(c.wq[f]).multiply(rel); this.setHand(sd, V(0, 1, 0).addScaledVector(fw,reach-.07).addScaledVector(left,sd*.10+lean).normalize(), V(0,-reach+.05,0).add(fw).addScaledVector(left,tilt*D2R*(1-drive)).normalize(), k, 'five'); }
+    const wall=this.S.wall;
+    const lean=close*drive;
+    const extra=wall ? .245*wall.over-.26*wall.give+.08*wall.snap : 0;
+    const reach=.13+(press-.13)*drive;
+    const half=width+(1-drive)*Math.abs(close)+(wall ? .093*(1-wall.over)+.10*wall.give : 0);
+    const c=this.c, fw=V(Math.sin(this.yaw),0,Math.cos(this.yaw)), left=V(Math.cos(this.yaw),0,-Math.sin(this.yaw));
+    for(const sd of [1,-1]) {
+      const u=sd>0 ? 7 : 14, f=u+1, h=u+2;
+      const l1=c.wp[f].distanceTo(c.wp[u]), l2=c.wp[h].distanceTo(c.wp[f]);
+      const d=V(0,1,0).addScaledVector(left,sd*half+lean).addScaledVector(fw,reach+extra).normalize();
+      const rel=Q().copy(c.wq[f]).invert().multiply(c.wq[h]);
+      const pole=left.clone().multiplyScalar(sd).addScaledVector(fw,.35);
+      const tg=V().copy(c.wp[u]).addScaledVector(d,(l1+l2)*.995).lerp(c.wp[h],1-k);
+      this.bend(u,f,h,tg,pole,1);
+      const x=.11*k;
+      c.wp[f].addScaledVector(d,l1*x);
+      c.wp[h].addScaledVector(d,(l1+l2)*x);
+      c.wq[h].copy(c.wq[f]).multiply(rel);
+      const fingers=V(0,1,0).addScaledVector(fw,reach-.07+(wall?.roll||0)).addScaledVector(left,sd*.10+lean).normalize();
+      const palm=V(0,-reach+.05,0).add(fw).addScaledVector(left,tilt*D2R*(1-drive)).normalize();
+      this.setHand(sd,fingers,palm,k,'five');
+    }
   }
   // The hand that hits: open and firm all through the swing. Before the ball it is laid back a little, at the ball it stands in line with the forearm, after it it folds over the top.
   swingHand() {
@@ -2593,6 +2643,11 @@ export class Animator {
       }
     }
     if(!expression && !effort && !this.wince && !this.force) expression=S.exchange?.face || S.reaction;
+    if(this.digFace && !this.force) {
+      mi.bl=-1; mi.next=Math.max(mi.next,.14);
+      mi.update(dt,1,this.digFace);
+      return;
+    }
     if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince, this.force ? 0 : this.outBreath);
   }
   feel(t) {

@@ -1,7 +1,7 @@
 // node dev/lens.mjs — input overlays and continuous, two-sided replay.
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from '../js/vendor/three.module.min.js';
-import { projectLens } from '../js/lens.js';
+import { projectLens, receiveCue } from '../js/lens.js';
 import { Replay } from '../js/replay.js';
 import { Director } from '../js/camera.js';
 
@@ -72,3 +72,24 @@ console.log('Lens projection, camera handoffs and continuous replay OK');
   d.continuity(.05,false,ball);
   assert(cam.position.distanceTo(before)<1e-6);
 }
+
+// Deep pass after a quick. The receiver comes into view from behind the
+// lens. No mirrored left/right, scoreboard overlap or division by zero.
+for (const [w,h] of [[360,640],[390,844],[844,390]]) {
+  const cam=new PerspectiveCamera(70,w/h,.08,90);
+  cam.position.set(0,3,7);
+  cam.lookAt(0,2.7,0);
+  cam.userData.bend=.19;
+  cam.updateMatrixWorld();
+  for(const x of [-2,2])for(let z=9;z>=2;z-=.125) {
+    const target=new Vector3(x,1,z);
+    const [sx,sy]=receiveCue(target,cam,w,h);
+    assert((sx-.5)*x>0);
+    assert(sy>=.18 && (1-sy)*h-.15*Math.min(w,h)>=99);
+    if(h>w)assert(sy*h>180+.15*w);
+  }
+  const a=new Vector3(.45,2,0);
+  const r=projectLens(a.clone().project(cam),cam);
+  assert.deepEqual(receiveCue(a,cam,w,h),[r.x*.5+.5,r.y*.5+.5]);
+}
+console.log('Deep receive cue and live projection OK');

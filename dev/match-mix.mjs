@@ -9,7 +9,7 @@ class Param {
   events = [];
   setTargetAtTime(value,time) { this.events.push([value,time]); }
   cancelScheduledValues(time) { this.events=this.events.filter(e=>e[1]<time); }
-  target(t) { return this.events.filter(e=>e[1]<=t).at(-1)?.[0] ?? 1; }
+  target(t) { return this.events.filter(e=>e[1]<=t).sort((a,b)=>a[1]-b[1]).at(-1)?.[0] ?? 1; }
 }
 function node(){
   return {gain:new Param(),frequency:{},Q:{},playbackRate:{},
@@ -137,3 +137,46 @@ for(const score of [[0,1],[0,2]]){
   assert.equal(mix.lines[0].src.offset,start+.015);
 }
 console.log('PA routing, score calls, voice spacing, release, mute, timeout and skip OK');
+
+// A charged kill can request charge bass, tier-2 bass and a special hit
+// at once. The next block needs its own clear, distinctly audible attack.
+{
+  const a = new Sound(), starts=[];
+  a.ctx={...ctx,currentTime:3,createBufferSource(){
+    const src=node();
+    starts.push(src);
+    return src;
+  }};
+  a.buf={sfx:{},drama:{}};
+  a.ix=index(10);
+  a.off={sfx:0,drama:0};
+  a.sfx=node();
+  a.hall=node();
+  a.bedG=node();
+  a.shoes=node();
+  a.beforeStrike({th:1,opt:'L'},.85,1);
+  assert(a.shoes.gain.target(3.1) < .5);
+  assert.equal(a.shoes.gain.target(3.21),1,'missed swing must release shoe dip');
+  a.stepS();
+  assert.equal(starts[0].to.to,a.shoes);
+  a.ctx.currentTime=3.15;
+  a.s('boom',.56,{fix:1,rate:1.14});
+  a.spike(1,2);
+  a.boom();
+  const bass=()=>starts.filter(src=>src.offset===a.ix.sfx.boom[0]);
+  assert.equal(bass().length,1);
+  assert(a.thump.gain.target(3.16) <= .7);
+  assert.equal(a.thump.gain.target(3.26),0);
+  a.ctx.currentTime=3.2;
+  a.block();
+  assert.equal(a.palm.gain.target(3.2),0);
+  assert.equal(a.thump.gain.target(3.2),0);
+  assert.equal(starts.at(-1).offset,a.ix.sfx.stuff[0]);
+  a.wall();
+  assert(starts.at(-1).t>3.24,'wall should follow the block');
+  assert.equal(a.bedG.gain.target(3.4),1,'restore the room after the block');
+  a.ctx.currentTime=3.51;
+  a.boom(.54);
+  assert.equal(bass().length,2,'distinct floor impact missing');
+}
+console.log('Shoe dip, single low tail, block separation and room return OK');

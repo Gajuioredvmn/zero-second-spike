@@ -17,6 +17,7 @@ import { loadCrowd } from './stands.js';
 import { clearScene } from './props.js';
 import { Staff, loadStaff, shared_ as staffView } from './staff.js';
 import { FX } from './fx.js';
+import { receiveCue } from './lens.js';
 import { Director, PANEL } from './camera.js';
 import { Sound } from './audio.js';
 import { Replay } from './replay.js';
@@ -348,6 +349,8 @@ class Game {
         this.ghosts.swing(c,sw?.skipInk ? sw : null,sdt);
         const run=cam.userData.approach;
         if(run && p===m.server) this.swingInk.approach(c,run.z,sdt,cam);
+        else if(p.air && p.act.k==='blk' && this.dir.netClose>.1 && !sw)
+          this.swingInk.block(c,m.t-p.air.t0,this.dir.netClose,sdt,cam);
         else this.swingInk.swing(c,sw,sdt,cam);
         this.speed.swing(c,sw,sdt,cam);
       }
@@ -406,7 +409,10 @@ class Game {
     // the ring sits on the spot where the ball will be met; it closes at an even speed, whatever time does
     if (us && col !== this.colL) { this.colL = col; R.material.uniforms.uC.value.set({ r: '#ff4a2b', b: '#1f6dff', y: '#ffb800' }[col]); $('cue').className = col; if (bt.kind === 'hit' && col !== 'y' && m.hit?.wall && bt.sw && m.t >= bt.sw.t) snd.tap(); if (bt.kind === 'block' && bt.sw && m.t >= bt.sw.t) { snd.tap(); navigator.vibrate?.(18); if (bt.sw.p) fx_mark(this, bt.sw.p); } } if (!us) this.colL = '';
     const wait = us && bt.kind === 'set' && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
-      let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = { x: bt.who.x, y: 1.22, z: bt.who.z }; else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball; let [sx, sy] = this.proj(q.x, q.y, q.z); if (this.smash.on) { this.gx = lerp(this.gx, .5, 1 - Math.exp(-dt * 22)); this.gy = lerp(this.gy, .585, 1 - Math.exp(-dt * 22)); sx = this.gx; sy = this.gy; } else { this.gx = sx; this.gy = sy; } sx = clamp(sx, .14, .86); sy = clamp(sy, .18, .86); this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
+      let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = { x: bt.who.x, y: 1.22, z: bt.who.z }; else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
+      let [sx, sy] = bt.kind==='recv' ? receiveCue(q,cam,W,H) : this.proj(q.x, q.y, q.z);
+      if (this.smash.on) { this.gx = lerp(this.gx, .5, 1 - Math.exp(-dt * 22)); this.gy = lerp(this.gy, .585, 1 - Math.exp(-dt * 22)); sx = this.gx; sy = this.gy; } else { this.gx = sx; this.gy = sy; } sx = clamp(sx, .14, .86);
+      sy = clamp(sy, .18, .86); this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
       // it closes at the same speed for every touch: two and a half beats, drawn a little early because a screen, an eye and a thumb all take a moment
       const lv_ = m.opt.level, real = m.realLeft(bt), left = real - m.cal, gold = col === 'y', lead = BEAT * (gold ? 3.6 : lv_ === 'easy' ? 3 : lv_ === 'hard' ? 1.75 : 2.5), u = clamp(left / lead, -.4, 1), px = Math.min(W, H) * (gold ? .112 : .088), un = R.material.uniforms, on_ = bt.kind === 'recv' ? Math.abs(real) <= m.windowFor(bt) : Math.abs(left) < m.win.g;
       // Holding the serve button already schedules the jump. Keep
@@ -421,9 +427,12 @@ class Game {
         // The tossed ball comes down through the top of the serve ring.
         const beside = sv || bt.kind === 'recv';
         const leftEdge = sx * W - px * 1.7;
-        const x = !beside ? clamp(edge - 18, 108, W - 48) :
+        const spike = bt.kind==='hit' && !sv;
+        // Dock the power meter next to the held control throughout
+        // the draw. A meter over the timing ring covers the palm.
+        const x = spike ? W-(W<H ? 17 : 29) : !beside ? clamp(edge - 18, 108, W - 48) :
           (sv && leftEdge >= 119 || edge + 126 >= W) ? Math.max(108, leftEdge - 10) : edge + 119;
-        meter.style.transform = `translate(${x}px,${Math.max(19, (1 - sy) * H - px * 1.7 + 3)}px)`;
+        meter.style.transform = `translate(${x}px,${spike ? H-(H<=420 ? 181 : 197) : Math.max(19, (1 - sy) * H - px * 1.7 + 3)}px)`;
       }
       // the same ring around the button, for whoever looks at her thumb
       const on = $(col === 'b' ? 'ringT' : 'ringB'), off = $(col === 'b' ? 'ringB' : 'ringT'), r_ = String(clamp(57 + u * 52, 34, 112).toFixed(1)); for (const c of on.children) c.setAttribute('r', r_); on.style.opacity = u < 1 && (lv_ !== 'hard' || this.tutT > 0) ? 1 : 0; off.style.opacity = 0; if (this.nowB !== (on_ ? B : null)) { this.nowB?.classList.remove('now'); this.nowB = on_ ? B : null; this.nowB?.classList.add('now'); }

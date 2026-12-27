@@ -88,3 +88,66 @@ export class Exertion {
     return flow;
   }
 }
+
+// A dig has two clocks. Anticipation follows the predicted time to the
+// platform. Recoil only starts on a confirmed touch, even if the next
+// action has already been assigned. All offsets are in the player's frame.
+export function readDig(a,t,S,m,signature) {
+  const p=a.p, act=p.act, hit=a.impact;
+  a.wince=0;
+  a.digFace=null;
+  if(hit && (t<hit.t || t-hit.t>.51 || p.air || m.state==='point')) a.impact=null;
+  if(!a.impact && (p.air || act.k!=='recv' || act.none || !act.p ||
+    m.dig?.b?.p!==p || m.state==='point' || act.style==='leave' || !(t<act.tc && act.tc-t<.32)))return;
+  const recent=a.impact;
+  const d=recent ? t-recent.t : t-act.tc;
+  const power=recent ? recent.strength : ease((m.dig.spd-13)/12);
+  if(!power)return;
+  const dir=recent ? recent.side : a.side(act.p);
+  const lead=Math.max(-1,Math.min(1,dir/.36));
+  const skill=a.defence;
+  const loud=['roar','yah','kiai'].includes(signature?.release);
+  const clenched=signature?.release==='grit';
+  // Experienced defenders release the shoulders a little sooner.
+  const clock=d*(1+.24*skill);
+  const gather=ease((d+.32)/.215)*(1-ease((d+.065)/.135));
+  if(recent) {
+    const flinch=power*ease(clock/.067)*(1-ease((clock-.100)/.162));
+    a.wince=flinch;
+    // Arms stay on their original solution until the ball separates.
+    // The collar yields, the chin follows, then the spine unwinds.
+    if(d>.038 && !S.solo && !S.exchange && !S.hold && !S.cp) {
+      const low=recent.low;
+      const size=power*(low ? .36 : 1);
+      const give=size*ease((clock-.047)/.075)*(1-ease((clock-.14)/.166));
+      const returnUp=size*ease((clock-.179)/.113)*(1-ease((clock-.30)/.16));
+      const tuck=size*ease((clock-.075)/.077)*(1-ease((clock-.17)/.144));
+      const rebound=10*give-4*returnUp;
+      (S.add??=[]).push([2,-rebound,lead*4*give],[4,11*tuck-3*returnUp,-lead*5*tuck],
+        [6,0,(7+lead*3)*give],[13,0,(-7+lead*3)*give]);
+      if(!low && act.k!=='set')a.c.hip.y-=a.s*.042*give;
+    }
+  } else if(act.style==='plat' && !S.solo) {
+    const brace=gather*power*(1-ease((d+.15)/.10));
+    S.pitch+=5*brace;
+    (S.add??=[]).push([4,-4*brace],[6,0,4*brace],[13,0,-4*brace]);
+  }
+  if(clock>.395)return;
+  // One lid takes the brunt of an off-centre ball. The other eye
+  // stays on the pass as she draws breath and looks up at the setter.
+  const grip=(.53+.47*power)*gather;
+  const pain=a.wince, look=ease((clock-.123)/.116)*(1-ease((clock-.314)/.081));
+  const jaw=((clenched ? .74 : .43)+.24*(1-skill))*pain;
+  const breath=look*(.32+.23*power);
+  const squeeze=(.82-.12*skill)*pain;
+  a.digFace={
+    BRW_Angry:.36+.36*grip, BRW_Close:.31+.29*grip+.59*pain,
+    BRW_InUp:.84*pain, BRW_Up:.32*look, EYE_Angry:.32*grip,
+    EYE_Sorrow:.39*pain, EYE_Surprised:.50*look+.20*grip,
+    EYE_Close:[squeeze*(1-.39*lead),squeeze*(1+.39*lead)],
+    CHEEK:.47*pain, MTH_I:jaw+.28*grip, MTH_Angry:.47*pain,
+    MTH_Side:.27*lead*pain, MTH_U:loud ? 0 : breath, MTH_A:(loud ? .69 : .22)*look,
+    JAW:.1*pain+(loud ? .57 : .29)*look, ep:[1-.165*grip-.058*look,.98,1,0],
+    fx:[.29*pain,0,0,.55*grip+.75*pain]
+  };
+}

@@ -73,3 +73,61 @@ for (const fps of [20,30,60,120]) {
   assert.equal(dir.track,null);
 }
 console.log('Live camera travel, turn, lens and impact hold OK');
+
+// Both pins and either hand. The view should follow the arm chosen at
+// takeoff even as a second blocker arrives, with the contact in frame.
+for(const aspect of [.45,.5625,1,16/9])for(const side of [-1,1])for(const x of [-3,3]){
+  const cam=new PerspectiveCamera(62,aspect,.08,90);
+  const pc=new Vector3(x,3.04,.72);
+  const p={x:x-.25*side,y:.86,z:1,team:0,d:{lefty:side<0},key:'ace'};
+  const m={human:0,t:0,state:'set',ball:pc.clone(),hit:{p,pc,th:1,opt:'L',charge:1},blk:{list:[{team:1}]}};
+  const dir=new Director(cam,m,{},new Map());
+  dir.name='hitter';
+  for(let frame=0;frame<=39;frame++){
+    m.t=.345+frame/60;
+    cam.position.set(0,3,8);
+    cam.lookAt(pc);
+    cam.fov=62;
+    if(frame===16)m.blk.list.push({team:1});
+    dir.attackFrame(1/60,aspect<1?1:0,m.ball);
+  }
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+  assert((cam.position.x-x)*side>.65,'Wrong side of striking arm');
+  const b=pc.clone().project(cam);
+  assert(Math.abs(b.x)<.55 && Math.abs(b.y)<.65 && b.z<1);
+  const head=new Vector3(p.x,p.y+1.65,p.z).project(cam);
+  assert((b.x-head.x)*side>.08,'Swing behind the head');
+}
+console.log('Mirrored pin attacks and head clearance OK');
+
+// Track only the visible pass. In a quick set the underlying camera can
+// already have moved to the opposite pin, so use the displayed eye.
+{
+  const cam=new PerspectiveCamera(62,.5625,.08,90);
+  cam.position.set(0,3,11);
+  const ball=new Vector3(.2,2.5,-1);
+  const m={state:'pass',human:0,t:.99,setPlan:{ts:1,i:1},ball};
+  const dir=new Director(cam,m,{},new Map());
+  dir.name='rally';
+  dir.passFrame(1,ball);
+  assert(cam.position.x>1 && cam.position.z<8);
+  dir.track={eye:cam.position.clone()};
+  cam.position.x=-2;
+  dir.name='theirs';
+  m.state='set';
+  m.hit={th:1.13,p:{team:1},pc:new Vector3(0,3,-.5),opt:'Q'};
+  m.beat={kind:'block'};
+  dir.readNet(1/30,1,ball);
+  assert.equal(dir.duel.near,1);
+  for(const opt of [{drill:true},{}]){
+    m.state='pass';
+    m.opt=opt;
+    m.setPlan.i=opt.drill?1:0;
+    dir.name='rally';
+    const eye=cam.position.clone(),q=cam.quaternion.clone();
+    dir.passFrame(1,ball);
+    assert(cam.position.equals(eye) && cam.quaternion.equals(q));
+  }
+}
+console.log('Quick-set handoff and pass camera guards OK');

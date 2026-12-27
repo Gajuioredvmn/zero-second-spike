@@ -274,6 +274,7 @@ export class Director {
     if (this.cutNow) { this.q.copy(qA); this.cutNow = false; } else { const an = this.q.angleTo(qA), mx = turn * Math.max(dt, 1e-4); if (an > mx) this.q.slerp(qA, mx / an); else this.q.copy(qA); } c.quaternion.copy(this.q);
     { const Z = this.zo || 0, on = LIVE.has(this.name) && m.beat && !m.beat.done; v1.copy(this.wl).sub(c.position).applyQuaternion(qB.copy(this.q).invert()); let need = 0; if (on && v1.z < -.5) { const x = Math.abs(v1.x / v1.z) / c.aspect / .82, y = Math.abs(v1.y / v1.z) / .86; need = clamp(Math.atan(Math.max(x, y)) * 114.6 - c.fov, 0, 30); } this.zo = need > Z ? Z + Math.min((need - Z) * (1 - Math.exp(-dt * 13)), 130 * dt) : need + (Z - need) * Math.exp(-4.5 * dt); if (this.zo > .05) c.fov = clamp(c.fov + this.zo, 12, 104); } // whoever has lost sight of the ball opens the lens until it is found
     this.netClose=0;
+    this.passFrame(tall,displayBall || b);
     this.attackFrame(dt,tall,displayBall);
     this.mark=null;
     this.readNet(dt,tall,displayBall || b);
@@ -631,6 +632,27 @@ export class Director {
     a.q.copy(cam.quaternion);
     a.f=cam.fov;
   }
+  // A quick can leave less than a third of a second after the set.
+  // Follow the visible pass down to net height first, without reading
+  // any of the opponent's choices. Let the existing travel limits take
+  // us from here to the blocking cue or back out to a free ball.
+  passFrame(tall,b) {
+    const {m,cam}=this,pass=m.setPlan;
+    if(m.state!=='pass' || pass?.i!==1 || this.name!=='rally' ||
+       this.free || this.only || m.human!==0 || m.opt?.drill || reduceMotion()) return;
+    const w=ss(.91,.07,pass.ts-m.t);
+    if(!(w>0))return;
+    const x=clamp(b.x,-3.8,3.8);
+    const at=v1.set(.56*x,lerp(NET,b.y,.28),-.3);
+    // Across the middle, offset to the side of the hitter's
+    // shoulder so the near blocker won't eclipse the opposing arm.
+    const eye=v2.set(.26*x+2.07,NET+.48,6.82+.46*tall);
+    cam.position.lerp(eye,w);
+    m4.lookAt(cam.position,at,UP);
+    cam.quaternion.slerp(qA.setFromRotationMatrix(m4),w);
+    cam.fov=lerp(cam.fov,lerp(44,70,tall),w);
+    this.fitRally(b,null);
+  }
   // Use the incoming set as the establishing shot. Stay on the defender's
   // side of the tape and only get close once the blocking decision is made.
   readNet(dt,tall,ball) {
@@ -644,7 +666,7 @@ export class Director {
     if (incoming && (name==='theirs' || name==='square')) {
       if (this.duel?.hit!==h) {
         const angle=this.angleFor(h,ball);
-        this.duel={hit:h,side:Math.sign(angle)||1,angle,weight:0,
+        this.duel={hit:h,near:Math.sign((this.track?.eye.x ?? cam.position.x)-h.pc.x)||1,side:Math.sign(angle)||1,angle,weight:0,
           rail:0,canRide:!this.only && !m.opt?.drill && !reduceMotion()};
       }
       const shot=this.duel;
@@ -693,12 +715,21 @@ export class Director {
         const rail=shot.rail*(1-fade);
         if(rail>0 && (!active || beat.kind==='block')){
           const high=ss(-.32,-.03,m.t-shot.hit.th);
-          const wing=Math.abs(C.x)>1.45?Math.sign(C.x):side;
-          const offset=wing*lerp(1.56,1.04,tall);
-          const eye=v1.set(C.x+offset,NET-.61+.37*high,1.55+.35*tall);
-          const at=v2.set(C.x,NET+.065+.105*high,-.30);
+          // Take a short quick from the side already facing the pass.
+          // Crossing behind a rising blocker here conceals the other arm.
+          const wing=shot.hit.opt==='Q' ? shot.near : Math.abs(C.x)>1.45?Math.sign(C.x):side;
+          const quick=shot.hit.opt==='Q', pair=m.blk?.list?.length>1;
+          const offset=wing*(quick ? 2.18 : lerp(1.56,1.04,tall));
+          const eye=v1.set(C.x+offset,NET-.61+.37*high,1.55+.35*tall+(pair ? .48*tall : 0));
+          const at=v2.set(C.x-(pair ? wing*.13*tall : 0),NET+.065+.105*high,-.30);
           cam.position.lerp(eye,rail);
-          m4.lookAt(cam.position,at,UP);
+          if(this.track){
+            const from=this.track.eye;
+            // Project the gaze from the eye that will actually render.
+            // This is particularly important on a first-tempo quick.
+            v3_.subVectors(cam.position,from).clampLength(0,12*dt).add(from);
+            m4.lookAt(v3_,at,UP);
+          }else m4.lookAt(cam.position,at,UP);
           cam.quaternion.slerp(qA.setFromRotationMatrix(m4),rail);
           cam.rotateZ(-wing*.044*rail);
           cam.fov=lerp(cam.fov,lerp(49,73,tall),rail);
@@ -738,7 +769,10 @@ export class Director {
       const a=Math.atan2(axis?b.y:b.x,-b.z);
       const y=dual ? Math.atan2(axis?r.y:r.x,-r.z) : a;
       const safe=guardDt ? 1-(cam.userData.bend||0) : 1;
-      const ma=guardDt ? (axis ? .76 : .86)*safe : axis ? (a>0?.54:.62) : .79;
+      // Make room for a cross-court exit without snapping the lens
+      // to the new heading when the contact hold is released.
+      const flight=!court && !dual && this.name==='fly' && this.rise?.face && this.m.t>this.rise.hit.th;
+      const ma=guardDt ? (axis ? .76 : flight ? .7 : .86)*safe : axis ? (a>0?.54:.62) : .79;
       const edgeY=court ? (y<0 ? .49 : .55) : .72;
       const edgeX=court ? lerp(.47,.81,ss(.55,1,cam.aspect)) : .81;
       const mr=!dual ? ma : guardDt ? (axis ? edgeY : edgeX)*safe : (axis ? (y>0?.39:.43) : .55);
@@ -776,8 +810,14 @@ export class Director {
     if (h && h.p.team===0 && h.opt!=='SV' && h.opt!=='D' && !h.tip && h.th-m.t<.68) {
       if (this.rise?.hit!==h) {
         const p=h.p, fast=h.opt==='Q', heavy=p.key==='ace';
-        const angle=this.angleFor(h,ball);
-        this.rise={hit:h,p,fast,heavy,age:0,angle,side:Math.sign(angle)||1,
+        // The far shoulder can hide the entire hand on an outside set.
+        // Choose the striking arm before the approach and keep that
+        // side through contact, even if the blockers exchange places.
+        const wall=m.blk?.list?.some(q=>q.team!==p.team && q.on!==false);
+        const face=wall && !m.opt?.drill && !reduceMotion() && h.pc.z<1.88 && !h.zero;
+        const hand=p.d?.lefty ? -1 : 1;
+        const angle=face ? hand*.68 : this.angleFor(h,ball);
+        this.rise={hit:h,p,fast,heavy,face,age:0,angle,side:Math.sign(angle)||1,
           canRide:!m.opt?.drill && !reduceMotion()};
       }
     }
@@ -825,7 +865,7 @@ export class Director {
         // Stay off the hitting shoulder until the elbows separate, then
         // follow the turn in. Keep the normal aim axis on an uncharged hit.
         const bow=shot.draw*lift*(1-chase);
-        const angle=az+side*.28*bow*(1-snap);
+        const angle=shot.face ? side*(.31+.24*lift+.10*bow) : az+side*.28*bow*(1-snap);
         const radius=4.45-1.14*lift-.23*snap+.38*chase+.23*arc-(.28+.32*snap)*bow;
         const eye=v2.set(p.x+Math.sin(angle)*radius,
           1.37+p.y*.32+.47*snap-6*tempo-.37*bow,p.z+Math.cos(angle)*radius);
@@ -833,13 +873,17 @@ export class Director {
         // it. A pipe starts further from the net, so keep its real depth.
         const rail=shot.canRide ? ss(-.40,-.064,m.t-hit.th)*(1-chase) : 0;
         if(rail>0){
-          const wing=Math.abs(C.x)>1.5?Math.sign(C.x):side;
-          const shoulder=lerp(1.56,1.03,tall)+.14*bow;
+          const wing=shot.face ? side : Math.abs(C.x)>1.5?Math.sign(C.x):side;
+          const shoulder=shot.face ? lerp(1.68,1.04,tall) : lerp(1.56,1.03,tall)+.14*bow;
           eye.x=lerp(eye.x,C.x+wing*shoulder,rail);
           eye.y=lerp(eye.y,NET-.65+.33*snap-.08*bow,rail);
           eye.z=lerp(eye.z,Math.max(C.z+1.38,p.z+1.12)+.29*tall,rail);
           at.x=lerp(at.x,C.x,rail);
-          at.y=lerp(at.y,NET+.12+.095*snap,rail);
+          at.y=lerp(at.y,NET+.12+.095*snap+(shot.face ? .18*tall : 0),rail);
+          if(shot.face){
+            eye.z+=rail*(.16+.17*tall);
+            at.x-=wing*rail*.09;
+          }
           at.z=lerp(at.z,C.z-.14,rail);
         }
         // On a first-tempo quick the setter still owns the base camera

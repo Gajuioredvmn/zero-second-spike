@@ -16,7 +16,11 @@ export class Sound {
     if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume?.(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} const c = this.ctx = new C({ latencyHint: 'interactive' }); c.resume?.();
     const G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; lim.connect(G(.90, c.destination)); // the compressor adds loudness of its own; this keeps the tips of the hits whole
     this.master = G(this.on ? 1 : 0, lim); this.mix = new MatchMix(c, G, this.master);
-    this.sfx = G(1.08, this.mix.effects); this.vox = G(.78, this.master); this.house = G(1, this.mix.bed); this.hall = G(1, this.house); this.stand = G(.66, this.hall); this.bedG = G(1, this.hall); this.bedF = c.createBiquadFilter(); this.bedF.type = 'lowpass'; this.bedF.frequency.value = 19000; this.bedF.Q.value = .5; this.bedF.connect(this.bedG); this.crowd = G(.50, this.bedF); this.mus = G(this.music ? .47 : 0, this.bedF); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 19000; this.lp.Q.value = .4; this.duckG = G(1, this.lp); this.lp.connect(this.mus); this.load(); for (const n in this.raw) this.decode(n);
+    this.sfx = G(1.08, this.mix.effects);
+    // Only shoe noise falls away at the top of the jump. Calls, timing
+    // cues and the arm swing keep their own attack.
+    this.shoes = G(1, this.sfx);
+    this.vox = G(.78, this.master); this.house = G(1, this.mix.bed); this.hall = G(1, this.house); this.stand = G(.66, this.hall); this.bedG = G(1, this.hall); this.bedF = c.createBiquadFilter(); this.bedF.type = 'lowpass'; this.bedF.frequency.value = 19000; this.bedF.Q.value = .5; this.bedF.connect(this.bedG); this.crowd = G(.50, this.bedF); this.mus = G(this.music ? .47 : 0, this.bedF); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 19000; this.lp.Q.value = .4; this.duckG = G(1, this.lp); this.lp.connect(this.mus); this.load(); for (const n in this.raw) this.decode(n);
   }
   decode(n) { const b = this.raw[n]; if (!b || !this.ctx || this.buf[n]) return; this.raw[n] = null; const ok = q => { this.buf[n] = q; if (n[0] !== 'm') { const d = q.getChannelData(0), m = Math.min(d.length, q.sampleRate * .3 | 0); let i = 0; while (i < m && Math.abs(d[i]) < .35) i++; this.off[n] = i < m ? i / q.sampleRate - CLICK : 0; } this.loopsOn(n); }; let c = this.ctx; if (n === 'voice' || n === 'bench' || n === 'stand') try { c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, n === 'stand' ? 32000 : 24000); } catch (e) {} /* half the memory, same sound */ const copy = c === this.ctx ? null : b.slice(0), p = c.decodeAudioData(b, ok, () => { if (copy) this.ctx.decodeAudioData(copy, ok, () => {}); }); p?.catch?.(() => {}); }
   setOn(v) { this.on = v; if (this.ctx) this.master.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .03); }
@@ -61,13 +65,41 @@ export class Sound {
     const s = c.createBufferSource(), g = c.createGain();
     s.buffer = o.take?.buf || this.buf[f]; s.playbackRate.value = r;
     g.gain.value = f === 'sfx' && /^(step_|squeak_|whoosh|swish)/.test(k) ? v * .78 : v;
-    const to = o.to || (pa ? this.mix.pa : speech ? this.vox : f === 'sfx' ? this.sfx : this.stand);
+    if (f==='sfx' && k==='boom') {
+      // Charge, tier 2 and the finishing shot can all request the SAME
+      // one-second sample during one impact. Keep one low tail at the
+      // strongest requested level, leaving the palm transient up front.
+      const prev=this.thump;
+      const level=Math.min(.66,v);
+      if (prev && t>=prev.at && t-prev.at<.070) {
+        if (level>prev.level) {
+          prev.level=level;
+          prev.gain.setTargetAtTime(level,t,.006);
+        }
+        return prev.end-t;
+      }
+      if (prev && t<prev.end) this.releaseTail(prev,t);
+      this.thump={gain:g.gain,at:t,level,end:t+e[1]/r};
+      g.gain.value=level;
+      g.gain.setTargetAtTime(0,t+.092,.093);
+    }
+    if (f==='sfx' && /^spike[012]_/.test(k)) {
+      this.palm={gain:g.gain,at:t,end:t+e[1]/r};
+    }
+    const shoes=f==='sfx' && /^(step_|squeak_|land_|jump_)/.test(k);
+    const to = o.to || (shoes && this.shoes) || (pa ? this.mix.pa : speech ? this.vox : f === 'sfx' ? this.sfx : this.stand);
     if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p).connect(to); } else g.connect(to); let n = s; if (o.lp) { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = o.lp; s.connect(b); n = b; } n.connect(g); s.start(t, Math.max(0, e[0] + (o.take?.delta ?? this.off[f])), e[1]);
     if (speech) this.mix.add(pa ? (k === 'pa_start' ? 'intro' : 'pa') : 'staff', s, t, e[1] / r);
     this.live++; s.onended = () => { this.live--; }; return e[1] / r;
   }
   any(f, base, n, v, o) { let i = Math.random() * n | 0; if (n > 1 && i === this.last[base]) i = (i + 1) % n; this.last[base] = i; return this.play(f, base + i, v, o); }
   s(k, v, o) { return this.play('sfx', k, v, o); }
+  releaseTail(tail,now) {
+    if(!tail || now<tail.at || now>=tail.end) return;
+    tail.gain.cancelScheduledValues(now);
+    tail.gain.setTargetAtTime(0,now,.024);
+    tail.end=now;
+  }
   // Leave court sounds, calls and timing cues on their own buses. A short
   // automatic release also covers missed swings, skipping and pause.
   beforeStrike(h, t, speed) {
@@ -79,6 +111,12 @@ export class Sound {
     g.cancelScheduledValues(now);
     g.setTargetAtTime(h.opt==='Q'?.28:.15,now,.026);
     g.setTargetAtTime(1,now+left+.024,.07);
+    if(this.shoes) {
+      const feet=this.shoes.gain;
+      feet.cancelScheduledValues(now);
+      feet.setTargetAtTime(.28,now,.023);
+      feet.setTargetAtTime(1,now+left+.045,.065);
+    }
   }
   duck(a, hold = .12, rel = .22) { if (!this.ok()) return; const g = this.bedG.gain, t = this.ctx.currentTime, back = this.deep(this.brD || 0); g.cancelScheduledValues(t); g.setTargetAtTime(Math.min(back, 1 - a), t, .007); g.setTargetAtTime(back, t + hold, rel); }
   // The hall holds its breath: from the moment she leaves the floor until somebody's hand meets the ball, music and stands sink away behind a closing door. d: how deep, 0..1
@@ -147,7 +185,23 @@ export class Sound {
   setT(pan = 0) { this.any('sfx', 'set_', 4, .85, { pan: pan * .6, rate: rnd(.96, 1.04) }); }
   floor(p = .8, pan = 0, level = 1) { this.any('sfx', 'floor_', 3, level * (.35 + .75 * p), { pan: pan * .6, rate: rnd(.96, 1.03), must: 1 }); if (p > .5) this.duck(.92, .16, .20); }
   bounce(p, pan = 0) { this.any('sfx', 'bounce_', 3, .9 * p, { pan: pan * .6, rate: rnd(.95, 1.08) }); }
-  block(p = 1, pan = 0) { if (p >= 1) { this.s('stuff', 1, { pan: pan * .5, must: 1 }); this.duck(.94, .24, .24); } else { this.any('sfx', 'block_', 3, .9, { pan: pan * .5 }); this.duck(.72, .10, .16); } }
+  block(p = 1, pan = 0) {
+    // Let the second pair of hands be audible even on very short hits.
+    // Keep this out of the voice and quiet-section gain envelopes.
+    if(this.ok()) {
+      const now=this.ctx.currentTime;
+      this.releaseTail(this.palm,now);
+      this.releaseTail(this.thump,now);
+      this.lastBlock=now;
+    }
+    if (p >= 1) {
+      this.s('stuff', .95, { pan: pan * .5, must: 1 });
+      this.duck(.90, .13, .16);
+    } else {
+      this.any('sfx', 'block_', 3, .9, { pan: pan * .5 });
+      this.duck(.72, .10, .16);
+    }
+  }
   net(pan = 0) { this.any('sfx', 'net_', 2, .9, { pan: pan * .6 }); }
   squeak(p = 1, pan = 0) { const t = performance.now(); if (t - (this.sq || 0) < 170) return; this.sq = t; this.any('sfx', 'squeak_', 8, rnd(.45, 1) * p, { pan: pan * .7, rate: rnd(.88, 1.16) }); }
   approach(u,pan=0) {
@@ -170,7 +224,16 @@ export class Sound {
   shutter() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; if (!this.nz) { const b = this.nz = c.createBuffer(1, Math.floor(c.sampleRate * .06), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / d.length * 7); } for (const [at, f, v] of [[0, 3400, .55], [.062, 2300, .42], [.085, 5200, .25]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nz; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 1.1; g.gain.value = v; s.connect(b).connect(g).connect(this.sfx); s.start(t + at); } }
   // the signature moments: a wall that rises, a brush stamp, the soul spike, somebody faster than the eye
   big(k, v = 1, o = {}) { return this.play('drama', k, v, { to: this.sfx, fix: 1, must: 1, ...o }); }
-  wall(v = 1) { if (!this.big('wall_' + (v >= 1 ? 0 : 1), .75 * v)) this.boom(.5 * v); this.duck(.55, .5, .6); }
+  wall(v = 1) {
+    // At an actual stuff, let the dry block speak first. A net warning
+    // before the hit has no block underneath it and keeps the full cue.
+    if (this.ok() && this.ctx.currentTime-this.lastBlock<.06) {
+      this.big('wall_' + (v >= 1 ? 0 : 1), .38*v, {at:.048});
+      return;
+    }
+    if (!this.big('wall_' + (v >= 1 ? 0 : 1), .75*v)) this.boom(.5*v);
+    this.duck(.55,.5,.6);
+  }
   stamp(n) { if (!this.big('stamp_' + clamp(n, 1, 4), n === 4 ? .95 : .7)) this.chain(n); } soul() { if (!this.big('soul', 1)) this.boom(1); this.duck(.8, .5, .7); } zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
   hush(on) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const [q, v] of [[this.stand.gain, .66], [this.crowd.gain, .50]]) { q.cancelScheduledValues(t); q.setTargetAtTime(on ? .06 : v, t, on ? .10 : .02); } this.quietT = on ? performance.now() + 2600 : 0; } // the hall holds its breath
   tick(g) { const k = { p: 'perfect', g: 'good', o: 'okay', b: 'bad' }[g]; if (k) this.s(k, .8, { fix: 1 }); }

@@ -13,6 +13,19 @@ export function projectLens(v,cam) {
   return v;
 }
 
+// While a quick turns into a deep save the public contact can still
+// be behind the camera. A negative projection divisor puts the cue
+// above the scoreboard, on the wrong side. Project onto a moving
+// near plane until the normal rally view catches up to the receiver.
+export function receiveCue(point,cam,w,h) {
+  const v=new THREE.Vector3().copy(point).applyMatrix4(cam.matrixWorldInverse);
+  v.z=Math.min(v.z,-1.3);
+  projectLens(v.applyMatrix4(cam.projectionMatrix),cam);
+  const low=h>w ? THREE.MathUtils.clamp((180+.16*w)/h,.25,.44) : .18;
+  const high=Math.max(low,Math.min(.86,1-(100+.15*Math.min(w,h))/h));
+  return [THREE.MathUtils.clamp(v.x*.5+.5,.14,.86),THREE.MathUtils.clamp(v.y*.5+.5,low,high)];
+}
+
 // The resolved court and its depth effects share a lens. Panels and controls
 // are drawn afterwards in their own coordinate systems.
 export class CourtLens {

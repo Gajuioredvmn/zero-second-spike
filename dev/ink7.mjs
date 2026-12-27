@@ -101,7 +101,7 @@ for (const k of ['set', 'plat', 'dive', 'attack']) assert(seen.has(k), k);
     rigs.set(p, a);
   }
   const chars = [...rigs.values()].map(a => a.c);
-  let block;
+  let block, extension=0;
   for (let i = 0; i < 600 && !block; i++) {
     const b = m.beat, t = m.t;
     if (m.state === 'serveWait' && !m.serving && t - m.stT > 0.68) m.press('hit');
@@ -112,8 +112,16 @@ for (const k of ['set', 'plat', 'dive', 'attack']) assert(seen.has(k), k);
       a?.effort?.contact(e, a.left);
       if (e.type === 'block') block = e;
     }
-    for (const a of rigs.values()) a.update(m.t, m.t - t, 1 / 60, m, m.ball);
+    for (const a of rigs.values()) {
+      a.update(m.t, m.t - t, 1 / 60, m, m.ball);
+      if(a.p.key==='i_wall' && a.S.wall && !block) {
+        const w=a.c.wp;
+        extension=Math.max(extension,(w[7].z-w[9].z)*a.p.s);
+        assert.equal(a.S.wall.give,0,'recoil before contact');
+      }
+    }
   }
+  assert(extension>.20,'blocker must reach over the tape before impact');
   assert.equal(block?.p.key, 'i_wall');
   assert.equal(block.result, 'stuff');
   const c = rigs.get(block.p).c;
@@ -126,5 +134,23 @@ for (const k of ['set', 'plat', 'dive', 'attack']) assert(seen.has(k), k);
   for (const other of chars) assert(surfaceGap(other, ball, 'block') >= 0);
   assert(pos.equals(m.ball));
   assert.equal(ball.impact, 'block');
+  assert(before<.03,'hands must meet the incoming ball before contact correction');
+  let give=0,snap=0;
+  for(let i=0;i<10;i++){
+    const t=m.t;
+    m.update(1/60);
+    for(const a of rigs.values()){
+      a.update(m.t,m.t-t,1/60,m,m.ball);
+      const wall=a.S.wall;
+      if(!wall)continue;
+      if(a.p!==block.p)assert.equal(wall.give+wall.snap,0,'other blocker flinched');
+      else {
+        if(wall.snap>0)assert(give>0,'wrist pressed before absorbing the impact');
+        give=Math.max(give,wall.give);
+        snap=Math.max(snap,wall.snap);
+      }
+    }
+  }
+  assert(give>.25 && snap>.75,'missing block recoil or downward press');
   for (const ch of chars) ch.free();
 }

@@ -75,3 +75,33 @@ for(const sd of [-1,1])for(const fps of [20,30,60,120]){
   assert(!ink.m.visible);
 }
 console.log('Rush ink OK: approach, both arms, 20/30/60/120 Hz, holds, occlusion, tips, resets');
+
+// A block is a press with both arms. Neither the camera nor a falling
+// body should draw hatching through the fingers or the incoming ball.
+{
+  const c={wp:Array.from({length:28},(_,i)=>new T.Vector3(.02*i,i*.05,0))};
+  cam.position.set(0,1,3);
+  const draw=(age,dt=1/60)=>{
+    ink.clear();
+    ink.block(c,age,1,dt,cam);
+    return ink.xyz.array.slice(0,ink.n*12);
+  };
+  const move=(indices,dy)=>indices.forEach(i=>c.wp[i].y+=dy);
+  const arms=[8,9,15,16];
+  assert(!draw(0).length);
+  cam.position.x+=.35;
+  move([10,17],.09);
+  assert(!draw(.02).length);
+  move(arms,.09);
+  const strokes=draw(.04);
+  assert.equal(ink.n,32);
+  for(let i=0;i<strokes.length;i+=12)
+    assert(strokes[i+7]>strokes[i+1],'Block strokes must trail the forearms');
+  assert.deepEqual(draw(.04,0),strokes);
+  move(arms,-.11);
+  assert(!draw(.06).length);
+  move(arms,.09);
+  assert(!draw(0).length,'New jump inherited the last jump');
+  assert(!draw(.16,.16).length);
+}
+console.log('Block strokes OK');
