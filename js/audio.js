@@ -90,10 +90,19 @@ export class Sound {
   // air drawn in through the teeth: the only thing to be heard up there
   inhale(v = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; if (!this.nzL) { const b = this.nzL = c.createBuffer(1, c.sampleRate * .6 | 0, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nzL; b.type = 'bandpass'; b.Q.value = .9; b.frequency.setValueAtTime(1500, t); b.frequency.exponentialRampToValueAtTime(3400, t + .30); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.17 * v, t + .24); g.gain.exponentialRampToValueAtTime(.0006, t + .36); s.connect(b).connect(g).connect(this.sfx); s.start(t); s.stop(t + .40); }
   // --- court ---
-  spike(p = .8, tier = 0, pan = 0) { const t = clamp(tier, 0, 2) | 0; this.any('sfx', `spike${t}_`, 3, .55 + .5 * p, { pan: pan * .6, rate: rnd(.97, 1.04), must: 1 }); if (tier > 1) this.s('boom', .42 + .2 * (tier - 1), { must: 1 }); this.duck([.72, .86, .94][t], .10 + .07 * t, .16 + .06 * t); }
+  // A replay repeats the live impact. Leave the first hit alone, but
+  // tuck its echo under a call already playing or about to start.
+  replayImpact(kind) {
+    const now=this.ctx?.currentTime || 0;
+    const level=this.mix && this.mix.next(now,.34)>now ? .16 : 1;
+    if(kind==='land') this.floor(.56,0,level);
+    else if(kind==='chase') this.spike(.48,1,0,level);
+    else this.spike(1,2,0,level);
+  }
+  spike(p = .8, tier = 0, pan = 0, level = 1) { const t = clamp(tier, 0, 2) | 0; this.any('sfx', `spike${t}_`, 3, level * (.55 + .5 * p), { pan: pan * .6, rate: rnd(.97, 1.04), must: 1 }); if (tier > 1) this.s('boom', level * (.42 + .2 * (tier - 1)), { must: 1 }); this.duck([.72, .86, .94][t], .10 + .07 * t, .16 + .06 * t); }
   bump(p = .5, pan = 0) { if (p > .68) { this.any('sfx', 'dig_', 3, .5 + .55 * p, { pan: pan * .6, rate: rnd(.97, 1.03) }); this.duck(.70, .10, .16); } else this.any('sfx', 'bump_', 4, .5 + .7 * p, { pan: pan * .6, rate: rnd(.96, 1.04) }); }
   setT(pan = 0) { this.any('sfx', 'set_', 4, .85, { pan: pan * .6, rate: rnd(.96, 1.04) }); }
-  floor(p = .8, pan = 0) { this.any('sfx', 'floor_', 3, .35 + .75 * p, { pan: pan * .6, rate: rnd(.96, 1.03), must: 1 }); if (p > .5) this.duck(.92, .16, .20); }
+  floor(p = .8, pan = 0, level = 1) { this.any('sfx', 'floor_', 3, level * (.35 + .75 * p), { pan: pan * .6, rate: rnd(.96, 1.03), must: 1 }); if (p > .5) this.duck(.92, .16, .20); }
   bounce(p, pan = 0) { this.any('sfx', 'bounce_', 3, .9 * p, { pan: pan * .6, rate: rnd(.95, 1.08) }); }
   block(p = 1, pan = 0) { if (p >= 1) { this.s('stuff', 1, { pan: pan * .5, must: 1 }); this.duck(.94, .24, .24); } else { this.any('sfx', 'block_', 3, .9, { pan: pan * .5 }); this.duck(.72, .10, .16); } }
   net(pan = 0) { this.any('sfx', 'net_', 2, .9, { pan: pan * .6 }); }

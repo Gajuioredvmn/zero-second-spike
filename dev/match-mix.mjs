@@ -70,4 +70,15 @@ assert.equal(mix.lines[0].src.buffer,s.buf.bench);
 assert.equal(s.word('time_coach_0',.95,.35),null);
 assert(s.word('time_coach_0',.95,coachAt));
 assert.equal(mix.bed.gain.target(10),1);
+// Replays can overlap speech. Match sounds must keep their level.
+const impacts=[];
+s.any=(_f,key,_n,level)=>impacts.push([key,level]);
+s.duck=()=>{};
+s.replayImpact('chase');
+s.replayImpact('land');
+s.floor(.56);
+assert(impacts[0][1]<.16 && impacts[1][1]<.16 && impacts[2][1]>.75);
+ctx.currentTime=10;
+s.replayImpact('land');
+assert.deepEqual(impacts[2],impacts[3]);
 console.log('PA routing, voice spacing, release, mute, timeout and skip OK');
