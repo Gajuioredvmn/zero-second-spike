@@ -58,10 +58,16 @@ vec3 tuft(vec3 raw) {
     float reach=.126+.142*wind;
     p.z-=(.162-.024*wind)*pull;
     p.y+=reach*pull*(1.91-.91*t);
+    // As the bob catches air, open the sides before the ends turn up.
+    // On the court the moving outline remains visible from behind.
+    float fans=wind*t*(2.-t)*smoothstep(.02,.10,abs(raw.x));
+    p.x+=sign(raw.x)*.046*fans;
+    p.z-=.034*fans;
     p.x*=1.+.135*pull;
     // Sweep the tips across the silhouette with the longer fringe.
     // The inner layer, roots and head stay pinned, at either LOD.
-    p.x+=1.75*uBangs.z*aFringe.y*t*t*smoothstep(0.,.24,uHairLift);
+    float swept=mix(uBangs.x,uBangs.z,t);
+    p.x+=1.45*swept*sqrt(aFringe.y)*t*t*smoothstep(0.,.24,uHairLift);
   }else if (wind<0.) {
     float u=uv.y;
     p.y-=wind*u*u*(.16-.070*u);
@@ -83,13 +89,18 @@ vec3 tuft(vec3 raw) {
     // Part in groups. Longer bangs clear the eye and swing out at
     // the temple. Near the part, one side lags behind the other.
     float flick=uHairLift*(.69+.31*len)*(.86+.24*fract(aX.y*.014));
-    offset+=vec2(.035*aFringe.x,.046)*flick;
+    // The part opens before the tips change sides. Keep the leading
+    // edge off the eyes even as the longer pieces settle to the brow.
+    float splitEnds=abs(uBangs.x-uBangs.z);
+    offset.x+=aFringe.x*(.052*flick+.42*splitEnds);
+    offset.y+=.057*flick+.32*abs(offset.x);
+    offset.y=max(offset.y,-.013);
     offset*=end*(1.-.85*uRuffle.z);
     vec3 center=vec3(0.,1.628,-.010);
     vec3 r=p-center;
     float radius=el_(r);
     r.xy+=offset;
-    r.z+=.46*abs(offset.y)+.24*abs(offset.x);
+    r.z+=.49*abs(offset.y)+.34*abs(offset.x);
     p=center+r*max(1.,radius/max(.01,el_(r)));
   }
   if (uRuffle.w<=0. || aX.x!=7. || aX.w==6. || aJ.x!=5.) return p;
@@ -2070,10 +2081,10 @@ export class Character {
     // The bob bends from the original scalp guides. Keep its shorter tips
     // close to the nape even on an abrupt stop or change of direction.
     if (look.style === 'quick') for (const t of this.tufts) {
-      t.k *= 1.55;
+      t.k *= 1.18;
       t.c = 1.08 * Math.sqrt(t.k);
-      t.freeLift = Math.min(.041, t.lim * .76);
-      t.lim = Math.min(.019, t.lim * .48);
+      t.freeLift = Math.min(.051, t.lim * .95);
+      t.lim = Math.min(.024, t.lim * .58);
     }
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
@@ -2446,18 +2457,22 @@ export class Character {
     }
     const steps=Math.ceil(dt*144), h=dt/steps;
     for (let i=0;i<2;i++) {
-      const d=i?b.long:b.short, w=i?b.vl:b.vs, freq=i?20:32;
-      w.addScaledVector(impulse,i?.265:.174);
+      const d=i?b.long:b.short, w=i?b.vl:b.vs, freq=i?18:31;
+      w.addScaledVector(impulse,i?.32:.218);
       for(let n=0;n<steps;n++) {
         w.addScaledVector(d,-freq*freq*h).multiplyScalar(Math.exp(-1.48*freq*h));
         d.addScaledVector(w,h);
       }
-      d.clampLength(0,i ? .026 : .016);
+      d.clampLength(0,i ? .031 : .020);
     }
     // Short locks catch up first. Longer tips trail across the forehead
     // after the shoulders reverse, with the same samples saved in replays.
     const drift=this.hairDrift||0, trail=this.hairTrail||0;
-    out.set(b.short.x+.020*drift,b.short.y,b.long.x+.038*trail,b.long.y);
+    // The short side responds to the foot plant. Let the longer ends
+    // follow a beat later instead of sliding the entire fringe as one.
+    const flutter=drift-trail;
+    out.set(b.short.x+.038*drift,b.short.y+.017*Math.abs(drift),
+      b.long.x+.062*trail,b.long.y+.029*Math.abs(flutter));
   }
   tuftSway(st, gx, gy, gz) {
     const s = this.scale, Q5 = this.wq[5], P5 = this.wp[5], iq = qd.copy(Q5).invert(), n = Math.ceil(st / .009), h = st / n, out = this.u.uSw.value;

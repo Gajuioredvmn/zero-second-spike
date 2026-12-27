@@ -28,7 +28,7 @@ function approach(c, key, fps) {
     lo=Math.min(lo,fringe.z);
     hi=Math.max(hi,fringe.z);
   }
-  assert(lift.value>.3 && hi-lo>.03,key+' stride response');
+  assert(lift.value>.3 && hi-lo>.05,key+' stride response');
   for(const sign of [-1,1]) {
     c.liftHair(.12,.68,0);
     c.fringeSway(.12);
@@ -36,7 +36,7 @@ function approach(c, key, fps) {
       c.liftHair(dt,.68,0,0,0,sign);
       c.fringeSway(dt);
     }
-    assert(fringe.z*sign>.022 && lift.value<.7,key+' swing response');
+    assert(fringe.z*sign>.035 && lift.value<.7,key+' swing response');
     const held=fringe.clone();
     c.liftHair(0,0,0);
     c.fringeSway(0);
