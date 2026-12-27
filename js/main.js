@@ -189,7 +189,10 @@ class Game {
       case 'judge': { if (e.beat === 'block' && d.name === 'theirs' && (e.grade === 'o' || e.grade === 'b' || e.off)) d.o.back = d.t; const t = { p: '完美!', g: '好!' }[e.grade]; if (e.off) break; if (e.grade === 'p' && ['recv', 'set', 'jump'].includes(e.beat)) snd.chain((e.beat === 'recv' ? 1 : m.chain.r + m.chain.s + m.chain.j + (e.beat === 'set' || e.beat === 'jump' ? 1 : 0)) || 1); if (e.beat === 'hit') this.grades[3] = e.grade === 'p' ? 2 : 1; break; }
       case 'late': snd.breath(0); if (!demo) Brush.uncount(200); if (this.smash.on) this.smash.end(); $('hud').classList.remove('whip'); if (e.beat === 'block' && d.name === 'theirs') d.o.back = d.t; if (!demo && e.beat !== 'block' && !e.out && !e.cover) { this.tut('idle', '不按，她就不會動', '接球、托球、起跳、扣球，<br>每一下都要你按。<br>圈圈縮到白圈就按下去，<br>早一點也沒關係。'); fx.word('沒按到!', { sx: clamp(this.rx ?? .5, .22, .78), sy: clamp(this.ry ?? .5, .2, .72) }, { h: .15, c: '#ffd23a', life: .95, dy: .10, dx: 0, rot: -.05 }); if (e.who) this.an.get(e.who)?.mi?.set('shock', 1.4, 8); } break;
       case 'noopt': if (!demo) this.say('一傳太差，那一點托不到', 1.2); break;
-      case 'floor': { snd.breath(0); const q = e.pos, big = e.speed > 14, tier = e.tier; snd.floor(clamp(e.speed / 22, .3, 1), this.pan(q)); if (big) { const ours = !this.mk || this.mk.p.team === 0; fx.shake = .18 + tier * .055; if (!demo) {
+      case 'floor': {
+        if (!demo && !e.win && e.why === 'kill' && this.rep.ballCam)
+          this.rep.record(m.t, { ...m.ball, ...e.pos, y: BALL_R, contact: true });
+        snd.breath(0); const q = e.pos, big = e.speed > 14, tier = e.tier; snd.floor(clamp(e.speed / 22, .3, 1), this.pan(q)); if (big) { const ours = !this.mk || this.mk.p.team === 0; fx.shake = .18 + tier * .055; if (!demo) {
         const T=.075+tier*.028;
         this.focus.hit({ T, pos:q, floor:true, sq:clamp(e.speed/33,.42,.88), n:V(0,1,0), big:0 });
         if(tier>0) snd.boom(.34+.16*tier);
@@ -304,7 +307,7 @@ class Game {
       for (const a of this.an.values()) if (a.S?.cp?.pat) finishPat(a, a.S.cp.pat);
       finishTeams(this,sdt);
     } if (!this.repB) this.ref.update(m.t, sdt, b); if (!this.repB) this.display = this.inHands(m,b) || displayBall(this.inkMeet?.time===m.t ? touchBall(b,this.ch.get(this.inkMeet.p),this.inkMeet,BALL_R) : b, this.ch.values());
-    if (m.state !== 'point' && !demo) this.rep.record(m.t, this.display || b); this.arena.update(sdt || dt * .3); if (this.sayT > 0 && (this.sayT -= dt) <= 0) $('say').classList.add('hide'); if (this.capT > 0 && (this.capT -= dt) <= 0) $('cap').classList.add('hide'); if (this.bondT > 0 && ((this.bondT -= dt) <= 0 || m.state !== 'point')) { this.bondT = 0; $('bond').className = 'hide'; }
+    if (m.state !== 'point' && !demo) this.rep.record(m.t, this.display || b, b); this.arena.update(sdt || dt * .3); if (this.sayT > 0 && (this.sayT -= dt) <= 0) $('say').classList.add('hide'); if (this.capT > 0 && (this.capT -= dt) <= 0) $('cap').classList.add('hide'); if (this.bondT > 0 && ((this.bondT -= dt) <= 0 || m.state !== 'point')) { this.bondT = 0; $('bond').className = 'hide'; }
     const sections=demo || this.dr ? null : this.arena.stands.support.frame(dt,m,snd.chantBeat(),cam);
     this.draw(dt, sdt); if (!demo) this.hud(dt);
     const bt = m.beat, slow = m.ts < .55 && m.state !== 'point'; if (!demo) this.listen(m, bt);
