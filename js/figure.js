@@ -490,6 +490,10 @@ void main(){
       c+=vec3(.038,.062,.086)*smoothstep(.84,.90,nl);
       c-=vec3(.024,.034,.024)*pencil*(1.-light)*smoothstep(.05,.15,ax);
       c*=uSkin/vec3(.985,.85,.753);
+      if(uRest>0. && part==20. && y>.61 && y<.814) {
+        float cuff=.755+.032*smoothstep(.042,.184,ax)-y;
+        c*=mix(vec3(.91,.79,.72),vec3(1.),smoothstep(.0,.034,cuff));
+      }
       // Preserve the illustrated creases and pads from hand_ in close shots.
       // Fade them before a finger is only a few pixels wide on court.
       if(ax>.535 && (part<.5 || part==12.) && vUv.y>.06){
@@ -568,13 +572,24 @@ void main(){
       }
       // Soft side light bends around each thigh, while a little ambient
       // occlusion seats the shirt hem over the waistband.
-      if(uRest>0. && part==21.) {
+      if(uRest>0. && part==21. && y>.65) {
         float lightBand=1.-smoothstep(.018,.103,abs(ax-.097));
-        float leg=smoothstep(.54,.682,y)*(1.-smoothstep(.78,.898,y));
+        float leg=1.-smoothstep(.855,.978,y);
         c=mix(c,mix(shade,alb,.27+.73*smoothstep(-.71,.73,nl)),leg*.68);
         c+=leg*lightBand*(vec3(.022,.023,.032)+.078*alb)*smoothstep(-.31,.60,nl);
-        c*=1.-.19*smoothstep(.845,.92,y);
-        float seam=y-.707+ax*.031-.008*lightBand;
+        c*=1.-.15*smoothstep(.88,.955,y);
+        // Double stitching and the contrasting inset follow the new cuff.
+        float seam=y-.766-.032*smoothstep(.042,.184,ax);
+        float inset=abs(vBind.z-.012-.20*(y-.83));
+        float trim=smoothstep(.137,.163,ax)*(1.-smoothstep(.889,.959,y));
+        float band=1.-smoothstep(.013,.016+px,inset);
+        c=mix(c,uK[1],trim*band*.80);
+        c=mix(c,uK[0],trim*(1.-smoothstep(.0005,.003+px,abs(inset-.015)))*.74);
+        float glint=smoothstep(.34,.93,fr)*smoothstep(.008,.026,seam);
+        c+=leg*glint*vec3(.047,.056,.080);
+        float bias=seam-.022-(ax-.112)*.47;
+        float tension=smoothstep(.08,.135,ax)*(1.-smoothstep(.138,.184,ax));
+        c*=1.-.23*tension*(1.-smoothstep(.001,.005+px,abs(bias)));
         float lip=1.-smoothstep(.001,.004+px,abs(seam));
         c*=1.-.21*lip;
         c+=.022*(1.-smoothstep(.001,.005+px,abs(seam-.005)))*lightBand;
@@ -639,6 +654,10 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   // Thin outlines between fingers so adjacent tips stay distinct at match scale.
   if(!hair && aT.w>.5 && aT.w<5.5 && abs(position.x)>.57) px*=.57;
   if(!hair && aX.x>=28. && aX.x<=30.) px*=aX.x==30.?.57:.81;
+  // The folded return is nearly edge-on. A full-width extruded
+  // stroke turns its inside faces into black spikes along the leg.
+  if(!hair && aX.x==21. && position.y>.65)
+    px*=.26+.74*smoothstep(.0,.029,position.y-.762-.032*smoothstep(.042,.184,abs(position.x)));
   px*=hair?(aX.x<7.5?.22+.34*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
@@ -986,6 +1005,49 @@ function closePanel(kit) {
     return {...mesh,p,n:extend(n,4)};
   };
 }
+// Retain the inner return under each cuff. Both the skin and its covering
+// follow the same rising side line, leaving the knee pads and rig intact.
+// Work in the rest mesh once per kit so the fill, ink and export agree.
+function tailorKit(p, parts) {
+  const smooth=THREE.MathUtils.smoothstep;
+  for(let i=0,j=0;i<p.length;i+=3,j+=4) {
+    const tag=parts[j], x=p[i], y=p[i+1], z=p[i+2], ax=Math.abs(x);
+    if(y<.57 || y>1.12 || ax>.26) continue;
+    if(tag>=28 && tag<=30) {
+      // Reduce the flare over the waistband without taking up the slack
+      // needed at the front when leaning over for a pass.
+      const hem=1-smooth(y,.914,1.095);
+      p[i]*=1-.040*hem;
+      p[i+2]*=1-hem*(z<0?.105:.057);
+      p[i+1]+=(.008+.014*smooth(ax,.08,.175))*hem;
+    }
+    if(tag!==20 && tag!==21) continue;
+    const edge=smooth(ax,.042,.184);
+    const cuff=(.014+.032*edge)*smooth(y,.573,.715)*(1-smooth(y,.777,.935));
+    p[i+1]+=cuff;
+    const dx=x-Math.sign(x)*.094;
+    if(tag===20){
+      // The cut edge of the original thigh is uneven. Extend the
+      // hidden part inside the return to seal it even on a bent leg.
+      p[i+1]+=.047*smooth(y,.641,.718);
+      const muscle=band(y,.681,.119);
+      p[i]+=dx*.135*muscle;
+      p[i+2]+=z*.071*muscle;
+    }else{
+      const rim=(1-smooth(y,.741,.846))*smooth(Math.hypot(dx,z),.052,.083);
+      p[i]-=dx*.089*rim*edge;
+      p[i+2]-=z*.095*rim;
+      // Round the rear panels over the seat and fade out below the belt.
+      const seat=band(y,.855,.134)*smooth(-z,.028,.10);
+      p[i+2]-=.016*seat*band(ax,.079,.111);
+      // The waistband sits underneath the striped shirt, including
+      // when the support leg rotates and the shirt twists above it.
+      const belt=smooth(y,.875,.962);
+      p[i]*=1-.065*belt;
+      p[i+2]*=1-.074*belt;
+    }
+  }
+}
 function personalKit(kit, style) {
   const refine=kit.refine ??= closePanel(kit);
   const encoded=kit.h.shapes[style];
@@ -995,6 +1057,7 @@ function personalKit(kit, style) {
     if(delta.length!==kit.p.length) throw new Error('Invalid court mesh for '+style);
     for(let i=0;i<p.length;i++) p[i]+=delta[i]*.00025;
   }
+  tailorKit(p,kit.x);
   // The source shirt already projects over the upper ribs. Remove that
   // overlap before grading the panel, then derive both LODs and their
   // normals from the same pattern. Pin the armholes and collar binding.

@@ -179,10 +179,63 @@ function raisedSection(rig,side) {
   assert(best.every(d=>d<.02**2));
   return height[1]-height[0];
 }
+// Part 21 also includes the two kneepad shells. Compare those vertices
+// with the unaltered packed kit, including the player's shape delta.
+const source=JSON.parse(await readFile(new URL('../assets/court-kit.json',import.meta.url)));
+const packed=Buffer.from(source.d,'base64');
+function checkShorts(rig,key) {
+  const {index,attributes:{position:p,aX,aDrape}}=rig.uniform.geometry;
+  const delta=Buffer.from(source.h.shapes[rig.look.style],'base64');
+  const tops=[new THREE.Vector3(),new THREE.Vector3()], lips=[Infinity,Infinity];
+  let pads=0;
+  for(let i=0;i<source.h.nv;i++){
+    const tag=aX.getX(i), x=p.getX(i), y=p.getY(i);
+    if(tag===21 && y<.60) {
+      for(let k=0;k<3;k++) {
+        const expected=source.h.lo[k]+packed.readUInt16LE(8*i+2*k)*source.h.s+
+          (delta.length?delta.readInt8(3*i+k)*.00025:0);
+        assert(Math.abs(p.array[3*i+k]-expected)<1e-6,key+' moved kneepad');
+      }
+      pads++;
+    }
+    const side=+(x>0), top=tops[side];
+    if(tag===20 && Math.abs(x)>.12 && y<.90 && y>top.y) top.fromBufferAttribute(p,i);
+    if(tag===21 && Math.abs(x)>.145 && y>.60) lips[side]=Math.min(lips[side],y);
+  }
+  assert.equal(pads,724,key+' kneepad shells');
+  const tri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()], hit=new THREE.Vector3();
+  for(const side of [-1,1]){
+    const top=tops[+(side>0)];
+    const ray=new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(side,0,0));
+    let belt=0, shirt=0, cuff=0;
+    for(let i=0;i<index.count;i+=3) {
+      const tag=aX.getX(index.array[i]);
+      if(tag!==21 && (tag<28 || tag>30)) continue;
+      for(let j=0;j<3;j++) {
+        const v=index.array[i+j], q=tri[j].fromBufferAttribute(p,v), cut=rig.cutAt(q.y);
+        q.x=q.x*cut.x+aDrape.getX(v);
+        q.y+=aDrape.getY(v);
+        q.z=q.z*cut.y+aDrape.getZ(v);
+      }
+      ray.origin.set(0,.95,0);
+      if(ray.intersectTriangle(...tri,false,hit)){
+        if(tag===21) belt=Math.max(belt,side*hit.x);
+        else shirt=Math.max(shirt,side*hit.x);
+      }
+      ray.origin.set(0,top.y,top.z);
+      if(tag===21 && ray.intersectTriangle(...tri,false,hit)) cuff=Math.max(cuff,side*hit.x);
+    }
+    assert(belt>0 && shirt>belt,key+' waist '+side+' gap '+(shirt-belt));
+    // The thigh must extend into the cuff as well as fit inside it.
+    assert(top.y-lips[+(side>0)]>.025,key+' short overlap at cuff '+side);
+    assert(cuff>Math.abs(top.x)*rig.cutAt(top.y).x,key+' cuff '+side+' at '+top.y);
+  }
+}
 for(const key of Object.keys(PLAYERS)){
   const player=lookOf(key);
   const rig=new Character(await loadModel(player.style),player,kit);
   const near=frontSection(rig,1000), far=frontSection(rig,110);
+  checkShorts(rig,key);
   assert(rig.layers[1][1].index.count > rig.layers[0][1].index.count,
     key+' missing close-up refinement');
   const rest=rig.restFit;
