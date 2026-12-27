@@ -89,9 +89,76 @@ export class Replay {
     this.f.push(o);
     while (this.f.length && t - this.f[0].t > SPAN) this.pool.push(this.f.shift());
   }
-  clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; }
+  clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; this.chase = null; }
+  // Trial setting lasts for this page only. Never override the OS preference.
+  static get reduced() {
+    return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  }
+  get ballCam() {
+    const requested = Replay.choice ?? (new URLSearchParams(globalThis.location?.search).get('ballcam') === '1');
+    return requested && !Replay.reduced;
+  }
   // star: the player to follow, tc: moment of contact
-  start(star, tc, kind, dir) { if (this.f.length < 12 || tc - this.f[0].t < .12) return false; this.on = true; this.star = this.keys.indexOf(star); this.sp = star; this.tc = tc; this.kind = kind; this.t = Math.max(this.f[0].t + .01, tc - .40); this.end = Math.min(this.f[this.f.length - 1].t, tc + (kind === 'stuff' ? .42 : .46)); this.rt = 0; this.dir = dir || 1; this.hit = false; this.shot = kind === 'stuff' ? 2 : 0; this.cut = true; return true; }
+  start(star, tc, kind, dir) {
+    if (this.f.length < 12 || tc - this.f[0].t < .12) return false;
+    this.on = true; this.star = this.keys.indexOf(star); this.sp = star; this.tc = tc; this.kind = kind;
+    this.rt = 0; this.dir = dir || 1; this.hit = false; this.shot = kind === 'stuff' ? 2 : 0; this.cut = true;
+    this.chase = kind === 'chase' && this.ballCam ? this.flight() : null;
+    this.t = Math.max(this.f[0].t + .01, tc - (this.chase ? .05 : .40));
+    this.end = Math.min(this.f[this.f.length - 1].t, tc + (this.chase ? .65 : kind === 'stuff' ? .42 : .46));
+    return true;
+  }
+  // Fit one smooth arc to the recorded flight. The ball still uses every
+  // recorded contact correction, but fingers, spin and noise cannot steer
+  // the camera. Fall back to the regular replay on a short or deflected hit.
+  flight() {
+    const {tc} = this, end = this.f[this.f.length - 1];
+    if (end.t - tc < .1 || end.t - tc > .65 || end.z > -1) return null;
+    const at = t => {
+      const [a,b,u] = this.sample(t);
+      return V().lerpVectors(a,b,u);
+    };
+    const start = at(tc), delta = V().subVectors(end,start), length = delta.length();
+    const arc = at((tc+end.t)/2).sub(start).addScaledVector(delta,-.5);
+    const forward = V(delta.x,0,delta.z).normalize();
+    if (forward.z >= 0 || arc.length() > .95) return null;
+    let space = 0;
+    for (const b of this.f) {
+      if (b.t < tc) continue;
+      const u = (b.t-tc)/(end.t-tc);
+      const error = V().subVectors(b,start).addScaledVector(delta,-u).addScaledVector(arc,-4*u*(1-u));
+      if (error.length() > .32) return null;
+      // Pick the clearance once, before replay. A last-second dive must
+      // neither put a forearm through the lens nor kick the camera back.
+      if (u > .62) for (let i=0; i<b.p.length; i++) {
+        if (this.keys[i].team !== 1) continue;
+        const p=b.p[i], d=Math.hypot(p.x-b.x,p.z-b.z);
+        space = Math.max(space, ss(1.75,.95,d));
+      }
+    }
+    return {start,delta,arc,forward,space,centres:new Map(this.ch.map(c=>[c,V()])),duration:clamp(length/5,1.15,1.85)};
+  }
+  chaseView(cam) {
+    const {start,delta,arc,forward,space} = this.chase;
+    const u = Math.max(0,(this.t-this.tc)/(this.end-this.tc));
+    const shoulder = 1-ss(0,.78,this.rt);
+    // Close in only after launch, when the ball clears the hands. Anchor
+    // its upper edge in the same place for tall and wide phone screens.
+    const near = ss(.10,.84,u), portrait = ss(1.2,.45,cam.aspect);
+    const tilt = .345 + (62+18*portrait)*Math.PI/360;
+    // Ease in over the hitting shoulder. Keep the ball below centre, the
+    // lens level and the same view of the opposite end line all the way down.
+    const eye = cam.position.copy(start).addScaledVector(delta,u).addScaledVector(arc,4*u*(1-u));
+    eye.addScaledVector(forward,-lerp(1.12+.68*shoulder,.56*Math.cos(tilt)+.54*space,near));
+    const side = (this.sp.d?.lefty ? -1 : 1)*.32*shoulder;
+    eye.x -= forward.z*side;
+    eye.z += forward.x*side;
+    eye.y += lerp(.72+.20*shoulder,.56*Math.sin(tilt)+.25*space,near);
+    cam.up.set(0,1,0);
+    cam.lookAt(eye.x+forward.x,eye.y-.36,eye.z+forward.z);
+    cam.fov = lerp(62,80,portrait);
+    cam.userData.bend = 0;
+  }
   // No control axis to protect on replay. Scout all 360 degrees using
   // the recorded positions at contact. Prefer a clear view of the face
   // and the hitting shoulder, then arc towards the actual flight.
@@ -120,9 +187,20 @@ export class Replay {
   }
   sample(t) { const F = this.f; let i = 0; while (i < F.length - 2 && F[i + 1].t < t) i++; const a = F[i], b = F[i + 1] || a, u = clamp((t - a.t) / Math.max(1e-5, b.t - a.t), 0, 1); return [a, b, u]; }
   update(dt, cam, ballOut) { // returns false when finished
-    this.rt += dt; const near = Math.abs(this.t - this.tc), sp = this.t < this.tc ? lerp(.16, .55, ss(.02, .30, near)) : lerp(.16, .85, ss(.02, .16, near)); this.t += dt * sp; if (this.t >= this.end) { this.on = false; return false; }
+    this.rt += dt;
+    if (this.chase) {
+      const u = (this.rt-.30)/this.chase.duration;
+      this.t = u < 0 ? this.tc-.05*ss(.30,0,this.rt) : lerp(this.tc,this.end,ss(0,1,u));
+    } else {
+      const near = Math.abs(this.t - this.tc), sp = this.t < this.tc ? lerp(.16, .55, ss(.02, .30, near)) : lerp(.16, .85, ss(.02, .16, near));
+      this.t += dt * sp;
+    }
+    if (this.t >= this.end) { this.on = false; return false; }
     const [a, b, u] = this.sample(this.t);
     this.ch.forEach((c, i) => {
+      // The live skeleton is already celebrating. Cull and select detail
+      // from the recorded torso without touching its live world positions.
+      if (this.chase) this.chase.centres.get(c).lerpVectors(a.p[i],b.p[i],u);
       showFace(c,a.faces[i],b.faces[i],u);
       c.u.uFg.value.forEach((v, j) => v.lerpVectors(a.fingers[i][j], b.fingers[i][j], u));
       for (let k=0; k<2; k++) {
@@ -157,6 +235,15 @@ export class Replay {
       const point = displayBall(ballOut, this.rigs);
       ballOut.x = point.x; ballOut.y = point.y; ballOut.z = point.z;
     }
+    if (this.chase) this.chaseView(cam);
+    else this.orbitView(dt,cam,ballOut,a,b,u);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.justHit = !this.hit && this.t >= this.tc;
+    if (this.justHit) this.hit = true;
+    return true;
+  }
+  orbitView(dt,cam,ballOut,a,b,u) {
     const p = V().lerpVectors(a.p[this.star], b.p[this.star], u), s = this.sp.s, D = this.dir; let P = V(), L = V(), fov = 40; const after = this.t - this.tc;
     cam.userData.bend=0;
     if (this.kind === 'stuff') { const q = this.rt; P.set(p.x + D * 3.0, 2.95 - q * .12, -s * 1.5); L.set(p.x, 2.35, 0); fov = 38; }
@@ -174,6 +261,6 @@ export class Replay {
       fov=lerp(46,60,chase);
       cam.userData.bend=.32*ss(-.28,-.045,after)*(1-ss(0,.16,after));
     }
-    if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(D * -.09, 1, 0); cam.lookAt(this.L); cam.up.set(0,1,0); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); const h = !this.hit && this.t >= this.tc; if (h) this.hit = true; this.justHit = h; return true;
+    if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(D * -.09, 1, 0); cam.lookAt(this.L); cam.up.set(0,1,0); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov;
   }
 }
