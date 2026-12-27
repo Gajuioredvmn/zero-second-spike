@@ -12,6 +12,7 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
   // Same side-seam rise as fitJersey in figure.js.
   const smooth=t=>{ t=Math.min(1,Math.max(0,t)); return t*t*(3-2*t); };
   const lift=i=>D[i*4+3]===3 ? .105*(1-c.cloth.y-(c.cloth.x-c.cloth.y)*smooth((P[3*i]+.14)/.28))*(1-smooth((P[3*i+1]-.89)/.30)) : 0;
+  const hem=new THREE.Vector3();
   const skin1=i=>{
     const B=c.B, pull=D[i*4+3]===1?c.cloth.x:D[i*4+3]===2?c.cloth.y:c.cloth.z, k=X[i*4+3]*.0118*bd/255/127;
     const px=P[i*3],py=P[i*3+1],pz=P[i*3+2];
@@ -34,16 +35,8 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
         x+=Math.sign(c.tug.x)*v*.008; y+=v*.012; z+=v*.043;
       }
       if(py<1.26){
-        const side=smooth((px+.13)/.26), up=1-c.cloth.y-(c.cloth.x-c.cloth.y)*side;
-        const loose=1-smooth((py-.98)/.28), seam=smooth((Math.abs(px)-.018)/.124);
-        const phase=py*85+px*(17+32*(c.cloth.x-c.cloth.y))-up*4;
-        const fold=.0022*seam*loose*smooth((py-.91)/.1)*6*Math.sin(phase);
-        const stretch=smooth(up/.19), takeIn=seam*stretch*loose*.082;
-        y+=loose*(up*(.047+.062*seam)+stretch*(.007+.010*seam));
-        // Only the cloth is drawn in. cutAt adds the body shape separately.
-        const {x:width,y:depth}=c.cutAt(py);
-        x+=px*fold-(x-px*(width-1))*takeIn;
-        z+=pz*fold-(z-pz*(depth-1))*takeIn;
+        c.hemOffset(px,py,pz,hem);
+        x+=hem.x; y+=hem.y; z+=hem.z;
       }
     }
     let a=0,b=0,q=0; for(let j=0;j<4;j++){ const g=W[i*4+j]/255; if(!g) continue; const o=J[i*4+j]*12; a+=g*(B[o]*x+B[o+1]*y+B[o+2]*z+B[o+3]); b+=g*(B[o+4]*x+B[o+5]*y+B[o+6]*z+B[o+7]); q+=g*(B[o+8]*x+B[o+9]*y+B[o+10]*z+B[o+11]); } S[i*3]=a; S[i*3+1]=b; S[i*3+2]=q; };

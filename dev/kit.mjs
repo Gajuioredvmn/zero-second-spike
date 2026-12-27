@@ -209,9 +209,8 @@ function checkShorts(rig,key) {
   assert.equal(pads,724,key+' kneepad shells');
   assert(neck>1.305 && neck<1.35,key+' V binding: '+neck);
   for(const side of [0,1]){
-    // At full extension one side rises by up to 38.1 mm. Leave another
-    // centimetre inside the turn so there is no open strip under it.
-    const rise=.28*.69*(.047+.062)+.007+.010;
+    // Maximum airborne lift, including arm tension and residual drape.
+    const rise=.064-.024+.28*.69*(.009+.039)+.003;
     assert(waistTop[side]>sideHem[side]+rise+.01,key+' exposed seam '+side);
   }
   const tri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()], hit=new THREE.Vector3();
@@ -247,6 +246,14 @@ for(const key of Object.keys(PLAYERS)){
   const rig=new Character(await loadModel(player.style),player,kit);
   const near=frontSection(rig,1000), far=frontSection(rig,110);
   checkShorts(rig,key);
+  for(const side of [-1,1]){
+    rig.hemFit.set(0,0,0,0);
+    const low=rig.hemPoint(side,new THREE.Vector3());
+    rig.hemFit.set(1,0,0,1);
+    const high=rig.hemPoint(side,new THREE.Vector3());
+    assert(high.y-low.y>.06 && low.x*side>0,key+' hem anchor');
+  }
+  rig.hemFit.set(0,0,0,0);
   assert(rig.layers[1][1].index.count > rig.layers[0][1].index.count,
     key+' missing close-up refinement');
   const rest=rig.restFit;
@@ -343,6 +350,7 @@ for(const fps of [20,30,60,120]){
 const rep = new Replay(new Map([[{ s: 1 }, c]]));
 const clothX = c.cloth.x;
 c.tug.set(.7, 0);
+c.hemFit.set(.49,-1,0,0);
 const finger = c.u.uFg.value[0];
 finger.x = .2;
 const far = { x: 8, y: 2, z: 1 };
@@ -358,6 +366,7 @@ c.support.set(-.006,.004);
 c.u.uDrift.value=-.002;
 finger.x = .8;
 c.tug.set(0, -.9);
+c.hemFit.set(0,-1,1,0);
 c.cloth.set(.7, 1.2, 1.1);
 c.face.live={MTH_A:[.8,.7]}; c.fu.uMO.value=.8; c.fu.uLook.value.set(.2,.02);
 rep.record(.1, far);
@@ -371,6 +380,7 @@ rep.t = .05;
 const ball = {};
 assert(rep.update(0, new THREE.PerspectiveCamera(), ball));
 assert.equal(finger.x, .5);
+assert.deepEqual(c.u.uHem.value.toArray(),[.245,-1,.5,0]);
 assert.equal(c.fu.uMO.value,.5);
 assert(Math.abs(c.fu.uLook.value.y-.1)<1e-6);
 assert.equal(c.face.live.MTH_A[0],.8);

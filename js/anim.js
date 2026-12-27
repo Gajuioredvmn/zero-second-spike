@@ -7,7 +7,7 @@ import { Mimic, pointSmile } from './mimic.js';
 import { responseOf } from './rally-response.js';
 import { exchangeAt } from './exchange.js';
 import { HANDS, CLASP, rollFist } from './signs.js';
-import { TH } from './hand.js';
+import { TH, feel } from './hand.js';
 import { SIGN, WAITING, HABIT } from './own.js';
 import { warmUp,breakCues,gesture } from './rest-cues.js';
 import { ARM } from './joy.js';
@@ -164,7 +164,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -1111,6 +1111,80 @@ export class Animator {
     if (J.twirl) { const [t, d, n] = J.twirl, x = clamp((u - t) / d, 0, 1); if (x > 0 && x < 1) S.spin = TAU * n * (x * x * (3 - 2 * x)); } if (J.e) { let i = 0; while (i + 1 < J.e.length && u >= J.e[i + 1][0]) i++; this.cardE = [i, J.e[i][1]]; } else this.cardE = null;
   }
   // Each finger by itself. A new shape of the hand runs through the fingers one after the other, every finger is a little spring of its own, and a hand that has nothing to do is never quite still.
+  // Track the takeoff action: the simulation can reassign a blocker to
+  // cover while she is still airborne. A jump serve, set or decoy stays tucked.
+  setHem(t,S) {
+    if (!this.court) return;
+    const p=this.p, h=this.c.hemFit, a=this.airA || p.act;
+    h.set(0,0,0,0);
+    this.hemReach=0;
+    if(p.air) {
+      const block=a.k==='blk';
+      if(!block && (a.k!=='hit' || a.decoy || a.tip || a.none!=null || a.opt==='D')) {
+        this.kitJump=null;
+        return;
+      }
+      if(this.kitJump?.flight!==p.air) {
+        const side=block ? (this.seed<.5 ? -1 : 1) : (this.left ? 1 : -1);
+        this.kitJump={flight:p.air,side,delay:.04+.075*this.seed};
+      }
+      const u=clamp((t-p.air.t0)*G/(2*p.air.v),0,1);
+      const rise=ss(.03,.43,u);
+      h.x=rise*(1-.51*ss(.62,1,u));
+      h.w=rise*(1-ss(.69,.986,u));
+      return;
+    }
+    const jump=this.kitJump;
+    if(!jump) return;
+    const u=t-p.landT-jump.delay;
+    // Let go before the next play. A fall or partner contact takes priority.
+    if(p.landT<jump.flight.t0 || u>=.66 || p.down>t || S.hold ||
+       S.ik?.w>.05 || S.cp?.paired || this.card?.J?.paired ||
+       /^(recv|set|serve|five|talk)$/.test(p.act.k)) {
+      this.kitJump=null;
+      return;
+    }
+    const draw=ss(.26,.49,u), grip=ss(.18,.26,u)*(1-ss(.49,.585,u));
+    h.set(.49*(1-draw),jump.side*grip,draw*ss(.62,.51,u),0);
+    this.hemReach=ss(0,.23,u)*(1-ss(.51,.66,u));
+    if(this.hemReach) {
+      const close=ss(.10,.22,u)*(1-ss(.50,.59,u));
+      (this.fgt??={})[jump.side]=[HANDS.pinch,close];
+    }
+  }
+
+  // Solve after the normal court wrist filter. Match the centre of the
+  // index/thumb grip to the moving binding in the player's own hip frame.
+  pullHem() {
+    const c=this.c, sd=this.kitJump.side, w=this.hemReach, k=sd>0?0:1, h=k?16:9;
+    const q=c.wq[0], forward=V(0,0,1).applyQuaternion(q);
+    // Drop the raised blocking shoulder into the reach. Keep the
+    // clavicle and both arm segments at their original lengths.
+    const clav=h-3, joint=c.wp[clav];
+    const shoulder=V().subVectors(c.wp[h-2],joint).normalize();
+    const down=V(sd*.94,-.18,.32).normalize().applyQuaternion(q);
+    const turn=Q().setFromUnitVectors(shoulder,down);
+    turn.slerp(ONE,1-w);
+    c.wq[clav].premultiply(turn);
+    for(let i=h-2;i<=h;i++) {
+      c.wp[i].sub(joint).applyQuaternion(turn).add(joint);
+      c.wq[i].premultiply(turn);
+    }
+    const F=V(-sd*.34,-.9,.39).normalize().applyQuaternion(q);
+    this.setHand(sd,F,forward.clone().negate(),w,'pinch');
+    this.fgt=null;
+    c.curl();
+    feel(c.u.uFg.value,5*k,c.bind[9],c.pts[k]);
+    const tips=c.handPieces(k).b;
+    const grip=V().lerpVectors(tips[8],tips[14],.5);
+    const target=c.hemPoint(sd,V()).addScaledVector(forward,c.scale*(.001+.072*(1-w)));
+    target.sub(grip).add(c.wp[h]);
+    const elbow=V(sd*.95,-.04,-.80).applyQuaternion(q);
+    this.bend(h-2,h-1,h,target,elbow,w);
+    this.hinge(sd,w);
+    for(let i=1;i<=3;i++) this.one(h+i);
+  }
+
   fingers(dt, t) {
     if (this.S.fistReply>.28) (this.fgt??={})[this.S.listen.side]=[HANDS.fist,1];
     const c = this.c, U = c.fg, G_ = this.fgt, fx = this.S.cp?.fx, fl = this.S.cp?.fl, busy = /^(recv|set|hit|blk|serve|five)$/.test(this.p.act.k) || this.p.act.k === 'pose' && !G_ ? 0 : 1; this.fgl = (this.fgl ?? busy) + (busy - (this.fgl ?? busy)) * (1 - Math.exp(-dt * 7)); const V_ = this.fv = this.fv || new Float32Array(36), life = this.fgl * (this.near === undefined ? 1 : 1); if (!(dt > 0)) dt = 0;
@@ -1552,7 +1626,7 @@ export class Animator {
       }
       c.fkFrom(28);
     }
-    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.fingers(dt, t); c.sway(dt, null); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
+    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t); c.sway(dt, null); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
     c.clearChest();
     if (S.ik?.k === 'slide') {
       // The floor may lift the planted hand. Track the resolved position,
@@ -1634,6 +1708,7 @@ export class Animator {
     c.u.uRuffle.value.set(0,0,0,0);
     c.u.uTousle.value.set(0,0,0,0);
     this.cheekContact(this.S, t);
+    if(this.hemReach) this.pullHem();
     this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; } c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 

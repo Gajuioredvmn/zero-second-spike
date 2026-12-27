@@ -252,6 +252,7 @@ const FIT = /* glsl */`
 ${PROFILE}
 attribute vec4 aDrape;
 uniform vec3 uCloth;
+uniform vec4 uHem; // ride, signed grip, draw, airborne exposure
 uniform vec2 uTug;
 uniform vec4 uCut; // waist width and depth, hip ease, quad volume
 uniform float uRest;
@@ -283,11 +284,18 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float lift=1.-mix(uCloth.y,uCloth.x,side);
     float loose=1.-smoothstep(.98,1.26,position.y);
     float seam=smoothstep(.018,.142,abs(position.x));
-    // Draw up only the reaching side. Even with both arms extended the
-    // hem stays below the upper edge of the underlying waist mesh.
-    float stretch=smoothstep(.0,.19,lift);
-    p.y+=loose*(lift*(.047+.062*seam)+stretch*(.007+.010*seam));
-    p.xz*=1.-seam*stretch*loose*.082;
+    // The lower panel overlaps the shorts, even in a standing overhead pose.
+    // Only an airborne attack or block draws it above the waistband.
+    float rise=uHem.x;
+    float edge=loose*(1.-smoothstep(.95,1.12,position.y));
+    float grip=abs(uHem.y)*smoothstep(.01,.08,position.z);
+    float dx=(position.x-.095*sign(uHem.y))/.116;
+    float pinch=grip*edge*pow(max(0.,1.-dx*dx),2.);
+    p.y+=loose*(lift*(.009+.039*seam*rise)+.064*rise)-edge*.024;
+    p.y-=pinch*(.006+.039*uHem.z);
+    p.z+=pinch*(.028+.007*uHem.z);
+    p.x+=pinch*sign(uHem.y)*.009;
+    p.xz+=position.xz*(edge*(.062-.126*rise+.12*pinch*uHem.z));
     // Bias folds travel with the arm. Use the derivative of the fold
     // for the cel shadow so adjacent pattern pieces meet at the welt.
     float phase=position.y*85.+position.x*(17.+32.*(uCloth.x-uCloth.y))-lift*4.;
@@ -427,6 +435,7 @@ uniform float uDraw;
 uniform float uBrace;
 uniform float uRest;
 uniform vec3 uCloth;
+uniform vec4 uHem; // ride, signed grip, draw, airborne exposure
 uniform vec2 uFit;
 uniform vec3 uLight, uRim, uInkCol, uGlowCol, uUp, uFwd; uniform float uInk, uDim, uGlow, uFlash, uLit, uFade; uniform vec4 uHead;
 varying vec3 vN, vW, vBind, vN0, vSm, vT; varying vec2 vUv; varying vec4 vX; varying float vDye;
@@ -626,13 +635,16 @@ void main(){
         c+=.022*(1.-smoothstep(.001,.005+px,abs(seam-.005)))*lightBand;
         // One continuous surface under the moving shirt. The waistband
         // rises at the hip and dips into a shallow V at the front.
-        float waist=y-.903-.021*smoothstep(.006,.142,ax)+.008*smoothstep(.025,.093,vBind.z);
+        // The lower panel settles at foot contact, leaving a fold to grasp.
+        float waist=y-mix(1.066,.905,smoothstep(.0,.52,uHem.w))-.021*smoothstep(.006,.142,ax)+.008*smoothstep(.025,.093,vBind.z);
         float width=clamp(px,.0008,.006);
         float lift=1.-mix(uCloth.y,uCloth.x,smoothstep(-.13,.13,vBind.x));
         float sun=smoothstep(-.50,.63,nl);
         vec3 skinTone=uSkin*mix(vec3(.80,.52,.47),vec3(1.,.99,.97),sun);
         float hemShade=smoothstep(.009,.041,waist-.14*lift);
         skinTone*=mix(vec3(1.),vec3(.84,.62,.61),hemShade*.68);
+        vec2 centre=vec2(vBind.x/.005,(y-.947)/.008);
+        skinTone*=1.-.36*(1.-smoothstep(.22,1.4,length(centre)))*step(.03,vBind.z);
         float piping=1.-smoothstep(.0002,.0029+width,abs(waist+.006));
         c=mix(c,tape,.70*piping);
         c=mix(c,skinTone,smoothstep(-width,width,waist));
@@ -1237,8 +1249,9 @@ export class Character {
     this.sideX = this.sideZ = this.sideVX = this.sideVZ = this.drift = this.driftRate = 0;
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = 0;
     this.tug = new THREE.Vector2();
+    this.hemFit = new THREE.Vector4(0,0,0,0);
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = { uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
@@ -1615,6 +1628,40 @@ export class Character {
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
+  // Mirror fitJersey below the print for finger IK and mesh checks.
+  hemOffset(x,y,z,out) {
+    const smooth=THREE.MathUtils.smoothstep, h=this.hemFit, cloth=this.cloth;
+    const lift=1-cloth.y-(cloth.x-cloth.y)*smooth(x,-.13,.13);
+    const loose=1-smooth(y,.98,1.26), seam=smooth(Math.abs(x),.018,.142);
+    const edge=loose*(1-smooth(y,.95,1.12)), side=Math.sign(h.y);
+    const dx=(x-.095*side)/.116;
+    const pinch=Math.abs(h.y)*smooth(z,.01,.08)*edge*Math.max(0,1-dx*dx)**2;
+    const phase=y*85+x*(17+32*(cloth.x-cloth.y))-lift*4;
+    const fold=.0022*seam*loose*smooth(y,.91,1.01)*6*Math.sin(phase);
+    const scale=edge*(.062-.126*h.x+.12*pinch*h.z)+fold;
+    return out.set(x*scale+pinch*side*.009,
+      loose*(lift*(.009+.039*seam*h.x)+.064*h.x)-edge*.024-pinch*(.006+.039*h.z),
+      z*scale+pinch*(.028+.007*h.z));
+  }
+  // Pick the front binding in this kit. It is weighted to the pelvis.
+  hemPoint(side,out) {
+    const anchors=this.hemAnchors ??= {};
+    if (!anchors[side]) {
+      const {aX,position:p,aDrape:d}=this.uniform.geometry.attributes;
+      let best=Infinity;
+      for(let i=0;i<p.count;i++) {
+        if(aX.getX(i)!==30 || p.getZ(i)<.04 || p.getY(i)>.965) continue;
+        const cost=Math.abs(p.getX(i)-side*.095)*3+Math.abs(p.getY(i)-.93);
+        if(cost>=best) continue;
+        best=cost;
+        anchors[side]={ point:V().fromBufferAttribute(p,i), drape:V().fromBufferAttribute(d,i) };
+      }
+    }
+    const {point,drape}=anchors[side], {x,y,z}=point, cut=this.cutAt(y);
+    this.hemOffset(x,y,z,out).add(point).addScaledVector(drape,this.cloth.z);
+    out.x+=x*(cut.x-1); out.z+=z*(cut.y-1);
+    return out.sub(this.bind[0]).multiplyScalar(this.scale).applyQuaternion(this.wq[0]).add(this.wp[0]);
+  }
   jerseyFront(x,y) {
     if (!this.restFit) {
       const u=x/.156;
