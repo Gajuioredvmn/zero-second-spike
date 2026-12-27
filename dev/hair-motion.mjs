@@ -15,12 +15,47 @@ const axis = new THREE.Vector3(0,0,1), hem = new THREE.Vector3();
 const roster = Object.entries(PLAYERS);
 let links=0, frames=0;
 
+// Isolate the step and swing inputs. With no external wind and a static
+// head, a constant-speed approach should still move the tips each stride.
+function approach(c, key, fps) {
+  const dt=1/fps, lift=c.u.uHairLift, fringe=c.u.uBangs.value;
+  c.liftHair(.12,0,0);
+  c.fringeSway(.12);
+  let lo=0, hi=0;
+  for(let i=0;i<fps;i++) {
+    c.liftHair(dt,0,0,1,Math.sin(i*dt*Math.PI*4));
+    c.fringeSway(dt);
+    lo=Math.min(lo,fringe.z);
+    hi=Math.max(hi,fringe.z);
+  }
+  assert(lift.value>.3 && hi-lo>.03,key+' stride response');
+  for(const sign of [-1,1]) {
+    c.liftHair(.12,.68,0);
+    c.fringeSway(.12);
+    for(let i=0;i<Math.round(.14*fps);i++) {
+      c.liftHair(dt,.68,0,0,0,sign);
+      c.fringeSway(dt);
+    }
+    assert(fringe.z*sign>.022 && lift.value<.7,key+' swing response');
+    const held=fringe.clone();
+    c.liftHair(0,0,0);
+    c.fringeSway(0);
+    assert(fringe.equals(held),key+' frozen swing');
+    for(let i=0;i<fps;i++) {
+      c.liftHair(dt,0,0);
+      c.fringeSway(dt);
+    }
+    assert(fringe.length()<.0001 && lift.value<.001,key+' swing recovery');
+  }
+}
+
 function jump(c, key, fps, speed) {
   const dt=1/fps, apex=speed/G, land=2*apex;
   const label=key+' at '+fps+' Hz';
   const {uHairLift:lift, uBangs:bangs, uSw:tips}=c.u;
   c.hip.copy(c.bind[0]).multiplyScalar(c.scale);
   c.fk();
+  approach(c,key,fps);
   c.liftHair(.12,0,0);
   c.sway(.12);
   const restCloth=c.cloth.clone();
@@ -77,10 +112,15 @@ function jump(c, key, fps, speed) {
 
 for(const [key,d] of roster) {
   const look=lookOf(key), model=await loadModel(look.style);
+  for(const mesh of [model.hair,model.lowHair]) {
+    const {aFringe,uv}=mesh.attributes;
+    assert(mesh.index.array.some(i=>aFringe.getX(i)!==0 && uv.getY(i)>.8),
+      key+' missing animated bangs at one detail level');
+  }
   const speed=Math.sqrt(2*G*(.70+.29*d.jump));
   const [a,b]=[30,60].map(fps=>jump(new Character(model,look,kit,{height:d.h}),key,fps,speed));
   assert(Math.abs(a-b)<.04,key+' lift depends on frame rate');
 }
 assert.equal(roster.length,31);
 assert(links>0);
-console.log(roster.length,'players, 30/60 Hz,',frames,'frames,',links,'hair segments, lift and hem recovery OK');
+console.log(roster.length,'players, 30/60 Hz,',frames,'jump frames,',links,'hair segments, stride, swing, lift and hem recovery OK');

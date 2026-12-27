@@ -59,10 +59,14 @@ vec3 tuft(vec3 raw) {
     p.z-=(.162-.024*wind)*pull;
     p.y+=reach*pull*(1.91-.91*t);
     p.x*=1.+.135*pull;
+    // Sweep the tips across the silhouette with the longer fringe.
+    // The inner layer, roots and head stay pinned, at either LOD.
+    p.x+=1.75*uBangs.z*aFringe.y*t*t*smoothstep(0.,.24,uHairLift);
   }else if (wind<0.) {
     float u=uv.y;
     p.y-=wind*u*u*(.16-.070*u);
     p.z+=wind*.079*u*u;
+    p.x-=uBangs.z*aFringe.y*u*u*smoothstep(0.,.24,uHairLift);
   }
   if (aFringe.x!=0.) {
     // The two spring responses are blended by length, then by distance
@@ -2436,7 +2440,10 @@ export class Character {
       }
       d.clampLength(0,i ? .026 : .016);
     }
-    out.set(b.short.x,b.short.y,b.long.x,b.long.y);
+    // Short locks catch up first. Longer tips trail across the forehead
+    // after the shoulders reverse, with the same samples saved in replays.
+    const drift=this.hairDrift||0, trail=this.hairTrail||0;
+    out.set(b.short.x+.020*drift,b.short.y,b.long.x+.038*trail,b.long.y);
   }
   tuftSway(st, gx, gy, gz) {
     const s = this.scale, Q5 = this.wq[5], P5 = this.wp[5], iq = qd.copy(Q5).invert(), n = Math.ceil(st / .009), h = st / n, out = this.u.uSw.value;
@@ -2680,18 +2687,31 @@ export class Character {
   // Model jump air resistance separately from the short head jolts
   // in fringeSway. The ends trail the take-off, float on the descent
   // and settle after the feet touch. Replays store the filtered value.
-  liftHair(dt, height, vertical) {
+  liftHair(dt, height, vertical, pace=0, support=0, whip=0) {
     const lift=this.u.uHairLift, smooth=THREE.MathUtils.smoothstep;
     const descent=Number.isFinite(vertical) ? smooth(-vertical,.1,3.4) : 0;
-    const target=smooth(height,0,.355)*.98 + descent*smooth(height,0,.15)*.16;
+    const flight=smooth(height,0,.355)*.98 + descent*smooth(height,0,.15)*.16;
+    // A steady run has very little net head acceleration. Give the loose
+    // layer sustained drag with a lift on each step. During a strike let
+    // it fold back down from the apex, then flare again on the descent.
+    const run=pace*(.33+.32*support*support);
+    const power=Math.abs(whip);
+    const target=Math.min(1.08,Math.max(run,flight*(1-.39*power),.61*power));
+    const cross=clampN(.75*pace*support+whip,-1,1);
     if(dt>.10 || this.liftRate===undefined) {
       this.liftRate=0;
       lift.value=target;
+      this.hairDrift=this.hairTrail=cross;
+      this.driftRate=0;
       return;
     }
     if(!(dt>0))return;
     const steps=Math.ceil(dt*144), h=dt/steps;
+    const follow=1-Math.exp(-22*h);
     for(let i=0;i<steps;i++){
+      this.driftRate+=h*(680*(cross-this.hairDrift)-31*this.driftRate);
+      this.hairDrift+=h*this.driftRate;
+      this.hairTrail+=(this.hairDrift-this.hairTrail)*follow;
       this.liftRate+=h*(380*(target-lift.value)-25*this.liftRate);
       lift.value=clampN(lift.value+h*this.liftRate,0,1.08);
       if(lift.value===0 && this.liftRate<0)this.liftRate=0;
@@ -2732,8 +2752,10 @@ export class Character {
       // In the chest frame a front braid opens to the side, clear
       // of the chin. A tied tail catches the air behind the neck.
       const side=Math.sign(this.bind[c.b[0]].x);
-      const gust=t6.set(side*(c.front?.083:.023),c.front?.041:.10,c.front?.042:-.114)
-        .applyQuaternion(c.front?this.wq[3]:HQ).multiplyScalar(floatHair*s);
+      const cross=(this.hairDrift||0)*(c.front?.023:.116);
+      const gust=t6.set(side*(c.front?.083:.023)*floatHair+cross,
+        (c.front?.041:.10)*floatHair,(c.front?.042:-.114)*floatHair)
+        .applyQuaternion(c.front?this.wq[3]:HQ).multiplyScalar(s);
       const wx=gust.x, wy=gust.y, wz=gust.z;
       const base = this.wp[c.b[0]], F = c.front ? 1 : .30+.15*floatHair; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (dt>.10 || Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; c.b0.copy(base); Dx = Dy = Dz = 0; }
       if (n) { c.b0.copy(base); if (!c.front) for (const p of c.p) { p.x += Dx * (1 - F); p.y += Dy * (1 - F); p.z += Dz * (1 - F); } } const bx = Dx * F / Math.max(st, 1e-5), by = Dy * F / Math.max(st, 1e-5), bz = Dz * F / Math.max(st, 1e-5), ax = -bx / F * .42, ay = -by / F * .42, az = -bz / F * .42; // what the head does to the tail, and the air on the way
