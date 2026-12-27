@@ -24,7 +24,8 @@ for (const key of players) {
   for (let i = 0; i < h.nv; ++i) {
     const a = 4*i, bend = n[a+3];
     assert(n[a] || n[a+1] || n[a+2], key);
-    assert(bend >= 0 && bend <= 127 && Math.abs(fringe[i]) <= 127 && Math.abs(flight[i]) <= 127, key);
+    assert(bend >= 0 && bend <= 127 && Math.abs(fringe[i]) <= 127 && flight[i] >= 0 && flight[i] <= 127, key);
+    assert(!fringe[i] || !flight[i], key+' fringe also driven by nape lift');
     let sum = 0;
     for (let k = a; k < a+4; ++k) {
       if (w[k]) assert(joints.has(j[k]), key);
@@ -62,6 +63,19 @@ for (const key of players) {
     return roots;
   }
   assert.deepEqual(checkLOD(ix, h.nt), checkLOD(lo, h.nl), key);
+  // One authored curl above the short bob, with no wind-driven
+  // layer or second crown crossing it in either detail level.
+  if (style==='quick') {
+    for (const indices of [ix,lo]) {
+      const top = new Set();
+      for (const i of indices) {
+        if (t[4*i+3]<0 || p[3*i+1]<1.780) continue;
+        assert.equal(flight[i],0,key+' loose hair above the crown');
+        top.add(t[4*i+3]);
+      }
+      assert.equal(top.size,1,key+' cowlick');
+    }
+  }
   // From the side these straight tails used to end in a single
   // spike. Check the main locks at the last joint in both meshes.
   if (['elegant','shadow','violet'].includes(style)) {

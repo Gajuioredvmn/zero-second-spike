@@ -47,61 +47,40 @@ vec3 tuft(vec3 raw) {
   bool split=aT.w<0.;
   if (split && uTousle.x<=0.) return vec3(0.,1.63,0.);
   vec3 p=swayTuft(raw);
-  // Release the outer layer from the nape in an arc, then open
-  // the ends. The short locks close to the ear keep their shape.
+  // Keep the silhouette at the crown. Only the lower half of a bob
+  // trails behind the head. The ears open a little before the tips.
   float wind=uHairLift*aFringe.y;
   if (wind>0.) {
-    // No ease-out along the last third: a folded-under tip needs
-    // to undo its original curl before it can point into the wind.
-    float t=clamp((uv.y-.33)/.67,0.,1.);
-    float pull=wind*t*t;
-    float reach=.126+.142*wind;
-    p.z-=(.162-.024*wind)*pull;
-    p.y+=reach*pull*(1.91-.91*t);
-    // As the bob catches air, open the sides before the ends turn up.
-    // On the court the moving outline remains visible from behind.
-    float fans=wind*t*(2.-t)*smoothstep(.02,.10,abs(raw.x));
-    p.x+=sign(raw.x)*.046*fans;
-    p.z-=.034*fans;
-    p.x*=1.+.135*pull;
-    // Sweep the tips across the silhouette with the longer fringe.
-    // The inner layer, roots and head stay pinned, at either LOD.
+    float t=smoothstep(.40,1.,uv.y);
+    float pull=wind*t;
+    float fan=smoothstep(.025,.10,abs(raw.x))*pull;
+    p.x+=sign(raw.x)*.035*fan;
+    p.y+=(.023+.046*t)*pull;
+    p.z-=.061*pull+.012*fan;
     float swept=mix(uBangs.x,uBangs.z,t);
-    p.x+=1.45*swept*sqrt(aFringe.y)*t*t*smoothstep(0.,.24,uHairLift);
-  }else if (wind<0.) {
-    float u=uv.y;
-    p.y-=wind*u*u*(.16-.070*u);
-    p.z+=wind*.079*u*u;
-    p.x-=uBangs.z*aFringe.y*u*u*smoothstep(0.,.24,uHairLift);
+    p.x+=.64*swept*sqrt(aFringe.y)*t*t*smoothstep(0.,.24,uHairLift);
   }
   if (aFringe.x!=0.) {
-    // The two spring responses are blended by length, then by distance
-    // from the root. Keep all vertices of a cross-section together.
-    float end=smoothstep(.09,.95,uv.y);
-    float len=1.-smoothstep(1.54,1.65,raw.y);
-    vec2 offset=mix(uBangs.xy,uBangs.zw,.12+.65*len+.21*fract(aX.y*.618034));
-    // These tips share the cap motion. Only add the flex relative
-    // to their roots, without applying the full impulse twice.
-    p=mix(p,raw,.58*end);
-    // Use each lock's signed guide. Split the fringe gently on a
-    // change of direction, independent of the teammate hair ruffle.
-    offset.x+=aFringe.x*(.32*abs(offset.x)+.46*abs(offset.y));
-    // Part in groups. Longer bangs clear the eye and swing out at
-    // the temple. Near the part, one side lags behind the other.
-    float flick=uHairLift*(.69+.31*len)*(.86+.24*fract(aX.y*.014));
-    // The part opens before the tips change sides. Keep the leading
-    // edge off the eyes even as the longer pieces settle to the brow.
-    float splitEnds=abs(uBangs.x-uBangs.z);
-    offset.x+=aFringe.x*(.052*flick+.42*splitEnds);
-    offset.y+=.057*flick+.32*abs(offset.x);
-    offset.y=max(offset.y,-.013);
-    offset*=end*(1.-.85*uRuffle.z);
-    vec3 center=vec3(0.,1.628,-.010);
-    vec3 r=p-center;
-    float radius=el_(r);
-    r.xy+=offset;
-    r.z+=.49*abs(offset.y)+.34*abs(offset.x);
-    p=center+r*max(1.,radius/max(.01,el_(r)));
+    // A fringe follows the brow, not the nape spring. Each guide
+    // keeps one phase across its width, even through the centre part.
+    float tip=smoothstep(.12,1.,uv.y);
+    float phase=fract(aT.w*.618034);
+    vec2 lag=mix(uBangs.xy,uBangs.zw,.27+.38*phase);
+    // Soft travel limits keep the tips below the hairline at the apex.
+    vec2 travel=lag/vec2(.018,.009);
+    vec2 offset=lag*inversesqrt(1.+travel*travel);
+    float lift=uHairLift*(.82+.32*phase);
+    offset.x+=aFringe.x*(.005*lift+.17*abs(offset.y));
+    offset.y+=.009*lift+.16*abs(offset.x);
+    offset*=tip*(1.-.85*uRuffle.z);
+    p=mix(raw,p,.12);
+    p.xy+=offset;
+    p.z+=.36*abs(offset.x)+.40*max(offset.y,0.);
+    // Slide across the convex forehead when the head turns. Never
+    // let a moving lock disappear into the face halfway to the tip.
+    vec2 brow=(p.xy-vec2(0.,1.628))/vec2(.111,.122);
+    float front=.129*sqrt(max(0.,1.-dot(brow,brow)))-.010;
+    p.z+=max(0.,front-p.z)*smoothstep(.042,.090,raw.z)*smoothstep(1.54,1.60,raw.y)*tip;
   }
   if (uRuffle.w<=0. || aX.x!=7. || aX.w==6. || aJ.x!=5.) return p;
   vec3 rest=p;
@@ -2108,6 +2087,14 @@ export class Character {
     this.wide = kit.illustrated || (opt.wear && opt.wear !== 'body') ? .008 : 0; this.off[5].y += this.wide ? .009 : h.fit?.neck ?? .016; // a slim, visible neck
     [this.hairX, this.hairZ, this.crown = 1.763] = model.vol || [.117, .137]; this.root = V(); this.rootQ = Q(); this.hip = V(); this.B = new Float32Array(NB * 12); this.par = PARENT.slice(); this.chains = []; this.face = new Face(model.F, look.shape || {}); h.eye = this.face.eye; h.mouth = this.face.mouth;
     for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]).multiplyScalar(this.headFit); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale * this.headFit); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
+    // The loose curtains beside the ears start above the shoulders.
+    // A full torso capsule at the neck spreads them sideways even at
+    // rest. Use the fitted head width there, widening over the shoulders.
+    for (const c of this.chains) {
+      if (!c.lim || c.front || Math.abs(this.bind[c.b[0]].x)<.08) continue;
+      c.R[0]=.090*this.headFit;
+      c.R[1]=.117*this.headFit;
+    }
     this.tufts = (model.tufts || []).map((g, i) => { if (!g) return null; const t = V(...g.t), e = V(...g.t).sub(V(...g.r)).normalize(), n = V(g.t[0] / .0117, (g.t[1] - 1.628) / .0175, (g.t[2] + .010) / .0156).normalize(); n.addScaledVector(e, -n.dot(e)).normalize(); const L = clampN(g.L, .07, .42), w = Math.sqrt(225 * .10 / L) * [1, 1.09, .93, 1.05, .96, 1.11, 1, 1.07, .92, 1.10, .95, 1.04][i]; return { i, t: t.sub(this.bind[5]), e, n, L, k: w * w, c: 2 * .64 * w, lim: Math.min(.36 * Math.min(L, .24), .072) * [.50, .58, .85, 1, 1, 1, 1, 1, 1, 1, .85, .58][i], low: g.t[1] < 1.485, wt: clampN(g.L / .17, .35, 1.7), x: V(), d: V(), u: V(), w: V(), on: false }; }).filter(Boolean);
     // The bob bends from the original scalp guides. Keep its shorter tips
     // close to the nape even on an abrupt stop or change of direction.

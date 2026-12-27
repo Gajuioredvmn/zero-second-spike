@@ -60,6 +60,14 @@ function checkTails(c,key,fps) {
   c.sway(.12);
   for(let i=0;i<fps;i++){ c.liftHair(dt,0,0); c.sway(dt); }
   const rest=tips();
+  // Loose side locks should fall below the ear after the swing dies
+  // away. Check the actual joint positions, not the collision radii.
+  for (const chain of c.chains) {
+    const base=c.wp[chain.b[0]], end=chain.p.at(-1);
+    if (!chain.lim || chain.front || Math.abs(c.bind[chain.b[0]].x)<.08) continue;
+    const length=chain.L.reduce((a,b)=>a+b,0);
+    assert(base.y-end.y>.82*length,key+' side hair fanned out at rest');
+  }
   let run=0;
   for(let i=0;i<fps;i++){
     c.liftHair(dt,0,0,1,Math.sin(4*Math.PI*i*dt));

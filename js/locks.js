@@ -43,7 +43,53 @@ export function grow(file, style) {
     // Break the even cap into overlapping clumps. Shape the guide
     // before sweeping it so the silhouette, baby hairs, fringe bones
     // and distance mesh all follow the same curve.
-    const bob=hair && ch<0 && L>.14 && vb>.85 && tp[1]>1.434 && tp[1]<1.602
+    const bang=hair && ch<0 && tp[2]>.072 && tp[1]<1.68 && Math.abs(tp[0])<.095;
+    // Tuck the start of the bob beneath the part. The one authored
+    // curl above it stays free, including when seen from below.
+    if (style==='quick' && hair && ch<0 && tp[1]<1.70) {
+      for (let i=0;i<NG;i++) {
+        const [x,y,z]=K[i];
+        const root=sm(1.693,1.745,y)*sm(.022,.061,z)*(1-sm(.048,.093,Math.abs(x)));
+        // Keep the small lock that crosses the part on the same arc
+        // as the longer layer below it, especially at low camera angles.
+        const ridge=sm(1.692,1.733,y)*sm(.034,.063,z)*sm(1.64,1.674,tp[1]);
+        K[i][1]-=.006*root+.015*ridge;
+        H_[i]*=1-.42*root;
+      }
+    }
+    // Turn the fine centre strands out into the existing parted
+    // curtains instead of leaving two straight needles on the brow.
+    if (style==='lefty' && bang && wm<.007 && Math.abs(tp[0])<.035) {
+      const side=Math.sign(tp[0]);
+      for (let i=1;i<NG;i++) {
+        const u=i/(NG-1), fan=sm(.08,.82,u);
+        K[i][0]+=side*(.021*fan-.019*sm(.68,1,u));
+        K[i][1]-=(side>0?.012:.026)*sm(.54,1,u);
+        K[i][2]-=.004*fan;
+        W_[i]*=1+3.8*sm(.015,.51,u);
+        H_[i]*=1+1.14*fan;
+      }
+    }
+    // The long centre lock sweeps sideways as it clears the nose.
+    if (style==='ace' && bang && wm>.025 && Math.abs(tp[0])<.025) {
+      for (let i=1;i<NG;i++) {
+        const u=i/(NG-1);
+        K[i][0]-=.013*sm(.22,.73,u)*(1-sm(.73,1,u));
+        W_[i]*=1-.28*sm(.45,1,u);
+      }
+    }
+    // The blunt half-up fringe keeps its lower edge, but each clump
+    // narrows and finishes at a slightly different height.
+    if (style==='halfup' && bang && tp[1]>1.59 && tp[1]<1.62) {
+      for (let i=1;i<NG;i++) {
+        const end=sm(.78,1,i/(NG-1));
+        K[i][1]+=(jit-.49)*.012*end;
+        K[i][0]+=(jit-.35)*.012*end;
+        W_[i]*=1-.50*end;
+        H_[i]*=1-.45*end;
+      }
+    }
+    const bob=!bang && hair && ch<0 && L>.14 && vb>.85 && tp[1]>1.434 && tp[1]<1.602
       && tp[2]<.094 && Math.hypot(tp[0],tp[2]+.01)>.062;
     // Let the outer layer fan into points. Keep the shadow layer
     // beside the ear. Both detail levels and the wisps on each lock
@@ -69,10 +115,10 @@ export function grow(file, style) {
         const fan=hook*(.29+.46*layer+.26*wind);
         W_[i]*=1+fan;
         H_[i]*=1+.71*fan;
-        // A small crest on alternating groups breaks the round dome.
+        // Follow the authored part. The original guide supplies the cowlick.
         const crest=sm(.02,.26,u)*(1-sm(.26,.58,u));
-        K[i][1]+=.018*crest*wind;
-        K[i][2]-=.010*crest*wind;
+        K[i][1]+=.002*crest*wind;
+        K[i][2]-=.002*crest*wind;
       }
     }
     // Tied hair gets its motion from the chain. Keep the tie still,
@@ -143,7 +189,7 @@ export function grow(file, style) {
     if(flight) flights.push([begin,count(),flight]);
     // One side per guide, including its fine strands and both LODs. Deciding
     // per vertex instead would split a wide lock that crosses the part.
-    if (hair && ch<0 && tp[2]>.072 && tp[1]<1.68 && Math.abs(tp[0])<.095) {
+    if (bang) {
       const spread=1-sm(.014,.105,Math.abs(tp[0]));
       bangs.push([begin,count(),(tp[0]<0?-1:1)*Math.max(1,Math.round(127*spread))]);
     }
@@ -169,34 +215,6 @@ export function grow(file, style) {
     const begin=count();
     sweep(FINE,rows,{shade,part:7,jit,st:0,ch:-1,to:HI,grp});
     if(flight) flights.push([begin,count(),flight]);
-  }
-  // Open, tapered strokes around the part of the loose bobs. Draw
-  // in profile (back, height), then fan over the actual crown. Reuse
-  // the same indices at distance so a fine tip never pops on a zoom.
-  if(['quick','inkbob','setter','tuck','spark'].includes(style)){
-    const spread=style==='quick'?1:.65;
-    const flip=h.seed%2 ? 1 : -1;
-    // Start just under the part. Last two controls set the free end.
-    const strokes=[
-      [ .011, .052,1.748,  .007,1.820, -.060,1.824, -.090,1.778, .006, .30],
-      [-.035, .040,1.742, -.014,1.791, -.129,1.770, -.160,1.705, .011, .78],
-      [ .040, .029,1.743, -.035,1.786, -.133,1.728, -.161,1.670, .014, .93],
-      [-.052, .030,1.734, -.040,1.770, -.150,1.678, -.170,1.615, .013, .68],
-      [ .067, .040,1.724, -.023,1.776, -.146,1.693, -.148,1.598, .009, .82]
-    ];
-    for(const [x,z0,y0,z1,y1,z2,y2,z3,y3,width,height] of strokes){
-      const rows=[], begin=count(), start=HI.length;
-      for(let k=0;k<=14;k++){
-        const t=k/14,b=1-t,w=width*(.46+.70*Math.sin(t*Math.PI))*(1-t*t)+.00012;
-        const arc=(a,d,e,f)=>a*b*b*b+3*d*t*b*b+3*e*t*t*b+f*t*t*t;
-        const z=arc(z0,z1,z2,z3), y=arc(y0,y1,y2,y3);
-        const p=[flip*x*(.27+1.16*t), y-.031*(1-spread)*t,z];
-        rows.push({p,o:[Math.sign(x)*flip,.38,0],w,h:w*.50,v:t,m:.18*t*t});
-      }
-      sweep(BROAD,rows,{shade:.54,part:7,jit:height,st:.85,ch:-1,to:HI,cap:true,grp:x<0?47:13});
-      flights.push([begin,count(),-height*spread]);
-      for(let j=start;j<HI.length;j++)LO.push(HI[j]);
-    }
   }
   // A lifted wisp comes out of the middle of its parent, not the scalp.
   // Use the same path and random seed at both detail levels.
