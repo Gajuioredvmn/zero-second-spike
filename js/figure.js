@@ -28,6 +28,18 @@ export const shared = {
   uLight: { value: new THREE.Vector3(.42, .80, .43).normalize() }, uRim: { value: new THREE.Vector3(-.5, .35, -.78).normalize() }, uDim: { value: 0 }, uFace: { value: null }, uWarm: { value: new THREE.Color(1, .97, .92) },
 };
 
+// Shared by the hair geometry, its outline and the shadow on the brow.
+// Keep timing in the simulation's recorded springs, including replays.
+const FRINGE = /* glsl */`
+uniform vec4 uBangs;
+uniform float uHairLift;
+vec2 browFlow(float phase) {
+  vec2 lag=mix(uBangs.xy,uBangs.zw,.08+.84*phase);
+  vec2 sweep=lag*vec2(1.95,1.33);
+  vec2 reach=sweep/vec2(.038,.026);
+  return sweep*inversesqrt(1.+reach*reach);
+}
+`;
 export const SKIN = /* glsl */`
 uniform vec4 uB[${NB * 3}];
 attribute vec4 aJ; attribute vec4 aW; attribute vec4 aN; attribute vec4 aX; attribute vec4 aT; uniform vec3 uSw[12];
@@ -39,8 +51,7 @@ uniform vec4 uTousle;
 uniform vec4 uPalm;
 attribute vec2 aFringe; // signed fringe spread, loose-hair lift
 uniform vec2 uFringe;
-uniform vec4 uBangs;
-uniform float uHairLift;
+${FRINGE}
 // Head-space combing. Roots stay attached. Neighbouring guides part as
 // groups, with different bends at their tips. Never move pins or the cap.
 vec3 tuft(vec3 raw) {
@@ -61,21 +72,31 @@ vec3 tuft(vec3 raw) {
     p.x+=.64*swept*sqrt(aFringe.y)*t*t*smoothstep(0.,.24,uHairLift);
   }
   if (aFringe.x!=0.) {
-    // A fringe follows the brow, not the nape spring. Each guide
-    // keeps one phase across its width, even through the centre part.
-    float tip=smoothstep(.12,1.,uv.y);
+    // The shorter locks lead a reversal. The longer tips trail out
+    // and arc back. Keep the same phase across every ring of a lock.
     float phase=fract(aT.w*.618034);
-    vec2 lag=mix(uBangs.xy,uBangs.zw,.27+.38*phase);
-    // Soft travel limits keep the tips below the hairline at the apex.
-    vec2 travel=lag/vec2(.018,.009);
-    vec2 offset=lag*inversesqrt(1.+travel*travel);
-    float lift=uHairLift*(.82+.32*phase);
-    offset.x+=aFringe.x*(.005*lift+.17*abs(offset.y));
-    offset.y+=.009*lift+.16*abs(offset.x);
-    offset*=tip*(1.-.85*uRuffle.z);
-    p=mix(raw,p,.12);
-    p.xy+=offset;
-    p.z+=.36*abs(offset.x)+.40*max(offset.y,0.);
+    float tip=clamp((uv.y-.18)/.82,0.,1.);
+    float bend=tip*tip*(1.86-.86*tip)*(1.-.85*uRuffle.z);
+    float center=abs(aFringe.x);
+    float air=uHairLift*(.62+.48*phase);
+    vec2 flow=browFlow(phase);
+    float part=.008*air+.15*abs(flow.y)+.18*abs(uBangs.x-uBangs.z);
+    float slide=flow.x*(.64+.36*center)+part*aFringe.x;
+    // Lift the free end away from the face before sweeping it sideways.
+    // A flatter curve at the hairline keeps the drawn silhouette intact.
+    float rise=flow.y+.011*air+.085*abs(slide);
+    float up=rise*inversesqrt(1.+pow(abs(rise)/(rise>0. ? .029 : .012),2.));
+    float bow=.009*air+.32*max(0.,up)+.20*abs(slide);
+    float curtain=1.-smoothstep(1.46,1.56,raw.y);
+    p=mix(raw,p,.12+.48*curtain);
+    float flex=bend*(1.-.42*curtain);
+    p.x+=slide*flex;
+    p.y+=up*flex*(1.-.76*smoothstep(1.56,1.65,raw.y));
+    p.z+=bow*flex*(.48+.52*center);
+    // A long centre lock curls up as it swings across the eye.
+    float eye=smoothstep(.021,.048,abs(p.x))*(1.-smoothstep(.027,.049,abs(raw.x)));
+    eye*=smoothstep(1.532,1.56,raw.y)*(1.-smoothstep(1.58,1.613,raw.y));
+    p.y+=eye*flex*max(0.,1.590-p.y);
     // Slide across the convex forehead when the head turns. Never
     // let a moving lock disappear into the face halfway to the tip.
     vec2 brow=(p.xy-vec2(0.,1.628))/vec2(.111,.122);
@@ -1098,6 +1119,7 @@ uniform float uPaint;
 varying vec2 uSh;
 varying float uMO;
 #else
+${FRINGE}
 uniform vec3 uSkin, uFwd, uUp;
 uniform vec3 uSweat;
 uniform float uRest;
@@ -1121,7 +1143,16 @@ float flick(vec2 p,vec2 a,vec2 b,float width,float bow,float aa){
 #endif
 void main(){
   vec2 penAA=fwidth(vUv);
-  float part=floor(vPart+.5), px=max(length(dFdx(vBind.xy)),length(dFdy(vBind.xy)))*.75; vec4 ink=texture2D(uInkT,vUv); vec2 iq=(vUv-.5)/.25; float iw=length(fwidth(iq))*.75, hsv=texture2D(uHS,vec2(0.,1.)+vec2(1.,-1.)*(vBind.xy-uHSr.xy)*uHSr.zw).r, uw=min(fwidth(vUv.x)*18.3+.004,.42); vec3 N=normalize(vN), V=normalize(cameraPosition-vW), c; float al=1., ax=abs(vBind.x), y=vBind.y;
+  vec2 shadeAt=vBind.xy;
+  #ifndef IN_STANDS
+    // The atlas is in bind space. Move only its fringe shadow and
+    // fade that motion at the edges, well inside this player's tile.
+    vec2 drift=browFlow(.52);
+    drift.y+=.009*uHairLift;
+    shadeAt-=drift*.61*(1.-smoothstep(.068,.098,abs(vBind.x)))
+      *smoothstep(1.54,1.585,vBind.y)*(1.-smoothstep(1.62,1.69,vBind.y));
+  #endif
+  float part=floor(vPart+.5), px=max(length(dFdx(vBind.xy)),length(dFdy(vBind.xy)))*.75; vec4 ink=texture2D(uInkT,vUv); vec2 iq=(vUv-.5)/.25; float iw=length(fwidth(iq))*.75, hsv=texture2D(uHS,vec2(0.,1.)+vec2(1.,-1.)*(shadeAt-uHSr.xy)*uHSr.zw).r, uw=min(fwidth(vUv.x)*18.3+.004,.42); vec3 N=normalize(vN), V=normalize(cameraPosition-vW), c; float al=1., ax=abs(vBind.x), y=vBind.y;
   if(uOver>0.&&(part<6.5||part>9.5)) discard; float shut=vBind.x<0.?uSh.x:uSh.y; if(part>4.5&&part<6.5&&shut>.86) discard;
   if(part<3.5){ // skin
     vec3 alb=uSkin; float front=smoothstep(.03,.075,vBind.z)*step(part,.5); float bl=exp(-pow((ax-.053)/.0165,2.)-pow((y-1.5405)/.0085,2.))*front; alb=mix(alb,alb*vec3(1.,.77,.76),clamp(bl*(.13+uFx.x*.60),0.,.9)); alb=mix(alb,alb*vec3(1.,.86,.84),exp(-pow((ax-.050)/.027,2.)-pow((y-1.545)/.018,2.))*front*.16); alb=mix(alb,alb*vec3(1.,.74,.74),exp(-pow(ax/.0125,2.)-pow((y-1.5030)/.0052,2.))*front*.12); alb=mix(alb,alb*vec3(1.,.88,.86),exp(-pow(ax/.010,2.)-pow((y-1.541)/.010,2.))*front*.5);

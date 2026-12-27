@@ -73,6 +73,7 @@ for (const away of ['iron','bolt','crown']) for (const win of [0,1]) {
     assert(leader.t0<reply.t0 && leader.J.ack!==reply.J.ack);
     const listeners=players.map(q=>g.an.get(q).card).filter(c=>c.nm==='listen');
     assert.equal(listeners.length,4);
+    assert.equal(new Set(listeners.map(({J})=>J.listen)).size,4);
     for(const {J} of listeners) assert(!J.e || J.e.length>0);
     for (const {fn} of timers.sort((a,b)=>a.delay-b.delay)) fn();
     assert.equal(scorer.goal.mate,mate);

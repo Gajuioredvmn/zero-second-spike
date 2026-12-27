@@ -43,7 +43,13 @@ export function grow(file, style) {
     // Break the even cap into overlapping clumps. Shape the guide
     // before sweeping it so the silhouette, baby hairs, fringe bones
     // and distance mesh all follow the same curve.
-    const bang=hair && ch<0 && tp[2]>.072 && tp[1]<1.68 && Math.abs(tp[0])<.095;
+    // A curtain can cross the brow and finish beside the ear. Classify
+    // the whole guide so its outer edge never gets a second nape impulse.
+    const bang=hair && ch<0 && tp[1]<1.68 && (
+      (tp[2]>.072 && Math.abs(tp[0])<.095) ||
+      (tp[1]>=1.515 && tp[2]>.020 && Math.abs(tp[0])<.125 &&
+        K.some(([x,y,z],i)=>i>=7 && i<=12 && Math.abs(x)<.089 && y>=1.562 && y<1.699 && z>.079))
+    );
     // Tuck the start of the bob beneath the part. The one authored
     // curl above it stays free, including when seen from below.
     if (style==='quick' && hair && ch<0 && tp[1]<1.70) {
@@ -161,7 +167,7 @@ export function grow(file, style) {
     // Give the outer contour a few hooks and open ends. Use the widest
     // side guides, not random vertices. The wisp shares its parent's
     // spring and grows out of the lock. Reserve these for the close LOD.
-    if (hair && ch<0 && L>.15 && wm>.006 && tp[1]<1.589 && tp[1]>1.422
+    if (!bang && hair && ch<0 && L>.15 && wm>.006 && tp[1]<1.589 && tp[1]>1.422
         && Math.abs(tp[0])>.045 && tp[2]<.093) {
       const mid=at(.56).p, side=Math.sign(tp[0]);
       const radius=Math.hypot(mid[0],mid[2]+.010);

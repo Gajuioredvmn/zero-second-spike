@@ -53,7 +53,20 @@ for (const [scorer, partner] of [['quick','libero'],['ace','libero'],['libero','
         }
         assert(left && right);
         assert(layers.has(0) && layers.size>5, "rooted hair and independently lifted layers");
-        assert(Math.min(...layers)<0 && Math.max(...layers)>0, "crown and nape arc independently");
+        // bob flight is unsigned. Fringe spread is signed. The crown
+        // must stay pinned, even when a hand combs the ends apart.
+        assert(Math.min(...layers)===0 && Math.max(...layers)>0);
+        let still=0, free=0;
+        for (const v of ix) {
+          if (weights.getX(v)) assert.equal(weights.getY(v),0);
+          const y=geo.attributes.position.getY(v);
+          if (y>1.780) {
+            assert.equal(weights.getY(v),0);
+            still++;
+          }
+          if (y<1.57 && weights.getY(v)>0) free++;
+        }
+        assert(still && free,'anchored crown and moving nape');
       }
     }
     let low=1, travel=0, released=false;

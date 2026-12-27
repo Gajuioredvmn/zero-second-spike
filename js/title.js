@@ -38,6 +38,17 @@ export class Title {
     for (const e of m.ev.splice(0)) if (e.p === this.star && (e.type === 'attack' || e.type === 'recv' || e.type === 'set')) { meet=e; this.ballV.hit(0, 0, 1, .4); if (e.type === 'attack') { const q = m.ball.path?.v0; this.fx.ring(e.pos.x, e.pos.y, e.pos.z, .52, .22, '#ffffff', { n: V(q?.x || 0, q?.y || 0, q?.z || -1), jag: 0 }); } }
     if (u > T) { this.next(); return; }
     const p = this.star, c = this.ch.get(p), h = c.wp[3], sd = this.sd, a = u / T, P = this.cam.position, tall = this.W < this.H, R = tall ? 1.06 : 1; let L = V(), f = 40;
+    // In the held title shot 4 seconds of camera travel cover only
+    // 90 ms of play. Let a small gust pass through the free ends on
+    // the shot clock. Sample from the springs afresh on every frame.
+    if (sdt>1e-5 && S.w==='hit') {
+      const drift=ss(.08,.64,u)*(1-ss(4.64,5.42,u))*c.u.uHairLift.value;
+      const phase=u*3.7+.41*Math.sin(1.82*u), bangs=c.u.uBangs.value;
+      bangs.x+=.012*drift*Math.sin(phase);
+      bangs.y+=.010*drift*Math.sin(phase+.93);
+      bangs.z+=.018*drift*Math.sin(phase-.86);
+      bangs.w+=.016*drift*Math.sin(phase-.19);
+    }
     if (S.w === 'dive') { P.set(h.x + sd * (1.35 + a * .5) * R, .42 + a * .16, h.z - (1.75 - a * .25) * R); L.set(h.x, .46, h.z); f = 44; }
     else if (S.w === 'set') { P.set(h.x - (1.45 - a * .45) * R, 1.25 + a * .25, h.z + (1.75 + a * .2) * R); L.set(h.x + sd * 0, h.y + .40, h.z); f = 50; }
     else {

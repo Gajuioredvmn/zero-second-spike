@@ -155,6 +155,7 @@ class Game {
         snd.exhale(.56+.44*(e.charge||0),active?.effort?.duration);
     }
     this.staff.on(e, m); A.stands.react(e, m);
+    if (!demo && (e.type==='recv' || e.type==='set' || e.type==='newRally')) this.film.trackTouch(e);
     switch (e.type) {
       case 'newRally': this.tidy(); cinema(e.serving === 0 ? 'serveUs' : 'serveThem', { p: e.server }); if (e.point >= 0) { $('mp').textContent = (e.point ? '對手' : '我方') + (m.opt.target ? '賽末點' : ''); $('mp').classList.remove('hide'); if (!demo) this.say(e.point ? '對手賽末點，守住！' : '賽末點，拿下它！', 1.8); } else $('mp').classList.add('hide'); break; // the camera glides back and the next server walks into the picture
       case 'timeout': this.tidy(); this.hd.start(e); break;
@@ -303,12 +304,29 @@ class Game {
     const m = this.m, S = m.teams[0].rot[0], hit = by && by !== S && ['L', 'Q', 'R', 'P'].includes(info.opt) && (e.why === 'kill' || e.why === 'tool'), D = this.savedBy === m.rally ? m.teams[0].lib : null, L = []; if (hit) L.push([by, 3 + (info.mix ? 2 : 0) + (info.zero ? 1 : 0) + (info.tier > 1 ? 1 : 0)]); else if (by && by !== S && e.why === 'stuff') L.push([by, 2]); if (D) L.push([D, 3]); if (!L.length) return; const C = p => this.ch.get(p); let late = 1.15; for (const [p, n] of L) { const up = bond.add(p.key, n); m.bond = bond.levels; this.later(late, () => { if (this.gone) return; this.fx.mark(C(p), 'heart', 1.5, { s: .20, sd: -1 }); this.fx.mark(C(S), 'heart', 1.5, { s: .20, late: .12 }); this.near_(S, p, n, up); }, true); late += up ? 3.4 : 1.6; }
   }
   near_(a, b, n, up) { const e = $('bond'), l = bond.lv(b.key); e.className = up ? 'up' : ''; e.innerHTML = `<p>${a.d.name}<span>${HEART(l)}</span>${b.d.name}</p>` + (up ? `<h4>默契 ${l} 級！</h4><small>${(b.role === 'L' ? GIFT_L : GIFT)[l]}</small>` : `<div><i style="width:${Math.round(bond.part(b.key) * 100)}%"></i></div><small>默契 +${n}</small>`); void e.offsetWidth; e.classList.add('in'); if (up) { snd.chain(3); snd.speak('bo', b, { must: 1, at: .25 }) || snd.speak('good', b, { must: 1, at: .25 }); } this.bondT = up ? 3.2 : 1.5; }
-  // the team steps forward one by one before the first serve
-  lineUp() { const m = this.m, L = m.teams[0].all, n = L.length, x0 = -3.6, dx = 1.2, z = 5.4; this.lu = { L, n, i: -1, T: n * .82, t: 0, z }; show('vs'); $('hud').classList.add('hide'); $('vs').replaceChildren(); L.forEach((p, i) => { p.on = true; p.x = p.goal.x = x0 + i * dx; p.z = p.goal.z = z; p.vx = p.vz = 0; p.yaw = 0; p.goal.face = 0; p.act = { k: 'pose', t0: 0, v: i }; this.an.get(p).placeFeet(); }); for (const p of m.teams[1].all) {
-      p.on = true;
-      if (p.act.k === 'pose') p.act = { k:'idle', t0:m.t };
-    }
-    m.hold = true; m.state = 'intro'; this.dir.hold = 0; this.dir.shot('line', { n, T: this.lu.T, x0, dx, z }, true); }
+  // Both teams line up facing the net, including the two liberos.
+  // Only the camera changes sides for the introductions.
+  lineUp() {
+    const m=this.m, L=m.teams[0].all, n=L.length, dx=1.2, z=5.4;
+    const x0=-(n-1)*dx/2;
+    this.lu={ L,n,i:-1,T:n*.82,t:0,z };
+    show('vs');
+    $('hud').classList.add('hide');
+    $('vs').replaceChildren();
+    for(const {all} of m.teams) all.forEach((p,i)=>{
+      p.on=true;
+      p.x=p.goal.x=(i-(all.length-1)/2)*dx;
+      p.z=p.goal.z=p.team ? -z : z;
+      p.vx=p.vz=0;
+      p.yaw=p.goal.face=p.team ? 0 : Math.PI;
+      p.act={ k:'pose',t0:m.t,v:i };
+      this.an.get(p).placeFeet();
+    });
+    m.hold=true;
+    m.state='intro';
+    this.dir.hold=0;
+    this.dir.shot('line',{ n,T:this.lu.T,x0,dx,z });
+  }
   lineTick(dt) {
     const u = this.lu;
     if (!u.skip && this.dir.arrival()) return;
@@ -324,7 +342,10 @@ class Game {
     }
     if (u.t > u.T + .1 || u.skip) this.lineEnd();
   }
-  lineEnd() { this.lu = null; snd.pa('start', .1); snd.roar(1, { v: .8 }); const m = this.m; $('vs').replaceChildren(); show(''); m.placeForServe(true); m.hold = false; for (const p of m.players) { p.yaw = p.team ? 0 : Math.PI; this.an.get(p).placeFeet(); for (const h of this.ch.get(p).chains) h.init = false; } this.dir.cutNow = true; this.dir.shot('rally', {}, true); }
+  lineEnd() {
+    // Capture the line before placeForServe changes everyone's positions.
+    if (!this.lu.skip) this.softCut();
+    this.lu = null; snd.pa('start', .1); snd.roar(1, { v: .8 }); const m = this.m; $('vs').replaceChildren(); show(''); m.placeForServe(true); m.hold = false; for (const p of m.players) { p.yaw = p.team ? 0 : Math.PI; this.an.get(p).placeFeet(); for (const h of this.ch.get(p).chains) h.init = false; } this.dir.cutNow = true; this.dir.shot('rally', {}, true); }
   startRep(mk, kind) { if (this.demo || !this.rep.start(mk.p, mk.t, kind, mk.x > 0 ? -1 : 1)) return false; this.repB = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: this.m.ball.spin, tier: 2 }; $('rep').classList.remove('hide'); $('hud').classList.toggle('ballCam', !!this.rep.chase); $('beats').classList.add('hide'); if (!this.rep.chase) snd.whoosh(.6, true); this.softCut(); this.fx.trail.pts.length = 0; this.fx.trail.set(0); this.fx.words.forEach(w => w.l = Math.min(w.l, .05)); $('cap').classList.add('hide'); }
   endRep() { if (!this.repB) return; this.repB = null; this.rep.on = false; $('hud').classList.remove('ballCam'); $('rep').classList.add('hide'); $('beats').classList.remove('hide'); this.fx.trail.set(0); this.fx.lines.want = 0; this.softCut(); this.dir.cutNow = true; for (const c of this.ch.values()) for (const h of c.chains) h.init = false; this.repDone?.(); }
   softCut() { const d = this.dir.old; if (!d.ok) return; const p = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov; cam.position.copy(d.p); cam.quaternion.copy(d.q); cam.fov = d.f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.fx.keepPicture(this.scene, cam); cam.position.copy(p); cam.quaternion.copy(q); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } // the old picture stays for a moment and melts into the new one
@@ -431,7 +452,7 @@ class Game {
     const setting = us && bt.kind === 'set';
     const reveal = setting ? Math.max(THREE.MathUtils.smoothstep(m.t-bt.t0,0,.18),
       1-THREE.MathUtils.smoothstep(m.realLeft(bt),.62,.80)) : 1;
-    $('beats').classList.toggle('low', !!setting);
+    $('beats').classList.toggle('low', !!setting || this.fx.panels[2]?.l > 0);
     const wait = setting && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
       let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = { x: bt.who.x, y: 1.22, z: bt.who.z }; else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
       let [sx, sy] = bt.kind==='recv' ? receiveCue(q,cam,W,H) : this.proj(q.x, q.y, q.z);

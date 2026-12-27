@@ -1,7 +1,7 @@
 // node dev/serve-lens.mjs — one continuous press through the live serve and release.
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from '../js/vendor/three.module.min.js';
-import { BALL_R } from '../js/config.js';
+import { BALL_R, NET } from '../js/config.js';
 import { Match } from '../js/sim.js';
 import { Charge } from '../js/charge.js';
 import { Director } from '../js/camera.js';
@@ -27,7 +27,7 @@ function run(turn, fps, aspect, mode){
     project(new Vector3(p.x,p.y+.95,p.z)).y;
   const old=cam.position.clone(), oldQ=cam.quaternion.clone();
   let toss, hit, start, tracked=false, jumps=0, frames=0;
-  let maxSpeed=0, maxTurn=0, edge=0;
+  let maxSpeed=0, maxTurn=0, edge=0, travel=0, passed=false;
   let first=0, closing=0, apron=false, lowEye=10, ankle=-1;
   for(let i=0;i<fps*6;i++){
     const t=m.t;
@@ -70,7 +70,18 @@ function run(turn, fps, aspect, mode){
     }
     if(mode!=='jump') assert.equal(cam.userData.bend,0,label);
     if(!toss) continue;
-    maxSpeed=Math.max(maxSpeed,old.distanceTo(cam.position)*fps);
+    const move=cam.position.clone().sub(old);
+    if (hit && dir.sight && dir.flight?.info && move.z<0) {
+      // Only the forward track after release can run at ball speed.
+      // Keep the old ceiling on cross-court motion and on every other shot.
+      assert(mode!=='reduced' && m.t>m.attackInfo.t && !m.hit);
+      assert(move.length()*fps<24.01 && Math.hypot(move.x,move.y)*fps<12);
+      travel-=move.z;
+      if (Math.abs(cam.position.z)<.75) {
+        passed=true;
+        assert(cam.position.y>NET+.50,label+' through the tape');
+      }
+    } else maxSpeed=Math.max(maxSpeed,move.length()*fps);
     maxTurn=Math.max(maxTurn,oldQ.angleTo(cam.quaternion)*fps);
     if(hit && !frames){
       assert.equal(hit.charge,1,label);
@@ -102,6 +113,9 @@ function run(turn, fps, aspect, mode){
     assert(lowEye<1.1 && ankle<.87,label+' footwork lost on the plant');
   }
   assert(!dir.service && cam.userData.bend<.05,label+' stale lens in rally');
+  if(mode==='jump') assert(passed && travel>9,label+' stayed on the baseline');
+  if(mode==='float') assert(travel>6,label+' missed float serve');
+  if(mode==='reduced') assert.equal(travel,0);
   assert(edge<.99,label+' cropped ball '+edge);
   assert(maxSpeed<12.1 && maxTurn<3.2,label+' sudden camera transition');
   return edge;
