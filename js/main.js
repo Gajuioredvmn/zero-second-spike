@@ -191,7 +191,7 @@ class Game {
       case 'noopt': if (!demo) this.say('一傳太差，那一點托不到', 1.2); break;
       case 'floor': {
         if (!demo && !e.win && e.why === 'kill' && this.rep.ballCam)
-          this.rep.record(m.t, { ...m.ball, ...e.pos, y: BALL_R, contact: true });
+          this.rep.record(e.t, { ...m.ball, ...e.pos, y: BALL_R, contact: true });
         snd.breath(0); const q = e.pos, big = e.speed > 14, tier = e.tier; snd.floor(clamp(e.speed / 22, .3, 1), this.pan(q)); if (big) { const ours = !this.mk || this.mk.p.team === 0; fx.shake = .18 + tier * .055; if (!demo) {
         const T=.075+tier*.028;
         this.focus.hit({ T, pos:q, floor:true, sq:clamp(e.speed/33,.42,.88), n:V(0,1,0), big:0 });
