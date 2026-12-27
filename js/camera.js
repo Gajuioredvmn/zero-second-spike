@@ -507,6 +507,7 @@ export class Director {
   // running underneath so the ball can leave along the same sight line.
   serveFrame(dt,tall) {
     const {m,cam,name}=this, h=m.hit;
+    cam.userData.approach=null;
     const run=m.state==='toss' && h?.opt==='SV' && !h.float && h.p.team===0 && !h.p.act.none;
     if(m.human!==0 || this.free || this.only || !LIVE.has(name) || m.over ||
        m.state==='point' || reduceMotion()){
@@ -515,26 +516,34 @@ export class Director {
     }
     if(run && this.service?.hit!==h){
       this.service={hit:h,start:h.p.act.t0,eye:V(),aim:V(),q:new THREE.Quaternion(),
-        strength:0,exit:0,bend:0};
+        strength:0,exit:0,bend:0,approach:V()};
     }
     const shot=this.service;
     if(!shot) return;
     if(run){
       const p=h.p, side=p.d.lefty ? -1 : 1;
       const u=clamp((m.t-shot.start)/Math.max(.25,h.tj-shot.start),0,1);
-      const step=ss(0,1,u), plant=ss(.3,1,u);
+      // Follow the toss from just off the shoulder. Let the runner
+      // get half a stride ahead, then catch her on the closing step.
+      // Use the actual takeoff for the lift, even on an early input.
       const flight=h.jumped ? ss(0,1,(m.t-p.act.tj)/Math.max(.15,h.tc-p.act.tj)) : 0;
-      const close=ss(.03,1,flight);
+      const first=ss(0,.52,u), travel=ss(.33,1.02,u);
+      const drive=ss(.58,1.05,u), plant=ss(.40,.93,u), close=ss(.02,1,flight);
       const power=clamp(m.beat?.load || h.charge || 0,0,1);
-      const radius=lerp(4.24,3.76,tall)-.32*step-.14*plant-(1.56+.27*power-.32*tall)*close;
-      const angle=side*(-.22+.58*step+.18*flight);
-      shot.eye.set(p.x+radius*Math.sin(angle),1.86-.80*plant+.72*flight,p.z+radius*Math.cos(angle));
-      shot.aim.set(p.x+side*.12*flight,1.55+.47*step+.55*flight,p.z-.22);
+      // Court-space brush marks belong to the approach only. Let the
+      // ground settle before the overhead swing takes over.
+      if(!h.jumped && u>.35 && u<1)
+        cam.userData.approach=shot.approach.set(p.x,p.z,u);
+      const radius=lerp(3.76,3.65,tall)+.50*first-1.37*drive;
+      const angle=side*(-.13-.08*first+.61*travel+(p.d.lefty ? .01 : .14)*flight);
+      const r=lerp(radius,2.06-.27*power,close);
+      shot.eye.set(p.x+r*Math.sin(angle),1.92-.15*first-1.25*plant+1.26*flight,p.z+r*Math.cos(angle));
+      shot.aim.set(p.x+side*.12*flight,1.55+.06*travel+.96*flight,p.z-.22);
       m4.lookAt(shot.eye,shot.aim,UP);
       shot.q.setFromRotationMatrix(m4);
-      shot.fov=lerp(64,67,tall)+plant*6+flight;
-      shot.strength=ss(0,.48,u);
-      shot.bend=.06*step+.065*plant+(.183+.085*power)*close;
+      shot.fov=lerp(lerp(59,66,tall)+plant*lerp(22,18,tall),lerp(71,74,tall),flight);
+      shot.strength=ss(0,.36,u);
+      shot.bend=.025*first+.202*drive+(.081+.085*power)*close;
     } else {
       // Ease away from the impact only after the stopped frame. A miss
       // can leave during any phase and must not jump to a new position.

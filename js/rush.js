@@ -64,6 +64,12 @@ export class RushInk {
     this.eye=V();this.axis=V();this.dir=V();this.edge=V();this.across=V();this.p=V();
   }
   clear(){this.n=0;this.m.visible=false;}
+  approach(c,u,dt,cam) {
+    // Use the same joint history through the plant and takeoff. During
+    // the run mark the driving feet and sweeping arms, not the torso.
+    const gain=blend(.4,.73,u)*(1-blend(.83,.985,u));
+    this.swing(c,{sd:1,d:-.34+.22*u,run:gain},dt,cam);
+  }
   swing(c,sw,dt,cam) {
     if(!sw || sw.tip || sw.skipInk || sw.d<-.34 || sw.d>.205 || dt>.085 || c.gone){
       this.samples.delete(c);
@@ -88,11 +94,13 @@ export class RushInk {
       s.time=d;
     }
     const charge=sat(sw.charge||0);
-    const gain=blend(-.34,-.10,d)*(1-blend(.055,.205,d))*(.73+.27*charge);
+    const running=sw.run!==undefined;
+    const gain=running ? sw.run*.84 : blend(-.34,-.10,d)*(1-blend(.055,.205,d))*(.73+.27*charge);
     if(gain<.02)return;
     const {eye,axis,dir,edge,across,p}=this, scale=c.scale||1;
     const parts=sd>0?LEFT:RIGHT;
     for(let i=0;i<parts.length;i++) {
+      if(running && i<6 && i!==1 && i!==3)continue;
       const [a,b,r,tufts,pressure]=parts[i], radius=r*scale;
       axis.subVectors(wp[b],wp[a]);
       for(let j=0;j<tufts;j++){
@@ -117,10 +125,11 @@ export class RushInk {
         const len=(.058+Math.min(span,speed*.025))*(.74+.26*charge)*(.74+.47*rand(seed+2));
         for(let h=0;h<11 && this.n<MAX;h++) {
           const w=rand(seed+3+h), offset=(h-5+w)*.086*radius;
-          const dry=h===5 || h===3;
+          const dry=h===5 || (!running && h===3);
           const length=len*(dry?.66:.43+.68*w), lead=len*(.06+.26*rand(seed+30+h));
           const width=scale*(dry?.024:.0030+.0049*rand(seed+45+h));
-          const alpha=dry?1+k*.61:k*(h===10?-.68:.58+.26*w);
+          const alpha=running ? k*(h%3===0 ? .62 : -1.06)
+            : dry ? 1+k*.61 : k*(h===10?-.68:.58+.26*w);
           const shear=(rand(seed+67+h)-.5)*.15*length;
           const n=this.n++*4;
           for(let t=0;t<4;t++){

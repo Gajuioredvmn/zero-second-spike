@@ -146,6 +146,9 @@ export class Arena {
     });
   }
   render(r,scene,cam){
+    const run=this.floorM.material.uniforms.uApproach.value;
+    if(cam.userData.approach) run.copy(cam.userData.approach);
+    else run.z=0;
     if(this.stands?.ppl?.visible && this.g.visible){
       cam.updateMatrixWorld();
       this.stands.fans.frame(cam,true);
@@ -156,9 +159,9 @@ export class Arena {
   }
   floor() { // everything on the floor is computed, not painted, so lines never blur
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2*(FAR+2.25), 2*(FARZ+.15)), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
-        uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)} },
+        uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)}, uApproach:{value:new THREE.Vector3()} },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `precision highp float; varying vec3 vW; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim; uniform float uInk,uDim; ${GL}
+      fragmentShader: `precision highp float; varying vec3 vW; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim,uApproach; uniform float uInk,uDim; ${GL}
         float h(float n){ return fract(sin(n*12.9898)*43758.5453); }
         void main(){ vec2 p=vW.xz; float ax=abs(p.x), az=abs(p.y); vec3 V=normalize(cameraPosition-vW);
           // maple boards run along the hall, with quiet seams that fade before they could shimmer
@@ -199,6 +202,25 @@ export class Arena {
           float shade=(1.-smoothstep(.015,.135,abs(p.y-.36)))*(1.-smoothstep(4.76,4.96,ax));
           float base=1.-smoothstep(.16,.51,length(vec2(ax-5.35,az)));
           c*=1.-(.077*shade+.22*base)*(1.-.7*L);
+          // Split highlights follow the grain of the service apron.
+          // Keep the shoes, baseline and painted court unobscured.
+          if(uApproach.z>0. && p.y>9.08){
+            float k=smoothstep(.38,.76,uApproach.z)*(1.-smoothstep(.84,1.,uApproach.z));
+            float x=p.x-uApproach.x;
+            float lane=floor(x*9.);
+            float seed=h(lane+47.), r=h(lane-24.);
+            float dist=p.y-uApproach.y;
+            float z=fract((p.y+seed*3.)*.51-.46*uApproach.z*uApproach.z);
+            float taper=1.-abs(z*2.-1.);
+            float edge=abs(fract(x*9.)-.15-.70*r);
+            float width=(.032+.141*seed)*taper*k;
+            float aa=max(.005,fwidth(x)*5.);
+            float streak=(1.-smoothstep(width-aa,width+aa,edge))*smoothstep(.12,.40,taper);
+            float fade=smoothstep(.23,.58,abs(x))*(1.-smoothstep(1.6,2.8,abs(x)));
+            fade*=smoothstep(-1.55,-.27,dist)*(1.-smoothstep(1.7,2.5,dist));
+            vec3 stroke=seed<.32 ? vec3(.63,.32,.15) : vec3(1.,1.,.98);
+            c=mix(c,stroke,k*streak*fade*(seed<.32 ? .46 : .96));
+          }
           c=mix(c,c*vec3(.90,.94,.97),smoothstep(10.,17.,ax)*.5); c=air(c,vW); c=focus(c,uDim); float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(1.)*mix(1.,.0,L*.0),uInk); gl_FragColor=vec4(c,1.); }` })); m.rotation.x = -Math.PI / 2; m.updateMatrix(); m.matrixAutoUpdate = false; m.renderOrder = 0; this.g.add(m); this.floorM = m;
     const nm = (txt, z, r) => { const t = canvas(2048, 384, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = `300px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e2a25a'; g.fillText(txt, w / 2, h / 2 + 12); }); const q = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 7.4 * 384 / 2048), propMat({ map: t, transparent: true, flat: 1, depthWrite: false, opacity: .85 })); q.rotation.set(-Math.PI / 2, 0, r); q.position.set(0, .004, z); q.renderOrder = 0; this.g.add(q); }; nm(this.home.name, 13.2, 0); nm(this.away.name, -13.2, Math.PI);
   }

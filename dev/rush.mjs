@@ -51,4 +51,27 @@ for(const sd of [-1,1])for(const fps of [20,30,60,120]){
   c.gone=true;
   assert(!swing(0).length);
 }
-console.log('Rush ink OK: both arms, 20/30/60/120 Hz, holds, occlusion, tips, resets');
+
+// A separate, lighter set of short marks during the jump serve. They
+// spread from moving lower legs and forearms and fade on the double plant.
+{
+  const c={wp:Array.from({length:28},(_,i)=>new T.Vector3(.01*i,i*.05,0))};
+  const mark=u=>{
+    ink.clear();
+    ink.approach(c,u,1/60,cam);
+    return ink.n;
+  };
+  assert(!mark(.36));
+  c.wp[2].x+=.048;
+  assert(!mark(.56),'Shirt should stay clean during the run');
+  c.wp[22].x+=.09;
+  assert(mark(.74)>0,'Fast foot missing its strokes');
+  c.wp[26].x-=.10;
+  assert(mark(.83)>0);
+  c.wp[26].x-=.10;
+  assert(!mark(.99),'Strokes should settle just before takeoff');
+  ink.clear();
+  ink.swing(c,null,1/60,cam);
+  assert(!ink.m.visible);
+}
+console.log('Rush ink OK: approach, both arms, 20/30/60/120 Hz, holds, occlusion, tips, resets');

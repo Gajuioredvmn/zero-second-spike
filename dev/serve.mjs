@@ -50,11 +50,13 @@ for(const [turn,button,fps,wait,expected,opponent] of [
   a.placeFeet();
   let bounces=0, hit=false, hands=0, maxGap=0, maxStep=0, last=null;
   a.onBall=q=>{assert.equal(q.y,BALL_R); bounces++;};
-  const strikes=[], peaks=[0,0], plants=new Map();
+  const strikes=[], peaks=[0,0], plants=new Map(), gait=[], beats=[];
   let maxSlip=0, maxLaunch=0, lastToes;
   a.onStep=(speed,pos)=>{
-    if(p.act.k==='serve' && p.act.style==='jump' && !p.air)
+    if(p.act.k==='serve' && p.act.style==='jump' && !p.air) {
       strikes.push((pos.x-p.x)*p.s>0 ? 'R':'L');
+      beats.push(m.rt);
+    }
   };
   for(let i=0;i<fps*6;i++){
     if(button && i===Math.round(wait*fps)) m.press(button);
@@ -66,6 +68,12 @@ for(const [turn,button,fps,wait,expected,opponent] of [
     assert.deepEqual([b.x,b.y,b.z],raw);
     if(p.act.k==='serve' && p.act.style==='jump' && (!p.air || m.t-p.air.t0<.075)){
       const toes=[rig.wp[23],rig.wp[27]];
+      if (!p.air && a.runup) {
+        const pelvis=rig.wp[0], head=rig.wp[5];
+        const reach=arm=>p.s*(rig.wp[arm+2].z-rig.wp[arm].z);
+        gait.push({u:a.runup.u,z:pelvis.z,t:m.rt,height:pelvis.y,
+          lean:p.s*(pelvis.z-head.z),reach:Math.min(reach(7),reach(14))});
+      }
       for(const [j,toe] of toes.entries()){
         if(!p.air) {
           peaks[j]=Math.max(peaks[j],toe.y);
@@ -92,6 +100,17 @@ for(const [turn,button,fps,wait,expected,opponent] of [
         assert(Math.min(...peaks)>.13);
         assert(maxSlip<.005,'server slid on a planted foot');
         assert(maxLaunch<7);
+        // The gameplay root travels steadily. Measure acceleration on
+        // the visible pelvis and keep the arms behind the last stride.
+        const at=u=>gait.reduce((a,b)=>Math.abs(b.u-u)<Math.abs(a.u-u)?b:a);
+        const pace=(a,b)=>p.s*(a.z-b.z)/(b.t-a.t);
+        const early=pace(at(.21),at(.46)), late=pace(at(.65),at(.88));
+        console.log(p.key,'pace m/s',early.toFixed(2),late.toFixed(2),'backswing m',at(.69).reach.toFixed(2));
+        assert(late>1.55*early,'run-up should accelerate before planting');
+        assert(beats[3]-beats[2]<.70*(beats[1]-beats[0]),'slow closing step');
+        assert(at(.69).reach>.25*rig.scale,'both arms should swing back');
+        assert(at(.73).lean>.14*rig.scale,'torso should lean into the run');
+        assert(at(.97).height-at(.81).height>.10*rig.scale,'rise out of plant');
       }else assert.equal(strikes.length,0);
       assert(maxGap<.003, p.key+' lost the ball while waiting');
       assert(maxStep<9, p.key+' discontinuous toss');

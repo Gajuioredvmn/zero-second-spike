@@ -88,7 +88,15 @@ class Game {
   quiet() { $('say').classList.add('hide'); this.sayT = 0; }
   pan(p) { const v = V(p.x, p.y || 1, p.z).project(cam); return Math.abs(v.z) > 1 ? 0 : clamp(v.x * .8, -1, 1); }
   // a player and her figure belong together from here on
-  join(p, c) { c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = q => { if (!this.demo) snd.bounce(.42, this.pan(q)); }; a.onStep = (sp, pos) => { if (sp > 1.7 && !this.demo) { const q = this.pan(pos); snd.stepS(clamp(.18 + sp * .10, .2, .75), q); if (Math.random() < (sp > 3 ? .22 : .07)) snd.squeak(.8, q); } if (sp > 4.6) this.fx.bits.dust(pos.x, pos.z, 1, .35); }; this.ch.set(p, c); this.an.set(p, a); this.all_ = null; if (this.rep) this.rep = new Replay(this.ch); return a; }
+  join(p, c) { c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = q => { if (!this.demo) snd.bounce(.42, this.pan(q)); }; a.onStep = (sp, pos) => {
+      if (!this.demo && a.runup && !p.air && p===this.m.server && p.act.k==='serve') {
+        snd.approach(a.runup.u,this.pan(pos));
+        return;
+      }
+      if (sp > 1.7 && !this.demo) { const q = this.pan(pos); snd.stepS(clamp(.18 + sp * .10, .2, .75), q); if (Math.random() < (sp > 3 ? .22 : .07)) snd.squeak(.8, q); }
+      if (sp > 4.6) this.fx.bits.dust(pos.x, pos.z, 1, .35);
+    };
+    this.ch.set(p, c); this.an.set(p, a); this.all_ = null; if (this.rep) this.rep = new Replay(this.ch); return a; }
   async build() { if (!this.demo) snd.calls.cast(this.m.players); for (const tm of this.m.teams) for (const p of tm.all) this.join(p, await figure(p.key, tm.id)); { const c = new Character(await loadModel('ref', 'body_polo'), lookOf('ref'), kitOf('ref'), { height: 1.74 }); this.scene.add(c.group); this.ref = new Referee(c); this.arena.posts[2].also = c.group; } this.staff = await new Staff(this.scene, this.arena).build({ ...TEAMS.gale, off: this.demo ? null : squad.off() }, TEAMS[this.away]); this.hd = new Huddle(this, { $, show, snd, squad, figure, at: toStage }); if (!this.demo) { this.staff.snd = snd; snd.onLip = (p, lip, at) => { if (!lip || this.gone) return; const q = typeof p === 'string' ? this.m.players.find(a => a.key === p) : p, a = q && this.an.get(q); if (!a) return; if (at > .02) this.lips.push({ a, t: at, lip }); else a.mi.talk(lip); }; } this.smash = new Smash(this); this.focus = new Focus(this); this.rep = new Replay(this.ch); this.dir = new Director(cam, this.m, this.fx, this.ch); this.dir.cutNow = true; const hid = []; this.fx.o.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); this.scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); // Finish GPU linking before a quick exit can dispose an undrawn program.
     try {
       await Promise.all([
@@ -325,7 +333,7 @@ class Game {
     if (bt && bt.kind === 'hit' && !bt.done && !this.pre && m.realLeft(bt) < .40) { this.pre = true; snd.slowEnd(); }
   }
   draw(dt, sdt) {
-    const m = this.m, fx = this.fx, b = this.repB || this.display || m.ball; if (dt && !this.repB) { this.dir.free = false; this.dir.update(dt, sdt, b); this.smash.frame(cam); const cut = this.dir.fade || this.fx.cut; if (this.dir.fade) { this.dir.fade = false; this.softCut(); } if (this.smash.fl) this.landT = 1;  this.dir.unblock(dt, cam, this.dir.name === 'line' ? this.lu && this.lu.L[this.lu.i] : this.dir.name === 'team' ? null : this.dir.o.p, this.arena.posts, cut); } else if (dt) { this.dir.free = true; if (this.rep.chase) {
+    const m = this.m, fx = this.fx, b = this.repB || this.display || m.ball; if (dt && !this.repB) { this.dir.free = false; this.dir.update(dt, sdt, b); this.smash.frame(cam); const cut = this.dir.fade || this.fx.cut; if (this.dir.fade) { this.dir.fade = false; this.softCut(); } if (this.smash.fl) this.landT = 1;  this.dir.unblock(dt, cam, this.dir.name === 'line' ? this.lu && this.lu.L[this.lu.i] : this.dir.name === 'team' ? null : this.dir.o.p, this.arena.posts, cut); } else if (dt) { this.dir.free = true; cam.userData.approach=null; if (this.rep.chase) {
       // The scorer is behind this camera. A line of sight back to her
       // would fade out receivers as we fly past the block.
       this.dir.seeT = b; this.dir.seeC = true;
@@ -338,7 +346,9 @@ class Game {
         if (!p.on) continue;
         const c=this.ch.get(p), sw=this.an.get(p).sw;
         this.ghosts.swing(c,sw?.skipInk ? sw : null,sdt);
-        this.swingInk.swing(c,sw,sdt,cam);
+        const run=cam.userData.approach;
+        if(run && p===m.server) this.swingInk.approach(c,run.z,sdt,cam);
+        else this.swingInk.swing(c,sw,sdt,cam);
         this.speed.swing(c,sw,sdt,cam);
       }
       const live = !this.repB && !['point', 'preServe', 'serveWait'].includes(m.state); if (live && sdt > 0) for (const p of m.players) { if (!p.on) continue; const v = Math.hypot(p.vx, p.vz), a = p.act, dive = a.k === 'recv' && a.style === 'dive' && (p.down > m.t || m.t > (a.tc ?? 9e9) - .30), go = a.k === 'hit' && a.run || a.k === 'recv' || a.k === 'set' || a.k === 'blk'; if (v > (go ? 2.9 : 3.9)) this.speed.emit(p, p.vx, p.vz, sdt, { rate: (go ? 13 : 7) * (p === m.hit?.p || dive ? 1.9 : 1), low: dive, wide: dive || p === m.hit?.p ? 1.35 : 1, pal: this.pal[p.team] }); }
@@ -399,7 +409,13 @@ class Game {
       let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = { x: bt.who.x, y: 1.22, z: bt.who.z }; else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball; let [sx, sy] = this.proj(q.x, q.y, q.z); if (this.smash.on) { this.gx = lerp(this.gx, .5, 1 - Math.exp(-dt * 22)); this.gy = lerp(this.gy, .585, 1 - Math.exp(-dt * 22)); sx = this.gx; sy = this.gy; } else { this.gx = sx; this.gy = sy; } sx = clamp(sx, .14, .86); sy = clamp(sy, .18, .86); this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
       // it closes at the same speed for every touch: two and a half beats, drawn a little early because a screen, an eye and a thumb all take a moment
       const lv_ = m.opt.level, real = m.realLeft(bt), left = real - m.cal, gold = col === 'y', lead = BEAT * (gold ? 3.6 : lv_ === 'easy' ? 3 : lv_ === 'hard' ? 1.75 : 2.5), u = clamp(left / lead, -.4, 1), px = Math.min(W, H) * (gold ? .112 : .088), un = R.material.uniforms, on_ = bt.kind === 'recv' ? Math.abs(real) <= m.windowFor(bt) : Math.abs(left) < m.win.g;
-      if (this.shakeR > 0) this.shakeR -= dt; R.position.set(sx * W + (this.shakeR > 0 ? Math.sin(this.shakeR * 70) * this.shakeR * W * .10 : 0), sy * H, 3); R.scale.set(px * 7, px * 7, 1); un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = bt.load && on_ ? .58 : left > lead ? .7 : 1; un.uN.value += ((on_ ? 1 : 0) - un.uN.value) * (1 - Math.exp(-dt * 45)); un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
+      // Holding the serve button already schedules the jump. Keep
+      // its cue readable without masking the backswing and the plant.
+      const gathered=bt.kind==='jump' && m.hit?.opt==='SV' ? m.hit.gather || 0 : 0;
+      if (this.shakeR > 0) this.shakeR -= dt;
+      R.position.set(sx * W + (this.shakeR > 0 ? Math.sin(this.shakeR * 70) * this.shakeR * W * .10 : 0), sy * H, 3); const dial=px*7*(1-.23*gathered);
+      R.scale.set(dial,dial,1);
+      un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = (bt.load && on_ ? .58 : left > lead ? .7 : 1)*(1-.45*gathered); un.uN.value += ((on_ ? 1 : 0) - un.uN.value) * (1 - Math.exp(-dt * 45)); un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
       if (!meter.hidden) {
         const edge = sx * W + px * 1.7;
         // The tossed ball comes down through the top of the serve ring.

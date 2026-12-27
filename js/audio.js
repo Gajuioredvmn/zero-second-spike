@@ -150,6 +150,12 @@ export class Sound {
   block(p = 1, pan = 0) { if (p >= 1) { this.s('stuff', 1, { pan: pan * .5, must: 1 }); this.duck(.94, .24, .24); } else { this.any('sfx', 'block_', 3, .9, { pan: pan * .5 }); this.duck(.72, .10, .16); } }
   net(pan = 0) { this.any('sfx', 'net_', 2, .9, { pan: pan * .6 }); }
   squeak(p = 1, pan = 0) { const t = performance.now(); if (t - (this.sq || 0) < 170) return; this.sq = t; this.any('sfx', 'squeak_', 8, rnd(.45, 1) * p, { pan: pan * .7, rate: rnd(.88, 1.16) }); }
+  approach(u,pan=0) {
+    // The long stride lands with weight. The close is shorter and
+    // ends with a single squeak, leaving the contact itself clear.
+    this.stepS(u<.4 ? .38 : u<.7 ? .55 : u<.87 ? .94 : .68,pan);
+    if(u>=.87) this.squeak(.84,pan);
+  }
   stepS(p = .5, pan = 0) { this.any('sfx', 'step_', 4, p * rnd(.8, 1.1), { pan: pan * .7, rate: rnd(.92, 1.1) }); }
   jump(pan = 0) { this.any('sfx', 'jump_', 2, .85, { pan: pan * .6, rate: rnd(.96, 1.05) }); }
   land(p = .7, pan = 0) { this.any('sfx', 'land_', 2, p, { pan: pan * .6, rate: rnd(.95, 1.06) }); }

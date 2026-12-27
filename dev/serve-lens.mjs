@@ -28,6 +28,7 @@ function run(turn, fps, aspect, mode){
   const old=cam.position.clone(), oldQ=cam.quaternion.clone();
   let toss, hit, start, tracked=false, jumps=0, frames=0;
   let maxSpeed=0, maxTurn=0, edge=0;
+  let first=0, closing=0, apron=false, lowEye=10, ankle=-1;
   for(let i=0;i<fps*6;i++){
     const t=m.t;
     if(!toss && m.state==='serveWait' && t-m.stT>1.03){
@@ -54,6 +55,19 @@ function run(turn, fps, aspect, mode){
     dir.keep();
     assert(center.equals(b),label+' camera moved the ball');
     tracked ||= !!dir.service;
+    if(cam.userData.approach){
+      const u=cam.userData.approach.z;
+      assert(mode==='jump' && u>.35 && u<1 && !p.air,label+' ghost ground effects');
+      apron=true;
+      const speed=old.distanceTo(cam.position)*fps;
+      if(u<.54) first=Math.max(first,speed);
+      if(u>.7 && u<.93) {
+        closing=Math.max(closing,speed);
+        lowEye=Math.min(lowEye,cam.position.y);
+        const y=project(new Vector3(p.x,p.y+.09,p.z)).y;
+        ankle=Math.max(ankle,Math.abs(y));
+      }
+    }
     if(mode!=='jump') assert.equal(cam.userData.bend,0,label);
     if(!toss) continue;
     maxSpeed=Math.max(maxSpeed,old.distanceTo(cam.position)*fps);
@@ -80,6 +94,13 @@ function run(turn, fps, aspect, mode){
   assert.equal(jumps,mode==='float'?0:1,label);
   assert(frames>fps*.68,label+' incomplete serve');
   assert.equal(tracked,mode==='jump',label);
+  assert.equal(apron,mode==='jump',label);
+  assert.equal(cam.userData.approach,null,label+' release still paints the approach');
+  if(apron){
+    console.log(label,first.toFixed(2),closing.toFixed(2),lowEye.toFixed(2),ankle.toFixed(2));
+    assert(closing>1.35*first && closing>5,label+' no surge on the long stride');
+    assert(lowEye<1.1 && ankle<.87,label+' footwork lost on the plant');
+  }
   assert(!dir.service && cam.userData.bend<.05,label+' stale lens in rally');
   assert(edge<.99,label+' cropped ball '+edge);
   assert(maxSpeed<12.1 && maxTurn<3.2,label+' sudden camera transition');

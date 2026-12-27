@@ -1593,6 +1593,12 @@ export class Animator {
       for(const b of [1,20,24]) c.q[b].premultiply(q1);
     }
     if(this.court)this.lastStep(S,t);
+    const approach=this.serviceSteps(t,air);
+    // An early jump can interrupt the backswing. Finish it during
+    // takeoff, using the same blend as the last foot plant in legs().
+    const stride=this.runup;
+    const runPhase=approach?.u ?? (stride ? lerp(stride.u,1,ss(0,.155,t-p.air.t0)) : 1);
+    if(runPhase<1)this.loadServe(S,stride,runPhase);
     // her own bearing comes and goes softly
     { const e = 1 - Math.exp(-8 * dt); this.wpi = (this.wpi || 0) + ((S.wpi || 0) - (this.wpi || 0)) * e; this.wro = (this.wro || 0) + ((S.wro || 0) - (this.wro || 0)) * e; S.pitch += this.wpi; if (Math.abs(this.wro) > .02) (S.add = S.add || []).push([0, 0, this.wro]); }
     const airFlow=this.effort?.step(p,m,dt,c.u.uSweat.value);
@@ -1656,7 +1662,7 @@ export class Animator {
       }
       c.fkFrom(28);
     }
-    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
+    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
     c.sway(dt, airFlow); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
     c.clearChest();
     if (S.ik?.k === 'slide') {
@@ -2166,12 +2172,52 @@ export class Animator {
     this.runup.u=clamp((t-a.t0)/(a.tj-a.t0),0,1);
     return this.runup;
   }
+  // Keep the toss and takeoff on the match clock. Let the hips fall
+  // behind the steady travel during the toss, then drive through the
+  // penultimate stride. The planted shoes stay fixed in court space.
+  loadServe(S,{dx,dz},u) {
+    const lag=.09*ss(.04,.61,u)*(1-ss(.64,.92,u));
+    this.c.root.x-=dx*lag;
+    this.c.root.z-=dz*lag;
+    const drive=ss(.26,.64,u)*(1-ss(.73,.95,u));
+    this.c.hip.y-=this.s*(.026*ss(.13,.23,u)*(1-ss(.23,.35,u))
+      +.021*ss(.42,.525,u)*(1-ss(.525,.61,u))
+      +.044*ss(.62,.79,u)*(1-ss(.84,.975,u)));
+    S.pitch+=15*drive;
+    (S.add??=[]).push([4,-5*drive],[5,-5*drive]);
+  }
+  // Both arms travel behind the hips during the long step, then swing
+  // through in front as the shoes brake. Blend directions, not positions,
+  // so the elbows stay outside the ribs and segment lengths stay fixed.
+  serveDrive(u) {
+    const c=this.c;
+    for(const sd of [1,-1]) {
+      const arm=sd>0 ? 7 : 14, hit=sd===(this.left?1:-1);
+      const w=ss(hit ? .37 : .44,.692,u)*(1-ss(hit ? .763 : .734,.97,u));
+      if(!w)continue;
+      const wrist=arm+2, q=q3.copy(c.wq[arm+1]).invert().multiply(c.wq[wrist]);
+      const a=c.wp[arm], b=c.wp[arm+1], h=c.wp[wrist];
+      const upper=v1.subVectors(b,a), fore=v2.subVectors(h,b);
+      const d1=upper.length(), d2=fore.length();
+      const out=v3.set(sd*.28,-.33,-.9).normalize().applyQuaternion(c.rootQ);
+      const back=v4.set(sd*.19,-.69,-.71).normalize().applyQuaternion(c.rootQ);
+      upper.divideScalar(d1); fore.divideScalar(d2);
+      out.lerpVectors(upper,out,w).normalize();
+      back.lerpVectors(fore,back,w).normalize();
+      c.wq[arm].premultiply(q1.setFromUnitVectors(upper,out));
+      c.wq[arm+1].premultiply(q1.setFromUnitVectors(fore,back));
+      b.copy(a).addScaledVector(out,d1); h.copy(b).addScaledVector(back,d2);
+      c.wq[wrist].copy(c.wq[arm+1]).multiply(q);
+      this.hinge(sd,w);
+      this.setHand(sd,back,v5.set(-sd,0,0).applyQuaternion(c.rootQ),w,'soft');
+    }
+  }
   strideFoot(f, path) {
     const {x,z,dx,dz,u}=path, side=f.side, s=this.s, sign=this.p.s;
     const drive=f.i===(this.left?0:1);
-    const first=drive ? .184 : .456, next=drive ? .765 : .912;
-    const plant=drive ? .223 : .502, stop=drive ? .955 : 1.045;
-    const start=drive ? 0 : .125, push=drive ? .36 : .656;
+    const first=drive ? .222 : .526, next=drive ? .777 : .904;
+    const plant=drive ? .196 : .459, stop=drive ? .955 : 1.043;
+    const start=drive ? 0 : .145, push=drive ? .418 : .655;
     const swing1=clamp((u-start)/(first-start),0,1);
     const swing2=clamp((u-push)/(next-push),0,1);
     const lead=ss(0,1,swing1), close=ss(0,1,swing2);
@@ -2200,9 +2246,8 @@ export class Animator {
     return h.y-g.y-Math.sqrt(Math.max(0,(this.leg*.997)**2-dh));
   }
   // ---------- feet: planted means planted ----------
-  legs(t, dt, S, air) {
+  legs(t, dt, S, air, path) {
     const c = this.c, s = this.s, p = this.p, [F0, F1] = this.feet; let need = 0; { const sT = S.loco ? S.ss : 1; this.sv = this.sv === undefined ? sT : this.sv + (sT - this.sv) * (1 - Math.exp(-13 * dt)); if (S.loco) { const k = this.sx === undefined ? 1 : 1 - Math.exp(-16 * dt); this.sx = lerp(this.sx || 0, S.dx, k); this.sz = lerp(this.sz || 0, S.dz, k); } else if (this.sx === undefined) this.sx = this.sz = 0; } /* stride length changes smoothly from one gait to the next */ const stand = S.stand && !air; this.fold = (this.fold || 0) + ((S.loco ? 1 : 0) - (this.fold || 0)) * (1 - Math.exp(-(S.loco ? 30 : 7) * dt));
-    const path=this.serviceSteps(t,air);
     for (const f of this.feet) {
       if(path) {
         need=Math.max(need,this.strideFoot(f,path));
