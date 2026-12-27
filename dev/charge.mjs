@@ -30,7 +30,7 @@ function setup(kind='hit',left=.5) {
   c.up(m,1,.002);
   assert.equal(log.length,1);
   assert.equal(log[0][3].x,.5);
-  assert(Math.abs(m.ev.find(e=>e.type==='judge').err+.168)<1e-6);
+  assert(Math.abs(m.ev.find(e=>e.type==='early').err+.168)<1e-6);
   assert(!m.hit.charge);
 }
 for(const kind of ['jump','block','set','hit','recv']){
@@ -289,7 +289,6 @@ for (const reason of ['cancel','player','up','pause']) {
   const {m,c,log}=setup('jump',.8);
   m.hit={p:m.players[0],opt:'L'};
   m.beat.who=m.hit.p;
-  m.beat.early=.3;
   assert(c.down(m,1,'hit',0,m.stick));
   assert(c.run);
   if(reason==='player') m.hit={p:m.players[1],opt:'L'};
@@ -297,7 +296,12 @@ for (const reason of ['cancel','player','up','pause']) {
   else c.up(m,1,0,reason==='cancel');
   m.rt=.79;
   c.tick(m,.02);
-  assert(!c.hold && !c.run && !log.length);
+  assert(!c.hold && !c.run);
+  assert.equal(log.length,reason==='up'?1:0);
+  if(reason==='up') {
+    assert.equal(m.beat,null);
+    assert.equal(m.ev.at(-1).type,'early');
+  }
 }
 {
   const {m,c,cues,log}=setup('hit',.7);

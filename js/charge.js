@@ -20,7 +20,7 @@ export class Charge {
   constructor(press, paint) { this.press = press; this.paint = paint; }
   // Quick sets sometimes launch the hitter without a jump ring.
   waiting(m) {
-    return !!(spike(m) && !m.over && !m.beat && !m.hit.jumped && m.hit.wall !== 'closed');
+    return !!(spike(m) && !m.over && !m.beat && !m.hit.jumped && !m.hit.whiff && m.hit.wall !== 'closed');
   }
   cancel() {
     if (this.run) delete this.run.hit.gather;
@@ -74,8 +74,8 @@ export class Charge {
     // A quick can have a short gap before the hitter takes off. At the
     // other extreme a high set can invite a press before the jump window.
     if (b === 'hit' && (spike(m) || serving(m)) && (this.waiting(m) || (before?.kind === 'jump' &&
-        !before.done && m.realLeft(before) - sub > before.early))) {
-      this.run = {m,hit:m.hit,id,start:m.rt+sub,serve:serving(m)};
+        !before.done && m.realLeft(before) - sub > m.ringStart(before)))) {
+      this.run = {m,hit:m.hit,id,start:m.rt+sub,serve:serving(m),bt:before};
       this.show(m);
       return true;
     }
@@ -113,13 +113,21 @@ export class Charge {
   }
   up(m, id, sub, cancel = false) {
     const h = this.check(m);
-    if (this.run?.id === id) return this.cancel();
+    if (this.run?.id === id) {
+      const {bt, start} = this.run;
+      this.cancel();
+      // The initial toss and a cancelled pointer are not jump taps.
+      // For a fresh jump input, time a tap on down and a hold on release.
+      if (!cancel && bt && bt === m.beat)
+        this.press('hit', m.rt + sub - start <= threshold ? start - m.rt : sub);
+      return;
+    }
     if (!h || h.id !== id || h.committed) return;
     if (cancel) return this.cancel();
     const k = this.power(h, sub);
     // Releasing on the full flash can precede the contact window.
     // Keep that shot, with its direction already committed.
-    if ((h.spike || h.serve) && k === 1 && m.realLeft(h.bt)-sub > m.win.g) {
+    if ((h.spike || h.serve) && k === 1 && m.realLeft(h.bt)-sub > Math.min(m.win.g, m.ringStart(h.bt))) {
       h.locked ??= {...m.stick};
       h.committed = true;
       return;
@@ -127,7 +135,7 @@ export class Charge {
     this.cancel();
     // Let a normal jump tap go without spending a second input. This
     // also leaves room to change to a tip or hit with a separate tap.
-    if (h.link && (!k || (k < 1 && (m.rt + sub - h.start < .20 || m.realLeft(h.bt) - sub > m.win.o)))) return;
+    if (h.link && (!k || (k < 1 && (m.rt + sub - h.start < .20 || m.realLeft(h.bt) - sub > m.ringStart(h.bt))))) return;
     // A tap still uses the timestamp and stick from pointerdown.
     if (!k) this.press(h.b, h.start - m.rt, 0, h.aim);
     else {

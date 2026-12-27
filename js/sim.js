@@ -131,7 +131,8 @@ export class Match {
     if (this.state === 'point') { if (this.rt - this.stR > .9) this.skip = true; return; } // a late swing at the ball is not a wish to skip
     if (this.state === 'serveWait' && this.t - this.stT > .3 && this.srvStyle) { this.cancel('srv'); const s = this.srvStyle; this.srvStyle = null; return this.toss(s); } // no need to wait for the other side's server
     const bt = this.beat; if (!bt || bt.done) return;
-    const e = -this.realLeft(bt) + sub; if (e < -bt.early) { this.emit('early', { beat: bt.kind }); return; }
+    const e = -this.realLeft(bt) + sub;
+    if (-e > this.ringStart(bt)) return this.whiff(bt, e);
     const brace = charge > 0 && bt.kind === 'recv' && !bt.cover && !bt.out && (this.dig?.spd >= 16 || this.dig?.special);
     if (!brace && !assisted && Math.abs(e) < .20) this.cal = clamp(this.cal + e * .12, -.02, .11); // a screen, a finger and an eye all take a moment; the game learns how long and draws the ring that much earlier
     let g = this.judge(e, bt); const blue = this.colour(bt) === 'b', off = bt.kind !== 'jump' && !bt.free && !bt.both && blue !== (b === 'tip'); if (off && bt.kind === 'recv') g = 'b';
@@ -154,12 +155,39 @@ export class Match {
   windowFor(bt) {
     return bt.kind === 'recv' ? this.win.dig / (bt.tight || 1) : this.win.g;
   }
+  // The opening flash and a tap use the same leading edge. Receives
+  // already compensate for difficulty and use the unshifted contact clock.
+  ringStart(bt) {
+    return bt.kind === 'recv' ? this.windowFor(bt) : Math.min(this.win.o, this.win.g + this.cal);
+  }
+  whiff(bt, err) {
+    bt.done = true;
+    bt.err = err;
+    this.beat = null;
+    this.emit('early', { beat: bt.kind, who: bt.who, err });
+    if (bt.kind === 'recv' && bt.who?.act?.k === 'recv') bt.who.act.whiff = true;
+    const h = this.hit;
+    if ((bt.kind === 'hit' || bt.kind === 'jump') && h?.p && h.p === bt.who) {
+      h.whiff = true;
+      // The arm goes through early. Don't pull it back towards the ball
+      // at contact or drop a serve before it has even left the hand.
+      if (bt.kind === 'hit') {
+        const a = h.p.act;
+        a.whiff = true;
+        a.tc = Math.min(bt.ideal, Math.max(this.t + .09, (a.rel ?? this.t) + .14));
+        a.swing = a.tc - .08;
+      }
+      this.at(bt.ideal, () => {
+        if (this.hit === h && !h.swung) bt.miss?.();
+      }, 'hit');
+    } else bt.miss?.();
+  }
   judge(e, bt = this.beat) {
     const a = Math.abs(e), w = this.win, k = bt?.tight || 1;
     return a <= w.p / k ? 'p' : a <= w.g / k ? 'g' :
       a <= (bt?.kind === 'recv' ? this.windowFor(bt) : w.o) ? 'o' : 'b';
   }
-  setBeat(kind, who, ideal, lead, fn, o = {}) { this.beat = { kind, who, ideal, t0: this.t, lead: Math.max(.12, ideal - this.t), fn, early: this.win.o + .12, done: false, ...o }; return this.beat; }
+  setBeat(kind, who, ideal, lead, fn, o = {}) { this.beat = { kind, who, ideal, t0: this.t, lead: Math.max(.12, ideal - this.t), fn, done: false, ...o }; return this.beat; }
 
   // --- serve ---
   toss(style) {
@@ -204,7 +232,7 @@ export class Match {
   }
   // Without a press nothing happens: she stays on the floor, or hangs in the air with her arm drawn back, and the ball comes down by itself.
   idle() {
-    const h = this.hit; if (!h || h.swung) return; const p = h.p; h.swung = true; this.hit = null; p.act.swing = undefined; p.act.none = this.t; if (!p.air) { this.act(p, 'ready'); this.go(p, p.x + p.vx * .14, p.z + p.vz * .14, 2.6, { face: 'ball' }); } this.letFall(p);
+    const h = this.hit; if (!h || h.swung) return; const p = h.p; h.swung = true; this.hit = null; if (!p.act.whiff) { p.act.swing = undefined; p.act.none = this.t; } if (!p.air) { this.act(p, 'ready'); this.go(p, p.x + p.vx * .14, p.z + p.vz * .14, 2.6, { face: 'ball' }); } this.letFall(p);
   }
   fumble(pl) { // the setter's hands were not ready: it slips through her fingers and drops beside her
     const S = pl.S, pos = this.ball.path.at(this.t); let q = null; this.beat = null; this.touches = 2; this.state = 'set'; this.releaseHitters(pl, null); for (let k = 0; k < 12; k++) { const a = this.fun.next() * 6.283, v = 1.3 + k * .12; q = new Path(this.t, { ...pos }, { x: Math.cos(a) * v, y: .9 + this.fun.next(), z: Math.sin(a) * v }, -G); if (this.clearOf(S, q)) break; }
@@ -561,8 +589,8 @@ export class Match {
     k=selected;
     pl.choice = k; pl.g = g; pl.early = pl.ts - this.t; if (g === 'p') this.chain.s = 1; this.soul[1] = g === 'p' ? 2 : g === 'g' ? 1 : 0; this.soul[2] = 0; this.emit('choice', { k, grade: g });
   }
-  pick(k) { // tapping a hitter's marker: same as direction + button
-    if (!this.beat || this.beat.kind !== 'set' || !this.setPlan) return; this.setPlan.pre = k === 'D' ? null : k; this.press(k === 'D' ? 'tip' : 'hit');
+  pick(k, sub = 0) { // tapping a hitter's marker: same as direction + button
+    if (!this.beat || this.beat.kind !== 'set' || !this.setPlan) return; this.setPlan.pre = k === 'D' ? null : k; this.press(k === 'D' ? 'tip' : 'hit', sub);
   }
   // a play for two: the middle jumps for show and somebody she knows well comes from where nobody looks
   canMix(pl, k) { const o = pl.opt[k]; return !!(o && o.ok && !pl.emergency && pl.q > .5 && (this.bond[o.p.key] || 0) >= 2 && (k === 'Q' || pl.opt.Q?.ok)); }
