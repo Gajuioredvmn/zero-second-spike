@@ -353,7 +353,7 @@ export function driveSwing(anim) {
   const {sw,c,p}=anim;
   if (!sw?.charge || sw.tip) return;
   const act=anim.airA && p.air ? anim.airA : p.act;
-  if (act.decoy || act.none || (act.k!=='hit' && act.k!=='serve')) return;
+  if (act.decoy || act.none || act.whiff || (act.k!=='hit' && act.k!=='serve')) return;
   const d=sw.d, side=sw.sd, serve=act.k==='serve';
   const standing=serve && act.style!=='jump';
   const [lead,arch,elbow,heel,,finish]=FORM[p.key] || FORM.quick;
@@ -411,7 +411,7 @@ export function driveSwing(anim) {
 // and tracking, without re-evaluating the locked hands or pelvis.
 export function finishFlight(anim) {
   const {c, p, sw, airA} = anim;
-  if (!p.air || !sw || airA?.k !== 'hit' || airA.decoy || airA.none || sw.tip) return;
+  if (!p.air || !sw || airA?.k !== 'hit' || airA.decoy || airA.none || airA.whiff || sw.tip) return;
   const d = sw.d, w = smooth((d+.30)/.14) * smooth((.255-d)/.12);
   if (!w) return;
   for (const j of [22,26]) {
