@@ -17,7 +17,9 @@ globalThis.fetch=async path=>{
   return {json:async()=>JSON.parse(read(path))};
 };
 T.TextureLoader.prototype.load=(path,done)=>{
-  assert.equal(read(path).toString('ascii',1,4),'PNG');
+  if(path==='assets/hair-cels.svg'){
+    assert.match(read(path).toString(),/^<svg [^>]*viewBox="0 0 960 360"/);
+  }else assert.equal(read(path).toString('ascii',1,4),'PNG');
   const texture=new T.Texture();
   textures.set(path,texture);done(texture);
 };
@@ -61,6 +63,10 @@ for(const {face,hair,group} of batches){
   assert.equal(skin.material.fragmentShader,FFRAG);
   assert.equal(skin.material.uniforms.uInkT.value,textures.get('assets/ink.png'));
   assert.equal(skin.material.uniforms.uHS.value,textures.get('assets/hairshade2.png'));
+  const cel=locks.material.uniforms.uHairCel.value;
+  assert.equal(cel,textures.get('assets/hair-cels.svg'));
+  assert.equal(cel.wrapS,T.RepeatWrapping);
+  assert.equal(cel.flipY,false);
   for(const mesh of group.children)assert.equal(mesh.material.uniforms.joints,near.joints);
   assert(skin.geometry===face && rim.geometry===face && locks.geometry===hair && edge.geometry===hair);
   for(const geo of [face,hair]){

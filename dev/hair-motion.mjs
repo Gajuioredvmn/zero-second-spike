@@ -13,7 +13,7 @@ THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 const kit = { k:Array(8).fill('#ffffff'), s:Array(3).fill('#ffffff') };
 const axis = new THREE.Vector3(0,0,1), hem = new THREE.Vector3();
 const roster = Object.entries(PLAYERS);
-let links=0, frames=0;
+let links=0, frames=0, firstCel;
 
 // Isolate the step and swing inputs. With no external wind and a static
 // head, a constant-speed approach should still move the tips each stride.
@@ -84,6 +84,13 @@ function checkTails(c,key,fps) {
 }
 
 function jump(c, key, fps, speed) {
+  // Check the shared, seam-wrapped drawing on every cut and timestep.
+  const cel=c.hair.material.uniforms.uHairCel.value;
+  assert.equal(cel.wrapS,THREE.RepeatWrapping,key);
+  assert.equal(cel.flipY,false,key);
+  firstCel??=cel;
+  assert.equal(cel,firstCel,key);
+  assert(c.hair.material.uniforms.uParting.value.toArray().every(Number.isFinite),key);
   const dt=1/fps, apex=speed/G, land=2*apex;
   const label=key+' at '+fps+' Hz';
   const {uHairLift:lift, uBangs:bangs, uSw:tips}=c.u;

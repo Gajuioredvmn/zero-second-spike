@@ -48,15 +48,17 @@ export class RushInk {
         void main(){
           float x=nib.x, seed=nib.w;
           // Split the brush at its tail and leave uneven flecks at the root.
-          float tooth=fract(19.57*fract(floor(x*31.)*.34+floor(nib.y*6.)*.07+seed));
+          // One bowed line per nib. Break only its dry edge, so small
+          // hands do not pick up rectangular patches of stipple.
+          float tooth=fract(19.57*fract(floor(x*9.)*.34+seed));
           float dry=step(1.,abs(nib.z));
-          float y=nib.y+.12*sin(x*8.+seed*29.)+(.25+.27*dry)*(tooth-.5);
-          float width=(.14+.78*smoothstep(0.,.80,x))*(1.-smoothstep(.81,1.,x));
+          float y=nib.y+.23*sin(x*4.+seed*17.)+(.045+.19*dry)*(tooth-.5);
+          float width=(.045+.76*smoothstep(.04,.70,x))*(1.-smoothstep(.70,1.,x));
           float aa=max(.06,.48*fwidth(y));
           float edge=1.-smoothstep(width-aa,width+aa,abs(y));
-          float grain=mix(.46+.54*tooth,.38+.62*tooth,dry);
+          float grain=mix(.90+.10*tooth,.50+.50*tooth,dry);
           float a=(abs(nib.z)-dry)*edge*grain*smoothstep(0.,.22,x);
-          vec3 ink=nib.z<0.?vec3(1.,.93,.79):vec3(.105,.064,.105);
+          vec3 ink=nib.z<0.?vec3(1.,.93,.79):vec3(.144,.078,.132);
           gl_FragColor=vec4(ink,a);
         }`
     }));
@@ -129,17 +131,17 @@ export class RushInk {
         // Depth testing still lets the net, ball and nearer arm occlude it.
         const offset=jersey ? .24+.28*rand(seed+1) : .48+.40*rand(seed+1);
         p.addScaledVector(edge,side*offset*radius).addScaledVector(eye,radius*(jersey?1.32:1.08));
-        const k=upward*gain*pressure*(.44+.56*blend(.2,4.8,speed))*(i>=6?.74:1);
+        const k=upward*gain*pressure*(.21+.79*blend(.2,4.8,speed))*(i>=6?.74:1);
         // Broad root with a few longer, drier strands at the trailing edge.
         const span=wall ? .15 : jersey?.14:i<2?.185:i<4?.132:.115;
-        const len=(.058+Math.min(span,speed*.025))*(.74+.26*charge)*(.74+.47*rand(seed+2));
-        for(let h=0;h<(wall ? 4 : 11) && this.n<MAX;h++) {
-          const w=rand(seed+3+h), offset=(h-(wall ? 2 : 5)+w)*.086*radius;
-          const dry=!wall && (h===5 || (!running && h===3));
-          const length=len*(dry?.66:.43+.68*w), lead=len*(.06+.26*rand(seed+30+h));
-          const width=scale*(dry?.024:.0030+.0049*rand(seed+45+h));
-          const alpha=wall ? k*(h===0 ? -.87 : .61) : running ? k*(h%3===0 ? .62 : -1.06)
-            : dry ? 1+k*.61 : k*(h===10?-.68:.58+.26*w);
+        const len=(.079+Math.min(span*1.22,speed*.035))*(.74+.26*charge)*(.74+.47*rand(seed+2));
+        for(let h=0;h<(wall ? 4 : 7) && this.n<MAX;h++) {
+          const w=rand(seed+3+h), offset=(h-(wall ? 2 : 3)+w)*.137*radius;
+          const dry=!wall && h===3;
+          const length=len*(dry?.66:.43+.68*w), lead=len*(.03+.093*rand(seed+30+h));
+          const width=scale*(dry?.010:.0019+.0025*rand(seed+45+h));
+          const alpha=wall ? k*(h===0 ? -.87 : .61) : running ? k*(h%3===0 ? .62 : -.91)
+            : dry ? 1+k*.46 : k*(h===6?-.57:.53+.23*w);
           const shear=(rand(seed+67+h)-.5)*.15*length;
           const n=this.n++*4;
           for(let t=0;t<4;t++){

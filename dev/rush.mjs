@@ -33,8 +33,13 @@ for(const sd of [-1,1])for(const fps of [20,30,60,120]){
   const peak=swing(0,dt,{charge:1});
   assert(peak.length);
   assert(peak.every(Number.isFinite));
-  for(let i=0;i<peak.length;i+=12)
+  for(let i=0;i<peak.length;i+=12){
     assert(peak[i+7]>peak[i+1],'Trail must point against travel');
+    // The broadest nib must fit inside the forearm at contact. Each
+    // quartet holds two edge vertices at the tip and two at the root.
+    const width=Math.hypot(peak[i+9]-peak[i+6],peak[i+10]-peak[i+7],peak[i+11]-peak[i+8]);
+    assert(width<=.021,'Ink patch obscures the swing');
+  }
   assert.deepEqual(swing(0,0,{charge:1}),peak,'Lost the stroke during hit stop');
   assert(!swing(.24).length);
   for(const mask of [{tip:true},{skipInk:true}]){

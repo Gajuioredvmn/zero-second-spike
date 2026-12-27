@@ -14,7 +14,7 @@ const wide=new Set([1,3,6,7,9,11,14,15,17,19,22,23]);
 let stock,pending;
 export function headsReady(){return !!stock;}
 export function loadFanHeads(){
-  return pending??=headAssets(cuts).then(({F,ink,hs,hair})=>{
+  return pending??=headAssets(cuts).then(({F,ink,hs,hairCel,hair})=>{
     stock=cast.map(([lid,y,gap,iris,lens,joy],i)=>{
       const broad=wide.has(i),sharp=lid==='sharp'||lid==='cat';
       const face=new Face(F,{
@@ -55,7 +55,7 @@ export function loadFanHeads(){
       const hairData=packLocks(hair[i],hat,cap,band);
       const h=hair[i].h.shade, root=new T.Color(locks(i)), eye=new T.Color(iris);
       const highlight=root.clone().lerp(new T.Color('#ffead5'),.45);
-      const uniforms={uInkT:ink,uHS:hs,uHSr:new T.Vector4(-.105-.210*(h%6),.255+.300*Math.floor(h/6),1/1.26,1/1.8),
+      const uniforms={uInkT:ink,uHS:hs,uHairCel:hairCel,uParting:new T.Vector2((i%5-2)*.017,(i%3-1)*.23),uHSr:new T.Vector4(-.105-.210*(h%6),.255+.300*Math.floor(h/6),1/1.26,1/1.8),
         uI0:eye.clone().multiplyScalar(.32),uI1:eye,uI2:eye.clone().lerp(new T.Color('#ffde94'),.58),
         uLash:new T.Color('#291c27'),uBrow:root.clone().multiplyScalar(.72),
         uEP:new T.Vector4(broad?.89:1,1,1,0),uEy:new T.Vector4(0,0,broad?.062:.018,broad?.22:.88),
@@ -165,6 +165,8 @@ const locksVS=transform+`
   }`;
 const locksFS=`
   uniform vec3 uH[3],uLight;
+  uniform sampler2D uHairCel;
+  uniform vec2 uParting;
   uniform float uInk,uDim;
   varying vec3 vW,vN,vBind,vX;
   varying vec2 vUv;

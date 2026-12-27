@@ -507,51 +507,45 @@ void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skin
   vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.+waistBias()); }`;
 // One brush treatment for athletes and spectators, in head bind space.
 export const HAIR_INK = /* glsl */`
-      // Two scales of drawing. The shadow under the crown belongs to
-      // the whole head. Cut into it with strokes following the hair UVs,
-      // so a loose end keeps the same pencil line even in flight.
-      float x=vBind.x,z=vBind.z,v=vUv.y,seed=vX.y;
-      float s=mix(vUv.x,1.-vUv.x,step(.52,seed));
-      float du=max(fwidth(s),.001);
-      float pen=1.-smoothstep(.11,.53,du);
-      float a=.54*min(.45,du);
-      float back=1.-smoothstep(-.125,.064,z);
-      float deep=1.-smoothstep(.28,.72,vX.z);
-      float body=smoothstep(.07,.57,v)*(1.-smoothstep(.74,1.,v));
-      float t=v-.48;
-      float bend=s-.12-(.76-.49*seed)*t*t+.16*t;
-      float gap=abs(bend-.16*seed);
-      float core=1.-smoothstep(-a,a,gap-.155*body);
-      float wash=y-1.575-.14*x+.22*z-.021*sin(27.*x-8.*z)-.024*back;
-      float aa=clamp(fwidth(wash)*.5,.0007,.009);
-      float pool=1.-smoothstep(-aa,aa,wash+.032*(seed-.50)-.039*core*body);
-      float wedge=1.-smoothstep(-a,a,bend-.39*body*(1.-.69*seed));
-      float under=max(.84*deep,max(pool,wedge*body*pen));
-      vec3 base=alb*vec3(1.026,.926,.857)+vec3(.015,.006,.014);
-      vec3 shadow=base*vec3(.55,.514,.59)+vec3(.017,.008,.022);
-      vec3 ink=base*vec3(.18,.153,.23)+vec3(.048,.022,.036);
-      float warm=smoothstep(.03,.20,alb.r-alb.b);
-      vec3 ochre=mix(base,uH[2],.43)*mix(vec3(1.),vec3(1.035,.951,.832),warm);
-      c=mix(base,shadow,under);
-      // Long curved ribbon on a few locks, split at the end. Fade the
-      // trailing edge of fine strokes before they become sub-pixel noise.
-      float fan=smoothstep(.23,.59,seed);
-      float tail=smoothstep(.27,.66,v)*(1.-smoothstep(.67,.98,v));
-      float ray=abs(bend-.45-.13*seed+.40*t*t+.12*t);
-      float stroke=1.-smoothstep(-a,a,ray-(.082+.074*fan)*tail);
-      float sweep=stroke*fan*tail;
-      float lip=1.-smoothstep(-a,a,gap-(.023+.040*fan)*body);
-      float lineEnd=1.-smoothstep(-a,a,abs(bend-.82+.28*t+.27*t*t)-.039*tail);
-      float weight=pen*min(1.,.19/du);
-      c=mix(c,ink,.21*deep+weight*max(.82*lip*body,.72*lineEnd*tail));
-      // A brush of reflected colour broken into uneven tapering islands.
-      float wave=y-1.654-.13*x+.15*z-.015*sin(31.*x+13.*z);
-      float center=s-.54+.17*t;
-      float flare=abs(wave+.015*(seed-.5)+.031*center*center);
-      float width=(.006+.010*seed)*(1.-smoothstep(.05,.47,abs(center)));
-      float shine=(1.-smoothstep(-aa,aa,flare-width))*smoothstep(.28,.76,seed);
-      float glow=1.-smoothstep(.016,.063,abs(wave));
-      c=mix(c,ochre,(.18*glow+pen*max(.65*shine,.69*sweep))*(1.-.76*under));
+      // Unroll a single ink drawing around the head in bind space. Take
+      // derivatives before wrapping the back seam so mip levels agree.
+      vec2 h=vec2(vBind.z+.011,vBind.x);
+      float radius=length(h);
+      // Offset the part and rake the strokes a little differently for
+      // each cut. Lock them to the roots, never to the view vector.
+      float rake=uParting.x+uParting.y*(y-1.69);
+      float around=atan(h.y,h.x+.000001)*.15915494+.5+rake;
+      vec2 roll=vec2(-h.y,h.x)*(.15915494/max(.0001,dot(h,h)));
+      vec2 at=vec2(around,(1.80-y)/.36);
+      vec3 mark=textureGrad(uHairCel,at,
+        vec2(dot(roll,dFdx(h))+dFdx(rake),dFdx(at.y)),vec2(dot(roll,dFdy(h))+dFdy(rake),dFdy(at.y))).rgb;
+      float cap=smoothstep(.038,.077,radius)*(1.-smoothstep(.179,.229,radius));
+      // Below the crown, long tails and braids carry the pen on their
+      // own curves. The sweep follows the lock even when it leaves the neck.
+      float seed=vX.y,v=vUv.y;
+      float s=mix(vUv.x,1.-vUv.x,step(.5,seed));
+      float edge=clamp(fwidth(s)*.56,.002,.28);
+      float tip=smoothstep(.05,.40,v)*(1.-smoothstep(.54,1.,v));
+      float bend=s-.14-.18*seed-.96*(v-.56)*(v-.56);
+      float brush=1.-smoothstep(-edge,edge,abs(bend)-.25*tip);
+      float nib=1.-smoothstep(-edge,edge,abs(bend+.07)-.035*tip);
+      float split=1.-smoothstep(-edge,edge,abs(bend-.47)-.122*tip);
+      float depth=1.-smoothstep(.15,.68,vX.z);
+      float tail=1.-cap*smoothstep(1.45,1.54,y);
+      float weight=1.-smoothstep(.061,.27,edge);
+      float shade=max(.48*depth,mix(mark.r*cap,.57+.22*brush-.23*split,tail));
+      shade=max(shade,.44*brush*tip*weight*smoothstep(.57,.84,seed));
+      vec3 base=alb*vec3(.985,.926,.908)+vec3(.037,.019,.032);
+      float pale=smoothstep(.39,.69,base.g);
+      vec3 shadow=base*vec3(.56,.49,.56)+vec3(.023,.011,.026);
+      vec3 ink=base*vec3(.213,.153,.214)+vec3(.079,.035,.064);
+      vec3 lightPaint=mix(base,uH[2],.44)+vec3(.086,.065,.041);
+      lightPaint=mix(lightPaint,vec3(.99,.969,.91),.48*pale);
+      float glint=mark.b*cap+tail*.15*split*weight*tip;
+      c=mix(base,shadow,shade);
+      c=mix(c,lightPaint,glint*(1.-.73*shade)*.87);
+      float accent=max(mark.g*cap,nib*weight*tip*mix(.24,.75,tail));
+      c=mix(c,ink,.84*accent);
 `;
 
 const FRAG = /* glsl */`
@@ -569,7 +563,8 @@ float bindingDistance(float x,float y,float z){
   return min(neck,length(vec2(x-arm,under)));
 }
 uniform float uDraw;
-uniform sampler2D uDrawing;
+uniform sampler2D uDrawing, uHairCel;
+uniform vec2 uParting;
 uniform float uBrace;
 uniform float uRest;
 uniform vec3 uSweat;
@@ -658,8 +653,8 @@ void main(){
       float sun=smoothstep(-w,w,side);
       float core=1.-smoothstep(-.66-w,-.56+w,side);
       vec3 cool=uSkin*vec3(.72,.52,.50)+vec3(.027,.014,.033);
-      vec3 mid=uSkin*vec3(.825,.732,.708);
-      vec3 litSkin=uSkin*vec3(1.006,1.006,.992);
+      vec3 mid=uSkin*vec3(.877,.713,.725)+vec3(.018,.008,.022);
+      vec3 litSkin=uSkin*vec3(1.014,.985,.973);
       c=mix(mix(mid,cool,core),litSkin,sun);
       float edgeL=smoothstep(.77,.91,fr)*smoothstep(-.22,.41,dot(N,uRim));
       // A narrow dry accent at the terminator, away from the outline.
@@ -757,20 +752,19 @@ void main(){
         float upper=smoothstep(.086,.108,ax)*(1.-smoothstep(.332,.372,ax));
         float t=clamp((ax-.121)/.185,0.,1.);
         float bulge=t*(1.-t);
-        float edge=y-1.361-.173*vBind.z+.065*bulge-.024*(1.-t)*(1.-t);
+        // One shadow runs down from the binding and hooks under the elbow.
+        float pit=1.-smoothstep(.018,.33,t);
+        float edge=y-1.351-.086*vBind.z+.023*bulge-.011*pit;
+        edge+=.006*smoothstep(.62,.94,t);
         float rim=1.-smoothstep(-a,a,edge);
-        // A curved accent that tapers into the long shadow under the arm.
-        float mark=edge-.008+.025*bulge;
-        float tip=smoothstep(.012,.145,t)*(1.-smoothstep(.18,.49,t));
-        float nib=1.-smoothstep(.0005*tip,.0017*tip+a,abs(mark));
-        // Reverse curve from the front of the shoulder to the elbow.
-        float tail=smoothstep(.09,.35,t)*(1.-smoothstep(.44,.84,t));
-        float bow=edge-.007-.089*(.71-t)*(.71-t)-.011*bulge;
-        float flick=1.-smoothstep(-a,a,abs(bow)-.0043*tail);
-        vec3 plane=mix(litSkin,mid,max(.08*(1.-sun),rim));
-        plane=mix(plane,mid*vec3(.81,.69,.70),.87*flick*tail);
-        plane=mix(plane,mid*vec3(.79,.61,.69),tip*nib*.70);
-        plane*=1.-vec3(.03,.07,.09)*smoothstep(.67,.95,fr);
+        float t1=clamp((t-.04)/.28,0.,1.);
+        float arc=edge-.014*(1.-t1)*(1.-t1)+.003*t1;
+        float taper=4.*t1*(1.-t1);
+        float stroke=1.-smoothstep(-a,a,abs(arc)-.0027*taper);
+        vec3 plane=mix(litSkin,mid,rim);
+        plane=mix(plane,mid*vec3(.74,.62,.65),stroke*taper*.81);
+        // A trace of reflected pink on the outside of the elbow.
+        plane*=1.-vec3(.004,.065,.064)*smoothstep(.63,.90,t);
         c=mix(c,plane,upper);
       }
       // Short deltoid and triceps accents as the hitting elbow extends.
@@ -826,15 +820,16 @@ void main(){
         float tuckLow=1.-smoothstep(-a,a,abs(lower)-.016*smoothstep(.0,.087,.11-abs(z-.017)));
         float gatherEdge=1.-smoothstep(.001,.009+a,abs(curl));
         float sideFold=(1.-.43*pull)*(.68*tuckTop+tuckLow+.72*gatherEdge);
-        float sideShadow=mix(.23+.21*edge,.014+.24*edge,flank);
-        float falloff=1.-.32*pull*gather;
+        float sideShadow=mix(.46+.25*edge,.005+.14*edge,flank);
+        float falloff=1.-.25*pull*gather;
         float value=max(sideShadow,marks.r*falloff*flank);
-        vec3 dye=mix(alb,alb*.85+vec3(.069,.044,.057),.59-.48*white);
-        vec3 halfTone=mix(dye*vec3(.54,.52,.63)+vec3(.018,.008,.019),vec3(.659,.622,.708),white);
+        vec3 dye=mix(alb*.856+vec3(.085,.044,.071),alb*vec3(.993,.984,.979),white);
+        dye=mix(dye,alb,.54*printCover);
+        vec3 halfTone=mix(dye*vec3(.54,.52,.63)+vec3(.018,.008,.019),vec3(.683,.641,.718),white);
         vec3 paint=mix(dye,halfTone,clamp(value,0.,1.)*(1.-.57*printCover));
         vec3 ink=mix(halfTone*.54,vec3(.269,.16,.24),.23);
         float detail=1.-smoothstep(.0024,.008,px);
-        paint=mix(paint,ink,.76*flank*marks.g*detail*(1.-.90*printCover));
+        paint=mix(paint,ink,.86*flank*marks.g*detail*(1.-.90*printCover));
         paint+=marks.b*flank*detail*(1.-printCover)*vec3(.075,.074,.081);
         float ridge=1.-smoothstep(.001,.009+a,abs(lower-.017));
         float rim=1.-smoothstep(.001,.005+a,abs(upper+.016));
@@ -842,6 +837,15 @@ void main(){
         // Apply the fold after its solid dye, below the armhole only.
         if(part==30.) {
           paint=dye*(.90+.09*smoothstep(-.045,.015,vBind.z));
+          // Break the solid tape into a narrow faded lip and its return.
+          // Accents end before the V point and the underside of the arm.
+          float neckline=y-1.309-1.76*ax;
+          float collar=smoothstep(.009,.031,ax)*(1.-smoothstep(.059,.084,ax));
+          float facing=1.-smoothstep(.0004,.0038+a,abs(.51*neckline));
+          float shoulder=1.-smoothstep(.001,.004+a,abs(ax-.124+.19*(y-1.418)));
+          float lift=shoulder*smoothstep(1.323,1.408,y);
+          paint+=vec3(.114,.086,.087)*detail*(lift+facing*collar*smoothstep(.043,.088,z));
+          paint*=1.-.20*smoothstep(1.34,1.39,y)*(1.-smoothstep(-.010,.028,z));
         }else{
           float bottom=y-.939-.009*smoothstep(.11,.15,ax)+.002*sin(27.*x-1.3*side);
           float tape=min(abs(bottom),max(bindingDistance(ax,y,vBind.z),max(1.27-y,.09-ax)));
@@ -849,7 +853,7 @@ void main(){
           paint+=detail*vec3(.033,.031,.044)*(1.-smoothstep(.001,.003+a,abs(tape-.006)));
         }
         float sideKnit=seam*smoothstep(.928,.969,y)*(1.-smoothstep(1.206,1.255,y));
-        paint*=1.-.37*sideKnit*sideFold;
+        paint*=1.-.24*sideKnit*sideFold;
         paint+=sideKnit*(.92-.26*pull)*detail*(ridge+.72*rim)*vec3(.072,.068,.081);
         // A short, tapered fold catches light below each raised panel.
         // Draw in pattern space so the two sides follow the mesh once.
@@ -858,8 +862,8 @@ void main(){
         float taper=smoothstep(.018,.066,ax)*(1.-smoothstep(.096,.148,ax));
         float shade=smoothstep(.054,.102,z)*taper*(1.-printCover);
         float wash=smoothstep(-.032-a,-.006,crease)*(1.-smoothstep(-.003,.010+a,crease));
-        paint=mix(paint,halfTone,.48*shade*wash);
-        paint=mix(paint,ink,.18*shade*(1.-smoothstep(.0004,.002+a,abs(crease))));
+        paint=mix(paint,halfTone,.22*shade*wash);
+        paint=mix(paint,ink,.09*shade*(1.-smoothstep(.0004,.002+a,abs(crease))));
         c=paint;
       }
       if(part==31.){
@@ -1077,7 +1081,7 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   float penWidth=px;
   px*=clamp(.79-.32*d.y+.18*sin(pressure)+.10*sin(pressure*2.3),.32,1.27);
   if(!hair && aX.x>=20. && aX.x<=33.){
-    float nib=.84-.41*d.y+.21*sin(dot(position,vec3(25.,56.,26.)));
+    float nib=.69-.33*d.y+.17*sin(dot(position,vec3(25.,56.,26.)));
     px=penWidth*mix(nib,.70,.22*abs(d.x));
   }
   // Use one continuous pen across wrist, web and digits. Lift it on
@@ -1093,12 +1097,12 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   // stroke turns its inside faces into black spikes along the leg.
   if(!hair && aX.x==21. && position.y>.65)
     px*=.26+.74*smoothstep(.0,.029,position.y-.779-.040*smoothstep(.042,.184,abs(position.x)));
-  px*=hair?(aX.x<7.5?.20+.47*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
+  px*=hair?(aX.x<7.5?.17+.21*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
-void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.27,.129,.114),c,.3);
-  if(pt==7.)c=mix(a*.20,vec3(.114,.047,.071),.53);
-  if(pt>=20.&&pt<=33.) c=mix(c,vec3(.154,.092,.139),pt==20.?.78:.70);
+void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
+  if(pt==7.)c=mix(a*.42,vec3(.153,.062,.100),.46);
+  if(pt>=20.&&pt<=33.) c=mix(c,vec3(.184,.112,.164),pt==20.?.57:.65);
   c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
 
 // ---- the face ----
@@ -1157,7 +1161,7 @@ void main(){
       c=mix(c,vec3(.995,.477,.389),mix(.40,.105,step(.19,uEy.z))*blush*front);
       #else
       // A soft cast from the fringe and short tapered cheek accents.
-      float fringe=1.-smoothstep(.32,.51,1.-hsv);
+      float fringe=1.-smoothstep(.27,.60,1.-hsv);
       float detailFace=1.-smoothstep(.0017,.0050,px);
       // Keep highlights in the drawing, with a single connected warm
       // shadow below the jaw. This avoids the polygon steps from lighting
@@ -1176,11 +1180,11 @@ void main(){
         c=alb*vec3(.978,.94,.922);
         c*=1.-vec3(.20,.36,.34)*on(curve*.015,px)*detailFace;
       }else if(part<.5){
-        vec3 base=alb*vec3(1.007,1.,.978);
-        float temple=.016+.038*smoothstep(1.529,1.616,y)+.011*(1.-smoothstep(1.488,1.521,y));
-        float turn=temple+.13*vBind.x-vBind.z;
+        vec3 base=alb*vec3(1.014,.985,.973);
+        float temple=.022+.036*smoothstep(1.544,1.606,y)+.020*(1.-smoothstep(1.474,1.524,y));
+        float turn=temple+.20*vBind.x-vBind.z;
         float sideShade=smoothstep(-px-.0004,px+.0004,turn);
-        c=mix(base,base*vec3(.874,.729,.701),sideShade);
+        c=mix(base,base*vec3(.912,.749,.753),sideShade);
         // A wedge on the shadow side of the nose and a fine hooked nostril.
         vec2 n=vec2(vBind.x,y-1.538);
         float wedge=max(abs(n.x-.0011+.18*n.y)+.68*abs(n.y)-.0036,n.y-.003);
@@ -1198,15 +1202,23 @@ void main(){
         c=mix(c,vec3(.21,.089,.106),on(lipInk,px)*facePen*(.51+.48*smoothstep(.001,.005,ax)));
         c*=1.-vec3(.19,.37,.35)*on(under,px)*facePen;
       }
-      c*=1.-vec3(.128,.209,.207)*fringe*front*smoothstep(1.552,1.594,y);
+      c*=1.-vec3(.104,.186,.196)*fringe*front*smoothstep(1.575,1.613,y);
+      // A single hooked shadow from each lid. Leave a sliver of bright
+      // cheek underneath. Neither is lit by the stadium speculars.
+      float lidX=(ax-.044)/.024;
+      float lidY=y-1.582+.008*lidX*lidX-.003*lidX;
+      float crescent=max(abs(lidY-.004)-.005*(1.-lidX*lidX),ax-.068);
+      c*=1.-vec3(.057,.157,.156)*on(crescent,px)*front*detailFace;
+      float dab=length(vec2(ax-.055,1.9*(y-1.548)+.28*(ax-.055)));
+      c=mix(c,vec3(1.,.916,.787),on(dab-.0033,px)*front*detailFace*.45);
       vec2 p=vec2(ax-.056,y-1.544);
       float pen=p.x-.94*p.y+12.*p.y*p.y;
       float hatch=abs(fract(pen/.0052+.5)-.5)*.0052;
       float taper=smoothstep(.0,.021,abs(pen));
       float tick=max(hatch-.00064,abs(p.y-.16*p.x)-.0052+.004*taper);
-      c=mix(c,c*vec3(.78,.40,.38),on(tick,px)*detailFace*front*(1.-taper)*(.17+.65*smoothstep(.20,.73,uFx.x)));
+      c=mix(c,c*vec3(.78,.40,.38),on(tick,px)*detailFace*front*(1.-taper)*(.32+.47*smoothstep(.20,.73,uFx.x)));
       // A diffuse flush rises with the expression, even on the darker palettes.
-      c=mix(c,c*vec3(1.046,.82,.80),blush*front*(.17+.16*clamp(uFx.x,0.,1.)));
+      c=mix(c,c*vec3(1.046,.82,.80),blush*front*(.27+.17*clamp(uFx.x,0.,1.)));
       #endif
       #ifndef IN_STANDS
       // Work in the unposed facial coordinates. The lip colour stays
@@ -1264,12 +1276,14 @@ void main(){
     // The pigment is in eye coordinates so it travels with the pupil.
     if(uDraw>.5){
       float fine=1.-smoothstep(.095,.35,k);
-      float shade=q.y+.36*q.x*q.x;
+      float shade=q.y+.32*q.x*q.x+.07;
       vec3 base=mix(uI1,uI0*.68,smoothstep(-.06-k,-.06+k,shade));
       float warm=1.-smoothstep(-.55-k,-.55+k,q.y-.32*q.x*q.x+.13*q.x);
-      base=mix(base,uI2,.45*warm);
+      base=mix(base,uI2,.61*warm);
+      float fleck=length((q-vec2(-.53,-.37))*vec2(1.5,1.));
+      base=mix(base,mix(uI2,vec3(1.),.61),on(fleck-.137,k)*.87);
       float crescent=max(abs(q.y+.687-.74*q.x*q.x)-.080,abs(q.x-.065)-.38);
-      base=mix(base,mix(uI2,vec3(1.,.93,.73),.49),on(crescent,k)*fine*.52);
+      base=mix(base,mix(uI2,vec3(1.,.93,.73),.49),on(crescent,k)*fine*.82);
       base=mix(base,deep*.63,on((pr-1.)*.46,k));
       base=mix(base,uI0*.68,smoothstep(.868-k,.868+k,r));
       c=mix(c,base,fine);
@@ -1280,7 +1294,7 @@ void main(){
       float h=length(g-vec2(.30,.35))-.177*uEP.z;
       #ifndef IN_STANDS
       if(uDraw>.5){
-        h=length((g-vec2(.327,.316))*vec2(1.09,.87))-.137*uEP.z;
+        h=length((g-vec2(.367,.28))*vec2(1.04,.90))-.195*uEP.z;
       }
       #endif
       c=mix(c,vec3(1.),on(h,iw));
@@ -1305,7 +1319,7 @@ void main(){
       // Thin the wide atlas stroke into a light inner lid and a
       // heavier outer corner. Its lower edge must still meet the eye.
       float inner=smoothstep(.33,.89,vUv.x);
-      float weight=part<7.5 ? .638+.145*inner : .553;
+      float weight=part<7.5 ? .694+.148*inner : .585;
       float inkMask=smoothstep(weight-edge,weight+edge,v+t*smoothstep(.02,.25,v));
       if(part<7.5){
         float lower=1.-smoothstep(.50,.79,shut);
@@ -1323,7 +1337,7 @@ void main(){
       }else{
         al=mix(al,inkMask,nearEye);
       }
-      if(part<8.5) c=mix(c,uLash,.59)*vec3(.89,.806,.86);
+      if(part<8.5) c=mix(c,uLash,.59)*vec3(.89,.806,.86)+vec3(.029,.012,.014);
     }
     #endif
     if(uOver>0.) al*=part<8.5?.38:.62; if(al<.01) discard; }
@@ -1344,7 +1358,7 @@ const FOVERT = /* glsl */`
 ${SKIN}
 uniform vec2 uRes; uniform float uDpr, uWide;
 void main(){ vec3 p=skinP(position), n=skinN(aN.xyz/127.); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy*c.w-c.xy*q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.); float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr)*(.535-.144*d.y+.095*sin(position.y*83.+position.x*49.))*aX.y/255.; float nk=aX.x>2.5&&aX.x<3.5?smoothstep(1.480,1.440,position.y):0.; px*=1.-smoothstep(.3,.9,nk); vec4 g=put(p,.005+(aX.x>2.5?.012:0.)+.045*nk+.03*(1.-smoothstep(0.,60.,aX.y))); g.xy+=d/uRes*px*2.*g.w; gl_Position=g; }`;
-const FOFRAG = /* glsl */`precision mediump float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol,uSkin; void main(){ vec3 a=uSkin, c=mix(a*a*vec3(.41,.30,.30),vec3(.21,.101,.14),.53); c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
+const FOFRAG = /* glsl */`precision mediump float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol,uSkin; void main(){ vec3 a=uSkin, c=mix(a*a*vec3(.41,.30,.30),vec3(.303,.129,.156),.50); c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
 // A narrow contact patch follows each sole independently. Knees, wrists
 // and hips use the same pass on low digs. Sample the actual pose buffer
 // here, so live, slow motion and replay all agree without another clock.
@@ -1493,11 +1507,12 @@ function crownHeight(m) {
 }
 const volume = m => m.vol = m.vol || (() => { let x = 0, z = 0; for (let i = 0; i < m.h.nv; i++) { const st = m.x[i * 4 + 3]; if (m.t[4*i+3]<0 || m.j[i * 4] !== 5 || m.w[i * 4] < 250 || m.x[i * 4] !== 7 || st !== 255 && st !== 6) continue; /* single hairs and points do not count */ if (m.p[i * 3 + 1] > 1.55) x = Math.max(x, Math.abs(m.p[i * 3])); z = Math.max(z, -m.p[i * 3 + 2] - .010); } return [clampN(x - .003, .115, .152), clampN(z - .003, .135, .168), crownHeight(m)]; })();
 const texs = {}; const tex = (n, f) => texs[n] = texs[n] || new Promise((a, b) => new THREE.TextureLoader().load('assets/' + n, t => { t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; f?.(t); a(t); }, null, b));
+const hairDrawing = () => tex('hair-cels.svg', t => { t.wrapS = THREE.RepeatWrapping; });
 // Reuse the same cached head assets without loading an athlete's body.
 export async function headAssets(styles) {
-  const [F,ink,hs,...hair]=await Promise.all([loadFace(),tex('ink.png'),tex('hairshade2.png'),
+  const [F,ink,hs,hairCel,...hair]=await Promise.all([loadFace(),tex('ink.png'),tex('hairshade2.png'),hairDrawing(),
     ...styles.map(style=>get('hair_'+style))]);
-  return {F,ink,hs,hair};
+  return {F,ink,hs,hairCel,hair};
 }
 
 // One shared vertex buffer, separate index lists for clothing and skin.
@@ -1758,7 +1773,7 @@ function closePanel(kit) {
     const elbow=sleeve && Math.abs(p[i]-p[j])>.021 && Math.abs(p[i]+p[j])<.805;
     const front=!sleeve && y>=1.146 && y<=1.404 && p[i+2]+p[j+2]>=.03;
     const side=y>.919 && y<1.25 && Math.abs(p[i]+p[j])>.192 && Math.abs(p[i+1]-p[j+1])>.019;
-    const shoulder=y>1.42 && Math.abs(p[i+2]-p[j+2])>.078;
+    const shoulder=y>1.397 && Math.abs(p[i+2]-p[j+2])>.046;
     if (!(elbow || front || side || shoulder) ||
         (p[i]-p[j])**2+(p[i+1]-p[j+1])**2+(p[i+2]-p[j+2])**2<.017**2) return 0;
     const v=nv+pairs.length;
@@ -1888,10 +1903,17 @@ function closePanel(kit) {
     }
     geo.dispose();
     const p=extend(positions,3);
-    // The shoulder strap spans the whole shoulder in a single edge.
-    // Ease the midpoint over the cap, just inside the rolled binding.
-    for(let v=nv;v<count;v++) {
-      if(mesh.x[4*v]!==31 && p[3*v+1]>1.42) p[3*v+1]+=.0026;
+    // Roll the front and back corners of the shoulder across the
+    // deltoid. Move the piping, inside edge and both panels together.
+    for(let v=0;v<count;v++) {
+      const tag=mesh.x[4*v], i=3*v, y=p[i+1];
+      if(tag<28 || tag>30 || y<1.355) continue;
+      const x=p[i], z=p[i+2]+.009;
+      const strap=ease(Math.abs(x),.054,.117)*ease(y,1.355,1.426);
+      const cap=band(z,0,.077);
+      p[i+1]+=strap*(.014*cap-.005);
+      p[i]+=Math.sign(x)*strap*(.004*cap-.002);
+      p[i+2]+=.075*z*strap*(1.-cap);
     }
     for(const [i,r] of wrists) {
       p[i+1]=1.383+(p[i+1]-1.383)*r;
@@ -1946,8 +1968,8 @@ function tailorKit(p, parts) {
       const neck=smooth(y,1.297,1.362)*(1-smooth(y,1.362,1.452))*(1-smooth(ax,.007,.096))*smooth(z,.04,.089);
       // Roll the tip of the V into the front panel. Move the facing
       // and the fabric together so the fine outline stays continuous.
-      const tip=neck*(1-smooth(ax,0,.019));
-      p[i+1]+=.005*tip-.032*neck;
+      const tip=neck*(1-smooth(ax,0,.027));
+      p[i+1]+=.002*tip-.033*neck;
       p[i+2]+=.012*neck-.003*tip;
       p[i]*=1+.18*neck;
     }
@@ -2016,20 +2038,29 @@ function personalKit(kit, style) {
   }
   return refine(p,n);
 }
+// UV offset in turns and slope in turns/metre, matched to the scalp part.
+const parting = {
+  ace:[.022,-.19], setter:[-.047,.24], lefty:[.034,-.28], elegant:[-.063,.11],
+  wave:[.042,-.33], neat:[.051,-.32], shortpony:[-.028,.22], halfup:[-.032,-.26],
+  slick:[.011,.30], inkbob:[.027,-.19], cloud:[-.035,.26], samurai:[-.036,.32],
+  cannon:[0,.28], wall:[.032,.13], violet:[-.045,.33], twin:[.022,.19],
+  braidtail:[.039,-.29], sidetail:[-.059,.27], tuck:[-.046,.18], longwave:[-.024,.19]
+};
 export async function loadModel(style,wear='body') {
   const rebuild=styles.has(style) && wear==='body';
-  const [body,hair,F,ink,kit,drawing] = await Promise.all([
+  const [body,hair,F,ink,kit,drawing,hairCel] = await Promise.all([
     wear==='body' ? (fittedBody ??= courtBody()) : get(wear),
     style ? get('hair_'+style) : null,loadFace(),tex('ink.png'),
     rebuild ? get('court-kit') : null,
-    rebuild ? tex('jersey-ink.svg') : null
+    rebuild ? tex('jersey-ink.svg') : null,
+    style ? hairDrawing() : null
   ]);
   const hs=hair ? await tex('hairshade2.png') : null;
   const j=body.h.j.map(a=>a.slice());
   if(hair) hair.h.j.forEach((p,i)=>{j[28+i]=p;});
   const name=wear+'|'+style;
   const geo=fused[name] || fuse(name,kit?[personalKit(kit,style),handsOnly(body),hair]:hair?[body,hair]:[body]);
-  return {...geo,drawing,vol:hair?volume(hair):null,tufts:hair?hair.sway:null,F,ink,hs,
+  return {...geo,drawing,hairCel,vol:hair?volume(hair):null,tufts:hair?hair.sway:null,F,ink,hs,
     h:{court:!!kit,fit:kit?{...body.fit,head:.805,neck:-.005,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
 }
 
@@ -2113,7 +2144,9 @@ export class Character {
       skin.g*=.988-.063*wash;
       skin.b*=.974-.102*wash;
     }
-    this.u = { uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    this.u = {
+      uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
+      uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
