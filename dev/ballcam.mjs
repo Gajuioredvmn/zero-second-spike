@@ -100,6 +100,16 @@ for (const aspect of [.45,.56,1,16/9,2.16]) {
     }
   }
 }
+// A late collision correction on a failed dig cannot deflect the camera.
+// Keep the actual flight centre alongside the displayed point.
+const clipped = quick(), dig = clipped.f.at(-2);
+dig.contact = true;
+dig.y += .72;
+assert(clipped.start(star,tc,'chase',1));
+assert(clipped.chase);
+assert.equal(clipped.flightPoint(dig).y,dig.path.y);
+assert.notEqual(dig.y,dig.path.y);
+
 // Regular hits, blocks and badly deflected trajectories keep their regular angles.
 for (const kind of ['hit','stuff','chase']) {
   const rep = quick();

@@ -57,7 +57,7 @@ const STEP = 1 / 75, SPAN = 2.2;
 
 export class Replay {
   constructor(chars) { this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.rigs = []; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
-  record(t, ball) {
+  record(t, ball, path = ball) {
     if (this.on || t <= this.last || (!ball.contact && t - this.last < STEP)) return;
     this.last = t;
     const o = this.pool.pop() || {
@@ -70,6 +70,9 @@ export class Replay {
       tug: this.ch.map(c => c.tug.clone()), cloth: this.ch.map(c => c.cloth.clone()), fit: this.ch.map(c => c.fit.clone()),
       B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V())
     };
+    // Retain the simulation centre as well. A failed dig can push the
+    // displayed ball up to the forearms for one frame before it lands.
+    (o.path ??= V()).copy(path);
     o.contact = !!ball.contact; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz;
     this.ch.forEach((c, i) => {
       readFace(c,o.faces[i]);
@@ -108,15 +111,17 @@ export class Replay {
     this.end = Math.min(this.f[this.f.length - 1].t, tc + (this.chase ? .65 : kind === 'stuff' ? .42 : .46));
     return true;
   }
-  // Fit one smooth arc to the recorded flight. The ball still uses every
-  // recorded contact correction, but fingers, spin and noise cannot steer
-  // the camera. Fall back to the regular replay on a short or deflected hit.
+  // Keep the strike aligned with the hitting hand. After release only
+  // real deflections should steer the lens or trigger a replay fallback.
+  flightPoint(frame) {
+    return frame.t > this.tc && frame.contact ? frame.path : frame;
+  }
   flight() {
     const {tc} = this, end = this.f[this.f.length - 1];
     if (end.t - tc < .1 || end.t - tc > .65 || end.z > -1) return null;
     const at = t => {
       const [a,b,u] = this.sample(t);
-      return V().lerpVectors(a,b,u);
+      return V().lerpVectors(this.flightPoint(a),this.flightPoint(b),u);
     };
     const start = at(tc), delta = V().subVectors(end,start), length = delta.length();
     const arc = at((tc+end.t)/2).sub(start).addScaledVector(delta,-.5);
@@ -126,7 +131,7 @@ export class Replay {
     for (const b of this.f) {
       if (b.t < tc) continue;
       const u = (b.t-tc)/(end.t-tc);
-      const error = V().subVectors(b,start).addScaledVector(delta,-u).addScaledVector(arc,-4*u*(1-u));
+      const error = V().subVectors(this.flightPoint(b),start).addScaledVector(delta,-u).addScaledVector(arc,-4*u*(1-u));
       if (error.length() > .32) return null;
       // Pick the clearance once, before replay. A last-second dive must
       // neither put a forearm through the lens nor kick the camera back.
@@ -228,7 +233,8 @@ export class Replay {
       for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u;
     });
     ballOut.contact = a.contact || b.contact;
-    ballOut.x = lerp(a.x, b.x, u); ballOut.y = lerp(a.y, b.y, u); ballOut.z = lerp(a.z, b.z, u);
+    const A = this.chase ? this.flightPoint(a) : a, B = this.chase ? this.flightPoint(b) : b;
+    ballOut.x = lerp(A.x, B.x, u); ballOut.y = lerp(A.y, B.y, u); ballOut.z = lerp(A.z, B.z, u);
     ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
     if (ballOut.contact) {
       this.ch.forEach((c, i) => { this.rigs[i] = sampleRig(c, this.rigs[i]); });
