@@ -2,6 +2,8 @@ import {drawPose,driveSwing,finishFlight,instep,touchBall} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
+import { onBall } from './onball.js';
+import { offBall } from './offball.js';
 import { Exertion, readDig } from './exertion.js';
 import { prepareServe } from './serve-routines.js';
 import { SIGNATURE } from './arts.js';
@@ -633,12 +635,21 @@ export class Animator {
     const p=this.p, {form,row,shift,read,push,load,bias,settle,wide}=cue;
     const state=this.guardPose??={weight:cue.rest===1?1:0, arms:[]};
     state.weight=Math.min(1,state.weight+dt*4.6);
-    const weight=ss(0,1,state.weight);
+    // A running player keeps pumping her arms. Only the leading hand
+    // breaks the stride to signal. The free arm follows during braking.
+    const play=S.offBall;
+    const blend=cue.moving ? play.w*play.balance : 1;
+    const trail=cue.moving && !play.close ? play.balance : 1;
+    const ease=1-Math.exp(-dt*16);
+    state.blend=((state.blend??blend)*(1-ease)+blend*ease);
+    state.trail=((state.trail??trail)*(1-ease)+trail*ease);
+    const hold=ss(0,1,state.weight)*state.blend;
     const side=V(Math.cos(this.yaw),0,-Math.sin(this.yaw));
     const forward=V(-side.z,0,side.x);
     const reach=(this.Lua+this.Lfa)/.49;
     for(const sd of [1,-1]){
       const j=sd>0?7:14, h=j+2;
+      const weight=hold*(play?.side===sd ? 1 : state.trail);
       const lead=sd*push;
       const [out,y,z,up,open]=form.hand;
       // Wings hold the inside arm where the middle can see it.
@@ -686,6 +697,26 @@ export class Animator {
         wrist=lerp(wrist,present?1.05:-.22,signal);
         palm=lerp(palm,present?-.08:.45,signal);
       }
+      let activeHand;
+      if (play) {
+        const first=sd===play.side, i=first?0:1, blend=first?play.near:play.far;
+        const a=play.first[i], b=play.last[i], w=cue.moving ? 1 : play.w;
+        const x=lerp(a[0],b[0],blend)*play.span;
+        // Keep the near hand clear of team-mates during crossovers.
+        const reachX=sd*Math.cos(this.yaw)*x, reachZ=-sd*Math.sin(this.yaw)*x;
+        let room=1;
+        for(const q of this.m.players){
+          if(q===p || !q.on || q.team!==p.team)continue;
+          const dx=q.x-p.x,dz=q.z-p.z;
+          if(dx*reachX+dz*reachZ>0)room=Math.min(room,ss(.49,1.04,Math.hypot(dx,dz)));
+        }
+        target.x=lerp(target.x,Math.min(x,.052+.33*room),w);
+        target.y=lerp(target.y,lerp(a[1],b[1],blend),w);
+        target.z=lerp(target.z,lerp(a[2],b[2],blend),w);
+        wrist=lerp(wrist,lerp(a[3],b[3],blend),w);
+        palm=lerp(palm,lerp(a[4],b[4],blend),w);
+        if (play.w>.40)activeHand=(blend<.53?a:b)[5];
+      }
       const move=S.rest;
       if (move) {
         const gain=sd===move.side ? 1 : move.kind==='exhale' ? .86 : move.kind==='dip' ? .58 : 0;
@@ -731,7 +762,7 @@ export class Animator {
       const F=forward.clone().addScaledVector(side,-.24*sd).setY(r.up).normalize().lerp(axis,.68).normalize();
       const P=side.clone().multiplyScalar(-sd).setY(r.open).addScaledVector(forward,.40);
       const relax=cue.rest>.4 && sd!==cue.arm || cue.mode==='cover' && !signal;
-      let shape=relax ? 'soft' : signal>.42 ? 'read' : form.sign;
+      let shape=activeHand ?? (relax ? 'soft' : signal>.42 ? 'read' : form.sign);
       if(sign) {
         F.lerp(sign.F,e.glance*.82).normalize();
         P.lerp(sign.N,e.glance*.86).normalize();
@@ -1587,7 +1618,15 @@ export class Animator {
       if(e) this.exchange(S,e);
     }
     if (this.court && m && !m.hold) {
-      this.offBall(S,dt);
+      offBall(this,S,dt);
+      if (S.offBall && !S.guard) {
+        // Retain the stride from feetUnder. Supply only an upper-body
+        // target for a player shuffling, showing for a pass or closing.
+        const mode=S.offBall.close?'block':'pass';
+        S.guard={mode,form:READY[mode],row:0,shift:0,read:0,push:0,load:1,
+          bias:0,settle:0,wide:false,call:0,split:0,follow:0,arm:S.offBall.side,moving:true};
+      }
+      if (!S.offBall) this.offBall(S,dt);
       this.supportReaction(S);
     }
     if(S.exchange?.kind==='ready' && S.guard) this.exchange(S,S.exchange);
@@ -1666,6 +1705,7 @@ export class Animator {
           [6,0,3.55*k],[13,0,-3.55*k],[7,0,-2.3*k],[14,0,2.3*k]);
       }
       if(p.act.k==='hit' || p.act.k==='serve' || p.act.k==='blk') this.readPlay(t,S,m);
+      onBall(this,S,t,dt);
     }
     // chest twist, lean into acceleration, small bends on top of the clip
     const ax = (p.vx - this.pv.x) / .09, az = (p.vz - this.pv.z) / .09; if (dt > 0) { const k = 1 - Math.exp(-dt / .09); this.pv.x += (p.vx - this.pv.x) * k; this.pv.z += (p.vz - this.pv.z) * k; } const lk = 1 - Math.exp(-7 * dt), full = !S.loco && !S.stand; this.lean.x += (clamp(ax * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.x) * lk; this.lean.z += (clamp(az * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.z) * lk;
