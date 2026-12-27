@@ -68,7 +68,11 @@ const ctx={currentTime:0,createGain:()=>({gain:{},connect(){}}),
 const s={ok:()=>true,ctx,onHear:n=>heard.push(n),onLip:(...args)=>lips.push(args)};
 const voice=new CourtVoice(s);
 assert.equal(voice.call('mine',{key:'ace'}),0,'no loading-time substitute');
-await voice.cast(roster);
+await Promise.all([voice.cast(roster),voice.preparePA()]);
+assert.deepEqual(voice.announcement('pa_pt_gale').span,index.voice.pa_pt_gale);
+assert.equal(voice.announcement('pa_sub').buf.bank,'bench');
+assert.equal(voice.announcement('pa_nm_b_libero'),undefined);
+assert.equal(voice.announcement('mine_ace_0'),undefined);
 assert.deepEqual(fetched.sort(),['assets/snd/index8.json',...Object.keys(files)].sort());
 assert.deepEqual(voice.castList,cast);
 const unavailable=new CourtVoice(s);

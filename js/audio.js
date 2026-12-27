@@ -9,7 +9,7 @@ const BPM = 172, BAR = 240 / BPM, CLICK = .05;
 export class Sound {
   constructor() { this.calls = new CourtVoice(this); this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
   // fetching starts at once, decoding after the first tap
-  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'stand', 'm_title', 'voice', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
+  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'voice', 'stand', 'm_title', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
   // the lines of the substitutes, the coach in a time-out and the practice court: fetched only when one of these is about to be used
   more() { if (this.moreP) return this.moreP; return this.moreP = Promise.resolve(this.idx).then(() => fetch(DIR + FILE.bench + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw.bench = b; this.lc = null; this.decode('bench'); }).catch(() => { this.moreP = null; }); }
   start() { // must be called from a tap
@@ -53,16 +53,16 @@ export class Sound {
   // --- one-shots ---
   has(f, k) { return this.buf[f] && this.ix?.[f]?.[k]; }
   play(f, k, v = 1, o = {}) {
-    if (this.empty && f === 'stand' && !o.to) return 0; if (f === 'voice' && !this.ix?.voice?.[k] && this.ix?.bench?.[k]) f = 'bench'; if (!this.ok()) return 0; const e = this.has(f, k); if (!e || this.live > 40 && !o.must) return 0;
+    if (this.empty && f === 'stand' && !o.to) return 0; if (f === 'voice' && !this.ix?.voice?.[k] && this.ix?.bench?.[k]) f = 'bench'; if (!this.ok()) return 0; const e = o.take?.span || this.has(f, k); if (!e || this.live > 40 && !o.must) return 0;
     const c = this.ctx, t = c.currentTime + (o.at || 0), r = (o.rate || 1) * (o.fix ? 1 : this.rate < .8 ? .82 : 1);
     const speech = f === 'voice' || f === 'bench', pa = speech && k.startsWith('pa_');
     if (speech && this.mix.next(t, e[1] / r) > t + .001) return 0;
     if (speech && this.ix.txt?.[k]) this.onHear?.(k);
     const s = c.createBufferSource(), g = c.createGain();
-    s.buffer = this.buf[f]; s.playbackRate.value = r;
+    s.buffer = o.take?.buf || this.buf[f]; s.playbackRate.value = r;
     g.gain.value = f === 'sfx' && /^(step_|squeak_|whoosh|swish)/.test(k) ? v * .78 : v;
     const to = o.to || (pa ? this.mix.pa : speech ? this.vox : f === 'sfx' ? this.sfx : this.stand);
-    if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p).connect(to); } else g.connect(to); let n = s; if (o.lp) { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = o.lp; s.connect(b); n = b; } n.connect(g); s.start(t, Math.max(0, e[0] + this.off[f]), e[1]);
+    if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p).connect(to); } else g.connect(to); let n = s; if (o.lp) { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = o.lp; s.connect(b); n = b; } n.connect(g); s.start(t, Math.max(0, e[0] + (o.take?.delta ?? this.off[f])), e[1]);
     if (speech) this.mix.add(pa ? (k === 'pa_start' ? 'intro' : 'pa') : 'staff', s, t, e[1] / r);
     this.live++; s.onended = () => { this.live--; }; return e[1] / r;
   }
@@ -143,13 +143,37 @@ export class Sound {
   lip(n) { const t = this.ix?.lip?.[n], C = this.lipC = this.lipC || {}; if (!t) return null; return C[n] = C[n] || (t.match(/../g) || []).map(q => [q[0], +q[1] / 9]); }
   // shouts from the bench: go, good, bad
   coach(kind, who, o = {}) { const t = performance.now(); if (!this.ok() || t < (this.busy.c || 0)) return null; const L = this.lines('coach' + kind, who); if (!L.length) return null; const S = this.saidL = this.saidL || {}, F = L.filter(q => q !== S[kind + who]), n = (F.length ? F : L)[Math.random() * (F.length || L.length) | 0]; S[kind + who] = n; const d = this.play('voice', n, o.v || .55, { pan: o.pan ?? -.45, fix: 1, at: o.at, lp: 9000 }); if (!d) return null; this.busy.c = t + ((o.at || 0) + d) * 1000 + 900; return { d, lip: this.lip(n) }; }
+  // The referee points half a second after the whistle. Reserve that
+  // moment before optional player or bench reactions can take it.
+  announcePoint({win, why, by, score}, away) {
+    const team = 'pt_' + (win ? away : this.home);
+    const first = score[0] + score[1] === 1;
+    const special = why === 'ace' || why === 'stuff';
+    // On a run, alternate the team call with the actual scorer's number
+    // and name. An opponent's fault must never credit the wrong player.
+    const name = !first && this.lastPoint === team && by?.team === win;
+    const call = special ? why : name ? 'nm_' + by.key : team;
+    const end = this.pa(call, .40);
+    if (end) {
+      this.lastPoint = call;
+      return end;
+    }
+    // Substitute and libero names live in the later-loading bench bank.
+    if (call !== team) {
+      this.lastPoint = team;
+      return this.pa(team, .40);
+    }
+    return 0;
+  }
   pa(k, at = 0) {
     if (!this.ok()) return 0;
-    const name = 'pa_' + k, span = this.has('voice', name) || this.has('bench', name);
+    const name = 'pa_' + k;
+    const take = this.arenaVoice && this.calls.announcement(name);
+    const span = this.arenaVoice ? take?.span : this.has('voice', name) || this.has('bench', name);
     if (!span) return 0;
     const now = this.ctx.currentTime, delay = this.mix.next(now + at, span[1]) - now;
     if (delay > 4) return 0;
-    const d = this.play('voice', name, 1, { at: delay, fix: 1, must: 1 });
+    const d = this.play('voice', name, take ? .83 : 1, { at: delay, fix: 1, must: 1, take });
     return d ? delay + d : 0;
   }
   // one recorded line, whatever it is; returns what the mouth does

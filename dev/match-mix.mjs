@@ -1,6 +1,8 @@
 // node dev/match-mix.mjs — exercise Sound and CourtVoice on one audio clock.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Sound } from '../js/audio.js';
+import { indexOriginals } from '../js/court-voice.js';
 import { MatchMix } from '../js/match-mix.js';
 
 class Param {
@@ -11,10 +13,11 @@ class Param {
 }
 function node(){
   return {gain:new Param(),frequency:{},Q:{},playbackRate:{},
-    connect(to){this.to=to;return to;},start(t){this.t=t;},stop(){this.stopped=true;}};
+    connect(to){this.to=to;return to;},start(t,offset){this.t=t;this.offset=offset;},stop(){this.stopped=true;}};
 }
 const s=new Sound(), ctx=s.ctx={currentTime:0,state:'running',
-  createGain:node,createBufferSource:node,createBiquadFilter:node};
+  createGain:node,createBufferSource:node,createBiquadFilter:node,
+  createDynamicsCompressor:()=>({...node(),threshold:{},knee:{},ratio:{},attack:{},release:{}})};
 const master=s.master=node(), gain=(value,to)=>{
   const a=node();a.gain.value=value;a.connect(to);return a;
 };
@@ -33,7 +36,9 @@ const end=s.pa('ace',.46);
 assert.equal(end,1.51);
 const first=mix.lines[0];
 assert.equal(first.src.to.to,mix.pa);
-assert.equal(mix.pa.to.to.to,master);
+const level=mix.pa.to.to.to;
+assert(level.threshold.value < -10 && level.ratio.value > 1);
+assert.equal(level.to,master);
 assert.equal(mix.bed.gain.target(.35),1);
 assert(mix.bed.gain.target(.46)<.35);
 assert(mix.effects.gain.target(.46)>.75);
@@ -42,7 +47,7 @@ assert.equal(s.coach('good','coach',{at:.9}),null);
 assert.equal(s.speak('mine',libero,{at:.3}),0);
 assert.equal(s.s('floor_0'),.4);
 assert.equal(s.speak('mine',libero,{at:1.7}),.64);
-assert.equal(mix.bed.gain.target(.5),.28);
+assert(mix.bed.gain.target(.5)<=.16);
 assert.equal(mix.bed.gain.target(1.8),.54);
 assert.equal(mix.bed.gain.target(2.5),1);
 s.setOn(false);
@@ -81,4 +86,54 @@ assert(impacts[0][1]<.16 && impacts[1][1]<.16 && impacts[2][1]>.75);
 ctx.currentTime=10;
 s.replayImpact('land');
 assert.deepEqual(impacts[2],impacts[3]);
-console.log('PA routing, voice spacing, release, mute, timeout and skip OK');
+
+// The opening point against Crown must always have a score call, with
+// the whistle ahead of it and no player reaction over the official.
+const index=n=>JSON.parse(readFileSync(new URL(`../assets/snd/index${n}.json`,import.meta.url)));
+s.ix=index(10);
+s.calls.castList=indexOriginals(index(8));
+const shadow={team:1,key:'c_shadow'};
+const point=(expected,win,score,by,why='kill')=>{
+  ctx.currentTime+=5;
+  const end=s.announcePoint({why,win,by,score},'crown');
+  const span=s.ix.voice['pa_'+expected] || s.ix.bench['pa_'+expected];
+  assert(end && span && Math.abs(end-span[1]-.4)<.001, expected);
+  assert.equal(mix.lines.length,1);
+  const line=mix.lines[0];
+  assert.equal(line.kind,'pa');
+  assert.equal(line.src.offset,span[0]);
+  assert.equal(line.src.to.to,mix.pa);
+  assert.equal(s.speak('good',shadow,{at:.30,must:1}),0);
+  assert.equal(s.coach('good','coach',{at:.90}),null);
+};
+const queen={team:1,key:'c_queen'};
+point('pt_crown',1,[0,1],{team:1,key:'c_giant'});
+assert(s.speak('good',shadow,{at:2.15,must:1}));
+assert.equal(s.calls.last.name,'ln_c_shadow_0');
+point('nm_c_queen',1,[0,2],queen);
+point('pt_crown',1,[0,3],queen);
+point('pt_crown',1,[0,4],{team:0,key:'ace'},'out');
+point('pt_gale',0,[1,4],{team:0,key:'quick'});
+point('ace',0,[2,4],{team:0,key:'quick'},'ace');
+point('stuff',1,[2,5],queen,'stuff');
+point('pt_gale',0,[3,5],null,'net');
+point('nm_xia',0,[4,5],{team:0,key:'xia'});
+point('pt_gale',0,[5,5],{team:0,key:'xia'});
+delete s.buf.bench;
+point('pt_gale',0,[6,5],{team:0,key:'xia'});
+point('pt_gale',0,[1,0],{team:0,key:'ace'});
+// The alternative announcer must stay in her own bank. A missing
+// libero name falls back to her team call, never to the male line.
+s.arenaVoice=true;
+s.calls.original=JSON.parse(readFileSync(new URL('../assets/snd/index8.json',import.meta.url)));
+const female=s.calls.banks.get('voice');
+female.delta=.015;
+for(const score of [[0,1],[0,2]]){
+  ctx.currentTime+=5;
+  const end=s.announcePoint({why:'kill',win:1,score,by:{key:'c_libero',team:1}},'crown');
+  const [start,len]=s.calls.original.voice.pa_pt_crown;
+  assert(Math.abs(end-len-.4)<1e-5);
+  assert.equal(mix.lines[0].src.buffer,female.buf);
+  assert.equal(mix.lines[0].src.offset,start+.015);
+}
+console.log('PA routing, score calls, voice spacing, release, mute, timeout and skip OK');

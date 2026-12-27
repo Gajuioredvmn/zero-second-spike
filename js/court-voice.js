@@ -60,11 +60,27 @@ export class CourtVoice {
     if(!this.index)this.index=fetch('assets/snd/index8.json').then(r=>{
       if(!r.ok)throw Error('Missing original recording index');
       return r.json();
-    }).then(index=>this.castList=indexOriginals(index)).catch(e=>{
+    }).then(index=>{
+      this.original=index;
+      this.castList=indexOriginals(index);
+      return this.castList;
+    }).catch(e=>{
       this.index=null;
       console.warn('Court voice',e.message);
     });
     return this.index;
+  }
+  // The original arena announcements and player shouts share two banks.
+  // Reuse the decoded samples, but never put a PA take in the player pool.
+  async preparePA(){
+    await Promise.all([this.catalog(),this.loadBank('voice'),this.loadBank('bench')]);
+  }
+  announcement(name){
+    if(!name.startsWith('pa_'))return;
+    for(const bank of Object.keys(bankFiles)){
+      const span=this.original?.[bank]?.[name], slot=this.banks.get(bank);
+      if(span && slot?.buf)return {span,buf:slot.buf,delta:slot.delta};
+    }
   }
   async cast(players){
     this.stopPreview();

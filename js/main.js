@@ -134,13 +134,7 @@ class Game {
     if(this.ch.get(e.p)?.court && ['recv','set','attack','serve'].includes(e.type))
       this.inkMeet={...e,time:this.m.t};
     const m = this.m, fx = this.fx, d = this.dir, us = p => p && p.team === 0, demo = this.demo, A = this.arena; const cinema = (n, o = {}, c) => { if (!demo) d.shot(n, { force: true, ...o }, c || d.name === 'stuff'); };
-    // Reserve the PA before optional bench reactions. Let the whistle
-    // and the initial burst of cheering through first.
-    if (e.type === 'point' && !demo && !e.over) {
-      const k = e.why === 'ace' ? 'ace' : e.why === 'stuff' ? 'stuff' : Math.random() < .45 ? 'pt_' + (e.win === 0 ? 'gale' : this.away) : '';
-      if (k) snd.pa(k, .46);
-      else if (e.by && Math.random() < .35) snd.pa('nm_' + e.by.key, .46);
-    }
+    if (e.type === 'point' && !demo && !e.over) snd.announcePoint(e, this.away);
     this.staff.on(e, m); A.stands.react(e, m);
     switch (e.type) {
       case 'newRally': this.tidy(); cinema(e.serving === 0 ? 'serveUs' : 'serveThem', { p: e.server }); if (e.point >= 0) { $('mp').textContent = (e.point ? '對手' : '我方') + (m.opt.target ? '賽末點' : ''); $('mp').classList.remove('hide'); if (!demo) this.say(e.point ? '對手賽末點，守住！' : '賽末點，拿下它！', 1.8); } else $('mp').classList.add('hide'); break; // the camera glides back and the next server walks into the picture
@@ -554,6 +548,18 @@ const six_ = () => { $('sixF').replaceChildren(...squad.six.map(k => face(k))); 
 $('lv').onclick = e => { const l = e.target.dataset.l; if (l) { save.d.lv = l; save.put(); openPick.mark(); snd.tap(); } };
 $('bGo').onclick = () => { snd.start(); snd.go(); openPick(); }; $('bLg').onclick = () => { snd.start(); snd.go(); lgp.pickLv = false; lgp.show(); }; $('pBack').onclick = () => { snd.tap(); show('title'); }; $('bHow').onclick = () => { snd.start(); snd.tap(); howFrom = 'title'; show('how'); }; let howFrom = 'title'; $('hOk').onclick = () => { snd.tap(); show(howFrom); }; $('bStart').onclick = () => { snd.start(); snd.go(); startMatch(rival); }; $('turn').onclick = () => { wantLand = !wantLand; resize(); };
 $('menuB').onclick = () => { snd.tap(); togglePause(); }; const askTime = () => { if (!G_ || G_.demo || paused || G_.stop || screen !== 'play') return; snd.start(); if (G_.m.askTimeout(0)) snd.go(); }; $('toB').onclick = askTime; $('huddle').addEventListener('pointerdown', e => { if (e.target.closest('.sheet')) return; G_?.hd.tap(); }); $('uGo').onclick = () => { snd.tap(); togglePause(); }; $('uHow').onclick = () => { howFrom = 'pause'; show('how'); }; $('uEnd').onclick = () => { const D = G_?.dr, L = G_?.o.league; paused = false; toTitle(); if (D) openPrac(); else if (L) lgp.show(); }; $('uSnd').onclick = () => { save.d.snd ^= 1; snd.setOn(!!save.d.snd); lbl(); save.put(); }; $('uMus').onclick = () => { save.d.mus ^= 1; snd.setMusic(!!save.d.mus); lbl(); save.put(); }; const lbl = () => { $('uSnd').textContent = '聲音：' + (save.d.snd ? '開' : '關'); $('uMus').textContent = '音樂：' + (save.d.mus ? '開' : '關'); }; snd.on = !!save.d.snd; snd.music = !!save.d.mus; lbl();
+function announcerButton() {
+  snd.arenaVoice = save.d.paVoice !== 'male';
+  $('uPA').textContent = snd.arenaVoice ? '播報：女聲' : '播報：男聲';
+}
+announcerButton();
+$('uPA').onclick = () => {
+  save.d.paVoice = snd.arenaVoice ? 'male' : 'female';
+  announcerButton();
+  save.put();
+  if (snd.arenaVoice) snd.calls.preparePA();
+  snd.tap();
+};
 function cameraButton() {
   const btn = $('uCam');
   btn.classList.toggle('hide', !!G_?.dr);
@@ -572,7 +578,9 @@ window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('chan
 function togglePause() { charge.cancel(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) cameraButton(); show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
 const bar = $('load').querySelector('.bar i');
 async function startMatch(id, o = {}) {
-  if (busy) return; busy = true; snd.more(); show('load'); bar.style.width = '4%'; await preload(['gale', id], p => bar.style.width = 4 + p * 92 + '%'); if (G_) { G_.dispose(); G_ = null; } titleOff(); const g = await new Game(id, o).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); const T = TEAMS[id]; for (const [k, t] of [['sA', 'gale'], ['sB', id]]) { $(k).style.setProperty('--c', TINT[t][0]); $(k).lastElementChild.textContent = TEAMS[t].short; } g.setScore([0, 0]); $('mp').classList.add('hide'); $('cap').classList.add('hide'); $('say').classList.add('hide'); g.grades = [0, 0, 0, 0]; busy = false;
+  if (busy) return; busy = true; snd.more();
+  if (snd.arenaVoice && snd.ctx) snd.calls.preparePA();
+  show('load'); bar.style.width = '4%'; await preload(['gale', id], p => bar.style.width = 4 + p * 92 + '%'); if (G_) { G_.dispose(); G_ = null; } titleOff(); const g = await new Game(id, o).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); const T = TEAMS[id]; for (const [k, t] of [['sA', 'gale'], ['sB', id]]) { $(k).style.setProperty('--c', TINT[t][0]); $(k).lastElementChild.textContent = TEAMS[t].short; } g.setScore([0, 0]); $('mp').classList.add('hide'); $('cap').classList.add('hide'); $('say').classList.add('hide'); g.grades = [0, 0, 0, 0]; busy = false;
   if (o.quick) { show(''); return g; } // opening face-off: both aces in slanted panels
   show('vs'); $('hud').classList.add('hide'); const v = $('vs'); v.replaceChildren(); for (const t of [TEAMS.gale.name, T.name]) { const h = document.createElement('h2'); h.textContent = t; v.append(h); } const b = document.createElement('b'); b.textContent = 'VS'; v.append(b); const A = g.m.teams[0].rot[1], star = g.m.teams[1].rot.find(p => p.d.star && p.role !== 'S') || g.m.teams[1].rot[1], L = W > H; g.vs = [A, star]; for (const [p, y] of [[A, Math.PI], [star, 0]]) { p.act = { k: 'pose', t0: g.m.t + (p === A ? .42 : .60), v: 0, on: true, still: true }; /* each with her own sign */ p.goal.face = y; p.yaw = y; g.an.get(p).placeFeet(); } g.m.hold = true; g.vsT = 2.3; g.fx.panel(0, L ? [[0, 1], [.60, 1], [.40, 0], [0, 0]] : [[0, .47], [1, .56], [1, 0], [0, 0]], 2.4, PANEL.body(g.ch.get(A), Math.PI + .35, 1.7, '#ff6a4d', true), { from: L ? 'left' : 'bottom' }); g.fx.panel(1, L ? [[.62, 1], [1, 1], [1, 0], [.42, 0]] : [[0, 1], [1, 1], [1, .58], [0, .49]], 2.4, PANEL.body(g.ch.get(star), .35, 1.7, T.col.main, true), { from: L ? 'right' : 'top' }); snd.start(); snd.more(); snd.away = id; snd.whoosh(1, true); if (o.final) snd.pa('final', .3); snd.pa('vs_' + id, o.final ? 1.6 : .35); g.later(.17, () => { snd.floor(1); g.fx.shake = 1; }); g.later(2.3, () => g.lineUp()); return g;
 }
