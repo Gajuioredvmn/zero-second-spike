@@ -32,8 +32,8 @@ export class Huddle {
     snd.calls.cast([...m.players, ...io.squad.off(this.first).map(key => ({ key }))]);
     const B = m.brain[1], was = B.expect(1, 0), seen = B.n >= 4, adv = this.advice(); if (this.ours) B.forget(.5); else { B.focus = 4; } const now = B.expect(1, 0);
     // his first words, then the ones that matter
-    snd.pa('to_' + (this.ours ? 'gale' : g.away), 1.1);
-    if (this.ours) this.after(.35, () => this.speak(0, 'time_coach_0')); else this.after(.35, () => { const L = snd.word('time_coachb_0', .62); const y = g.staff.of('coach', 1)[0]; if (L && y) y.mi.talk(L); }); this.after(this.ours ? 2.9 : 2.2, () => { if (this.step === 'in') this.step = 'talk'; this.speak(adv[1], 'time_coach_' + adv[0]); this.after(Math.max(1.9, (snd.wordT || 0) + .08), () => this.yes()); });
+    const coachAt = Math.max(.35, snd.pa('to_' + (this.ours ? 'gale' : g.away), .18) + .15);
+    if (this.ours) this.after(coachAt, () => this.speak(0, 'time_coach_0')); else this.after(coachAt, () => { const L = snd.word('time_coachb_0', .62); const y = g.staff.of('coach', 1)[0]; if (L && y) y.mi.talk(L); }); this.after(Math.max(this.ours ? 2.9 : 2.2, coachAt + (this.ours ? 1.20 : .9)), () => { if (this.step === 'in') this.step = 'talk'; this.speak(adv[1], 'time_coach_' + adv[0]); this.after(Math.max(1.9, (snd.wordT || 0) + .08), () => this.yes()); });
     for (const p of m.players) { p.err_ = false; this.deal(p, .2 + Math.random() * .5); }
     this.after(7.3, () => {
       if(this.step==='talk'){
