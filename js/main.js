@@ -145,6 +145,7 @@ class Game {
     const m = this.m, fx = this.fx, d = this.dir, us = p => p && p.team === 0, demo = this.demo, A = this.arena; const cinema = (n, o = {}, c) => { if (!demo) d.shot(n, { force: true, ...o }, c || d.name === 'stuff'); };
     if (e.type === 'point' && !demo && !e.over) snd.announcePoint(e, this.away);
     const active=this.an.get(e.p);
+    if(active && e.type==='miss') active.missedDig=e.p.fell && m.t<e.p.down+.12 ? e.p.fell : e.p.act;
     active?.effort?.contact(e,active.left);
     // Only the nearby hitter is audible. Do not layer everyone on court
     // or repeat the intake when she presses during her first breath.
