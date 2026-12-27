@@ -6,6 +6,7 @@ import { segseg, Character, loadModel } from '../js/figure.js';
 import { lookOf } from '../js/looks.js';
 import { loadMotion } from '../js/motion.js';
 import { Animator } from '../js/anim.js';
+import { observe } from '../js/rally-response.js';
 globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))) });
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
@@ -144,6 +145,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
     }
     if(holds) controller.tick(m,dt);
     m.update(dt);
+    for(const e of m.ev) observe(e,m);
     const events = m.ev.filter(e => Object.hasOwn(stats, e.type));
     for (const e of events) active.set(e.p, m.t + .25);
     const players = [];

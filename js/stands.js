@@ -3,6 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { loadFanHeads } from './fan-head.js';
 import { portraits } from './fan-art.js';
 import { FanRows } from './supporter.js';
+import { observe } from './rally-response.js';
 import { shared } from './figure.js';
 
 const col = c => new THREE.Color(c), FONT = '"Vb",sans-serif';
@@ -43,8 +44,20 @@ export class Supporters {
     this.winner=-1;
     this.pan=0;
     this.watch=new THREE.Vector3();
+    this.response={turn:0,flip:false,saveAge:10,side:-1,strength:0};
   }
   event(e,m) {
+    const state=observe(e,m), beat=state?.beat, cue=this.response;
+    if(e.type==='recv' && beat?.kind==='save'){
+      cue.saveAge=0;
+      cue.strength=beat.weight;
+      cue.side=beat.team;
+    }
+    if(e.type==='newRally' || e.type==='point' || e.type==='timeout'){
+      cue.flip=beat?.kind==='reversal';
+      cue.turn=state?.turn ?? cue.turn+1;
+      cue.saveAge=10;
+    }
     switch(e.type) {
       case 'newRally':
         this.next=e.serving;
@@ -65,11 +78,7 @@ export class Supporters {
       case 'jump': {
         // Ordinary spikes already have a short dip on contact. Save the
         // sustained hush for the opening attack, a rally or a big swing.
-        const [a,b]=m.score;
-        const close=Math.max(a,b)>=m.opt.target-2 && Math.abs(a-b)<=1;
-        this.quiet=m.matchPoint()>=0 || (e.opt!=='SV' &&
-          (close || m.cross>=4 || (a+b===0 && e.grade==='p') ||
-           m.hit?.aiSpecial || m.hit?.zero || (!e.p.team && m.ready())));
+        this.quiet=beat?.kind==='hold';
         break;
       }
       case 'attack':
@@ -84,7 +93,7 @@ export class Supporters {
         this.landX=e.pos.x;
         break;
       case 'point':
-        this.power=e.over ? 1 : this.quiet || e.special || e.rally>=5 ? .9 : .56;
+        this.power=e.over ? 1 : cue.flip || this.quiet || e.special || e.rally>=5 ? .9 : .56;
         this.quiet=false;
         this.winner=e.win;
         this.origin=Math.sign(this.landX || 0) || (e.win ? 1 : -1);
@@ -113,6 +122,7 @@ export class Supporters {
     const volume=active ? (wait ? 1 : m.state==='toss' ? .24 : .56) : 0;
     this.call.set(this.team,this.bank,this.beat-8*n,volume);
     this.age=Math.min(10,this.age+dt);
+    this.response.saveAge=Math.min(10,this.response.saveAge+dt);
     this.reaction.set(this.quiet ? 1 : 0,this.age,this.winner,this.power);
     return this;
   }
@@ -159,7 +169,7 @@ export class Stands {
     const u=this.u={...shared,
       uCheer:{value:new THREE.Vector2(.2,.2)}, uSad:{value:new THREE.Vector2()},
       uWave:{value:new THREE.Vector2()},uTense:{value:0},
-      uCall:{value:this.support.call},uBreak:{value:this.support.reaction},uOrigin:{value:0},
+      uResponse:{value:this.support.response},uCall:{value:this.support.call},uBreak:{value:this.support.reaction},uOrigin:{value:0},
       uWatch:{value:this.support.watch},uBanks:{value:new THREE.Vector4()},uHush:{value:0}};
     this.ppl=new THREE.Group();
     this.g.add(this.ppl);
@@ -191,7 +201,10 @@ export class Stands {
       case 'newRally': M.wave=0; M.tense = e.point >= 0 ? .9 : .25; M.sad[0] *= .3; M.sad[1] *= .3; if (e.point >= 0) this.news('賽末點', '#ffd23e', '#1d2c63', 5); break;
       case 'serveReady': up(e.p.team, .48); if (Math.random() < .5) this.news(e.p.team ? A.short + '發球' : '颶風 加油！', ...tone(e.p.team), 3.6); break;
       case 'serve': M.tense = .45; break; case 'set': up(e.p.team, .42); M.tense = .6; break; case 'jump': M.tense = 1; M.flash = Math.max(M.flash, .35); break; case 'attack': M.tense = .7; break;
-      case 'recv': if (e.dive || e.speed > 13) up(e.p.team, .8); break; case 'block': up(e.p.team, e.result === 'stuff' ? 1 : .6); break;
+      case 'recv':
+        if (e.dive || e.speed > 13) up(e.p.team, .48);
+        break;
+      case 'block': up(e.p.team, e.result === 'stuff' ? 1 : .6); break;
       case 'point': { const w = e.win, big = e.over || e.special || e.rally > 6; C[w] = big ? 1.25 : 1.05; C[1 - w] = .02; M.sad[1 - w] = big ? 1 : .8; M.sad[w] = 0; M.tense = 0; M.flash = big ? 1 : .6; this.run = this.rw === w ? this.run + 1 : 1; if (big || this.run >= 3) M.wave = 8; this.rw = w; const t = e.over ? (w ? A.short : '颶風') + ' 獲勝！' : e.why === 'ace' ? '發球得分！' : e.why === 'stuff' ? '攔網得分！' : e.by ? e.by.d.name + ' 得分！' : (w ? A.short : '颶風') + ' 得分！'; this.news(t, ...tone(w), big ? 7 : 5); break; }
     }
   }

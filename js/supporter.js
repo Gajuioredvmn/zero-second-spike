@@ -608,24 +608,42 @@ export function writeFan(person,u,out,start){
   const size=person.height??1, broad=person.build??1;
   const time=u.uTime.value, call=u.uCall.value, reaction=u.uBreak.value;
   const pulse=time*(1.76+.57*v)+r*37, sway=Math.sin(pulse);
+  const cue=u.uResponse?.value, flip=cue?.flip, turnNo=cue?.turn??0;
+  // Stable temperament, fresh timing each point. Use row height and the
+  // landing side for propagation. Paired palms need the same contact time.
+  const impulse=(r*3.71+v*2.17+n*.139+turnNo*(.16+.32*v))%1;
   const delay=.035*y+.155*v+.072*r;
   const arrival=reaction.y-.035*y-(bank===u.uOrigin.value?0:.18);
-  const age=arrival-.155*v-.072*r;
   const win=club===reaction.z, strong=reaction.w>=.8;
-  const rise=ramp(.04,.48+.14*r,age)*(1-ramp(strong?1.86:1.06,strong?3.6:2.1,age));
-  const quiet=u.uHush.value;
+  const meetPair=pair && win && strong && (duet+turnNo*.381966)%1<.71;
+  const late=flip && impulse>.61 && !meetPair;
+  const age=arrival-(meetPair?.12*duet:.055+.265*impulse+.107*r+(late?.24:0));
+  const rise=ramp(.025,.31+.26*v,age)*(1-ramp((strong?1.64:.88)+.44*r,(strong?2.94:1.72)+.55*v,age));
+  const quiet=ramp(.02+.36*v,.68+.28*r,u.uHush.value);
   const wave=ramp(.75,.98,Math.sin((Math.abs(x)>11?z:x+30)*.115-u.uWave.value.y))*u.uWave.value.x;
   const rally=win || (club===2 && strong && r<.66);
-  const stand=rally?Math.max(rise*(strong||v<.65?1:.22),wave*.8):0;
-  const slump=rise*(!win && club!==2?1:0);
+  const eager=impulse*.65+.35*v;
+  const seated=!meetPair && (prop===PHONE || eager>(strong?.59:.445));
+  const stand=rally?Math.max(rise*(seated?0:1),wave*(seated?.09:.8)):0;
+  const slump=rise*(!win && club!==2?(.23+.77*impulse):0);
+  // A scramble elicits a short intake of breath, then relief. Stay
+  // seated and keep looking at the court while the ball is still live.
+  const dt=(cue?.saveAge??10)-.022*y-.17*r-.11*v;
+  const catchUp=dt>0 && dt<.43 ? ramp(0,.15,dt)*(1-ramp(.20,.43,dt)) : 0;
+  const relief=dt>0 && dt<.86 ? ramp(.14,.36,dt)*(1-ramp(.43,.86,dt))*(1-quiet)*cue.strength : 0;
+  const saved=cue?.side===club;
+  const release=saved?relief*(.22+.78*impulse):0;
   const phase=call.z-.21*delay, banks=u.uBanks.value;
   const lead=club===0?banks[bank>0?'y':'x']:club===1?banks[bank>0?'w':'z']:0;
   const accent=lead*(.81+.19*Math.sin(phase*TAU*.5+1.15-r*.38));
   const cheer=club===0?u.uCheer.value.x:club===1?u.uCheer.value.y:0;
-  const charge=(1-quiet)*Math.min(1,Math.max(rally?rise:0,stand,accent,cheer*.66));
+  const crowdLevel=cheer*(reaction.y<4?ramp(0,.31,age):.38+.58*impulse);
+  const extra=flip && win ? rise*Math.sin(Math.max(0,age-.4)*6.8) : 0;
+  const charge=(1-quiet)*Math.min(1,Math.max(rally?rise:0,stand,accent,crowdLevel*.66,.65*release));
   const rhythm=.5+.5*Math.cos(phase*TAU+v*1.22);
   const clap=mix(.5+.5*Math.cos(time*(2.1+r)*TAU+v*4),rhythm,lead);
   const pose=(n+Math.floor(9*v))%10, main=n%2;
+  const celebrate=(pose+turnNo*(1+n%3))%10;
 
   // A pair shares a clock but trades the lead each time. Let the eyes
   // turn first, then the shoulders, then the listener nods back. During
@@ -645,7 +663,7 @@ export function writeFan(person,u,out,start){
     // The contact clock is common to both seats, even with one offscreen.
     const q=arrival-.31*duet, back=strong?1.48:1;
     const response=ramp(.22,.48,q)*(1-ramp(back,back+.37,q));
-    if(win && strong && duet<.71){
+    if(meetPair){
       five=ramp(.44,.826,q)*(1-ramp(.94,1.32,q));
     }else if(win || club!==2){
       const startReply=(duet>.5)===(pair>0) ? .49 : .77;
@@ -655,13 +673,14 @@ export function writeFan(person,u,out,start){
       nod+=reply*Math.sin(11*beat);
       returnClap=win?0:reply;
     }
-    glance=Math.max(check,response);
+    const look=pair && duet>.56 ? release*ramp(.25,.47,dt)*.59 : 0;
+    glance=Math.max(check,response,look);
   }
   const shout=((glance<.5 || stand>.48) && charge>.38+.19*r && Math.sin(pulse*3.3+.46*n)>-.76) || five>.48 || talk>.53;
   // Continuous mouth and lid motion on the close mesh. The four atlas
   // frames below are kept for faces too small to resolve a blink.
   person.call=shout?1:0;
-  person.worry=Math.max(slump,quiet*(1-.38*v));
+  person.worry=Math.max(slump,quiet*(1-.38*v),catchUp*.86,saved?0:relief*.56);
   const blink=(time+n*.72+r*8)%(2.9+r*3)<.115;
   const frame=blink?2:shout?1:slump>.3||quiet>.38+.46*v?3:0;
   out.set(person.style,start+45*4);
@@ -681,9 +700,10 @@ export function writeFan(person,u,out,start){
 
   const rest=1-ramp(.05,.54,Math.max(stand,charge,slump));
   const leaning=pose===0 || pose===4 || pose===7;
-  const lean=.11+.07*r+rest*((leaning?.203:pose===1?-.146:0)+quiet*(.087+.211*v))
-    +(.19+.17*r)*slump-.192*stand+.031*sway;
-  const hop=stand*(1-five)*(.014+.078*r)*Math.max(0,Math.sin((age-.32)*(9+r*3)))**2;
+  const lean=.11+.07*r+rest*((leaning?.203:pose===1?-.146:0)+quiet*(.035+.31*v))
+    +(.19+.17*r)*slump-.192*stand+.031*sway*(1-.82*quiet)
+    +catchUp*(.095+.145*impulse)-release*(.17+.12*v)+.051*extra;
+  const hop=stand*(1-five)*(eager<.43?1:0)*(.014+.078*r)*Math.max(0,Math.sin((age-.32)*(9+r*3)))**2;
   const hx=.019*sway+.015*charge*Math.sin(3*pulse)+rest*(v-.5)*.028;
   const hy=mix(.505,.935+.75*(size-1),stand)+hop,hz=.04+.262*stand;
   const ct=Math.cos(lean),st=Math.sin(lean);
@@ -699,7 +719,7 @@ export function writeFan(person,u,out,start){
   joint(0,hx,hy,hz,broad*cy*cx,broad*xs,-broad*ys*cx,ux*size,uy*size,uz*size,
     ys*ct+cy*xs*st,-cx*st,cy*ct-ys*xs*st);
   const tx=hx+.398*ux*size,sy=hy+.398*uy*size,sz=hz+.398*uz*size;
-  const pitch=mix(.026+.025*y+.30*slump-.13*charge-.055*ball.y,.052,glance)+.039*Math.sin(pulse*3)+.145*nod;
+  const pitch=.105*catchUp-.16*release+.072*extra+mix(.026+.025*y+.30*slump-.13*charge-.055*ball.y,.052,glance)+.039*Math.sin(pulse*3)+.145*nod;
   const roll=(.051+.066*rest)*Math.sin(1.24*pulse+v)+tilt;
   const cr=Math.cos(roll),sr=Math.sin(roll);
   const cp=Math.cos(pitch),sp=Math.sin(pitch),c=Math.cos(turn),s=Math.sin(turn);
@@ -709,17 +729,20 @@ export function writeFan(person,u,out,start){
     (cr*s*sp-sr*c)*height,cr*cp*height,(cr*c*sp+sr*s)*height,s*cp,-sp,c*cp);
 
   const towel=prop===TOWEL, sticks=prop===STICKS, phone=prop===PHONE;
-  const overhead=ramp(.28,.61,charge);
+  // A towel can stay at lap height or come up to the chest during
+  // the rally. Only unfurl it overhead when the point is decided.
+  const waveHeight=.15+.24*r+.55*rise;
+  const overhead=ramp(.28,.71,charge)*Math.min(1,waveHeight);
   const liftBoth=overhead*(.975+.025*rhythm), tiltCloth=.018*Math.sin(4*pulse)*overhead;
   const bannerY=sy+mix(-.239,.468,liftBoth),bannerZ=sz+mix(.352,.188,liftBoth);
   const phoneX=tx+.076*s,phoneY=sy+.113+.041*quiet+.026*sway,phoneZ=sz+.319;
   if(phone)joint(14,phoneX-.086,phoneY,phoneZ,.172,0,0,0,1,0,0,0,1);
   if(towel)joint(14,tx-.243,bannerY-tiltCloth,bannerZ,.486,2*tiltCloth,0,0,1,0,0,0,1);
-  const cheering=clamp(Math.max(stand,accent*.74)*(1-quiet),0,1);
+  const cheering=clamp(Math.max(stand,accent*.74,release*.67)*(1-quiet),0,1);
   const idleClap=(pose===1 || pose===6)?rest*ramp(-.4,.75,sway)*(1-quiet):0;
-  const applause=Math.max(idleClap,returnClap,ramp(.15,.48,charge));
-  const pump=pose===2 || pose===7 || pose===8, tall=pose===0 || pose===1;
-  const callHand=prop===NONE && pose===3?charge:0;
+  const applause=Math.max(idleClap,returnClap,ramp(.18+.12*v,.51+.16*v,charge));
+  const pump=celebrate===2 || celebrate===7 || celebrate===8, tall=celebrate===0 || celebrate===1;
+  const callHand=prop===NONE && celebrate===3?charge:0;
   for(let j=0;j<2;j++){
     const sign=j?1:-1, b=2+6*j;
     const hip=hx+.085*sign,kx=(.098+.056*r+.026*stand)*sign,ky=.49*size+hop,kz=.455-.095*stand;
@@ -730,9 +753,11 @@ export function writeFan(person,u,out,start){
     const sx=tx+shoulder*cy*cx, ay0=sy+shoulder*xs,az0=sz-shoulder*ys*cx;
     const spare=prop===NONE || prop===FAN && j===1;
     const lift=sticks?cheering*(.57+.30*rhythm):prop===FAN&&!j?cheering*.85:
-      tall || (pump && (j===main || pose===8))?cheering:0;
+      tall || (pump && (j===main || celebrate===8))?cheering:0;
     const fist=spare && pump?lift:0;
     const disappointed=prop===NONE && pose%2===0 && j===main?slump*(1-returnClap):0;
+    const gasp=spare && j===main && (pose===2 || pose===6 || pose===8)
+      ? Math.max(quiet,catchUp)*(1-ask) : 0;
     const meet=pair===sign?five:0;
     const gesture=pair===sign?ask:0;
     const clapW=prop===NONE?applause*(1-ramp(.12,.61,(tall||pump)?cheering:0))*(1-callHand)*(1-ask):0;
@@ -762,7 +787,7 @@ export function writeFan(person,u,out,start){
         wx=tx+sign*(.198+.017*Math.cos(pulse*2)-.04*clap*lift);
         wy+=(.129+.018*sway)*(1-lift);
       }
-      const face=Math.max(callHand,disappointed);
+      const face=Math.max(callHand,disappointed,gasp);
       wx=mix(wx,tx+sign*.116+s*.063,face);
       wy=mix(wy,sy+.071+.15*disappointed,face);
       wz=mix(wz,sz+.194+.043*quiet,face);
@@ -798,7 +823,7 @@ export function writeFan(person,u,out,start){
     }else{
       // Roll open palms in at the clap. Rotate around the fingers rather
       // than the forearm so the wrist and palm stay on the same path.
-      const palm=Math.max(lift,clapW,disappointed,callHand,attend,gesture);
+      const palm=Math.max(lift,clapW,disappointed,callHand,attend,gesture,gasp);
       const fingerPitch=mix(-.34,1.34+.10*attend,palm);
       // A low clap tilts forward with the forearm, never at right angles.
       const flex=wy<ey && wz>ez?Math.min(fingerPitch,1.24+Math.atan2(wy-ey,wz-ez)):fingerPitch;

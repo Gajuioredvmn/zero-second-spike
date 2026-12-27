@@ -69,7 +69,7 @@ for(let l=0;l<3;l++){
 // 1320 for arms and cuffs, and 1474 for the fallback head.
 assert(tris[0]<260 && tris[1]<1400 && tris[2]<5900);
 const s=new Supporters('iron'), cam=new T.PerspectiveCamera();
-const u={uCall:{value:s.call},uBreak:{value:s.reaction},uWatch:{value:s.watch},
+const u={uResponse:{value:s.response},uCall:{value:s.call},uBreak:{value:s.reaction},uWatch:{value:s.watch},
   uTime:{value:4},uOrigin:{value:1},uWave:{value:new T.Vector2()},uCheer:{value:new T.Vector2(.16,.16)},
   uBanks:{value:new T.Vector4()},uHush:{value:0}};
 const data=new Float32Array(52*4);
@@ -78,7 +78,9 @@ function at(b,dx=0,dy=0,dz=0){
   return new T.Vector3(...[p,p+4,p+8].map(i=>data[i]*dx+data[i+1]*dy+data[i+2]*dz+data[i+3]));
 }
 const seen=new Set();
+const counts=[];
 for(const win of [0,1]){
+  let up=0,down=0;
   s.event({type:'floor',pos:{x:1}});
   s.event({type:'point',win,rally:8});
   for(const sec of [0,.2,.41,.72,1.6,2.6,4.65]){
@@ -88,8 +90,8 @@ for(const win of [0,1]){
       writeFan(fan,u,data,0);
       assert(data.every(Number.isFinite));
       if(sec===1.6 && fan.club===win){
-        assert(at(0).y-fan.y>.8);
-        seen.add(fan.row);
+        if(at(0).y-fan.y>.8){up++;seen.add(fan.row);}
+        else if(at(0).y-fan.y<.53)down++;
       }
       if(sec===4.65 || fan.club===1-win)assert(at(0).y-fan.y<.53);
       for(const side of [0,1]){
@@ -102,6 +104,48 @@ for(const win of [0,1]){
       }
     }
   }
+  counts.push({win,up,down});
+  assert(up>down && down>.10*(up+down),JSON.stringify(counts));
 }
+console.log(counts);
 assert.equal(seen.size,new Set(fans.map(f=>f.row)).size);
 console.log(fans.length,'seat positions. Both teams, all tiers, wrist alignment and grips OK. Triangles:',tris);
+
+// A dig interrupts the hush. A second camera can sample the exact same
+// pose. No supporter should get out of a chair before the decision.
+const m={score:[8,9],state:'pass',serving:0,t:0,cross:4,opt:{target:11},matchPoint:()=>-1};
+const p={team:0};
+s.event({type:'newRally',serving:0},m);
+s.event({type:'jump',grade:'g',p},m);
+s.frame(0,m,0,cam);
+assert.equal(s.reaction.x,1);
+u.uHush.value=.5;
+const hush=new Set();
+for(const fan of fans){
+  writeFan(fan,u,data,0);
+  hush.add(Math.round(100*fan.worry));
+}
+assert(hush.size>15);
+u.uHush.value=0;
+s.event({type:'recv',p,speed:24,q:.8,dive:true},m);
+const copy=new Float32Array(data.length);
+const starts=new Map();
+for(let f=0;f<50;f++){
+  s.frame(1/30,m,f/12,cam);
+  u.uTime.value+=1/30;
+  for(const fan of fans){
+    // The prop matrix is unused on fans without a towel or phone.
+    if(f===11){data.fill(0);copy.fill(0);}
+    writeFan(fan,u,data,0);
+    if(f===11){
+      writeFan(fan,u,copy,0);
+      assert.deepEqual(copy,data);
+    }
+    if(fan.worry>.1 && !starts.has(fan))starts.set(fan,f);
+    if(f===49)assert.equal(fan.worry,0);
+    assert(at(0).y-fan.y<.53);
+  }
+}
+assert.equal(starts.size,fans.length);
+assert(new Set(starts.values()).size>=8);
+console.log('Dig onset spans',new Set(starts.values()).size,'different frames. Repeat camera samples match.');

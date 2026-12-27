@@ -32,6 +32,7 @@ for(let i=0;i<fans.length;i++){
   assert(a.pair===-b.pair && a.duet===b.duet && a.club===b.club);
   assert(a.bank===b.bank && a.y===b.y && a.prop===0 && b.prop===0);
   const phase=6.6+2.6*a.duet;
+  u.uResponse={value:{turn:0,saveAge:10}};
   u.uBreak.value.y=10;u.uBanks.value.y=1;
   // Alternate speaker and listener on successive beats.
   for(let round=2;round<=3;round++){
@@ -45,17 +46,26 @@ for(let i=0;i<fans.length;i++){
     duets++;
   }
   u.uBanks.value.y=0;
-  if(a.duet>=.71)continue;
   u.uBreak.value.z=a.club;
   const delay=.035*a.y+(a.bank===1?0:.18)+.31*a.duet;
-  for(const sec of [.2,.83,.92,1.5]){
-    u.uBreak.value.y=delay+sec;
-    const l=sample(a),r=sample(b),gap=l.hand.distanceTo(r.hand);
-    if(sec>.8 && sec<1){
-      assert(gap<.00001 && l.heading>.85 && r.heading>.85);
-      contacts++;
-    }else assert(gap>.035);
+  // The partners change with the score. Their common clock must
+  // survive a delayed rise, including when a reversal triggers it.
+  let joined=0;
+  for(const turn of [0,1,2,3,4,5,6,7]){
+    u.uResponse.value.turn=turn;
+    u.uResponse.value.flip=turn%2===1;
+    const meet=(a.duet+turn*.381966)%1<.71;
+    if(meet)joined++;
+    for(const sec of [.2,.83,.92,1.5]){
+      u.uBreak.value.y=delay+sec;
+      const l=sample(a),r=sample(b),gap=l.hand.distanceTo(r.hand);
+      if(meet && sec>.8 && sec<1){
+        assert(gap<.00001 && l.heading>.85 && r.heading>.85);
+        contacts++;
+      }else assert(gap>.035);
+    }
   }
+  assert(joined>0 && joined<8);
 }
 assert(duets>300 && contacts>150);
 console.log(duets,'alternating exchanges and',contacts,'paired palm samples OK');

@@ -4,6 +4,7 @@ import {drawPose,driveSwing,finishFlight,instep} from './ink7.js'
 // floor while they carry weight, and makes the hands actually meet the ball.
 import { SIGNATURE } from './arts.js';
 import { Mimic, pointSmile } from './mimic.js';
+import { responseOf } from './rally-response.js';
 import { exchangeAt } from './exchange.js';
 import { HANDS, CLASP, rollFist } from './signs.js';
 import { TH } from './hand.js';
@@ -419,6 +420,53 @@ export class Animator {
     }
   }
 
+  // React through the supporting leg, shoulders and eyes. Never borrow
+  // a contact arm, a partner's hand or a landing for a reaction.
+  supportReaction(S) {
+    const p=this.p,m=this.m,state=responseOf(m),beat=state?.beat;
+    if(!beat || !p.on || p.air || p.fell && m.t<p.down+.9 || S.ik || S.hold ||
+       S.exchange || this.card?.J?.paired || this.wince || this.land) return;
+    const {kind,player,team,weight,at}=beat;
+    const own=p.team===team, hero=player===p;
+    const nature=NATURE[p.key];
+    const lively=nature==='hot' || nature==='sunny' || nature==='prank';
+    const choice=(p.d.no+state.turn+Math.floor(5*this.seed))%3;
+    const side=p.x>0?-1:1;
+    const elapsed=m.t-at;
+    if(kind==='reversal'){
+      if(m.state!=='point' || (p.act.k!=='joy' && p.act.k!=='sad'))return;
+      const t=elapsed-(hero?.1:.14+.18*this.seed);
+      const first=ss(.015,.22,t)*(1-ss(.24,.54,t));
+      const reply=ss(.26,.43,t)*(1-ss(.46,.75,t));
+      if(!first && !reply)return;
+      const response=own ? (lively?-7:-4)*first+5*reply : (choice===1?-4:5)*first+4*reply;
+      // Celebration cards already place both hands relative to the
+      // chest. Keep their arm and torso targets, add only a head beat.
+      if(!S.solo)(S.add??=[]).push([2,response,side*(choice-1)*first*3]);
+      (S.add??=[]).push([4,.64*response,0,side*reply*5]);
+      if(first>.3)S.reaction=own?(hero?'grin':lively?'open':'oh'):['shock','bitter','worry'][choice];
+      return;
+    }
+    if(kind==='point' || hero || S.solo || !S.guard || S.rest || m.state==='point' ||
+       m.beat?.who===p || m.dig?.b?.p===p || m.hit?.p===p ||
+       (p.act.k!=='idle' && p.act.k!=='ready'))return;
+    const range=Math.hypot(p.x-player.x,p.z-player.z);
+    const t=elapsed-.025-.12*this.seed-.013*Math.min(9,range);
+    const free=(1-ss(.18,1.2,Math.hypot(p.vx,p.vz)))*weight;
+    const hold=kind==='hold';
+    const w=free*ss(0,hold?.26:.17,t)*(1-ss(hold?.51:.21,hold?.89:.57,t));
+    if(w<=0)return;
+    const intensity=w*(lively?1:.75);
+    const dip=hold ? (own?.53:1) : !own?.58:choice===1?.2:-.67;
+    S.drop+=.039*intensity*dip;
+    S.wpi+=6.8*intensity*dip;
+    S.wro+=side*(choice+1)*1.15*intensity;
+    S.guard.brace=intensity;
+    S.guard.raise=hold?.035:own && lively?.103:.052;
+    S.guard.side=side;
+    if(w>.34)S.reaction=hold?(own?'focus':'think'):own?(lively?'open':'bold'):choice===2?'oh':'hurry';
+  }
+
   // A little slack in the stance between touches. Shoulders, wrist and
   // fingertips settle at different times; weight goes through the foot locks.
   offBall(S,dt) {
@@ -555,6 +603,12 @@ export class Animator {
         y+high-low+cueHand*.14+.034*lead+.008*settle+form.lift*load,
         z+.016*lead+.018*load+low*.74+high*.22);
       let wrist=up+.16*lead+load*.12+high*3.8, palm=open+.12*lead;
+      if(cue.brace) {
+        const weight=cue.brace*(cue.side===sd?1:.28);
+        target.y+=cue.raise*weight;
+        target.z+=.034*weight;
+        wrist+=.17*weight;
+      }
       if(cue.hands) {
         const active=sd===cue.leadSide;
         const [x,y,z,angle,turn]=cue.hands[active?1:0];
@@ -1324,7 +1378,10 @@ export class Animator {
       const e=exchangeAt(m,p,t);
       if(e) this.exchange(S,e);
     }
-    if (this.court && m && !m.hold) this.offBall(S,dt);
+    if (this.court && m && !m.hold) {
+      this.offBall(S,dt);
+      this.supportReaction(S);
+    }
     if(S.exchange?.kind==='ready' && S.guard) this.exchange(S,S.exchange);
     const kL = L.c.name + (L.m ? '-' : ''), kU = U.c.name + (U.m ? '-' : ''), jump = (cur, last, cl) => { if (cl.loop) return false; const d = cur - last; return d < -.05 || d > dt * 3 + .09; }, nL = kL !== this.kL || jump(L.t, this.tL, L.c), nU = kU !== this.kU || jump(U.t, this.tU, U.c);
     if (this.snap) { this.In.start(T, T, .1, 0, true); this.snap = false; } else if ((nL || nU) && dt > 0) { const e = Math.min(dt, .02), N = this.NV; sample(L.c, L.t - e, N, L.m); if (!same) { sample(U.c, U.t - e, this.U, U.m); mix(N, N, this.U, 1, 1); } const h = this.In; if (nL && nU) h.start(T, N, S.half); else h.start(T, N, S.half, nU ? 1 : 2); }
@@ -2196,7 +2253,7 @@ export class Animator {
         expression=this.smile;
       }
     }
-    if(S.exchange && !expression && !effort && !this.wince && !this.force) expression=S.exchange.face;
+    if(!expression && !effort && !this.wince && !this.force) expression=S.exchange?.face || S.reaction;
     if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince);
   }
   feel(t) {

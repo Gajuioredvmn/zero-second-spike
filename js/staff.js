@@ -8,6 +8,7 @@ import { Builder, propMat, BENCH, TABLE, TVCAM, spareBalls } from './props.js';
 import { BALL_R, PLAYERS } from './config.js';
 import { lookOf, styleOf, kitOf } from './looks.js';
 import { Mascot } from './mascot.js';
+import { observe } from './rally-response.js';
 import { restBeat } from './ways.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, pick = L => L[Math.random() * L.length | 0], R = (a, b) => a + Math.random() * (b - a);
@@ -102,7 +103,7 @@ class Extra {
   }
   update(dt, full) {
     if (this.signal && (this.t>this.signal.start+1.08 || this.away || this.signal.mate.away)) this.signal=null;
-    const c = this.c; if (this.to) this.walk(dt); this.t += dt; if (this.wait > 0 && (this.wait -= dt) <= 0) this.step_(); else if (this.end && this.t > this.end) this.step_(); this.w = Math.min(1, this.w + (this.tb > 0 ? dt / this.tb : 1)); this.acc += dt; if (!full) return; const d = this.acc; this.acc = 0;
+    const c = this.c; if (this.to) this.walk(dt); this.t += dt; if (this.wait > 0) { if ((this.wait -= dt) <= 0) this.step_(); } else if (this.end && this.t > this.end) this.step_(); this.w = Math.min(1, this.w + (this.tb > 0 ? dt / this.tb : 1)); this.acc += dt; if (!full) return; const d = this.acc; this.acc = 0;
     this.eval(this.tg, this.th); const w = ss(0, 1, this.w), S = c.scale; if (w < 1) { for (let b = 0; b < 28; b++) nl(this.cur, b, this.from, this.tg, w); for (let i = 0; i < 3; i++) this.ch[i] = this.fh[i] + (this.th[i] - this.fh[i]) * w; } else { this.cur.set(this.tg); for (let i = 0; i < 3; i++) this.ch[i] = this.th[i]; }
     const signal=this.signal && this.relay();
     for (let b = 0; b < 28; b++) c.q[b].fromArray(this.cur, b * 4);
@@ -286,11 +287,12 @@ export class Staff {
         shirt[2].set(i===0?color:edge);
         e.go(i===1?'fistLow':'stand',0);
         e.update(.02,true);
+        const part=e.part=(i+(this.turn||0)+team)%3;
         e.play([
-          [[['clapA','clapB',3.55],['upA','upB',1.72],'call'][i],1.5,['laugh','cheer','roar'][i],.23]
-        ]);
+          [[['clapA','clapB',3.15+.19*i],['upA','upB',1.72],'call'][part],1.5,['laugh','cheer','roar'][part],.18+.04*i]
+        ],[.14,.02,.25][part]);
       }
-      e.y=.56+(i===1?.136*Math.max(0,Math.sin(t*13.4-1.8)):.01*Math.sin(t*16+i));
+      e.y=.56+(e.part===1?.136*Math.max(0,Math.sin(t*13.4-1.8)):.01*Math.sin(t*16+i));
       e.gz=V(1.5,1.55,z-1.4+Math.sin(6*t+i));
       e.update(dt,true);
     });
@@ -323,9 +325,47 @@ export class Staff {
       x.signal={start:x.t+(reply?.19:.025),mate,reply,urgent};
     }
   }
+  // Give each visible reserve a different part. Rotate the first
+  // responder, but keep each player's own pace across substitutions.
+  bench(side,kind,big=false) {
+    const row=this.of('sub',side).filter(x=>!x.away && !x.to);
+    if(!row.length)return;
+    const first=((this.turn||0)+side+(this.volley||0))%row.length;
+    row.forEach((x,i)=>{
+      const rank=(i+row.length-first)%row.length, k=rank%3;
+      const pace=.86+.28*x.k;
+      const wait=.035+.068*x.k+rank*(big?.142:.094);
+      const play=steps=>{ x.gz=null; x.signal=null; x.play(steps,wait); };
+      const clap=['sitA','sitB',3.25*pace];
+      if(kind==='win'){
+        // The first reserve jumps, one applauds from her chair, the
+        // late responder looks up before joining in on a big point.
+        const cheer={clip:['cheer2','cheer4','hop','bounce'][(i+this.turn)%4],sp:pace,mir:x.k<.5};
+        if(k===0)play([[cheer,big?2.35:1.56,x.k<.5?'grin':'roar',.31],
+          [['clapA','clapB',2.85*pace],1.14,'smile',.29],['sit',1.9,'easy',.52]]);
+        else if(k===1)play([[clap,1.72*pace,'laugh',.21],['sitFist',.78,'proud',.26],['sitLean',1.6,'focus',.46]]);
+        else if(big)play([['sitUp',.44,'oh',.21],[['upA','upB',1.7*pace],1.85,'cheer',.34],
+          ['fistLow',.74,'warm',.3],['sitBack',1.75,'easy',.49]]);
+        else play([['sitFist',.84,'bold',.22],['sitCall',.83,'open',.23],['sit',1.9,'smile',.4]]);
+      }else if(kind==='loss'){
+        play([[['sitSad','sitBack','sitLean'][k],(big?1.47:1.06)*pace,['bitter','shock','worry'][k],.31],
+          [['sitKnees',clap,'sitCall'][k],1.47*pace,['think','warm','hurry'][k],.37],['sit',1.5,'focus',.45]]);
+      }else if(kind==='save'){
+        play([[['sitFist','sitCall','sitKnees'][k],.42*pace,['bold','open','oh'][k],.18],
+          [['sitLean','sitKnees','sitBack'][k],.81,'focus',.29]]);
+      }else if(kind==='watch'){
+        if(k!==2)play([[k?'sitBack':'sitLean',.73*pace,k?'oh':'think',.24]]);
+      }else if(kind==='hold' || k===0){
+        play([[['sitLean','sitKnees','sit'][k],1.1*pace,['focus','worry','think'][k],.23+.05*k]]);
+      }
+    });
+  }
   on(e, m) {
+    const state=observe(e,m), beat=state?.beat;
+    this.turn=state?.turn||0;
+    this.volley=m?.cross||0;
     if (e.type==='serve' || e.type==='set') this.remind(1-e.p.team,true);
-    if (e.type==='recv' && !e.dive) this.remind(e.p.team,false);
+    if (e.type==='recv' && beat?.kind!=='save') this.remind(e.p.team,false);
     if (['point','newRally','timeout','serveReady'].includes(e.type))
       for (const x of this.of('sub')) x.signal=null;
     if(e.type==='floor')this.landing=e;
@@ -336,20 +376,34 @@ export class Staff {
     for (const g of this.G) g.react(e); switch (e.type) {
       case 'timeout': this.talk(m); break;
       case 'newRally': case 'serveReady': this.untalk(); this.phase = 'wait'; for (const x of this.L) if (x.role === 'line' || x.role === 'ref2') { if (!x.q.length) x.idle(); } break;
-      case 'serve': this.phase = 'rally'; for (const x of this.of('sub')) if (Math.random() < .6) x.play([[pick(['sitLean', 'sitKnees', 'sit']), R(2, 5), 'focus', .5]], R(0, .4)); break;
+      case 'serve':
+        this.phase='rally';
+        this.bench(e.p.team,'read');
+        break;
+      case 'attack':
+        if(beat?.kind==='hold' && beat.at===m.t)for(const side of [0,1])this.bench(side,'hold');
+        break;
       case 'set': { const s = e.p.team; for (const x of this.of('coach', s)) if (Math.random() < .4) x.play([[pick(['point', 'call1']), 1.2, 'roar', .22]], .1); for (const x of this.of('coach', 1 - s)) if (Math.random() < .5) { x.play([[pick(['low', 'call', 'point']), 1.3, 'hurry', .20]], .05); this.shout(1 - s, 'go', .12, .5); } break; }
-      case 'recv': if (e.dive) for (const x of this.of('sub', e.p.team)) if (Math.random() < .7) x.play([[pick(['sitFist', 'sitUp', 'sitA']), 1.0, 'cheer', .16]], R(0, .25)); break;
-      case 'jump': for (const x of this.of('sub')) if (Math.random() < .5) x.play([['sitLean', 1.4, x.side === e.p.team ? 'star' : 'worry', .25]]); break;
-      case 'point': this.point(e, m); break;
+      case 'recv':
+        if(beat?.kind==='save'){
+          this.bench(e.p.team,beat.weight>.5?'save':'hold');
+          this.bench(1-e.p.team,'watch');
+        }
+        break;
+      case 'jump':
+        for(const side of [0,1]) this.bench(side,beat?.kind==='hold'?'hold':'read');
+        break;
+      case 'point': this.point(e, m,beat?.kind==='reversal'); break;
     }
   }
-  point(e, m) {
-    this.phase = 'point'; const W = e.win, big = e.over || e.special || e.rally > 6, C = (c, o = {}) => ({ clip: c, sp: R(.92, 1.08), t0: 0, mir: Math.random() < .5, ...o });
+  point(e, m,flip=false) {
+    this.phase='point';
+    const W=e.win, big=flip || e.over || e.special || e.rally>6;
     for (const x of this.of('coach', W)) x.play(big ? [[pick(['fist', 'upA']), 1.1, 'roar', .16], [['clapA', 'clapB', 3.1], 2.6, 'laugh', .24], ['fold', 2, 'proud', .5]] : [[pick(['fist', 'fistLow', 'clapA']), .9, pick(['roar', 'cheer']), .18], [['clapA', 'clapB', 3.0], 1.9, 'smile', .24], ['hips', 2, 'bold', .5]], .12);
     for (const x of this.of('coach', 1 - W)) x.play([[pick(['head', 'hips']), 1.1, pick(['shock', 'tch', 'bitter']), .24], [pick([['clapA', 'clapB', 2.4], 'call']), 1.8, 'hurry', .32], ['fold', 2, 'think', .6]], .22);
     for (const x of this.of('aide', W)) x.play([[pick([['sitA', 'sitB', 3.2], 'sitFist']), 2.2, 'open', .22], ['sitBoard', 3, 'easy', .5]], R(.1, .3)); for (const x of this.of('aide', 1 - W)) x.play([['sitKnees', 1.6, 'worry', .3], ['sitBoard', 3, 'think', .5]], .3);
-    for (const x of this.of('sub', W)) { const up = big || Math.random() < .72; x.play(up ? [[pick([C('cheer2', { sp: 1.1 }), C('cheer4'), C('bounce', { t0: R(0, 3) }), ['upA', 'upB', 1.5], C('hop')]), R(2.2, 3.6) + (big ? 1.6 : 0), pick(['cheer', 'laugh', 'star', 'haha', 'roar']), .28], [['clapA', 'clapB', R(2.9, 3.5)], R(1.0, 2.2), 'smile', .25], ['sit', 3, 'easy', .42]] : [[pick([['sitA', 'sitB', R(3, 3.6)], ['sitUp', 'sitFist', 1.8]]), R(2, 3.4), pick(['laugh', 'cheer', 'grin']), .22], ['sitLean', 3, 'bold', .5]], R(.05, .35)); }
-    for (const x of this.of('sub', 1 - W)) x.play([[pick(['sitSad', 'sitLean', 'sitBack']), R(1.3, 2.4), pick(['shock', 'bitter', 'sad', 'ow', 'pout']), .26], [pick([['sitA', 'sitB', 2.6], 'sitCall', 'sitKnees']), R(1.6, 2.6), pick(['hurry', 'bold', 'warm']), .32], ['sit', 3, 'focus', .5]], R(.1, .4));
+    this.bench(W,'win',big);
+    this.bench(1-W,'loss',big);
     if (!e.over) { this.shout(W, 'good', W ? .9 : 1.5, .55); this.shout(1 - W, 'bad', W ? 2.2 : 2.6, .5); }
     // officials show what they saw: in, out, touched
     const floor=this.landing,sig=flagCall(floor),inn=floor?.inn;
