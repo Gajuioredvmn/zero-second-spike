@@ -1712,7 +1712,7 @@ export class Animator {
       c.fkFrom(28);
     }
     if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
-    c.u.uHairLift.value=ss(.025,.68,p.y||0);
+    c.liftHair(dt,p.y||0,p.air ? p.air.v-G*(t-p.air.t0) : 0);
     c.sway(dt, airFlow); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
     c.clearChest();
     if (S.ik?.k === 'slide') {

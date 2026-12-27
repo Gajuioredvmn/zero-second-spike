@@ -57,23 +57,44 @@ export function grow(file, style) {
       const ear=sm(.04,.12,Math.abs(K[10][0]));
       const swept=1-sm(.008,.066,tp[2]);
       const layer=sm(.003,.019,-tp[2]-.086+ear*.055);
-      flight=(.09+.91*swept)*(.47+.34*jit+.25*wind+.09*layer);
+      flight=(.14+.86*swept)*(.51+.31*jit+.18*wind+.10*layer);
       for(let i=1;i<NG;i++){
         const u=i/(NG-1),end=sm(.68,1,u),sweep=sm(.30,1,u);
         const hook=sm(.47,.85,u)*(1.-sm(.85,1,u));
-        K[i][0]+=side*ear*(.003*hook+(.009+.019*wind)*end);
+        K[i][0]+=side*ear*((.006+.006*jit)*hook+(.005+.014*wind)*end);
         K[i][1]+=.014*wind*sweep+(.024*jit-.012)*end+.006*pitch*hook;
-        K[i][2]-=swept*((.008+.012*nape)*sweep+(.009+.038*wind+.021*jit)*end);
-        W_[i]*=1+.26*hook;
+        K[i][2]-=swept*((.006+.010*nape)*sweep+(.009+.038*wind+.021*jit)*end);
+        // Fill out the sweep, leaving space between tapered tips.
+        // Shape both axes so the turn also reads from the front.
+        const fan=hook*(.29+.46*layer+.26*wind);
+        W_[i]*=1+fan;
+        H_[i]*=1+.71*fan;
         // A small crest on alternating groups breaks the round dome.
         const crest=sm(.02,.26,u)*(1-sm(.26,.58,u));
         K[i][1]+=.018*crest*wind;
         K[i][2]-=.010*crest*wind;
       }
     }
+    // Tied hair gets its motion from the chain. Keep the tie still,
+    // fan out only the free ends, and leave the woven links alone.
+    const tail=hair && ch>=0 && L>.13 && vb-va>.48 && wm>.004;
+    if(tail){
+      const side=Math.sign(tp[0]-K[1][0])||1;
+      const wave=Math.min(.021,.08*L);
+      for(let i=1;i<NG;i++){
+        const u=i/(NG-1), hook=sm(.26,.78,u)*(1-sm(.78,1,u));
+        K[i][0]+=side*wave*(.56*hook+(.84*jit-.40)*u*u);
+        K[i][1]+=wave*(jit-.47)*u*u;
+        K[i][2]+=wave*(.69*hook-(.34+.98*jit)*u*u);
+        W_[i]*=1+.26*hook;
+        H_[i]*=1+.35*hook;
+      }
+    }
     const begin=count();
     const main = (nr, sec, to) => { const rows = []; for (let i = 0; i <= nr; i++) { const t = i / nr, q = at(t); rows.push({ p: q.p, o: q.o, w: q.w, h: q.h, v: mix(va, vb, t), m: bend(q.a) }); } sweep(sec, rows, { shade, part, jit, st, ch, to, cap: true, grp }); };
-    main(cl(Math.round(L / .0165), L < .045 ? 3 : 6, 22), wm > .010 ? BROAD : FINE, HI); main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
+    const flowing=bob||tail;
+    main(cl(Math.round(L / (flowing ? .013 : .0165)), L < .045 ? 3 : 6, flowing ? 26 : 22), wm > .010 ? BROAD : FINE, HI);
+    main(cl(Math.round(L / .045), L < .045 ? 2 : 3, 8), FINE, LO);
     // Give the outer contour a few hooks and open ends. Use the widest
     // side guides, not random vertices. The wisp shares its parent's
     // spring and grows out of the lock. Reserve these for the close LOD.

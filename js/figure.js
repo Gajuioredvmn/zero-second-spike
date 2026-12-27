@@ -55,14 +55,14 @@ vec3 tuft(vec3 raw) {
     // to undo its original curl before it can point into the wind.
     float t=clamp((uv.y-.33)/.67,0.,1.);
     float pull=wind*t*t;
-    float reach=.053+.151*wind;
-    p.z-=.196*pull;
-    p.y+=reach*pull*(2.08-1.08*t);
-    p.x*=1.+.05*pull;
+    float reach=.126+.142*wind;
+    p.z-=(.162-.024*wind)*pull;
+    p.y+=reach*pull*(1.91-.91*t);
+    p.x*=1.+.135*pull;
   }else if (wind<0.) {
     float u=uv.y;
-    p.y-=wind*u*u*(.13-.07*u);
-    p.z+=wind*.082*u*u;
+    p.y-=wind*u*u*(.16-.070*u);
+    p.z+=wind*.079*u*u;
   }
   if (aFringe.x!=0.) {
     // The two spring responses are blended by length, then by distance
@@ -76,13 +76,16 @@ vec3 tuft(vec3 raw) {
     // Use each lock's signed guide. Split the fringe gently on a
     // change of direction, independent of the teammate hair ruffle.
     offset.x+=aFringe.x*(.32*abs(offset.x)+.46*abs(offset.y));
-    offset+=vec2(.018*aFringe.x,.017)*uHairLift;
+    // Part in groups. Longer bangs clear the eye and swing out at
+    // the temple. Near the part, one side lags behind the other.
+    float flick=uHairLift*(.69+.31*len)*(.86+.24*fract(aX.y*.014));
+    offset+=vec2(.035*aFringe.x,.046)*flick;
     offset*=end*(1.-.85*uRuffle.z);
     vec3 center=vec3(0.,1.628,-.010);
     vec3 r=p-center;
     float radius=el_(r);
     r.xy+=offset;
-    r.z+=.65*abs(offset.y)+.28*abs(offset.x);
+    r.z+=.46*abs(offset.y)+.24*abs(offset.x);
     p=center+r*max(1.,radius/max(.01,el_(r)));
   }
   if (uRuffle.w<=0. || aX.x!=7. || aX.w==6. || aJ.x!=5.) return p;
@@ -196,7 +199,7 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
   if(part>9.5&&part<10.5) return mix(uK[0],uK[2],.30)*vec3(.66,.64,.74);
   if(part<1.5||part>9.5&&part<11.5){ vec3 c=uK[0]; float sd=n.z<0.?-1.:1.; float x=p.x*sd;
     if(uPat<.5){ float yc=1.004+.50*x+2.4*x*x; vec3 g=vec3(-(.50+4.8*x)*sd,1.,0.); seam(c,abs(y-yc)-(.024+.10*(x+.155)),uK[1],g,1.); seam(c,abs(y-yc+.044+.13*(x+.155))-.0062,uK[2],g,1.);
-      float f=1.00+1.15*abs(y-1.09),cs=cos(f),sn=sin(f),sz=p.z<0.?-1.:1.,ds=ax*cs-abs(p.z-.002)*sn,dr=(ax-(.080+.44*(1.452-y)))*.915,j=smoothstep(1.255,1.330,y),dd=mix(ds,dr,j); vec3 g1=mix(vec3(cs*sx,0.,-sn*sz),vec3(.915*sx,.403,0.),j); // one coloured panel runs from the collar over the sleeve and down the side
+      float f=1.00+1.15*length(vec2(y-1.09,.025)),cs=cos(f),sn=sin(f),sz=p.z<0.?-1.:1.,ds=ax*cs-abs(p.z-.002)*sn,dr=(ax-(.080+.44*(1.452-y)))*.915,j=smoothstep(1.255,1.330,y),dd=mix(ds,dr,j); vec3 g1=mix(vec3(cs*sx,0.,-sn*sz),vec3(.915*sx,.403,0.),j); // one coloured panel runs from the collar over the sleeve and down the side
       seam(c,-dd,uK[1],g1,1.); seam(c,abs(dd)-.0030,uK[2],g1,1.); }
     else if(uPat<1.5){ float d=1.262+.34*ax-y; vec3 g=vec3(.34*sx,-1.,0.); seam(c,d,uK[1],g,1.); seam(c,abs(d+.022)-.006,uK[1],g,1.); float h=abs(fract((y+x*.9)*13.)-.5)/13.-.0195; seam(c,max(h,y-.955),uK[1],vec3(.9*sd,1.,0.),1.); }
     else if(uPat<2.5){ float f=fract(y*5.2+.12), z=abs(f-.5)*2., k=step(.5,f), e=ax-.108-.052*z+.030*k; vec3 g=vec3(sx,(k*2.-1.)*-.54,0.); seam(c,max(-e,y-1.33),uK[1],g,1.); seam(c,max(abs(e+.018)-.004,y-1.33),uK[2],g,1.); }
@@ -235,7 +238,7 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
       else if(uPat<7.5){ if(p.z>0.){ float w=aa(vec3(.7,.7,0.)); c=mix(c,uK[3],on(max(abs(ax-.026-.02*(1.36-y))-.0022,max(1.255-y,y-1.37)),w)); float k=max(max(.930-y,y-1.060),ax-.110+.55*max(0.,y-.985)); c=mix(c,uK[3],ln(k,.0008,w)*.8); } seam(c,y-.888,uK[2],Y_,1.); }
       else if(uPat<8.5){ float a=abs(fract(p.x*sd*11.5)-.5)/11.5-.0125,b=abs(fract(y*11.5)-.5)/11.5-.0125,w=aa(X_),v=aa(Y_); c=mix(c,uK[1],on(a,w)*.55); c=mix(c,uK[1],on(b,v)*.55); c=mix(c,uK[2],on(abs(a-.018)-.0012,w)*.6); c=mix(c,uK[2],on(abs(b-.018)-.0012,v)*.6); if(p.z>0.) c=mix(c,uK[3],on(abs(p.x)-.0009,w)*.7); }
       else { vec2 q=vec2(ax,y-1.215); float h=length(q-vec2(.024,.020))-.030; float k=max((q.x+abs(q.y+.0)*0.)*.75-(q.y+.052)*.72,q.y-.018); h=min(h,max(k,-q.y-.055)); if(p.z>0.) seam(c,h,uK[1],vec3(sx*.7,.7,0.),1.); } }
-    else { float v=y-1.205-.95*ax; vec3 g=vec3(-.95*sx,1.,0.); seam(c,abs(v)-.012,uK[1],g,1.); seam(c,abs(v+.034)-.004,uK[1],g,1.); float f=1.02+.95*abs(y-1.09),cs=cos(f),sn=sin(f),ds=ax*cs-abs(p.z-.002)*sn; seam(c,max(-ds,y-1.285),uK[2],vec3(cs*sx,0.,-sn*(p.z<0.?-1.:1.)),1.); }
+    else { float v=y-1.205-.95*ax; vec3 g=vec3(-.95*sx,1.,0.); seam(c,abs(v)-.012,uK[1],g,1.); seam(c,abs(v+.034)-.004,uK[1],g,1.); float f=1.02+.95*length(vec2(y-1.09,.025)),cs=cos(f),sn=sin(f),ds=ax*cs-abs(p.z-.002)*sn; seam(c,max(-ds,y-1.285),uK[2],vec3(cs*sx,0.,-sn*(p.z<0.?-1.:1.)),1.); }
     if(uPat<3.5&&(ax<.150||y<1.27)){ vec2 q=vec2(p.x*sd,y-(sd>0.?1.196:1.205))/(sd>0.?.25:.31)+.5; if(q.x>.0&&q.x<1.&&q.y>0.&&q.y<1.&&abs(n.z)>.28){ vec2 k=vec2(sd*.5,1.)/(sd>0.?.25:.31); vec4 t=textureGrad(uPrint,vec2((q.x+(sd>0.?0.:1.))*.5,q.y),gX.xy*k,gY.xy*k); printCover=max(t.g,t.r); c=mix(c,uK[3],t.g); c=mix(c,uK[7],t.r); } }
     // The tailored kit has its own V binding and sewn armholes.
     if(cutPanel) return c;
@@ -339,12 +342,22 @@ void fitJersey(inout vec3 p,inout vec3 n){
     p.xz+=position.xz*(edge*(.062-.126*rise+.12*pinch*uHem.z));
     // Cloth trails the left and right shoulders. Tension straightens
     // the bias folds along the raised side. Taper into the turned hem.
-    float slant=19.+41.*(uCloth.x-uCloth.y);
-    float phase=(position.y-1.)*67.+position.x*slant-5.*lift+2.*(uCloth.z-1.);
-    float fold=.0045*(1.-.38*uSweat.y*seam)*(.32+.68*seam)*loose*smoothstep(.942,1.02,position.y)
+    float bias=uCloth.x-uCloth.y;
+    float bow=uCloth.z-1.;
+    float slant=13.+39.*bias;
+    float phase=(position.y-1.)*55.+position.x*(slant+64.*position.x)-4.*lift+2.4*bow
+               -seam*position.z*(18.+110.*position.z);
+    float fold=.0074*(1.-.38*uSweat.y*seam)*(.32+.68*seam)*loose*smoothstep(.942,1.02,position.y)
                *clamp(1.-2.1*lift-.45*rise,.28,1.18);
     p.xz+=position.xz*(fold*7.*sin(phase));
-    n=normalize(n-fold*cos(phase)*vec3(slant,67.,0.));
+    n=normalize(n-fold*cos(phase)*vec3(slant+128.*position.x,55.,0.));
+    // The free edge drifts away from the hips. Pulling one side taut
+    // transfers the slack to the other. Pin both layers at the grip.
+    float freeEdge=edge*(1.-pinch)*(1.-.42*uSweat.y);
+    float wave=sin(25.*position.x+11.*position.z-3.5*bow+2.6*bias);
+    float air=clamp(abs(bow)+.52*abs(bias),0.,.8);
+    p.xz+=position.xz*freeEdge*(.013+.068*air)*(.67+.55*wave);
+    p.y+=freeEdge*(.002+.009*air)*(wave-.23);
   }
   if(aDrape.w==3.) {
     float raised=1.-mix(uCloth.y,uCloth.x,smoothstep(-.14,.14,position.x));
@@ -486,41 +499,44 @@ export const HAIR_INK = /* glsl */`
       float du=max(fwidth(u),.001);
       float pen=1.-smoothstep(.19,.68,du);
       float back=1.-smoothstep(-.125,.064,z);
-      float arc=s-.14-.26*(v-.57)*(v-.57)-.078*seed;
-      float tip=smoothstep(.17,.42,v)*(1.-smoothstep(.83,.99,v));
-      float curl=smoothstep(.57,.86,v)*(1.-smoothstep(.86,1.,v));
-      float notch=.035*abs(arc+.09)*tip+.022*curl*seed;
-      float line=y-1.564-.17*x+.29*z-.022*sin(28.*x-8.*z)
-                 -.035*back+.027*(seed-.5)-notch;
-      float aa=clamp(fwidth(line)*.60,.0007,.008);
-      float castHair=1.-smoothstep(-aa,aa,line);
-      // Opposite edges of the same tuft share a tone. Leave the dark
-      // crescents under the fringe and the little gaps between layers.
-      float deep=1.-smoothstep(.32,.68,vX.z);
-      float dark=max(castHair,.76*deep);
-      vec3 base=alb*vec3(1.025,.974,.936)+vec3(.013,.004,.006);
-      vec3 shadow=base*vec3(.593,.496,.555)+vec3(.010,.006,.018);
+      // Pool the colour across neighbouring locks. Let only the ends
+      // interrupt the broad wash around the temples and the nape.
+      float tip=smoothstep(.14,.54,v)*(1.-smoothstep(.77,1.,v));
+      float curl=smoothstep(.54,.89,v)*(1.-smoothstep(.89,1.,v));
+      float arc=s-.11-.33*(v-.56)*(v-.56)-.12*seed;
+      float notch=.008*arc*arc*tip+.011*curl*seed;
+      float line=y-1.558-.145*x+.255*z-.016*sin(30.*x-8.*z)
+                 -.031*back+.015*(seed-.5)-notch;
+      float aa=clamp(fwidth(line)*.62,.001,.009);
+      float castHair=1.-smoothstep(-aa-.003,aa+.002,line);
+      float deep=1.-smoothstep(.28,.72,vX.z);
+      float dark=max(castHair,.65*deep);
+      vec3 base=alb*vec3(.993,.958,.951)+vec3(.015,.006,.012);
+      vec3 shadow=base*vec3(.62,.526,.612)+vec3(.012,.005,.019);
       vec3 ink=base*vec3(.26,.185,.235)+vec3(.042,.014,.029);
       c=mix(base,shadow,dark);
-      float fan=smoothstep(.31,.53,seed);
-      float tail=abs(s-.74+.25*v+.19*v*v);
-      float w=.023+.068*tip*seed;
-      float slash=1.-smoothstep(w-.56*du,w+.56*du,abs(arc));
-      float lineEnd=1.-smoothstep(.015-.52*du,.015+.52*du,tail);
-      float edge=1.-smoothstep(.0,.10+.5*du,min(u,1.-u));
+      // Draw a curved separation on selected locks, thin at both ends.
+      // The outermost silhouette is already drawn by the outline pass.
+      float fan=smoothstep(.38,.72,seed);
       float thin=clamp(.16/du,0.,1.);
-      float blade=(.24+.76*fan)*tip*slash+.82*lineEnd*curl;
-      c=mix(c,ink,min(1.,.33*deep+.19*edge+pen*thin*blade));
-      // Tapered light on the outer sweep, with gaps at the part.
-      // Use the local guide instead of a specular highlight from the eye.
-      float streak=abs(arc-.17+.075*v);
-      float rim=1.-smoothstep(.035-.43*du,.035+.43*du,streak);
-      float wedge=y-1.625-.19*x+.19*z-.018*sin(26.*x+10.*z);
-      float brush=abs(wedge+.021*(seed-.5))+.047*abs(s-.36-.21*v);
-      float width=.006+.017*seed;
-      float paint=(1.-smoothstep(width-aa,width+aa,brush))*smoothstep(.39,.69,seed);
+      float w=.009+.057*tip*seed;
+      float slash=1.-smoothstep(w-.55*du,w+.55*du,abs(arc));
+      float tail=abs(s-.84+.14*v+.28*v*v);
+      float lineEnd=1.-smoothstep(.025-.52*du,.025+.52*du,tail);
+      float blade=(.13+.67*fan)*tip*slash+.60*lineEnd*curl;
+      c=mix(c,ink,min(1.,.25*deep+pen*thin*blade));
+      // A broken curved ribbon of colour and a few fine strokes along
+      // the grain. The band stays fixed to the drawing as the eye moves.
+      float wave=y-1.648-.12*x+.145*z-.016*sin(25.*x+10.*z);
+      float wash=1.-smoothstep(.010,.053,abs(wave));
+      float d=s-.43+.15*(v-.4);
+      float brush=abs(wave+.010*(seed-.5)+.014*d*d);
+      float width=(.003+.008*seed)*(1.-smoothstep(.04,.48,abs(d)));
+      float paint=(1.-smoothstep(width-aa,width+aa,brush))*fan;
+      float stroke=abs(arc-.18+.055*v);
+      float rim=1.-smoothstep(.028-.43*du,.028+.43*du,stroke);
       float sweep=tip*rim*fan*thin;
-      c=mix(c,uH[2],max(.33*paint,.37*sweep)*(1.-.76*dark)*pen);
+      c=mix(c,uH[2],(.067*wash+max(.23*paint,.29*sweep)*pen)*(1.-.74*dark));
 `;
 
 const FRAG = /* glsl */`
@@ -533,7 +549,7 @@ float bindingDistance(float x,float y,float z){
   float v=mix(1.433+.24*x,1.315+2.05*x,front);
   float neck=mix(1.,.44,front)*abs(y-v);
   float pit=1.-smoothstep(.011,.084,abs(z-.008));
-  float arm=.116+.19*abs(y-1.377)+.014*pit;
+  float arm=.114+.19*length(vec2(y-1.377,.018))+.014*pit;
   float under=max(0.,1.313-.049*pit-y);
   return min(neck,length(vec2(x-arm,under)));
 }
@@ -628,7 +644,7 @@ void main(){
       float core=1.-smoothstep(-.66-w,-.56+w,side);
       vec3 cool=uSkin*vec3(.72,.52,.50)+vec3(.027,.014,.033);
       vec3 mid=uSkin*vec3(.896,.748,.704);
-      vec3 litSkin=uSkin*vec3(1.019,.988,.956)+vec3(.012,.005,.007);
+      vec3 litSkin=uSkin*vec3(1.004,1.,.981);
       c=mix(mix(mid,cool,core),litSkin,sun);
       float edgeL=smoothstep(.77,.91,fr)*smoothstep(-.22,.41,dot(N,uRim));
       // A narrow dry accent at the terminator, away from the outline.
@@ -763,9 +779,12 @@ void main(){
         float pull=clamp(4.2*lift,-1.,1.);
         float flank=smoothstep(.012,.094,abs(vBind.z));
         float slack=1.-smoothstep(1.02,1.34,y);
-        float drag=.037*pull*slack*smoothstep(.014,.147,ax);
-        float foldY=y-drag-.046*(uCloth.z-1.)*slack;
-        vec2 uv=vec2((x+.180)/.36,(1.465-foldY)/.58);
+        float bias=uCloth.x-uCloth.y;
+        float bow=uCloth.z-1.;
+        float gather=slack*smoothstep(.008,.144,ax);
+        float drag=.027*pull*gather+.029*bow*slack;
+        float foldY=y-drag+.007*slack*sin(25.*vBind.x+11.*vBind.z-3.5*bow+2.6*bias);
+        vec2 uv=vec2((x+.180+.038*side*bias*slack)/.36,(1.465-foldY)/.58);
         uv=clamp(uv,.001,.999);
         uv.x=.5*(back+uv.x);
         vec3 marks=texture2D(uDrawing,uv).rgb;
@@ -774,26 +793,44 @@ void main(){
         // across the shirt number or separate ribbons on individual ribs.
         float waist=smoothstep(.905,1.090,y)*(1.-smoothstep(1.127,1.325,y));
         float tuck=ax-.132+.036*waist+.009*side*smoothstep(-.090,.090,x)+.009*pull;
-        float edge=smoothstep(-a,a,tuck);
-        float sideShadow=mix(.39+.36*edge,.013+.29*edge,flank);
-        float falloff=1.-.26*pull*slack;
-        float value=max(sideShadow,marks.r*falloff*flank*.91);
+        float edge=smoothstep(-a-.012,a+.006,tuck+.007*waist*sin(33.*foldY+1.8*side));
+        // Carry the folds around the side seam in pattern space. Keep
+        // the binding still and open the crease below the raised arm.
+        float z=vBind.z;
+        float seam=smoothstep(.061,.125,ax)*(1.-smoothstep(.043,.109,abs(z)));
+        float swing=foldY+.21*pull*z-.055*bias*vBind.x;
+        float upper=swing-1.188+z*(.36-2.7*z);
+        float lower=swing-1.031-z*(.41+2.2*z);
+        float curl=swing-.976+z*(.18-3.5*z);
+        float tuckTop=1.-smoothstep(.003,.024+a,abs(upper));
+        float tuckLow=1.-smoothstep(.002,.023+a,abs(lower));
+        float gatherEdge=1.-smoothstep(.001,.009+a,abs(curl));
+        float sideFold=(1.-.43*pull)*(.68*tuckTop+tuckLow+.72*gatherEdge);
+        float sideShadow=mix(.23+.21*edge,.014+.24*edge,flank);
+        float falloff=1.-.32*pull*gather;
+        float value=max(sideShadow,marks.r*falloff*flank*.82);
         vec3 dye=mix(alb,alb*.85+vec3(.069,.044,.057),.59-.48*white);
         vec3 halfTone=mix(dye*vec3(.65,.61,.72)+vec3(.018,.008,.019),vec3(.708,.684,.768),white);
         vec3 paint=mix(dye,halfTone,clamp(value,0.,1.)*(1.-.57*printCover));
         vec3 ink=mix(halfTone*.54,vec3(.269,.16,.24),.23);
         float detail=1.-smoothstep(.0024,.008,px);
-        paint=mix(paint,ink,.96*flank*marks.g*detail*(1.-.90*printCover));
+        paint=mix(paint,ink,.76*flank*marks.g*detail*(1.-.90*printCover));
         paint+=marks.b*flank*detail*(1.-printCover)*vec3(.106,.094,.091);
-        // The binding is dyed cloth, held together by one fine inner line.
+        float ridge=1.-smoothstep(.001,.009+a,abs(lower-.017));
+        float rim=1.-smoothstep(.001,.005+a,abs(upper+.016));
+        // The side insert shares part 30 with the collar and tape.
+        // Apply the fold after its solid dye, below the armhole only.
         if(part==30.) {
           paint=dye*(.90+.09*smoothstep(-.045,.015,vBind.z));
         }else{
-          float bottom=y-.939-.009*smoothstep(.11,.15,ax);
+          float bottom=y-.939-.009*smoothstep(.11,.15,ax)+.002*sin(27.*x-1.3*side);
           float tape=min(abs(bottom),max(bindingDistance(ax,y,vBind.z),max(1.27-y,.09-ax)));
           paint=mix(paint,ink,(1.-smoothstep(.0003,.0022+a,tape))*.56);
           paint+=detail*vec3(.033,.031,.044)*(1.-smoothstep(.001,.003+a,abs(tape-.006)));
         }
+        float sideKnit=seam*smoothstep(.928,.969,y)*(1.-smoothstep(1.206,1.255,y));
+        paint*=1.-.37*sideKnit*sideFold;
+        paint+=sideKnit*(.92-.26*pull)*detail*(ridge+.72*rim)*vec3(.072,.068,.081);
         c=paint;
       }
       if(part==31.){
@@ -826,8 +863,10 @@ void main(){
         float curl=y-.833+3.9*(ax-.137)*(ax-.137)-.22*vBind.z;
         float reach=smoothstep(.052,.083,ax)*(1.-smoothstep(.114,.157,ax));
         float ink=1.-smoothstep(.0007,.003*reach+.0008+a,abs(curl));
-        float plane=min(ax-.061+.19*vBind.z+.21*(y-.841),y-.795-.069*ax+.10*vBind.z);
-        float folded=1.-smoothstep(-a,a,plane);
+        float insideLeg=ax-.048+.13*vBind.z-1.75*(y-.84)*(y-.84);
+        float turn=y-.806+1.96*(ax-.113)*(ax-.113)+.105*vBind.z;
+        float plane=min(insideLeg,turn)-.011*(1.-smoothstep(0.,.045,abs(insideLeg-turn)));
+        float folded=1.-smoothstep(-a-.004,a+.004,plane);
         c=mix(indigo,shade,.69*folded);
         c*=1.-.38*ink*reach;
         c*=1.-.12*smoothstep(.88,.955,y);
@@ -1095,11 +1134,18 @@ void main(){
       // shadow below the jaw. This avoids the polygon steps from lighting
       // the long triangles that join the head to the shirt.
       if(part>2.5){
-        float jaw=1.431+.37*vBind.x+.36*abs(vBind.x+.014)-.45*(vBind.z-.034);
+        float jaw=1.454+.25*vBind.x+.24*abs(vBind.x+.014)-.35*(vBind.z-.034);
         float jawShade=smoothstep(-px-.0005,px+.0005,y-jaw);
-        c=mix(alb,alb*vec3(.855,.643,.599),jawShade);
+        c=mix(alb,alb*vec3(.867,.675,.628),jawShade);
+        c*=1.-vec3(.14,.21,.19)*on(abs(y-jaw)-.0014,px)*detailFace;
         float edge=y-1.451-.39*ax+.24*(vBind.z-.037);
         c*=1.-vec3(.094,.149,.122)*smoothstep(-px,px,edge)*jawShade;
+      }else if(part<1.5 && part>.5){
+        vec2 ear=vec2((vBind.z+.021)/.015,(y-1.565)/.023);
+        float arch=length(ear);
+        float curve=max(abs(arch-.65)-.069,-ear.y-.19+.30*ear.x);
+        c=alb*vec3(.978,.94,.922);
+        c*=1.-vec3(.20,.36,.34)*on(curve*.015,px)*detailFace;
       }else if(part<.5){
         vec3 base=alb*vec3(1.007,.996,.967);
         float temple=.016+.038*smoothstep(1.529,1.616,y)+.011*(1.-smoothstep(1.488,1.521,y));
@@ -1114,7 +1160,7 @@ void main(){
         float facePen=front*detailFace;
         c*=1.-vec3(.092,.185,.16)*on(wedge,px)*facePen;
         c=mix(c,vec3(.26,.102,.108),on(hook,px)*facePen*.89);
-        c=mix(c,vec3(1.,.974,.901),on(tip-.0016,px)*facePen*.80);
+        c=mix(c,vec3(1.,.974,.901),on(tip-.0014,px)*facePen*.14);
         // Split lip line with a dry, lifted centre. The vertices part
         // with the mouth when she speaks or calls for the ball.
         float lipEdge=y-1.5051-.00068*smoothstep(.003,.013,ax);
@@ -1129,7 +1175,7 @@ void main(){
       float hatch=abs(fract(pen/.0052+.5)-.5)*.0052;
       float taper=smoothstep(.0,.021,abs(pen));
       float tick=max(hatch-.00064,abs(p.y-.16*p.x)-.0052+.004*taper);
-      c=mix(c,c*vec3(.78,.40,.38),on(tick,px)*detailFace*front*(1.-taper)*(.73+.22*uFx.x));
+      c=mix(c,c*vec3(.78,.40,.38),on(tick,px)*detailFace*front*(1.-taper)*(.17+.65*smoothstep(.20,.73,uFx.x)));
       // A diffuse flush rises with the expression, even on the darker palettes.
       c=mix(c,c*vec3(1.046,.82,.80),blush*front*(.17+.16*clamp(uFx.x,0.,1.)));
       #endif
@@ -1192,9 +1238,9 @@ void main(){
       float shade=q.y+.36*q.x*q.x;
       vec3 base=mix(uI1,uI0*.68,smoothstep(-.06-k,-.06+k,shade));
       float warm=1.-smoothstep(-.55-k,-.55+k,q.y-.32*q.x*q.x+.13*q.x);
-      base=mix(base,uI2,.73*warm);
+      base=mix(base,uI2,.45*warm);
       float crescent=max(abs(q.y+.687-.74*q.x*q.x)-.080,abs(q.x-.065)-.38);
-      base=mix(base,mix(uI2,vec3(1.,.93,.73),.49),on(crescent,k)*fine);
+      base=mix(base,mix(uI2,vec3(1.,.93,.73),.49),on(crescent,k)*fine*.52);
       base=mix(base,deep*.63,on((pr-1.)*.46,k));
       base=mix(base,uI0*.68,smoothstep(.868-k,.868+k,r));
       c=mix(c,base,fine);
@@ -1205,10 +1251,7 @@ void main(){
       float h=length(g-vec2(.30,.35))-.177*uEP.z;
       #ifndef IN_STANDS
       if(uDraw>.5){
-        float small=length(g-vec2(.039,.468))-.076*uEP.z;
-        float lo=length(g+vec2(.45,.489))-.096*uEP.z;
-        h=length((g-vec2(.348,.304))*vec2(1.14,.85))-.185*uEP.z;
-        h=min(h,min(small,lo));
+        h=length((g-vec2(.327,.316))*vec2(1.09,.87))-.137*uEP.z;
       }
       #endif
       c=mix(c,vec3(1.),on(h,iw));
@@ -2011,6 +2054,7 @@ export class Character {
     if (look.style === 'quick') for (const t of this.tufts) {
       t.k *= 1.55;
       t.c = 1.08 * Math.sqrt(t.k);
+      t.freeLift = Math.min(.041, t.lim * .76);
       t.lim = Math.min(.019, t.lim * .48);
     }
     this.tfill = this.tufts.length ? (model.tufts || []).map((g, i) => g ? null : [i, this.tufts.map(t => t.i).sort((a, b) => Math.min(Math.abs(a - i), 12 - Math.abs(a - i)) - Math.min(Math.abs(b - i), 12 - Math.abs(b - i)))[0]]).filter(Boolean) : [];
@@ -2030,7 +2074,16 @@ export class Character {
     this.hemFit = new THREE.Vector4(0,0,0,0);
     this.seat = new THREE.Vector4(0,0,0,0);
     this.cloth = new THREE.Vector3(1, 1, 1);
-    this.u = { uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: col(look.skin) }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+    // A shared skin swatch keeps the face, fingers, ears, neck and
+    // sleeves' cutouts in the same tonal range on the bright court.
+    const skin=col(look.skin);
+    if(this.court){
+      const wash=THREE.MathUtils.smoothstep(skin.g,.42,.87);
+      skin.r*=.967-.046*wash;
+      skin.g*=.968-.073*wash;
+      skin.b*=.971-.067*wash;
+    }
+    this.u = { uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
@@ -2361,7 +2414,7 @@ export class Character {
     b.last.copy(x);
     impulse.applyQuaternion(qd.copy(q).invert()).clampLength(0,45*dt);
     // A straight stop also lifts the fringe away from the forehead.
-    impulse.y+=.36*impulse.z;
+    impulse.y+=.53*impulse.z;
     impulse.z=0;
     if(wind){
       const gust=t4.set(wind.x,wind.y,wind.z).applyQuaternion(qd);
@@ -2371,14 +2424,14 @@ export class Character {
     const steps=Math.ceil(dt*144), h=dt/steps;
     for (let i=0;i<2;i++) {
       const d=i?b.long:b.short, w=i?b.vl:b.vs, freq=i?20:32;
-      w.addScaledVector(impulse,i?.158:.116);
+      w.addScaledVector(impulse,i?.265:.174);
       for(let n=0;n<steps;n++) {
         w.addScaledVector(d,-freq*freq*h).multiplyScalar(Math.exp(-1.48*freq*h));
         d.addScaledVector(w,h);
       }
       d.clampLength(0,i ? .026 : .016);
     }
-    out.set(b.short.x,b.short.y*.72,b.long.x,b.long.y*.72);
+    out.set(b.short.x,b.short.y,b.long.x,b.long.y);
   }
   tuftSway(st, gx, gy, gz) {
     const s = this.scale, Q5 = this.wq[5], P5 = this.wp[5], iq = qd.copy(Q5).invert(), n = Math.ceil(st / .009), h = st / n, out = this.u.uSw.value;
@@ -2397,7 +2450,11 @@ export class Character {
       for (let i = 0; i < n; i++) { u.x += (fx - d.x * T.k - u.x * T.c) * h; u.y += (fy - d.y * T.k - u.y * T.c) * h; u.z += (fz - d.z * T.k - u.z * T.c) * h; d.addScaledVector(u, h); }
       // in the head's own frame: no shorter, no longer, never inward
       const D = t3.copy(d).applyQuaternion(iq), U = t4.copy(u).applyQuaternion(iq), al = D.dot(T.e), o = out[T.i]; const nn = D.dot(T.n) - 0; if (nn < 0) { D.addScaledVector(T.n, -nn); const un = U.dot(T.n); if (un < 0) U.addScaledVector(T.n, -un * 1.15); d.copy(D).applyQuaternion(Q5); u.copy(U).applyQuaternion(Q5); }
-      o.copy(D).addScaledVector(T.e, -al); if (al < 0) o.addScaledVector(T.n, -al * .75).addScaledVector(T.e, al * .30); else o.addScaledVector(T.e, Math.min(al * .15, .006)); const l = o.length(), m = T.lim * s; if (l > 1e-6) o.multiplyScalar(1 / Math.sqrt(1 + (l / m) * (l / m)) / s); if (T.low) { // long strands rest on shoulders and chest
+      o.copy(D).addScaledVector(T.e, -al); if (al < 0) o.addScaledVector(T.n, -al * .75).addScaledVector(T.e, al * .30); else o.addScaledVector(T.e, Math.min(al * .15, .006));
+      // Keep the short cut restrained on a ground turn. Allow the
+      // loose ends extra travel only while the jump spring is active.
+      const limit=T.freeLift ? THREE.MathUtils.lerp(T.lim,T.freeLift,Math.min(1,this.u.uHairLift.value)) : T.lim;
+      const l = o.length(), m = limit * s; if (l > 1e-6) o.multiplyScalar(1 / Math.sqrt(1 + (l / m) * (l / m)) / s); if (T.low) { // long strands rest on shoulders and chest
         const a = t5.copy(o).multiplyScalar(T.wt * s).applyQuaternion(Q5).add(T.x), x0 = a.x, y0 = a.y, z0 = a.z; for (const j of [7, 14]) keepOut(a, this.wp[4], this.wp[j], .062 * s, tX, 0); if (this.outOf(a, .016, t6)) a.add(t6); if (a.x !== x0 || a.y !== y0 || a.z !== z0) o.add(t6.set(a.x - x0, a.y - y0, a.z - z0).applyQuaternion(iq).divideScalar(T.wt * s)); }
       const dl = d.length(), M = m * 1.9; if (dl > M) { d.multiplyScalar(M / dl); const q = u.dot(d) / (M * M); if (q > 0) u.addScaledVector(d, -q); }
     }
@@ -2430,12 +2487,17 @@ export class Character {
     const edge=loose*(1-smooth(y,.95,1.12)), side=Math.sign(h.y);
     const dx=(x-.095*side)/.116;
     const pinch=Math.abs(h.y)*smooth(z,.01,.08)*edge*Math.max(0,1-dx*dx)**2;
-    const phase=(y-1)*67+x*(19+41*(cloth.x-cloth.y))-5*lift+2*(cloth.z-1);
-    const fold=.0045*(1-.38*this.u.uSweat.value.y*seam)*(.32+.68*seam)*loose*smooth(y,.942,1.02)
+    const bias=cloth.x-cloth.y, bow=cloth.z-1;
+    const phase=(y-1)*55+x*(13+39*bias+64*x)-4*lift+2.4*bow-seam*z*(18+110*z);
+    const fold=.0074*(1-.38*this.u.uSweat.value.y*seam)*(.32+.68*seam)*loose*smooth(y,.942,1.02)
       *clampN(1-2.1*lift-.45*h.x,.28,1.18)*7*Math.sin(phase);
-    const scale=edge*(.062-.126*h.x+.12*pinch*h.z)+fold;
+    const freeEdge=edge*(1-pinch)*(1-.42*this.u.uSweat.value.y);
+    const wave=Math.sin(25*x+11*z-3.5*bow+2.6*bias);
+    const air=Math.min(.8,Math.abs(bow)+.52*Math.abs(bias));
+    const scale=edge*(.062-.126*h.x+.12*pinch*h.z)+fold+freeEdge*(.013+.068*air)*(.67+.55*wave);
     return out.set(x*scale+pinch*side*.009,
-      loose*(lift*(.009+.039*seam*h.x)+.064*h.x)-edge*.024-pinch*(.006+.039*h.z),
+      loose*(lift*(.009+.039*seam*h.x)+.064*h.x)-edge*.024-pinch*(.006+.039*h.z)
+        +freeEdge*(.002+.009*air)*(wave-.23),
       z*scale+pinch*(.028+.007*h.z));
   }
   // Pick the front binding in this kit. It is weighted to the pelvis.
@@ -2597,6 +2659,26 @@ export class Character {
       out.setComponent(i,limit*Math.tanh(x/limit));
     }
   }
+  // Model jump air resistance separately from the short head jolts
+  // in fringeSway. The ends trail the take-off, float on the descent
+  // and settle after the feet touch. Replays store the filtered value.
+  liftHair(dt, height, vertical) {
+    const lift=this.u.uHairLift, smooth=THREE.MathUtils.smoothstep;
+    const descent=Number.isFinite(vertical) ? smooth(-vertical,.1,3.4) : 0;
+    const target=smooth(height,0,.355)*.98 + descent*smooth(height,0,.15)*.16;
+    if(dt>.10 || this.liftRate===undefined) {
+      this.liftRate=0;
+      lift.value=target;
+      return;
+    }
+    if(!(dt>0))return;
+    const steps=Math.ceil(dt*144), h=dt/steps;
+    for(let i=0;i<steps;i++){
+      this.liftRate+=h*(380*(target-lift.value)-25*this.liftRate);
+      lift.value=clampN(lift.value+h*this.liftRate,0,1.08);
+      if(lift.value===0 && this.liftRate<0)this.liftRate=0;
+    }
+  }
   sway(dt, wind) {
     this.updateFit(dt);
     this.seatSway(dt);
@@ -2607,22 +2689,50 @@ export class Character {
       fabric.x += (1 - left * .69 - fabric.x) * blend;
       fabric.y += (1 - right * .69 - fabric.y) * blend;
       const q = this.wq[2], lean = Math.max(0, 2 * (q.w * q.x - q.y * q.z));
-      fabric.z += (1 + .22 * lean - .46 * (left + right) + .18 * clampN(-(this.fitSpeed || 0) / 3, -1, 1) - fabric.z) * blend;
+      // The loose panel catches air after the shoulders move, then
+      // settles under its own weight. Only the resulting cloth vector
+      // is needed by the replay, at either mesh resolution.
+      const run=Math.min(1,Math.hypot(this.sideVX||0,this.sideVZ||0)/6);
+      const wet=this.u.uSweat.value.y, burst=wind?.strike||0;
+      const target=clampN(1+.22*lean-.46*(left+right)+.22*clampN(-(this.fitSpeed||0)/3,-1,1)
+        +(.22*run+.57*burst)*(1-.46*wet),.63,1.68);
+      if(dt>.10 || this.clothRate===undefined) {
+        fabric.z=target;
+        this.clothRate=0;
+      } else {
+        const steps=Math.ceil(120*dt), h=dt/steps;
+        for(let i=0;i<steps;i++){
+          this.clothRate+=((target-fabric.z)*475-(21+9*wet)*this.clothRate)*h;
+          fabric.z+=this.clothRate*h;
+        }
+      }
     }
     this.dtc = dt; this.clearArms();
     const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s * this.headFit, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s * this.headFit, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .08), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
+    const floatHair=this.u.uHairLift.value;
     for (const c of this.chains) {
-      const base = this.wp[c.b[0]], F = c.front ? 1 : .26; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (dt>.10 || Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; c.b0.copy(base); Dx = Dy = Dz = 0; }
+      // In the chest frame a front braid opens to the side, clear
+      // of the chin. A tied tail catches the air behind the neck.
+      const side=Math.sign(this.bind[c.b[0]].x);
+      const gust=t6.set(side*(c.front?.083:.023),c.front?.041:.10,c.front?.042:-.114)
+        .applyQuaternion(c.front?this.wq[3]:HQ).multiplyScalar(floatHair*s);
+      const wx=gust.x, wy=gust.y, wz=gust.z;
+      const base = this.wp[c.b[0]], F = c.front ? 1 : .30+.15*floatHair; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (dt>.10 || Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; c.b0.copy(base); Dx = Dy = Dz = 0; }
       if (n) { c.b0.copy(base); if (!c.front) for (const p of c.p) { p.x += Dx * (1 - F); p.y += Dy * (1 - F); p.z += Dz * (1 - F); } } const bx = Dx * F / Math.max(st, 1e-5), by = Dy * F / Math.max(st, 1e-5), bz = Dz * F / Math.max(st, 1e-5), ax = -bx / F * .42, ay = -by / F * .42, az = -bz / F * .42; // what the head does to the tail, and the air on the way
       for (let it = 0; it < n; it++) {
         const lag = c.front ? 0 : 1 - (it + 1) / n, B0 = t5.set(base.x - Dx * F * lag, base.y - Dy * F * lag, base.z - Dz * F * lag); qb.copy(HQ); for (let k = 0; k < c.p.length; k++) {
           const p = c.p[k], v = c.v[k], a = k ? c.p[k - 1] : B0, r = t4.copy(c.dir[k]).applyQuaternion(qb); // where this link would point if it just followed the one before
           const rest = c.front ? t1.copy(c.fr[k]).multiplyScalar(s).applyQuaternion(this.wq[3]).add(this.wp[3]) : t1.copy(r).multiplyScalar(c.L[k]).add(a), stiff = c.front ? 260 : (k === 0 ? 150 : k === 1 ? 64 : k === 2 ? 38 : 28) * c.kk, damp = c.front ? 20 : 2 * .56 * Math.sqrt(stiff), gk = c.front ? .1 : 1, air = c.front ? 0 : 1.0, u = k ? c.v[k - 1] : null;
+          // The chain solver below still enforces segment lengths,
+          // shoulder clearance and the maximum angle per link.
+          const span=(k+1)/c.b.length;
+          const force=c.front?span*span:Math.min(.80,c.L[k]/(.148*s))*(k?.37:.95);
+          rest.x+=wx*force; rest.y+=wy*force; rest.z+=wz*force;
           v.x += ((rest.x - p.x) * stiff + gx * gk - (v.x - (c.front ? 0 : u ? u.x : bx)) * damp + (ax - v.x) * air) * h; v.y += ((rest.y - p.y) * stiff + gy * gk - (v.y - (c.front ? 0 : u ? u.y : by)) * damp + (ay - v.y) * air) * h; v.z += ((rest.z - p.z) * stiff + gz * gk - (v.z - (c.front ? 0 : u ? u.z : bz)) * damp + (az - v.z) * air) * h; const ox = p.x, oy = p.y, oz = p.z; p.addScaledVector(v, h);
-          if (c.front) { const dx = p.x - rest.x, dy = p.y - rest.y, dz = p.z - rest.z, d = Math.hypot(dx, dy, dz), lm = .030 * s * (k + 1); if (d > lm) { const m = lm / d; p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } for (const q of [7, 14]) keepOut(p, this.wp[q], this.wp[q + 1], .062 * s, SX, 0); if (this.outOf(p, .026, t6)) p.add(t6); r.copy(c.dir[k]).applyQuaternion(qb); }
+          if (c.front) { const dx = p.x - rest.x, dy = p.y - rest.y, dz = p.z - rest.z, d = Math.hypot(dx, dy, dz), lm = (.030+.010*floatHair) * s * (k + 1); if (d > lm) { const m = lm / d; p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } for (const q of [7, 14]) keepOut(p, this.wp[q], this.wp[q + 1], .062 * s, SX, 0); if (this.outOf(p, .026, t6)) p.add(t6); r.copy(c.dir[k]).applyQuaternion(qb); }
           else { if (k) { const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d < cr && d > 1e-5) { const m = cr / d; p.set(hx + dx * m, hy + dy * m, hz + dz * m); } } body(p, c.R[k]); }
           let dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z; const d = Math.hypot(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d; const L = c.front ? clampN(d, c.L[k] * .82, c.L[k] * 1.25) : c.L[k];
-          if (!c.front) { const co = dx * r.x + dy * r.y + dz * r.z, lim = c.lim || (k ? .58 : .66), cl = Math.cos(lim); if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = Math.hypot(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; } }
+          if (!c.front) { const co = dx * r.x + dy * r.y + dz * r.z, lim = (c.lim || (k ? .58 : .66)) * (1.+(k?.08:.32)*floatHair), cl = Math.cos(lim); if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = Math.hypot(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; } }
           p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); if (!c.front) { body(p, c.R[k]); dx = p.x - a.x; dy = p.y - a.y; dz = p.z - a.z; const m = 1 / (Math.hypot(dx, dy, dz) || 1); dx *= m; dy *= m; dz *= m; p.set(a.x + dx * L, a.y + dy * L, a.z + dz * L); }
           // Collision projection is a positional correction. Feeding all
           // of it back as velocity makes braids bounce at each substep.
