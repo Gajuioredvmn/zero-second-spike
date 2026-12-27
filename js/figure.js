@@ -840,6 +840,15 @@ void main(){
         float sideKnit=seam*smoothstep(.928,.969,y)*(1.-smoothstep(1.206,1.255,y));
         paint*=1.-.37*sideKnit*sideFold;
         paint+=sideKnit*(.92-.26*pull)*detail*(ridge+.72*rim)*vec3(.072,.068,.081);
+        // A short, tapered fold catches light below each raised panel.
+        // Draw in pattern space so the two sides follow the mesh once.
+        float span=(ax-.062)/.090;
+        float crease=y-uRest+.083-.037*span*span-.018*pull;
+        float taper=smoothstep(.018,.066,ax)*(1.-smoothstep(.096,.148,ax));
+        float shade=smoothstep(.054,.102,z)*taper*(1.-printCover);
+        float wash=smoothstep(-.032-a,-.006,crease)*(1.-smoothstep(-.003,.010+a,crease));
+        paint=mix(paint,halfTone,.48*shade*wash);
+        paint=mix(paint,ink,.18*shade*(1.-smoothstep(.0004,.002+a,abs(crease))));
         c=paint;
       }
       if(part==31.){
@@ -2077,6 +2086,7 @@ export class Character {
     this.section = new THREE.Vector2();
     this.support = new THREE.Vector2();
     this.bank = this.bankSpeed = this.bankOffset = this.bankRate = 0;
+    this.supportLag = this.shear = 0;
     this.sideX = this.sideZ = this.sideVX = this.sideVZ = this.drift = this.driftRate = 0;
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = this.travel = 0;
     this.tug = new THREE.Vector2();
@@ -2564,7 +2574,12 @@ export class Character {
     const up = 1 - 2 * (q.x * q.x + q.z * q.z), front = 2 * (q.y * q.z - q.w * q.x);
     // Differential height of two anchors on the upper ribs, relative to
     // the sternum. Rotation around world up should excite neither side.
-    const bank = .068 * 2 * (q.x * q.y + q.z * q.w);
+    // The guide and striking arms change height at different times.
+    // Sample the posed clavicles and upper arms, in metres, so that a
+    // turn with a planted trunk still transfers load across the jersey.
+    const shoulders = this.restFit && this.wp[14] ? (this.wp[7].y - this.wp[14].y) / this.scale : 0;
+    const arms = this.restFit && this.wp[15] ? (this.wp[8].y - this.wp[15].y) / this.scale : 0;
+    const bank = .068 * 2 * (q.x * q.y + q.z * q.w) + .18*shoulders + .034*arms;
     // Follow a point in front of the ribs, so an abrupt turn produces
     // sideways inertia even if the player plants both feet. Project the
     // world-space acceleration, never the world position, onto local X.
@@ -2576,6 +2591,7 @@ export class Character {
       this.sideVX = this.sideVZ = this.drift = this.driftRate = 0;
       this.fitSpeed = this.fitOffset = this.fitRate = this.travel = 0;
       this.bankSpeed = this.bankOffset = this.bankRate = 0;
+      this.supportLag = this.shear = 0;
     } else if (dt > .0001) {
       const vx=dx/dt, vz=dz/dt;
       const across = (this.sideVX-vx)*(1-2*(q.y*q.y+q.z*q.z)) + (this.sideVZ-vz)*2*(q.x*q.z-q.w*q.y);
@@ -2594,6 +2610,7 @@ export class Character {
       const steps = Math.ceil(dt * (this.restFit ? 240 : 120)), h = dt / steps;
       const damping = this.restFit ? 22 - 2 * this.fullness : 30;
       const stiffness = this.restFit ? 310 : 550;
+      const bias = this.restFit ? Math.tanh(5*shoulders + 2.6*arms) : 0;
       for (let i = 0; i < steps; i++) {
         this.fitRate += ((target - this.fitOffset) * stiffness - damping * this.fitRate) * h;
         this.fitOffset += this.fitRate * h;
@@ -2605,11 +2622,19 @@ export class Character {
           const goal=pull/Math.sqrt(Math.sqrt(1+pull**4));
           this.travel+=h*15*Math.tanh((goal-this.travel)*6);
         }
-        // The fabric resists shear more strongly than vertical loading.
+        // A side step or single-arm swing loads the two supports out of
+        // phase. Let the trailing side catch up over ~45 ms, independent
+        // of render rate. Symmetric jumps retain the common response.
         this.bankRate += ((tilt - this.bankOffset) * 720 - 34 * this.bankRate) * h;
         this.bankOffset += this.bankRate * h;
         this.driftRate += ((sideLoad - this.drift) * 610 - 24 * this.driftRate) * h;
         this.drift += this.driftRate * h;
+        if(this.restFit) {
+          this.supportLag += h*22*(this.travel-this.supportLag);
+          const load = 2.1*this.bankOffset + .34*this.drift + 2.1*bias*(this.supportLag-this.travel);
+          const targetShear = .42*Math.tanh(load);
+          this.shear += h*8*Math.tanh(4*(targetShear-this.shear));
+        }
       }
     }
     this.sideX = x;
@@ -2621,11 +2646,11 @@ export class Character {
       // has more travel than a shoulder turn. Neither adds idle motion.
       const lift = up * (.020 + .014 * this.fullness);
       this.u.uDrift.value = (.011 + .004 * this.fullness) * Math.tanh(this.drift);
-      const shift = this.travel;
-      const split = .46 * Math.tanh(this.bankOffset * 1.15);
-      const differential=(1-Math.abs(shift))*split;
-      const l = lift * (shift + differential);
-      const r = lift * (shift - differential);
+      // Share the available travel between lift and shear. At full lift
+      // the leading side can stop while the other side is still rising.
+      const centre = this.travel * (1-Math.abs(this.shear));
+      const l = lift * (centre + this.shear);
+      const r = lift * (centre - this.shear);
       this.support.set(l, r);
       this.fit.set(this.depth, this.restFit + (l + r) * .5);
       return;
@@ -2702,15 +2727,15 @@ export class Character {
       this.liftRate=0;
       lift.value=target;
       this.hairDrift=this.hairTrail=cross;
-      this.driftRate=0;
+      this.hairDriftRate=0;
       return;
     }
     if(!(dt>0))return;
     const steps=Math.ceil(dt*144), h=dt/steps;
     const follow=1-Math.exp(-22*h);
     for(let i=0;i<steps;i++){
-      this.driftRate+=h*(680*(cross-this.hairDrift)-31*this.driftRate);
-      this.hairDrift+=h*this.driftRate;
+      this.hairDriftRate+=h*(680*(cross-this.hairDrift)-31*this.hairDriftRate);
+      this.hairDrift+=h*this.hairDriftRate;
       this.hairTrail+=(this.hairDrift-this.hairTrail)*follow;
       this.liftRate+=h*(380*(target-lift.value)-25*this.liftRate);
       lift.value=clampN(lift.value+h*this.liftRate,0,1.08);
