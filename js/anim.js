@@ -41,6 +41,46 @@ const TEMPER = {
 };
 const NATURE = { ace: 'hot', setter: 'clever', quick: 'sunny', lefty: 'cool', elegant: 'gentle', tower: 'stoic', libero: 'sunny', xia: 'sunny', han: 'cool', tang: 'prank', i_goggle: 'clever', i_cannon: 'fierce', i_wall: 'fierce', i_violet: 'gentle', i_wave: 'sunny', i_giant: 'stoic', i_libero: 'shy', b_shadow: 'cool', b_wave: 'dreamy', b_spark: 'prank', b_violet: 'queen', b_cannon: 'sunny', b_wall: 'hot', b_libero: 'shy', c_shadow: 'stoic', c_queen: 'queen', c_giant: 'dreamy', c_goggle: 'clever', c_violet: 'fierce', c_spark: 'cool', c_libero: 'clever', referee: 'stoic' };
 
+// Entrances only. Support-side shift in mm, shoulder turn, head tilt
+// (degrees), time to settle. Leave the floor planted for every sign.
+// The first and third columns account for the hand on a hip or by a cheek.
+const PRESENT = {
+  ace:[25,-11,3,.52], setter:[-14,-5,-3,.63], quick:[18,4,5,.46],
+  lefty:[22,10,-2,.65], elegant:[-22,9,-4,.72], tower:[-15,-7,1,.69],
+  libero:[-18,-4,-5,.49], xia:[15,3,3,.67], han:[23,7,1,.59], tang:[20,11,5,.51],
+  i_goggle:[-13,-8,-2,.64], i_cannon:[27,-6,2,.47], i_wall:[24,5,1,.55],
+  i_violet:[16,5,4,.68], i_wave:[25,10,4,.57], i_giant:[-17,-10,-1,.73], i_libero:[15,-4,5,.71],
+  b_shadow:[-23,6,-3,.61], b_wave:[-19,7,-4,.74], b_spark:[21,12,5,.45],
+  b_violet:[-26,-11,-2,.62], b_cannon:[17,-6,-5,.53], b_wall:[-24,-4,-1,.56], b_libero:[19,6,4,.66],
+  c_shadow:[21,11,2,.67], c_queen:[-23,-12,-1,.70], c_giant:[14,-5,4,.75],
+  c_goggle:[-20,-3,-3,.58], c_violet:[16,8,-2,.48], c_spark:[-18,10,3,.54], c_libero:[-21,-9,-4,.60]
+};
+
+// One response to the call of her name: accept weight, open the shoulders,
+// look up. Only the underlying idle clip keeps moving after the greeting.
+function present(u, pose, animator) {
+  const key=animator.p.key, nature=NATURE[key];
+  const [mm, turn, tilt, duration]=PRESENT[key];
+  const t=u/duration;
+  const light=nature==='sunny'||nature==='prank';
+  const quiet=nature==='shy'||nature==='dreamy'||nature==='gentle';
+  const firm=nature==='hot'||nature==='fierce'||nature==='queen';
+  // The quicker players lead with the eyes. A shy player glances down
+  // before lifting her chin, while the captains turn their shoulders first.
+  const weight=ss(0,.65,t);
+  const open=ss(firm?0:.12,quiet?.90:.75,t);
+  const greet=ss(0,quiet?.42:.31,t)*(1-ss(.34,.87,t));
+  const look=ss(light?.04:quiet?.36:.22,light?.67:1,t);
+  pose.shift=mm*.001*weight;
+  pose.roll=pose.shift*61;
+  pose.tw=turn*open;
+  pose.pitch=(quiet?2.4:light?1.8:.9)*greet-(firm?1.8:.8)*open;
+  pose.drop=(light?.009:quiet?.006:.003)*greet;
+  pose.turn=-turn*.42*look;
+  pose.nod=(quiet?4:light?2.6:1.2)*greet-(firm?3.2:quiet?1.3:2.2)*look;
+  pose.tilt=tilt*(.68*look+.32*open);
+}
+
 // Favourite gestures while listening, tempo, knee bend, supporting
 // hand at the waist, and how she answers a call.
 const LISTEN = {
@@ -1176,7 +1216,7 @@ export class Animator {
   comfort(act, t, a) {
     const S = this.S, q = a.q, u = t - (a.c0 ??= t), dx = q.x - this.p.x, dz = q.z - this.p.z; act('idle2', this.t + this.seed * 9, { half: .14, look: .7, stand: true }); S.re = true; S.look = .7; const left = a.hd ??= this.side(q) + .12 > 0 ? 'L' : 'R', pat = Math.abs(Math.sin(u * 5.2)) * (u < 2.0 ? 1 : 0); S.ik = { h: left, w: ss(.05, .45, u) * (1 - ss(2.6, 3.1, u)), k: 'pat', p: { x: q.x - dx * .16, y: q.d.h * .835 + .05 * pat, z: q.z - dz * .16 } }; this.exM = u % 2.2 < 1.1 ? 1 : 7; this.exE = u > 1.6 && u < 2.8 ? 2 : 0;
   }
-  posing(act, t, a) { const u = a.on ? t - a.t0 : -1, K = { setter: ['heart', .2, 3.4, 1.7, 2, 0], ace: ['joy', .30, 2.62, 1.1, 1, 0, -.85], quick: ['cheer3', 1.6, 9, 1, 8, 2], lefty: ['wag', .15, 2.4, 1.4, 2, 0], elegant: ['cheer1', .3, 3.4, 1.4, 2, 0], tower: ['muscle', 0, 1.0, 1, 3, 0], libero: ['excited', .1, 8, 1.15, 8, 2] }, L = K[this.p.key] || ['cheer2', .1, 99, 1, 2, 0]; if (u < 0) { act('idle2', this.t + this.seed * 9, { half: .12, look: a.still ? 0 : .5, stand: true }); return; } const sg = SIGN[this.p.key]; if (sg) { act('idle2', this.t + this.seed * 9, { half: .12, look: a.still ? 0 : .8, stand: true }); this.S.re = true; this.exM = 1; this.exE = 0; this.play(this.S, null, sg.J = sg.J || { T: 99, k: [[0, .22, sg.o]], h: [[.04, .11]], e: [[0, sg.e]] }, u); return; } act(L[0], Math.min(L[2], L[1] + u * L[3]), { half: .10, look: .75, yaw: this.p.yaw + (L[6] || 0) }); this.S.re = true; this.exM = L[4]; this.exE = u > .35 ? L[5] : 0; this.S.hop = 1; }
+  posing(act, t, a) { const u = a.on ? t - a.t0 : -1, K = { setter: ['heart', .2, 3.4, 1.7, 2, 0], ace: ['joy', .30, 2.62, 1.1, 1, 0, -.85], quick: ['cheer3', 1.6, 9, 1, 8, 2], lefty: ['wag', .15, 2.4, 1.4, 2, 0], elegant: ['cheer1', .3, 3.4, 1.4, 2, 0], tower: ['muscle', 0, 1.0, 1, 3, 0], libero: ['excited', .1, 8, 1.15, 8, 2] }, L = K[this.p.key] || ['cheer2', .1, 99, 1, 2, 0]; if (u < 0) { act('idle2', this.t + this.seed * 9, { half: .12, look: a.still ? 0 : .5, stand: true }); return; } const sg = SIGN[this.p.key]; if (sg) { act('idle2', this.t + this.seed * 9, { half: .12, look: a.still ? 0 : .8, stand: true }); this.S.re = true; this.exM = 1; this.exE = 0; this.play(this.S, null, sg.J = sg.J || { T: 99, k: [[0, .22, sg.o]], e: [[0, sg.e]], f: present }, u); return; } act(L[0], Math.min(L[2], L[1] + u * L[3]), { half: .10, look: .75, yaw: this.p.yaw + (L[6] || 0) }); this.S.re = true; this.exM = L[4]; this.exE = u > .35 ? L[5] : 0; this.S.hop = 1; }
 
   // ---------- where the clip would meet the ball, in the player's own frame ----------
   meet(name, time, mir, kind) {
