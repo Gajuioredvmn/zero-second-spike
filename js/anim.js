@@ -1,4 +1,4 @@
-import {drawPose,driveSwing,finishFlight,instep} from './ink7.js'
+import {drawPose,driveSwing,finishFlight,instep,touchBall} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
@@ -1573,6 +1573,8 @@ export class Animator {
   }
 
   update(t, dt, rdt, m, ball) {
+    this.restoreReach();
+    if(this.fresh) this.readLine=null;
     this.pull = this.seam = 0;
     const c = this.c, p = this.p, s = this.s; this.t += dt; this.dt_ = dt; this.m = m; this.choose(t, dt); const S = this.S, T = this.T, U = S.u, L = S.l, same = U === L || (U.c === L.c && U.m === L.m && Math.abs(U.t - L.t) < 1e-4);
     // target pose, and restart the blending spring when a different movement begins
@@ -1808,7 +1810,141 @@ export class Animator {
     c.u.uTousle.value.set(0,0,0,0);
     this.cheekContact(this.S, t);
     if(this.hemReach) this.pullHem();
-    this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; } c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
+    this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; }
+    this.finishReach(strike,W,t,dt,air);
+    c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
+  }
+
+  // Keep the unadjusted pose for collision queries and the next animation
+  // step. A late reach only changes the drawing, including during hit stop.
+  restoreReach() {
+    const c=this.c;
+    if (!c.matchPose) return;
+    for(let i=0;i<40;i++) {
+      c.wp[i].copy(c.matchPose[i]);
+      c.wq[i].copy(this.beforeReach.q[i]);
+    }
+    c.matchPose=null;
+  }
+  finishReach(K,W,t,dt,air) {
+    if (!this.court) return;
+    const c=this.c, p=this.p, a=p.act;
+    const waiting=a.k==='recv' && a.style==='leave' && a.p && !a.none &&
+      this.m?.beat?.who===p && t<a.tc && t>a.tc-.29;
+    const pass=K?.k==='plat', dive=K?.k==='slide'||K?.k==='dive';
+    const hit=K?.k==='hit' && air && !K.tip;
+    const active=K?.p && W && (pass||dive||hit) && K.w>.25 && !c.kick;
+    const previous=this.readLine;
+    // Ease back from a ball deliberately left out, too. Never invent a
+    // reception, move the ball or attach a hand to a missed input.
+    const yielding=previous && !active && !waiting && t<previous.tc+.18 && t>=previous.start &&
+      (a.style==='leave' || (t>=previous.tc && !p.air && !K));
+    const point=waiting?a.p:active?K.p:yielding?previous.pos:null;
+    if (previous && (!point || previous.pos!==point || t-previous.tc>.24 || dt>.1))
+      this.readLine=null;
+    if (!point) return;
+    const range=Math.hypot(point.x-p.x,point.z-p.z);
+    if (waiting && range>.78 && this.readLine?.pos!==point) {
+      const dir=V(point.x-p.x,0,point.z-p.z).normalize();
+      const flight=this.m.ball?.path?.vel?.(t);
+      if (flight) {
+        // A chased pass crosses the receiver's body. Open the platform
+        // into the court instead of turning her back on the incoming ball.
+        const path=V(flight.x,0,flight.z).normalize(), into=dir.dot(path);
+        if(into>.30) {
+          const lateral=V(path.z,0,-path.x);
+          if(lateral.dot(dir)<0) lateral.negate();
+          dir.addScaledVector(path,-into).addScaledVector(lateral,.28).normalize();
+        }
+      }
+      this.readLine={pos:point,tc:a.tc,start:t,dir};
+    }
+    const judge=(waiting||yielding||pass) && this.readLine;
+    const reach=hit?ss(.58,.75,range):dive?ss(.98,1.34,range):0;
+    const weight=reach*ss(.58,1,K?.w||0)*ss(-.071,-.012,W?.d||0)*(1-ss(.018,.079,W?.d||0));
+    if(!judge && !weight)return;
+    const before=this.beforeReach??={p:c.wp.slice(0,40).map(()=>V()),q:c.wq.slice(0,40).map(()=>Q())};
+    c.matchPose=before.p;
+    for(let i=0;i<40;i++) {
+      before.p[i].copy(c.wp[i]);
+      before.q[i].copy(c.wq[i]);
+    }
+    if (judge) {
+      this.linePass(judge,point,t,pass,before.p);
+      return;
+    }
+    // Reuse the display contact normal, including the curled fingers.
+    // Transfer that small residual to the airborne or sliding body, so
+    // the visible ball can remain at the original point on its path.
+    const e={p,type:hit?'attack':'recv',pos:point,style:hit?null:'dive'};
+    const surface=touchBall(point,c,e,BALL_R);
+    const correction=V().subVectors(point,surface).clampLength(0,.045).multiplyScalar(weight);
+    if (dive && correction.y<-.003 && point.y<.25) {
+      // Leave the supporting hand against the floor. The playing arm
+      // can still follow the last few millimetres downward.
+      for(const side of K.h) c.shift(side==='L'?7:14,V(0,correction.y,0));
+      correction.y=0;
+    }
+    for(const q of c.wp) q.add(correction);
+  }
+  linePass(judge,point,t,pass,original) {
+    const c=this.c,p=this.p;
+    // A line call can change on the last beat. Sink into a split step,
+    // turn towards the projected landing and keep the platform short
+    // until the player actually commits to the pass.
+    const left=judge.tc-t;
+    const prep=ss(0,Math.max(.04,judge.tc-judge.start-.02),t-judge.start);
+    const w=prep*(1-ss(.036,.17,-left));
+    const dir=judge.dir;
+    const side=V(dir.z,0,-dir.x);
+    const across=V().subVectors(c.wp[7],c.wp[14]).setY(0).normalize();
+    const turn=Q().setFromAxisAngle(Y,w*Math.atan2(across.z*side.x-across.x*side.z,across.dot(side)));
+    const back=pass?0:.064+.18*ss(-.034,.06,-left);
+    if (!w) return;
+    const hip=V().copy(point).addScaledVector(dir,-.69-back).setY(.46*c.scale);
+    const old=c.wp[0].clone();
+    hip.lerp(old,1-w);
+    for(let j=0;j<40;j++){
+      c.wp[j].sub(old).applyQuaternion(turn).add(hip);
+      c.wq[j].premultiply(turn);
+    }
+    const arms=this.Lua+this.Lfa;
+    const mid=V().addVectors(c.wp[7],c.wp[14]).multiplyScalar(.5);
+    // Fold at the hips. The leading knee stays flexed, head up.
+    const current=mid.clone().sub(hip).normalize();
+    const lean=dir.clone().multiplyScalar(.76).setY(.65).normalize();
+    const pitch=Q().slerp(Q().setFromUnitVectors(current,lean),w);
+    const neck=Q().slerp(pitch.clone().invert(),.75);
+    for(let j=1;j<40;j++) {
+      if(j>=20 && j<28)continue;
+      c.wp[j].sub(hip).applyQuaternion(pitch).add(hip);
+      c.wq[j].premultiply(pitch);
+    }
+    c.wq[4].premultiply(neck);
+    this.one(5);
+    c.fkFrom(28);
+    mid.addVectors(c.wp[7],c.wp[14]).multiplyScalar(.5);
+    const wrist=mid.clone().addScaledVector(dir,.931*arms);
+    wrist.y-=.139;
+    for(const j of [7,14]){
+      const pole=side.clone().multiplyScalar(j===7?.3:-.3).setY(-1);
+      this.bend(j,j+1,j+2,wrist.clone().addScaledVector(side,j===7?.026:-.026),null,w,{dir:pole});
+    }
+    this.clasp(w,'plat');
+    const grip=c.gripGap;
+    c.clearGrip(0,true,true);
+    c.gripGap=grip;
+    const surface=touchBall(point,c,{p,type:'recv',pos:point,style:'plat'},BALL_R);
+    const delta=V().subVectors(point,surface).addScaledVector(dir,-back).clampLength(0,.35).multiplyScalar(w);
+    for(const q of c.wp)q.add(delta);
+    hip.add(delta);
+    for(const f of this.feet) {
+      const ankle=hip.clone().addScaledVector(side,.30*f.side).addScaledVector(dir,.10*f.side);
+      ankle.y=this.ank;
+      this.bend(f.th,f.sh,f.ft,ankle.lerp(original[f.ft],1-w),null,1,{dir:dir.clone().addScaledVector(side,.36*f.side)});
+      c.wq[f.ft].slerp(Q().setFromAxisAngle(Y,Math.atan2(dir.x,dir.z)+f.side*.20),w);
+      this.one(f.toe);
+    }
   }
 
   // an arm that comes through faster than the eye can follow is drawn as strokes along its way (how long they are follows from how fast it really is)
