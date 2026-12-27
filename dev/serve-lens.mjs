@@ -1,0 +1,101 @@
+// node dev/serve-lens.mjs — one continuous press through the live serve and release.
+import assert from 'node:assert/strict';
+import { PerspectiveCamera, Vector3 } from '../js/vendor/three.module.min.js';
+import { BALL_R } from '../js/config.js';
+import { Match } from '../js/sim.js';
+import { Charge } from '../js/charge.js';
+import { Director } from '../js/camera.js';
+import { projectLens } from '../js/lens.js';
+
+function run(turn, fps, aspect, mode){
+  globalThis.matchMedia=()=>({matches:mode==='reduced'});
+  const m=new Match({seed:7,away:'iron',turn,level:'normal',human:0,target:3});
+  const p=m.server, dt=1/fps;
+  const label=[p.key,mode,fps,aspect.toFixed(2)].join(' ');
+  assert.equal(!!p.d.lefty,turn===3,label);
+  const cam=new PerspectiveCamera(50,aspect,.01,120);
+  const dir=new Director(cam,m,{shake:0},new Map());
+  dir.shot('serveUs',{p},true);
+  dir.cutNow=true;
+  const input=new Charge((b,sub,power,aim,assisted)=>{
+    if(aim) Object.assign(m.stick,aim);
+    m.press(b,sub,power,assisted);
+  },()=>{});
+  const project=v=>projectLens(v.project(cam),cam);
+  // Compare the same torso span, so takeoff height cannot fake a zoom.
+  const torso=()=>project(new Vector3(p.x,p.y+1.65,p.z)).y-
+    project(new Vector3(p.x,p.y+.95,p.z)).y;
+  const old=cam.position.clone(), oldQ=cam.quaternion.clone();
+  let toss, hit, start, tracked=false, jumps=0, frames=0;
+  let maxSpeed=0, maxTurn=0, edge=0;
+  for(let i=0;i<fps*6;i++){
+    const t=m.t;
+    if(!toss && m.state==='serveWait' && t-m.stT>1.03){
+      start=torso();
+      input.down(m,1,mode==='float' ? 'tip':'hit',0,m.stick);
+    }
+    input.tick(m,dt);
+    m.update(dt);
+    for(const e of m.ev.splice(0)){
+      if(e.type==='toss'){dir.o.go=1;toss=e;}
+      if(e.type==='jump' && e.p===p) jumps++;
+      if(e.type==='serve'){
+        hit=e;
+        // Same shot and impact hold as Game.strike().
+        dir.shot('rally',{p});
+        const power=Math.min(1.15,Math.max(.15,(e.speed-10)/16));
+        m.freeze=.045+power*.03+e.tier*.018;
+      }
+    }
+    old.copy(cam.position);
+    oldQ.copy(cam.quaternion);
+    const b=m.ball, center=new Vector3(b.x,b.y,b.z);
+    dir.update(dt,m.t-t,b);
+    dir.keep();
+    assert(center.equals(b),label+' camera moved the ball');
+    tracked ||= !!dir.service;
+    if(mode!=='jump') assert.equal(cam.userData.bend,0,label);
+    if(!toss) continue;
+    maxSpeed=Math.max(maxSpeed,old.distanceTo(cam.position)*fps);
+    maxTurn=Math.max(maxTurn,oldQ.angleTo(cam.quaternion)*fps);
+    if(hit && !frames){
+      assert.equal(hit.charge,1,label);
+      if(mode==='jump'){
+        assert(cam.userData.bend>.30,label+' weak lens at contact');
+        assert(torso()>start*1.4,label+' no push-in on server');
+      }
+    }
+    // Test all four edges after the radial lens, until normal play resumes.
+    if(!b.held){
+      const r=BALL_R*Math.min(1.45,Math.max(1,cam.position.distanceTo(center)/13));
+      for(const offset of [new Vector3(r,0,0),new Vector3(-r,0,0),new Vector3(0,r,0),new Vector3(0,-r,0)]){
+        const point=project(offset.applyQuaternion(cam.quaternion).add(center));
+        assert(Math.abs(point.z)<1,label+' behind camera');
+        edge=Math.max(edge,Math.abs(point.x),Math.abs(point.y));
+      }
+    }
+    if(hit && ++frames>fps*.68) break;
+  }
+  assert.equal(toss?.style,mode==='float' ? 'float':'jump',label);
+  assert.equal(jumps,mode==='float'?0:1,label);
+  assert(frames>fps*.68,label+' incomplete serve');
+  assert.equal(tracked,mode==='jump',label);
+  assert(!dir.service && cam.userData.bend<.05,label+' stale lens in rally');
+  assert(edge<.99,label+' cropped ball '+edge);
+  assert(maxSpeed<12.1 && maxTurn<3.2,label+' sudden camera transition');
+  return edge;
+}
+
+const media=globalThis.matchMedia;
+try {
+  for(const mode of ['jump','reduced','float']){
+    let edge=0;
+    for(const aspect of [.53,1/.53])
+      for(const turn of [1,3])
+        for(const fps of [20,30,60]) edge=Math.max(edge,run(turn,fps,aspect,mode));
+    console.log(mode,'12 live serves, maximum ball extent',edge.toFixed(3));
+  }
+} finally {
+  if(media) globalThis.matchMedia=media;
+  else delete globalThis.matchMedia;
+}

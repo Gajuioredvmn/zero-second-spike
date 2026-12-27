@@ -50,6 +50,12 @@ for(const [turn,button,fps,wait,expected,opponent] of [
   a.placeFeet();
   let bounces=0, hit=false, hands=0, maxGap=0, maxStep=0, last=null;
   a.onBall=q=>{assert.equal(q.y,BALL_R); bounces++;};
+  const strikes=[], peaks=[0,0], plants=new Map();
+  let maxSlip=0, maxLaunch=0, lastToes;
+  a.onStep=(speed,pos)=>{
+    if(p.act.k==='serve' && p.act.style==='jump' && !p.air)
+      strikes.push((pos.x-p.x)*p.s>0 ? 'R':'L');
+  };
   for(let i=0;i<fps*6;i++){
     if(button && i===Math.round(wait*fps)) m.press(button);
     if(m.beat&&!m.beat.done&&m.realLeft(m.beat)<=0)m.press(m.colour(m.beat)==='b'?'tip':'hit');
@@ -58,12 +64,35 @@ for(const [turn,button,fps,wait,expected,opponent] of [
     const b=m.ball, raw=[b.x,b.y,b.z];
     a.update(m.t,m.t-start,dt,m,b);
     assert.deepEqual([b.x,b.y,b.z],raw);
+    if(p.act.k==='serve' && p.act.style==='jump' && (!p.air || m.t-p.air.t0<.075)){
+      const toes=[rig.wp[23],rig.wp[27]];
+      for(const [j,toe] of toes.entries()){
+        if(!p.air) {
+          peaks[j]=Math.max(peaks[j],toe.y);
+          assert(toe.z*p.s>9,'jump server must plant outside the end line');
+          if(a.feet[j].lock){
+            if(plants.has(j)) maxSlip=Math.max(maxSlip,plants.get(j).distanceTo(toe));
+            else plants.set(j,toe.clone());
+          }else plants.delete(j);
+        }else if(lastToes) {
+          maxLaunch=Math.max(maxLaunch,Math.abs(toe.z-lastToes[j])*fps);
+        }
+      }
+      lastToes=toes.map(t=>t.z);
+    }
     const e=m.ev.find(e=>e.type==='serve');
     if(e){
       const impact=displayBall(touchBall(b,rig,e,BALL_R),[rig]);
       const miss=gap(rig,1-side,impact);
       assert(Math.abs(miss)<.002, p.key+' serve missed striking palm');
       assert.equal(bounces,expected);
+      if(button==='hit' || !button && m.serveStyle==='jump'){
+        console.log(p.key,'approach',strikes.join(''),'max planted slip mm',(maxSlip*1000).toFixed(2));
+        assert.equal(strikes.join(''),p.d.lefty ? 'LRLR':'RLRL');
+        assert(Math.min(...peaks)>.13);
+        assert(maxSlip<.005,'server slid on a planted foot');
+        assert(maxLaunch<7);
+      }else assert.equal(strikes.length,0);
       assert(maxGap<.003, p.key+' lost the ball while waiting');
       assert(maxStep<9, p.key+' discontinuous toss');
       console.log(p.key,button||m.serveStyle,fps,'bounces',bounces,'hold / strike gap mm',

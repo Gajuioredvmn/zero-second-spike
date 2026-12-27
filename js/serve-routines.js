@@ -57,12 +57,13 @@ function dribble(S,t,beats,n,dt) {
     const d=beats[i];
     if(t<d) {
       S.dribW=turn;
-      // Show the instant of contact even at 30 Hz. Narrow the final
-      // travel into that frame so the rebound cannot skip the floor.
-      const delta=t-d*.5, half=Math.min(.042,dt*.5);
-      const blend=smooth(Math.max(half,.025),.094,Math.abs(delta));
+      // Resolve a short compression interval at the bottom of the
+      // parabola, borrowing time from both sides of the same bounce.
+      const delta=t-d*.5, half=Math.max(.023,Math.min(.042,dt*.5));
+      const blend=smooth(half,.146,Math.abs(delta));
       const time=Math.max(0,Math.abs(delta)-half*(1-blend)-1e-9);
       S.drib=Math.max(0,.5+Math.sign(delta)*time/d);
+      S.floorLoad=1-.5*smooth(.006,half,Math.abs(delta));
       S.press=1-smooth(.018,.090,Math.min(Math.abs(t),d-t));
       return;
     }

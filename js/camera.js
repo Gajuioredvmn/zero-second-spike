@@ -278,6 +278,7 @@ export class Director {
     this.mark=null;
     this.readNet(dt,tall,displayBall || b);
     if (this.rise && m.hit===this.rise.hit) this.rise.lens=c.fov;
+    this.serveFrame(dt,tall);
     this.zoom(dt);
     const court=this.courtView(dt,tall,displayBall || b);
     if(!court)this.continuity(dt,cut,displayBall || b);
@@ -501,6 +502,53 @@ export class Director {
     return best;
   }
 
+  // Track the feet from the toss, lower the eye on the plant and close
+  // the last metre as the striking arm opens. Keep the live rally camera
+  // running underneath so the ball can leave along the same sight line.
+  serveFrame(dt,tall) {
+    const {m,cam,name}=this, h=m.hit;
+    const run=m.state==='toss' && h?.opt==='SV' && !h.float && h.p.team===0 && !h.p.act.none;
+    if(m.human!==0 || this.free || this.only || !LIVE.has(name) || m.over ||
+       m.state==='point' || reduceMotion()){
+      this.service=null;
+      return;
+    }
+    if(run && this.service?.hit!==h){
+      this.service={hit:h,start:h.p.act.t0,eye:V(),aim:V(),q:new THREE.Quaternion(),
+        strength:0,exit:0,bend:0};
+    }
+    const shot=this.service;
+    if(!shot) return;
+    if(run){
+      const p=h.p, side=p.d.lefty ? -1 : 1;
+      const u=clamp((m.t-shot.start)/Math.max(.25,h.tj-shot.start),0,1);
+      const step=ss(0,1,u), plant=ss(.3,1,u);
+      const flight=h.jumped ? ss(0,1,(m.t-p.act.tj)/Math.max(.15,h.tc-p.act.tj)) : 0;
+      const close=ss(.03,1,flight);
+      const power=clamp(m.beat?.load || h.charge || 0,0,1);
+      const radius=lerp(4.24,3.76,tall)-.32*step-.14*plant-(1.56+.27*power-.32*tall)*close;
+      const angle=side*(-.22+.58*step+.18*flight);
+      shot.eye.set(p.x+radius*Math.sin(angle),1.86-.80*plant+.72*flight,p.z+radius*Math.cos(angle));
+      shot.aim.set(p.x+side*.12*flight,1.55+.47*step+.55*flight,p.z-.22);
+      m4.lookAt(shot.eye,shot.aim,UP);
+      shot.q.setFromRotationMatrix(m4);
+      shot.fov=lerp(64,67,tall)+plant*6+flight;
+      shot.strength=ss(0,.48,u);
+      shot.bend=.06*step+.065*plant+(.183+.085*power)*close;
+    } else {
+      // Ease away from the impact only after the stopped frame. A miss
+      // can leave during any phase and must not jump to a new position.
+      const served=m.attackInfo?.serve && m.attackInfo.p===shot.hit.p;
+      if(!served || !(m.freeze>0)) shot.exit+=dt;
+      if(shot.exit>=.52){this.service=null;return;}
+    }
+    const w=shot.strength*(1-ss(0,.52,shot.exit));
+    cam.position.lerp(shot.eye,w);
+    cam.quaternion.slerp(shot.q,w);
+    cam.fov=lerp(cam.fov,shot.fov,w);
+    shot.lens=shot.bend*(1-ss(0,.34,shot.exit));
+  }
+
   zoom(dt) {
     const {m,cam,rise,duel}=this;
     const shot=rise || duel;
@@ -512,6 +560,7 @@ export class Director {
       const t=m.t-h.th;
       if (m.hit===h || m.freeze>0) target=strength*ss(-.33,-.055,t);
     }
+    if(this.service) target=this.service.lens;
     const k=this.bend || 0;
     // A frozen ball can still be released into a signature flight.
     // Start easing back during the last fraction of the hold.
@@ -563,7 +612,7 @@ export class Director {
       cam.quaternion.copy(a.q).premultiply(q);
       cam.fov=lerp(a.f,Math.max(a.f,66),1-Math.exp(-step*3.1));
     }
-    if (m.state!=='point' && (special || this.mark || this.rise || this.duel || this.chase ||
+    if (m.state!=='point' && (special || this.mark || this.rise || this.duel || this.chase || this.service ||
         this.name==='dig' || this.name==='digLow' || this.name==='fly')) {
       // A newly revealed receiver can be across the width of the court.
       // Ease towards the full composition, keeping the ball in shot.

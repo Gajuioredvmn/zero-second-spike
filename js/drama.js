@@ -104,20 +104,22 @@ export class Streaks {
       const radius=core?.158:i===3?.073:i>=8?.068:hand?.043:.051;
       const length=Math.min(hand?.53:.37,v*(core?.18:.102))*(.50+.50*k);
       if(length<.077) continue;
-      const count=hand?4:2;
+      // Leave air between the figure and the few bright accents.
+      // The dense dark strokes now travel with the player in RushInk.
+      const count=hand?2:1;
       for(let n=0;n<count;n++) {
-        const h=((i*11+n*13)%17)/17, sd=(n%2?1:-1);
-        const gap=sd*(radius*(.98+.24*h)+.014*(n>>1));
+        const h=((i*11+n*13)%17)/17, sd=((n+i)%2?1:-1);
+        const gap=sd*radius*(.98+.24*h);
         const trail=(.12+.50*h)*length;
         const s=this.L[this.i=(this.i+1)%this.n];
         s.x=p.x+gap*side.x-eye.x*radius-dir.x*trail;
         s.y=p.y+gap*side.y-eye.y*radius-dir.y*trail;
         s.z=p.z+gap*side.z-eye.z*radius-dir.z*trail;
         s.dx=dir.x; s.dy=dir.y; s.dz=dir.z;
-        s.len=length*(.57+.68*h);
-        s.w=-(n<2?.013:.009)*(.69+.50*k);
-        s.c=n===0?[1,.98,.91]:n%2?[.18,.16,.27]:[1,.72,.25];
-        s.T=s.l=.073+Math.min(.05,dt);
+        s.len=length*(.44+.41*h);
+        s.w=-.008*(.69+.50*k);
+        s.c=n===0?[1,.98,.91]:[1,.72,.25];
+        s.T=s.l=.046+Math.min(.05,dt);
         s.swing=true;
       }
     }

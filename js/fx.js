@@ -82,7 +82,7 @@ function pressureInk() {
         float along=clamp(dot(d,arm)/max(dot(arm,arm),.0001),0.,1.);
         // Reserve room for the cocked elbow and the head behind the
         // guide arm. Scale that pocket as the continuous camera moves.
-        float width=clamp(length(arm)*.38,.085,.26);
+        float width=clamp(length(arm)*.46,.095,.32);
         float clearArm=smoothstep(.55*width,1.44*width,length(d-arm*along));
         vec2 torso=d-arm;
         torso.y*=.73;
@@ -108,8 +108,12 @@ function pressureInk() {
           float lengthInk=mix(.36+.85*j,.09+s*.51,impact);
           float u=clamp((r-start)/lengthInk,0.,1.);
           float pen=mix(.38,.17,float(layer))*pow(4.*u*(1.-u),.85);
-          float ink=(1.-smoothstep(pen,pen+.045,angle))*step(.22,j)*step(.002,u)*step(u,.999);
+          // Keep the charge cue at the perimeter. On the clear side of
+          // the frame the dry brush on the figure carries the direction.
+          float coverage=mix(.41,.22,guard);
+          float ink=(1.-smoothstep(pen,pen+.045,angle))*step(coverage,j)*step(.002,u)*step(u,.999);
           ink*=mix(.32+.54*vignette,.98*f,impact);
+          ink*=mix(.22+.54*smoothstep(.36,.94,border),1.,guard);
           vec3 col=j<.43 ? navy : j<.81 ? paper : accent;
           color=mix(color,col,ink/max(.001,ink+alpha*(1.-ink)));
           alpha+=ink*(1.-alpha);

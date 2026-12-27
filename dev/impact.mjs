@@ -50,6 +50,45 @@ assert.equal(ballV.u.uDn.value.x,-1);
 assert(ballV.u.uDn.value.w>.5);
 ballV.update({...carry,serveContact:{}},.03,7);
 assert.equal(ballV.u.uDn.value.w,0);
+// A single contact frame must carry into the free ball, whether the
+// contact came from the server's ritual, a strike or a live floor bounce.
+for(const fps of [20,30,60,120]) {
+  const dt=1/fps;
+  const view=new BallView(new THREE.Scene());
+  const ground={...carry,serveContact:null,vy:5};
+  for(const contact of [
+    {...b,impact:'serve',charge:1,vz:-21},
+    ground,
+    {...ground,serveContact:{dribbling:true,floor:1}},
+    {...ground,y:1.1,vy:-4,serveContact:{dribbling:true,hand:1,nx:0,ny:-1,nz:0}}
+  ]) {
+    view.update(contact,dt,7);
+    const {uDn,uFree,uGround,uSq}=view.u;
+    const axis=V().copy(uDn.value);
+    let load=uDn.value.w;
+    assert(load>.5 && !uFree.value);
+    assert.equal(uGround.value,Number(contact.y===BALL_R));
+    const free={...contact,contact:false,serveContact:contact.serveContact ? {dribbling:true}:null};
+    for(let i=0;i<Math.ceil(.15*fps);i++){
+      free.y+=free.vy*dt;
+      free.z+=free.vz*dt;
+      const pos=V().copy(free);
+      view.update(free,dt,7,dt);
+      assert(pos.equals(free) && pos.equals(view.m.position) && pos.equals(view.l.position));
+      assert.equal(uGround.value,0);
+      const k=uDn.value.w;
+      if(i===0) assert(k>0,'compression vanished at separation');
+      if(k>0){
+        assert(k<load && axis.equals(uDn.value));
+        assert.equal(uFree.value,1);
+        assert.equal(uSq.value.w,0,'stretch added to compression');
+      }
+      load=k;
+    }
+    assert.equal(load,0);
+    assert.equal(uFree.value,0);
+  }
+}
 let lastLoad=0;
 for(const impact of ['set','recv','attack']){
   ballV.update({...b,contact:false},.02,5);

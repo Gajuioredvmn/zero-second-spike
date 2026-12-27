@@ -1,0 +1,141 @@
+// A dry brush on the moving figure. All the nibs go through the same
+// depth buffer and lens as the player. Camera travel alone leaves no ink.
+import * as THREE from './vendor/three.module.min.js';
+
+const V=()=>new THREE.Vector3(), sat=x=>Math.min(1,Math.max(0,x));
+const blend=(lo,hi,x)=>THREE.MathUtils.smoothstep(x,lo,hi);
+const rand=i=>{const x=Math.sin(i*73.31+12.42)*11584.39;return x-Math.floor(x);};
+// Shoulder to wrist, two edges of the jersey, hip, thigh, shin and shoe.
+// Radii in metres. A patch is a tuft of split, tapered brush hairs.
+function patches(arm) {
+  const free=21-arm;
+  return [
+    [arm,arm+1,.067,5,1], [arm+1,arm+2,.049,6,1],
+    [free,free+1,.060,4,.8], [free+1,free+2,.046,4,.8],
+    [20,7,.104,6,.91], [24,14,.104,6,.91],
+    [20,21,.090,5,.86], [24,25,.090,5,.86],
+    [21,22,.061,4,.90], [25,26,.061,4,.90],
+    [22,23,.044,2,.66], [26,27,.044,2,.66]
+  ];
+}
+const LEFT=patches(7), RIGHT=patches(14);
+const MAX=640;
+export class RushInk {
+  constructor(scene){
+    this.samples=new WeakMap();
+    this.n=0;
+    const g=new THREE.BufferGeometry(), ix=new Uint16Array(MAX*6);
+    this.xyz=new THREE.BufferAttribute(new Float32Array(MAX*12),3);
+    this.brush=new THREE.BufferAttribute(new Float32Array(MAX*16),4);
+    g.setAttribute('position',this.xyz.setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aNib',this.brush.setUsage(THREE.DynamicDrawUsage));
+    for(let i=0;i<MAX;i++) {
+      const j=i*4;
+      ix.set([j,j+1,j+2,j+2,j+1,j+3],i*6);
+    }
+    g.setIndex(new THREE.BufferAttribute(ix,1));
+    this.m=new THREE.Mesh(g,new THREE.ShaderMaterial({
+      transparent:true,side:THREE.DoubleSide,depthWrite:false,forceSinglePass:true,
+      vertexShader:`attribute vec4 aNib; varying vec4 nib;
+        void main(){
+          nib=aNib;
+          gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`varying vec4 nib;
+        void main(){
+          float x=nib.x, seed=nib.w;
+          // Split the brush at its tail and leave uneven flecks at the root.
+          float tooth=fract(19.57*fract(floor(x*31.)*.34+floor(nib.y*6.)*.07+seed));
+          float dry=step(1.,abs(nib.z));
+          float y=nib.y+.12*sin(x*8.+seed*29.)+(.25+.27*dry)*(tooth-.5);
+          float width=(.14+.78*smoothstep(0.,.80,x))*(1.-smoothstep(.81,1.,x));
+          float aa=max(.06,.48*fwidth(y));
+          float edge=1.-smoothstep(width-aa,width+aa,abs(y));
+          float grain=mix(.46+.54*tooth,.38+.62*tooth,dry);
+          float a=(abs(nib.z)-dry)*edge*grain*smoothstep(0.,.22,x);
+          vec3 ink=nib.z<0.?vec3(1.,.93,.79):vec3(.105,.064,.105);
+          gl_FragColor=vec4(ink,a);
+        }`
+    }));
+    this.m.visible=false;
+    this.m.frustumCulled=false;
+    this.m.renderOrder=4.7;
+    scene.add(this.m);
+    this.eye=V();this.axis=V();this.dir=V();this.edge=V();this.across=V();this.p=V();
+  }
+  clear(){this.n=0;this.m.visible=false;}
+  swing(c,sw,dt,cam) {
+    if(!sw || sw.tip || sw.skipInk || sw.d<-.34 || sw.d>.205 || dt>.085 || c.gone){
+      this.samples.delete(c);
+      return;
+    }
+    const {wp}=c, {sd,d}=sw;
+    let s=this.samples.get(c);
+    if(!s || s.sd!==sd || d<s.time-.05) {
+      this.samples.set(c,{sd,time:d,prev:wp.slice(0,28).map(p=>p.clone()),
+        v:Array.from({length:28},V)});
+      return;
+    }
+    // Hold the last velocity during hit-stop. A world-space estimate
+    // keeps the brush pinned to the turning shoulder as the lens moves.
+    if(dt>0){
+      for(let i=0;i<28;i++){
+        const v=this.axis.subVectors(wp[i],s.prev[i]).multiplyScalar(1/dt);
+        s.prev[i].copy(wp[i]);
+        if(v.lengthSq()>45*45)s.v[i].set(0,0,0);
+        else s.v[i].lerp(v,1-Math.exp(-dt*52));
+      }
+      s.time=d;
+    }
+    const charge=sat(sw.charge||0);
+    const gain=blend(-.34,-.10,d)*(1-blend(.055,.205,d))*(.73+.27*charge);
+    if(gain<.02)return;
+    const {eye,axis,dir,edge,across,p}=this, scale=c.scale||1;
+    const parts=sd>0?LEFT:RIGHT;
+    for(let i=0;i<parts.length;i++) {
+      const [a,b,r,tufts,pressure]=parts[i], radius=r*scale;
+      axis.subVectors(wp[b],wp[a]);
+      for(let j=0;j<tufts;j++){
+        const seed=i*171+j*19, side=j%2 ? -1:1, jersey=i===4||i===5;
+        const u=(j+.25+.47*rand(seed))/tufts;
+        p.lerpVectors(wp[a],wp[b],u);
+        eye.subVectors(cam.position,p).normalize();
+        dir.lerpVectors(s.v[a],s.v[b],u);
+        dir.addScaledVector(eye,-dir.dot(eye));
+        const speed=dir.length();
+        if(speed<.20)continue;
+        dir.multiplyScalar(1/speed);
+        across.crossVectors(eye,dir).normalize();
+        edge.crossVectors(eye,axis).normalize();
+        // Place ink over the fabric and along the trailing contour.
+        // Depth testing still lets the net, ball and nearer arm occlude it.
+        const offset=jersey ? .24+.28*rand(seed+1) : .48+.40*rand(seed+1);
+        p.addScaledVector(edge,side*offset*radius).addScaledVector(eye,radius*(jersey?1.32:1.08));
+        const k=gain*pressure*(.44+.56*blend(.2,4.8,speed))*(i>=6?.74:1);
+        // Broad root with a few longer, drier strands at the trailing edge.
+        const span=jersey?.14:i<2?.185:i<4?.132:.115;
+        const len=(.058+Math.min(span,speed*.025))*(.74+.26*charge)*(.74+.47*rand(seed+2));
+        for(let h=0;h<11 && this.n<MAX;h++) {
+          const w=rand(seed+3+h), offset=(h-5+w)*.086*radius;
+          const dry=h===5 || h===3;
+          const length=len*(dry?.66:.43+.68*w), lead=len*(.06+.26*rand(seed+30+h));
+          const width=scale*(dry?.024:.0030+.0049*rand(seed+45+h));
+          const alpha=dry?1+k*.61:k*(h===10?-.68:.58+.26*w);
+          const shear=(rand(seed+67+h)-.5)*.15*length;
+          const n=this.n++*4;
+          for(let t=0;t<4;t++){
+            const x=t>>1,y=(t&1)*2-1;
+            const f=lead-length*(1-x), l=offset+width*y+shear*(1-x);
+            this.xyz.setXYZ(n+t,p.x+dir.x*f+across.x*l,p.y+dir.y*f+across.y*l,p.z+dir.z*f+across.z*l);
+            this.brush.setXYZW(n+t,x,y,alpha,w);
+          }
+        }
+      }
+    }
+    if(this.n){
+      this.m.geometry.setDrawRange(0,this.n*6);
+      this.xyz.needsUpdate=this.brush.needsUpdate=true;
+      this.m.visible=true;
+    }
+  }
+}
