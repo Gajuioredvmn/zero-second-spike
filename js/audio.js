@@ -1,3 +1,4 @@
+import { MatchMix } from './match-mix.js';
 import { CourtVoice } from './court-voice.js';
 // Sound: recorded instruments, a hall full of voices and court noises, played from three sprites and four music stems.
 // Files: sfx (court), voice (announcer and coaches), stand (crowd, chants, endings), m_* (music, all in step at 172 bpm).
@@ -14,7 +15,8 @@ export class Sound {
   start() { // must be called from a tap
     if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume?.(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} const c = this.ctx = new C({ latencyHint: 'interactive' }); c.resume?.();
     const G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; lim.connect(G(.90, c.destination)); // the compressor adds loudness of its own; this keeps the tips of the hits whole
-    this.master = G(this.on ? 1 : 0, lim); this.sfx = G(1.16, this.master); this.vox = G(.74, this.master); this.house = G(1, this.master); this.hall = G(1, this.house); this.stand = G(.66, this.hall); this.bedG = G(1, this.hall); this.bedF = c.createBiquadFilter(); this.bedF.type = 'lowpass'; this.bedF.frequency.value = 19000; this.bedF.Q.value = .5; this.bedF.connect(this.bedG); this.crowd = G(.50, this.bedF); this.mus = G(this.music ? .47 : 0, this.bedF); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 19000; this.lp.Q.value = .4; this.duckG = G(1, this.lp); this.lp.connect(this.mus); this.load(); for (const n in this.raw) this.decode(n);
+    this.master = G(this.on ? 1 : 0, lim); this.mix = new MatchMix(c, G, this.master);
+    this.sfx = G(1.08, this.mix.effects); this.vox = G(.78, this.master); this.house = G(1, this.mix.bed); this.hall = G(1, this.house); this.stand = G(.66, this.hall); this.bedG = G(1, this.hall); this.bedF = c.createBiquadFilter(); this.bedF.type = 'lowpass'; this.bedF.frequency.value = 19000; this.bedF.Q.value = .5; this.bedF.connect(this.bedG); this.crowd = G(.50, this.bedF); this.mus = G(this.music ? .47 : 0, this.bedF); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 19000; this.lp.Q.value = .4; this.duckG = G(1, this.lp); this.lp.connect(this.mus); this.load(); for (const n in this.raw) this.decode(n);
   }
   decode(n) { const b = this.raw[n]; if (!b || !this.ctx || this.buf[n]) return; this.raw[n] = null; const ok = q => { this.buf[n] = q; if (n[0] !== 'm') { const d = q.getChannelData(0), m = Math.min(d.length, q.sampleRate * .3 | 0); let i = 0; while (i < m && Math.abs(d[i]) < .35) i++; this.off[n] = i < m ? i / q.sampleRate - CLICK : 0; } this.loopsOn(n); }; let c = this.ctx; if (n === 'voice' || n === 'bench' || n === 'stand') try { c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, n === 'stand' ? 32000 : 24000); } catch (e) {} /* half the memory, same sound */ const copy = c === this.ctx ? null : b.slice(0), p = c.decodeAudioData(b, ok, () => { if (copy) this.ctx.decodeAudioData(copy, ok, () => {}); }); p?.catch?.(() => {}); }
   setOn(v) { this.on = v; if (this.ctx) this.master.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, .03); }
@@ -51,7 +53,18 @@ export class Sound {
   // --- one-shots ---
   has(f, k) { return this.buf[f] && this.ix?.[f]?.[k]; }
   play(f, k, v = 1, o = {}) {
-    if (this.empty && f === 'stand' && !o.to) return 0; if (f === 'voice' && !this.ix?.voice?.[k] && this.ix?.bench?.[k]) f = 'bench'; if (!this.ok()) return 0; const e = this.has(f, k); if (!e || this.live > 40 && !o.must) return 0; if (this.onHear && (f === 'voice' || f === 'bench') && this.ix.txt?.[k]) this.onHear(k); const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + (o.at || 0), r = (o.rate || 1) * (o.fix ? 1 : this.rate < .8 ? .82 : 1); s.buffer = this.buf[f]; s.playbackRate.value = r; g.gain.value = v; let to = o.to || (f === 'sfx' ? this.sfx : f === 'voice' || f === 'bench' ? this.vox : this.stand); if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p).connect(to); } else g.connect(to); let n = s; if (o.lp) { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = o.lp; s.connect(b); n = b; } n.connect(g); s.start(t, Math.max(0, e[0] + this.off[f]), e[1]); this.live++; s.onended = () => { this.live--; }; return e[1] / r;
+    if (this.empty && f === 'stand' && !o.to) return 0; if (f === 'voice' && !this.ix?.voice?.[k] && this.ix?.bench?.[k]) f = 'bench'; if (!this.ok()) return 0; const e = this.has(f, k); if (!e || this.live > 40 && !o.must) return 0;
+    const c = this.ctx, t = c.currentTime + (o.at || 0), r = (o.rate || 1) * (o.fix ? 1 : this.rate < .8 ? .82 : 1);
+    const speech = f === 'voice' || f === 'bench', pa = speech && k.startsWith('pa_');
+    if (speech && this.mix.next(t, e[1] / r) > t + .001) return 0;
+    if (speech && this.ix.txt?.[k]) this.onHear?.(k);
+    const s = c.createBufferSource(), g = c.createGain();
+    s.buffer = this.buf[f]; s.playbackRate.value = r;
+    g.gain.value = f === 'sfx' && /^(step_|squeak_|whoosh|swish)/.test(k) ? v * .78 : v;
+    const to = o.to || (pa ? this.mix.pa : speech ? this.vox : f === 'sfx' ? this.sfx : this.stand);
+    if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p).connect(to); } else g.connect(to); let n = s; if (o.lp) { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = o.lp; s.connect(b); n = b; } n.connect(g); s.start(t, Math.max(0, e[0] + this.off[f]), e[1]);
+    if (speech) this.mix.add(pa ? (k === 'pa_start' ? 'intro' : 'pa') : 'staff', s, t, e[1] / r);
+    this.live++; s.onended = () => { this.live--; }; return e[1] / r;
   }
   any(f, base, n, v, o) { let i = Math.random() * n | 0; if (n > 1 && i === this.last[base]) i = (i + 1) % n; this.last[base] = i; return this.play(f, base + i, v, o); }
   s(k, v, o) { return this.play('sfx', k, v, o); }
@@ -121,7 +134,15 @@ export class Sound {
   lip(n) { const t = this.ix?.lip?.[n], C = this.lipC = this.lipC || {}; if (!t) return null; return C[n] = C[n] || (t.match(/../g) || []).map(q => [q[0], +q[1] / 9]); }
   // shouts from the bench: go, good, bad
   coach(kind, who, o = {}) { const t = performance.now(); if (!this.ok() || t < (this.busy.c || 0)) return null; const L = this.lines('coach' + kind, who); if (!L.length) return null; const S = this.saidL = this.saidL || {}, F = L.filter(q => q !== S[kind + who]), n = (F.length ? F : L)[Math.random() * (F.length || L.length) | 0]; S[kind + who] = n; const d = this.play('voice', n, o.v || .55, { pan: o.pan ?? -.45, fix: 1, at: o.at, lp: 9000 }); if (!d) return null; this.busy.c = t + ((o.at || 0) + d) * 1000 + 900; return { d, lip: this.lip(n) }; }
-  pa(k, at = 0, level = .72) { const c = this.ctx; if (!this.ok()) return; const t = Math.max(c.currentTime + at, this.paT || 0), e = this.has('voice', 'pa_' + k) || this.has('bench', 'pa_' + k); if (!e || t - c.currentTime > 4) return; this.play('voice', 'pa_' + k, level, { at: t - c.currentTime, fix: 1, must: 1 }); this.paT = t + e[1] + .055; }
+  pa(k, at = 0) {
+    if (!this.ok()) return 0;
+    const name = 'pa_' + k, span = this.has('voice', name) || this.has('bench', name);
+    if (!span) return 0;
+    const now = this.ctx.currentTime, delay = this.mix.next(now + at, span[1]) - now;
+    if (delay > 4) return 0;
+    const d = this.play('voice', name, 1, { at: delay, fix: 1, must: 1 });
+    return d ? delay + d : 0;
+  }
   // one recorded line, whatever it is; returns what the mouth does
   word(n, v = .9, at = 0) { const d = this.play('voice', n, v, { fix: 1, must: 1, at }); this.wordT = d; return d ? this.lip(n) || [] : null; }
   // --- stands ---

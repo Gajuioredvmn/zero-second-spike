@@ -68,7 +68,7 @@ export class CourtVoice {
   }
   async cast(players){
     this.stopPreview();
-    this.cancelMatch();
+    this.cancelMatch(true);
     if(!players.length)return;
     return Promise.all(players.map(p=>this.load(p.key)));
   }
@@ -103,7 +103,9 @@ export class CourtVoice {
     });
     return slot.pending;
   }
-  cancelMatch(){
+  cancelMatch(all=false){
+    this.s.mix?.clear(all);
+    if(this.s.busy)this.s.busy.c=0;
     for(const src of this.live)src.stop();
     this.live.clear();
     this.tail=0;
@@ -151,6 +153,7 @@ export class CourtVoice {
     if(!slot?.buf){this.loadBank(take.bank);return 0;}
     if(!o.album && this.previous?.name===take.name && start<this.previous.end+4)return 0;
     const {offset,len,track,name}=take;
+    if(!o.album && s.mix && s.mix.next(start,len)>start)return 0;
     const lip=track.match(/../g).map(q=>[q[0],+q[1]/9]);
     const gain=ctx.createGain(),src=ctx.createBufferSource();
     gain.gain.value=(o.v||1)*(p.team?.82:1);
@@ -167,6 +170,7 @@ export class CourtVoice {
       this.preview=src;
       src.onended=()=>{if(this.preview===src)this.preview=null;};
     }else{
+      s.mix?.add('player',src,start,len);
       this.live.add(src);
       src.onended=()=>this.live.delete(src);
       this.previous={key,group,name,end:start+len};
