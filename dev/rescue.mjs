@@ -8,8 +8,9 @@ import {loadMotion} from '../js/motion.js';
 import {lookOf} from '../js/looks.js';
 import {Match} from '../js/sim.js';
 import {Animator} from '../js/anim.js';
+import {touchBall} from '../js/ink7.js';
 import {displayBall} from '../js/contact.js';
-import {BALL_R} from '../js/config.js';
+import {BALL_R,PLAYERS} from '../js/config.js';
 
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 THREE.TextureLoader.prototype.load=(_,done)=>done(new THREE.Texture());
@@ -98,3 +99,60 @@ const shown=displayBall(centre,[model]);
 assert(centre.distanceTo(shown)<.14 && shown.y>=centre.y);
 assert(hand.distanceTo(shown)>=BALL_R+.03);
 console.log('Crossover, foot lanes, floor, rolling platform and',misses,'misses OK');
+
+// A borderline serve near the receiver can still be taken on the final
+// frame. Test the handover to the next assignment, the same ball left
+// alone and a frozen impact, including the reserve players.
+const checked=new Set();
+const reserves=['setter','xia','han','tang','elegant','tower'];
+for(const [away,six] of [['iron'],['bolt'],['crown'],['iron',reserves]]){
+  const match=new Match({human:0,seed:1,level:'normal',away,six,target:3});
+  for(const player of match.players){
+    if(checked.has(player.key))continue;
+    const look=lookOf(player.key);
+    const model=new Character(await loadModel(look.style),look,kit,{height:player.d.h});
+    checkLine(match,player,model);
+    checked.add(player.key);
+  }
+}
+assert.deepEqual(checked,new Set(Object.keys(PLAYERS)));
+console.log(checked.size,'players on both sidelines: final-frame pass, frozen contact and untouched ball OK');
+
+function checkLine(m,p,c){
+  const rig=new Animator(c,p);
+  rig.seed=.3;rig.ph=0;
+  function frame(t,dt=1/60){
+    m.t=t;m.ev=[];
+    rig.update(t,dt,1/60,m,m.ball);
+    for(const v of c.wp)assert(Number.isFinite(v.x+v.y+v.z),p.key);
+  }
+  for(const side of [-1,1])for(const take of [true,false]){
+    const P=ball(side*.15,.708,.39);
+    Object.assign(p,{on:true,x:0,y:0,z:-4,yaw:0,vx:0,vz:0,air:null,ox:0,oz:0,
+                     act:{...play(P,'pass'),style:'leave'},fell:null,down:0});
+    Object.assign(m,{beat:{kind:'recv',who:p},lastTouch:null,touches:0,state:'toss'});
+    rig.tail=null;rig.placeFeet();
+    for(let j=19;j>0;j--)frame(1-j/60);
+    const wrist=c.wp[9].clone();
+    m.beat=null;
+    if(take){
+      p.act.style='plat';
+      p.act={k:'ready',t0:1};
+      Object.assign(m,{lastTouch:p,touches:1,state:'pass'});
+    }
+    frame(1);
+    const e={p,type:'recv',style:'plat',pos:P};
+    const centre=new THREE.Vector3().copy(P);
+    assert(wrist.distanceTo(c.wp[9])<.15,'last input made the wrist jump');
+    if(take){
+      for(const frozen of [false,true]){
+        if(frozen)frame(1,0);
+        assert(c.wp[9].distanceTo(c.wp[16])<.064*c.scale,'unjoined platform');
+        const shown=displayBall(touchBall(P,c,e,BALL_R),[c]);
+        assert(centre.distanceTo(shown)<.002,'line pass pulled the ball off its path');
+      }
+    }else{
+      assert(centre.distanceTo(displayBall(P,[c]))<.00001,'unplayed line ball deflected');
+    }
+  }
+}
