@@ -1,0 +1,90 @@
+// Work, perspiration, retained moisture and air movement are local to a
+// player. They share the match clock, so hit-stop freezes every droplet.
+const saturate = x => Math.max(0, Math.min(1, x));
+function ease(x) {
+  const k = saturate(x);
+  return k*k*(3-2*k);
+}
+const effort = { jump:.11, leap:.12, serve:.12, attack:.17, recv:.11, block:.09, set:.045, shank:.08 };
+export class Exertion {
+  constructor(seed) {
+    this.phase = seed * 6.283;
+    this.clock = this.heat = this.film = this.wet = this.force = this.age = 0;
+    this.cycle = this.phase;
+    this.lift = this.exhale = 0;
+    this.released = Infinity;
+    this.air = { x:0, y:0, z:0, strike:0 };
+  }
+  contact(e, left) {
+    if (!effort[e.type]) return;
+    const strength = e.tip ? .19 : e.type==='set' ? .22 :
+      e.type==='leap'||e.type==='jump' ? .44 :
+      saturate(.15 + (e.speed || 13)/41 + .28*(e.charge||0) + (e.dive ? .22 : 0));
+    this.heat = saturate(this.heat + effort[e.type]*(.54+.97*strength));
+    if (e.type==='serve' || (e.type==='attack' && !e.tip)) {
+      this.released = 0;
+      this.full = this.lift;
+      this.duration = (e.type==='serve' ? 1.04 : .66) + .33*(e.charge||0);
+    }
+    this.force = strength;
+    this.age = 0;
+    this.side = left ? -1 : 1;
+  }
+  breathe(p,m,dt) {
+    // Follow each player's work rate, independently of shirt drying time.
+    const hot = .60*this.heat+.40*this.film;
+    this.cycle += dt*6.283*(.247+.029*Math.sin(this.phase)+.41*hot);
+    const a = this.cycle + .17*Math.sin(this.cycle);
+    let lift = -Math.cos(a)*(.25+.68*hot);
+    let out = ease((hot-.16)/.53)*(.17+.79*Math.max(0,-Math.sin(a)));
+    const serve = p===m.server;
+    if (serve && m.state==='serveWait') {
+      // One preparatory breath after arriving at the line. A player who
+      // waits longer resumes her individual routine, without holding forever.
+      const t = m.t-m.stT;
+      const draw = ease(t/.82)*(1-ease((t-1.14)/1.18));
+      lift += (1-lift)*draw;
+      out *= 1-draw;
+    }
+    if (this.released < this.duration) {
+      const f = (this.released+=dt)/this.duration;
+      const release = ease(f/.73);
+      lift += (this.full*(1-release)-.78*release-lift)*(1-ease((f-.67)/.33));
+      out = Math.max(out,ease(f/.12)*(1-ease((f-.48)/.52)));
+    } else if (serve && m.state==='toss' && p.act?.k==='serve') {
+      // Also works with an immediate press. Capture the current lung
+      // volume to avoid a pop when the player interrupts an idle animation.
+      if (this.toss!==p.act) {
+        this.toss=p.act;
+        this.start=this.lift;
+      }
+      const draw=ease((m.t-p.act.t0)/.61);
+      lift=this.start+(1+.17*(m.hit?.gather||0)-this.start)*draw;
+      out=0;
+    }
+    this.lift=lift;
+    this.exhale=out;
+  }
+  step(p, m, dt, out) {
+    if (!(dt>0)) return this.air;
+    const playing = p.on && !m.hold && (m.state==='toss'||m.state==='pass'||m.state==='set');
+    const run = Math.min(1,Math.hypot(p.vx||0,p.vz||0)/6);
+    const work = playing ? .014 + run*.091 + (p.air ? .081 : 0) : 0;
+    this.clock += dt;
+    this.heat = saturate(this.heat*Math.exp(-dt*(playing ? .044 : .22)) + work*dt);
+    this.film += (this.heat-this.film)*(1-Math.exp(-dt*(this.heat>this.film ? 1.16 : .19)));
+    // Knit wicks moisture across the seams, drying more slowly than skin.
+    this.wet += (saturate((this.film-.10)*1.4)-this.wet)*(1-Math.exp(-dt*(this.film>this.wet ? .51 : .062)));
+    out.set(this.film,this.wet,this.clock+this.phase);
+    this.breathe(p,m,dt);
+    this.age += dt;
+    const t = this.clock, phase = this.phase + (p.x||0)*.14 + (p.z||0)*.09;
+    const pulse = this.age<.53 ? Math.sin(this.age*13.5)*Math.exp(-6*this.age)*this.force : 0;
+    const flow = this.air, facing = p.s || 1;
+    flow.x = .46*Math.sin(1.75*t+phase) + .58*Math.sin(t*.97) + pulse*(this.side||1)*facing*11;
+    flow.y = .29*Math.sin(t*2.04+phase) + Math.max(0,pulse)*7;
+    flow.z = .40*Math.cos(t*1.38+phase) + pulse*facing*8;
+    flow.strike = Math.abs(pulse);
+    return flow;
+  }
+}

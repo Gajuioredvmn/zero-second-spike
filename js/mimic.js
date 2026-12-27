@@ -7,8 +7,8 @@ import { PLAYERS } from './config.js';
 export const MOODS = {
   calm: { MTH_Fun: .16 },
   easy: { MTH_Fun: .45, BRW_Fun: .3, EYE_Joy: .06 },
-  smile: { MTH_Fun: .95, EYE_Joy: .16, BRW_Joy: .4, CHEEK: .6, fx: [.12] },
-  warm: { MTH_Fun: .8, EYE_Joy: .34, BRW_Fun: .5, CHEEK: .7, fx: [.25] },
+  smile: { MTH_Fun: .89, EYE_Joy: .09, BRW_Joy: .38, BRW_Up: .14, CHEEK: .66, ep: [1,1.065,1.07,0], fx: [.09] },
+  warm: { MTH_Fun: [.72,.83], EYE_Joy: .16, BRW_Fun: .39, BRW_InUp: .12, CHEEK: .72, ep: [1,1.08,1.09,0], fx: [.16] },
   grin: { MTH_E: .95, MTH_Fun: .55, MTH_Wide: .45, EYE_Joy: .22, BRW_Joy: .5, CHEEK: .9, ep: [1, 1, 1, .2] },
   open: { MTH_Joy: .72, JAW: .35, EYE_Joy: .14, BRW_Joy: .7, CHEEK: .8, ep: [1.03, 1, 1.05, .5] },
   laugh: { MTH_Joy: 1.05, JAW: .75, EYE_Joy: 1, BRW_Joy: .9, BRW_Up: .4, CHEEK: 1, fx: [.45] },
@@ -102,7 +102,7 @@ export class Mimic {
   talk(v, dt = .06) { this.talkQ = { v, dt, t: 0 }; }
   hush() { this.talkQ = null; }
   // eyes: point in the world, or null for straight ahead
-  update(dt, near = 1, expression, effort, wince = 0) {
+  update(dt, near = 1, expression, effort, wince = 0, outBreath = 0) {
     this.t += dt; this.until -= dt; if (this.until <= 0 && this.name !== this.base) { this.prio = 0; this.name = this.base; this.goal = MOODS[this.base] || MOODS.calm; this.str = 1; }
     this.acc += dt; if (near < 1 && this.acc < (near < .4 ? .10 : .05)) return; dt = Math.min(this.acc, .1); this.acc = 0; // far away faces need not move sixty times a second
     const G = (typeof expression==='object' && expression) || MOODS[expression] || this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
@@ -113,6 +113,13 @@ export class Mimic {
     // the eyes: a goal in the world, small darting jumps, and lids that go along
     if ((this.jt -= dt) < 0) { const f = this.name === 'focus' || this.name === 'glare' ? .4 : 1; this.jx = (Math.random() - .5) * .30 * f; this.jy = (Math.random() - .5) * .18 * f; this.jt = .35 + Math.random() * 1.3; } let ex = this.jx + (G.gz ? G.gz[0] * this.str : 0), ey = this.jy + (G.gz ? G.gz[1] * this.str : 0); if (this.look) { ex = ex * .35 + this.look[0]; ey = ey * .35 + this.look[1]; } ex = Math.max(-1, Math.min(1, ex)); ey = Math.max(-1, Math.min(1, ey)); const s = 1 - Math.exp(-dt * 24); this.gx += (ex - this.gx) * s; this.gy += (ey - this.gy) * s;
     const breath = Math.sin(this.t * 1.7) * .035; let sum = 0; const add = (n, v) => { const q = w[n]; w[n] = q === undefined ? v : Array.isArray(q) ? [q[0] + v, q[1] + v] : q + v; }; add('BRW_Up', breath + Math.max(0, this.gy) * .25); if (this.gy < 0) add('EYE_Close', -this.gy * .20); if (this.sleepy) add('EYE_Close', this.sleepy);
+    if (outBreath>0 && !talk && !effort && !wince) {
+      add('MTH_U',.34*outBreath);
+      add('MTH_A',.14*outBreath);
+      add('JAW',.42*outBreath);
+      add('BRW_InUp',.16*outBreath);
+      add('EYE_Close',.105*outBreath);
+    }
     if (effort) {
       const {load,strike,release,weight,side,voice}=effort;
       const loud=['yah','roar','kiai','cheer'].includes(voice);

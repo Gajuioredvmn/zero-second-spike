@@ -32,10 +32,11 @@ function sampleRig(c, rig) {
 
 // The facial weights are produced by Mimic on the live clock. Re-use them
 // without evaluating the blink timer or talk queue during slow motion.
-const features=['uFx','uEP','uLook','uSh'];
+const features=['uFx','uEP','uLook','uSh','uSweat'];
 function readFace(c,frame) {
   frame.w=c.face.live;
   for (const k of features) (frame[k] ??= c.fu[k].value.clone()).copy(c.fu[k].value);
+  frame.breath=c.u.uBreath.value;
   frame.mo=c.fu.uMO.value;
   frame.xe=c.fu.uXe.value;
 }
@@ -47,6 +48,7 @@ function showFace(c,a,b,t) {
     w[n]=[lerp(l?.[0]||0,r?.[0]||0,t),lerp(l?.[1]||0,r?.[1]||0,t)];
   }
   for (const k of features) c.fu[k].value.lerpVectors(a[k],b[k],t);
+  c.u.uBreath.value=lerp(a.breath,b.breath,t);
   c.fu.uMO.value=lerp(a.mo,b.mo,t);
   c.fu.uXe.value=t<.5 ? a.xe : b.xe;
   const look=c.fu.uLook.value;
@@ -68,12 +70,17 @@ export class Replay {
       hair: this.ch.map(c=>new Float32Array(4+3*c.u.uSw.value.length)),
       drift: new Float32Array(this.ch.length),
       hem: this.ch.map(c => c.hemFit.clone()),
+      seat: this.ch.map(c => c.seat.clone()),
       tug: this.ch.map(c => c.tug.clone()), cloth: this.ch.map(c => c.cloth.clone()), fit: this.ch.map(c => c.fit.clone()),
       B: this.ch.map(c => new Float32Array(c.B.length)), p: this.ch.map(() => V())
     };
     // Retain the simulation centre as well. A failed dig can push the
     // displayed ball up to the forearms for one frame before it lands.
     (o.path ??= V()).copy(path);
+    o.normal = ball.normal && { ...ball.normal };
+    o.impact = ball.impact;
+    o.charge = ball.charge;
+    o.serveContact = ball.serveContact && { ...ball.serveContact };
     o.contact = !!ball.contact; o.t = t; o.x = ball.x; o.y = ball.y; o.z = ball.z; o.vx = ball.vx; o.vy = ball.vy; o.vz = ball.vz;
     this.ch.forEach((c, i) => {
       readFace(c,o.faces[i]);
@@ -88,6 +95,7 @@ export class Replay {
       o.support[i].copy(c.support);
       o.drift[i] = c.u.uDrift.value;
       o.hem[i].copy(c.hemFit);
+      o.seat[i].copy(c.seat);
       o.tug[i].copy(c.tug); o.cloth[i].copy(c.cloth); o.fit[i].copy(c.fit);
       o.B[i].set(c.B); o.p[i].copy(c.wp[3]);
     });
@@ -222,6 +230,7 @@ export class Replay {
         fingers[10+k].set(...root(thumb[0], thumb[1], fingers[o+4].z), 0);
       }
       c.hemFit.lerpVectors(a.hem[i], b.hem[i], u);
+      c.seat.lerpVectors(a.seat[i], b.seat[i], u);
       c.tug.lerpVectors(a.tug[i], b.tug[i], u); c.cloth.lerpVectors(a.cloth[i], b.cloth[i], u);
       const ha=a.hair[i], hb=b.hair[i], bangs=c.u.uBangs.value;
       for(let k=0;k<4;k++) bangs.setComponent(k,lerp(ha[k],hb[k],u));
@@ -235,6 +244,11 @@ export class Replay {
       const A = a.B[i], B = b.B[i], o = c.B;
       for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u;
     });
+    const touch = a.contact ? a : b;
+    ballOut.normal = touch.normal;
+    ballOut.impact = touch.impact;
+    ballOut.charge = touch.charge;
+    ballOut.serveContact = (u < .5 ? a : b).serveContact;
     ballOut.contact = a.contact || b.contact;
     const A = this.chase ? this.flightPoint(a) : a, B = this.chase ? this.flightPoint(b) : b;
     ballOut.x = lerp(A.x, B.x, u); ballOut.y = lerp(A.y, B.y, u); ballOut.z = lerp(A.z, B.z, u);

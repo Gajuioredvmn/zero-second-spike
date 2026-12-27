@@ -9,7 +9,7 @@ import { Animator } from '../js/anim.js';
 globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))) });
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
-import { BALL_R } from '../js/config.js';
+import { PLAYERS, BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
 import { Director } from '../js/camera.js';
 import { Match } from '../js/sim.js';
@@ -30,11 +30,11 @@ function gap(rig,k,ball){
   }
   return min;
 }
-for(const [turn,button,fps,wait,ritual,expected,opponent] of [
-  [1,'hit',60,2.52,.01,2], [3,'tip',30,2.28,.01,2],
-  [3,'hit',60,1.45,.99,0], [1,'tip',60,1.26,.01,1],
-  [2,'hit',30,1.67,.01,2], [0,'tip',60,2.58,.99,0],
-  [1,null,30,0,.99,0,'iron'], [1,null,30,0,.99,0,'bolt'], [1,null,30,0,.99,0,'crown']
+for(const [turn,button,fps,wait,expected,opponent] of [
+  [1,'hit',60,2.52,2], [3,'tip',30,2.28,2],
+  [3,'hit',60,1.45,1], [1,'tip',60,1.26,1],
+  [2,'hit',30,1.67,2], [0,'tip',60,2.58,0],
+  [1,null,30,0,0,'iron'], [1,null,30,0,0,'bolt'], [1,null,30,0,1,'crown']
 ]){
   const m=new Match({human:0,seed:opponent?1:79,level:'normal',away:opponent||'iron',turn,target:3});
   const p=m.server, look=lookOf(p.key), side=Number(!!p.d.lefty);
@@ -57,7 +57,6 @@ for(const [turn,button,fps,wait,ritual,expected,opponent] of [
     m.update(dt);
     const b=m.ball, raw=[b.x,b.y,b.z];
     a.update(m.t,m.t-start,dt,m,b);
-    a.rit=ritual;
     assert.deepEqual([b.x,b.y,b.z],raw);
     const e=m.ev.find(e=>e.type==='serve');
     if(e){
@@ -101,3 +100,74 @@ for(const [turn,button,fps,wait,ritual,expected,opponent] of [
   assert(hit && hands>0);
   rig.free();
 }
+
+// Use each player's actual rig, including reserves, through the last stretch
+// of a walk and an uninterrupted wait. This is a motion test: in competitive
+// rotation the libero still replaces a back-row middle and cannot serve.
+import { HABIT } from '../js/own.js';
+import { prepareServe, SERVE_ROUTINES } from '../js/serve-routines.js';
+assert.deepEqual(Object.keys(SERVE_ROUTINES),Object.keys(PLAYERS));
+assert.equal(new Set(Object.values(SERVE_ROUTINES).map(r=>JSON.stringify(r))).size,31);
+// One complete floor sample for every dribble, even on slower devices.
+// Freezing on a floor sample must preserve both phase and hand pressure.
+for(const fps of [15,20,24,30,60,120]) for(const [key,r] of Object.entries(SERVE_ROUTINES)) {
+  const a={t:0,p:{key,act:{}}};
+  let last=0, contacts=0;
+  for(let i=0;i<fps*4;i++) {
+    a.t=i/fps;
+    const S={drop:0};
+    prepareServe(a,S,1/fps);
+    if(S.drib===.5 && last<.5){
+      contacts++;
+      const paused={drop:0};
+      prepareServe(a,paused,0);
+      assert.equal(paused.drib,S.drib);
+      assert.equal(paused.press,S.press);
+    }
+    last=S.drib||0;
+  }
+  assert.equal(contacts,r.beats.length,key+' floor at '+fps);
+}
+let walk=0,stand=0,peak=0;
+for(const [key,d] of Object.entries(PLAYERS)){
+  const r=SERVE_ROUTINES[key];
+  assert(HABIT[key].includes(r.cue),key+' uses her own gestures');
+  const look=lookOf(key), side=Number(!!d.lefty);
+  const m=new Match({human:0,seed:79,level:'normal',away:'iron',turn:1,target:3});
+  const p=m.server;
+  p.key=key; p.d=d; p.z=2.4; p.yaw=0; p.goal.spd=3.9;
+  const c=new Character(await loadModel(look.style),look,kit,{height:d.h});
+  const a=new Animator(c,p),dt=1/30;
+  a.ph=.32; a.seed=.31; a.placeFeet();
+  let onWay=0,atLine=0,hand=0,arm=0,high=0,low=Infinity,last;
+  a.onBall=q=>{assert.equal(q.y,BALL_R); if(a.S.carry) onWay++;else atLine++};
+  for(let i=0;i<190;i++) {
+    const t=m.t;
+    m.update(dt);
+    a.update(m.t,m.t-t,dt,m,m.ball);
+    const q=a.serveBall,h=a.serveContact;
+    if(last) peak=Math.max(peak,last.distanceTo(q)/dt);
+    last=q.clone();
+    assert(q.y>=BALL_R && Number.isFinite(q.x+q.y+q.z));
+    assert(Math.abs(Math.hypot(h.nx,h.ny,h.nz)-1)<1e-5);
+    if(h.hand>.85) hand++;
+    if(a.S.prep?.cue?.w>.86) arm++;
+    if(!a.S.carry && a.S.stand){
+      // Neither ankle should remain across the other after a half turn.
+      axis.set(1,0,0).applyQuaternion(c.wq[0]).setY(0).normalize();
+      assert(v.copy(c.wp[22]).sub(c.wp[26]).dot(axis)>.09*a.s,key+' pivot');
+    }
+    if(!a.S.dribW){
+      assert(Math.abs(gap(c,side,q))<.003,key+' grip');
+      high=Math.max(high,q.y);low=Math.min(low,q.y);
+    }
+    m.ev.length=0;
+  }
+  assert.equal(onWay,r.walk,key+' approaching');
+  assert.equal(atLine,r.beats.length,key+' on line');
+  assert(hand>=onWay+atLine && arm>4 && high-low>.035,key+' cues');
+  walk+=onWay;stand+=atLine;
+  c.free();
+}
+assert(peak<10,'discontinuous carry');
+console.log('31 preparations',walk,'walking /',stand,'stationary bounces, top speed',peak.toFixed(2));

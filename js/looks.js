@@ -57,6 +57,20 @@ export function dropPrints(team) { const n = TEAMS[team].short; for (const k in 
 // White officials' polo. Keep it distinct from both teams and the press.
 const STAFF = { ref: { k: ['#fffdfa', '#18c6cb', '#202e5d', '#182143', '#243056', '#2f4670', '#20232b', '#20232b'], s: ['#ffffff', '#22305c', '#f0f0f0'], pat: 5.25, illustrated:true } };
 export function kitOf(team, d, lib) { if (STAFF[team]) return STAFF[team]; const K = KITS[team]; return { k: lib && K.lib ? K.lib.k : K.k, s: K.s, pat: K.pat, print: print(d.no, TEAMS[team].short, d.name) }; }
-export function lookOf(key) { const l = LOOKS[key], q = l.shape || {}; return { ...l, iris: (l.iris || 1) * 1.025, shape: { ...q, eye: (q.eye || 0) * .6 + .09, eyeH: (q.eyeH || 0) * .9 + .03 }, browW: (l.brow || 0), lineW: (l.line || 0), lashW: (l.lashw || 0) }; }
+export function lookOf(key) {
+  const l=LOOKS[key], q=l.shape||{}, player=!!PLAYERS[key];
+  // Open the upper eyelid and soften the outer corner. Keep all changes
+  // in bind space so that the lid, lash and iris track the same gaze.
+  const shape={...q,eye:(q.eye||0)*.6+.09,eyeH:(q.eyeH||0)*.9+.03};
+  if(player){
+    shape.eyeH+=.087;
+    shape.tilt=(q.tilt||0)*.80-.018;
+    shape.jaw=(q.jaw||0)+.024;
+    shape.chin=(q.chin||0)-.0016;
+  }
+  return {...l,iris:(l.iris||1)*(player ? 1.075 : 1.025),shape,
+    browW:(l.brow||0),lineW:(l.line||0)-(player ? .022 : 0),
+    lashW:(l.lashw||0)-(player ? .032 : 0)};
+}
 export const styleOf = key => LOOKS[key].style; export const isLibero = (team, key) => TEAMS[team].libero === key;
 export { PLAYERS };

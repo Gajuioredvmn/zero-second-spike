@@ -61,7 +61,23 @@ for (const fps of [20, 30, 60, 120]) {
   }
 }
 assert.equal(rally(60, 'hit', 24).stats.digs[0], 1); // ordinary red receive
-assert.deepEqual(rally(60, 'tip', 384).score, [0, 1]); // a perfect dive can still fail
+for(const seed of [384,79]){
+  const m=rally(60,'tip',seed);
+  assert.equal(m.stats.digs[0],1);
+  assert.equal(m.beat.kind,'set');
+  assert(!m.ev.some(e=>e.type==='shank'));
+}
+for(const level of ['easy','normal','hard']){
+  const m=new Match({seed:1,level});
+  for(const tight of [1,1.25,1.9]){
+    const bt={kind:'recv',tight};
+    const limit=m.windowFor(bt);
+    assert.equal(m.judge(limit,bt),'o');
+    assert.equal(m.judge(-limit,bt),'o');
+    assert.equal(m.judge(-limit-.0001,bt),'b');
+    assert.equal(m.judge(limit+.0001,bt),'b');
+  }
+}
 
 // A bad phase relative to the last block used to allow just .47s on normal.
 for (const [level, minimum] of [['easy', .70], ['normal', .60], ['hard', .46]]) {

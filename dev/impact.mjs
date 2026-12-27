@@ -37,6 +37,26 @@ const ballV=new BallView(new THREE.Scene());
 const p={key:'quick', d:{}};
 const b={x:.8,y:2.85,z:0,vx:0,vy:0,vz:0,spin:V(),contact:true,normal:V(.6,0,.8),impact:'attack'};
 const before=JSON.stringify(b);
+// The service ritual is visual only. A held ball clears compression,
+// a palm loads the ball along its normal and a bounce pins it to the floor.
+const carry={...b,y:BALL_R,contact:false,serveContact:{floor:1,hand:0}};
+ballV.update(carry,.03,7);
+assert.equal(ballV.u.uGround.value,1);
+assert.equal(ballV.m.position.y,BALL_R);
+assert(ballV.u.uDn.value.w>.7);
+ballV.update({...carry,serveContact:{hand:1,nx:1,ny:0,nz:0}},.03,7);
+assert.equal(ballV.u.uGround.value,0);
+assert.equal(ballV.u.uDn.value.x,-1);
+assert(ballV.u.uDn.value.w>.5);
+ballV.update({...carry,serveContact:{}},.03,7);
+assert.equal(ballV.u.uDn.value.w,0);
+let lastLoad=0;
+for(const impact of ['set','recv','attack']){
+  ballV.update({...b,contact:false},.02,5);
+  ballV.update({...b,impact},.02,5);
+  assert(ballV.u.uDn.value.w>lastLoad);
+  lastLoad=ballV.u.uDn.value.w;
+}
 // A held contact should spring back once even if the game clock is frozen.
 for (const fps of [20,30,60,120]) {
   ballV.update({...b,contact:false},0,10);
@@ -44,12 +64,26 @@ for (const fps of [20,30,60,120]) {
   for(let i=0;i<=fps*.25;i++){
     ballV.update(b,0,10,1/fps);
     const load=ballV.u.uDn.value.w;
-    if(i===0) assert(load>=.75);
+    if(i===0) {
+      assert(load>=.75);
+      assert(ballV.stamp.visible);
+      assert.equal(ballV.stamp.material.uniforms.force.value,.32);
+    }
     assert(load<=last);
     last=load;
   }
   assert.equal(last,0);
+  assert(!ballV.stamp.visible);
 }
+ballV.update({...b,impact:'tip'},.015,7);
+assert(!ballV.stamp.visible);
+ballV.update({...b,impact:'serve',charge:1},.015,7);
+const print=ballV.stamp.material.uniforms;
+assert(ballV.stamp.visible && print.force.value===1);
+ballV.update({...b,x:2.1,contact:false},.03,7);
+assert(print.age.value>0 && print.center.value.x===b.x);
+ballV.update({...b,contact:false,held:p},.01,7);
+assert(!ballV.stamp.visible);
 ballV.update({...b,contact:false},0,10);
 const fx={
   panels:[],

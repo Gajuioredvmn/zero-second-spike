@@ -11,9 +11,9 @@ const star = { team:0, s:1, d:{} };
 // far from the camera. Visibility in replay must use the recorded position.
 function recording(from, to, seconds) {
   const torso = v(), player = {
-    wp:{3:torso}, B:[], support:v(), tug:v(), hemFit:new Vector4(), cloth:v(), fit:v(), face:{},
-    fu:Object.fromEntries(['uFx','uEP','uLook','uSh','uMO','uXe'].map(k=>[k,{value:v()}])),
-    u:{uFg:{value:[]},uSw:{value:[]},uBangs:{value:new Vector4()},uDrift:{value:0}}
+    wp:{3:torso}, B:[], support:v(), tug:v(), hemFit:new Vector4(), seat:new Vector4(), cloth:v(), fit:v(), face:{},
+    fu:Object.fromEntries(['uFx','uEP','uLook','uSh','uSweat','uMO','uXe'].map(k=>[k,{value:v()}])),
+    u:{uBreath:{value:0},uFg:{value:[]},uSw:{value:[]},uBangs:{value:new Vector4()},uDrift:{value:0}}
   };
   const replay = new Replay(new Map([[star,player]]));
   for (let i=-16; i<=16; i++) {

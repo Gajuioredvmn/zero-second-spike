@@ -69,17 +69,17 @@ export const ART = { ace: 'break', quick: 'flash', lefty: 'curve', elegant: 'moo
 export const HEARTS = [18, 50, 110];
 export const RIVALS = ['iron', 'bolt', 'crown'];
 
-// Button timing windows in real seconds: perfect / great / ok
+// Button timing windows in real seconds: perfect / great / ok; dig is the narrower outer edge for defense
 export const WINDOWS = {
-  easy:   { p: .115, g: .21, o: .34, late: .42, auto: .66, off: 1 },
-  normal: { p: .080, g: .155, o: .27, late: .30, auto: .42, off: 2 },
-  hard:   { p: .045, g: .095, o: .17, late: .16, auto: .20, off: 3 },
+  easy:   { p: .115, g: .21, o: .34, late: .42, dig: .270 },
+  normal: { p: .080, g: .155, o: .27, late: .30, dig: .195 },
+  hard:   { p: .045, g: .095, o: .17, late: .16, dig: .125 },
 };
 // how the rival team's habits change with the chosen difficulty
 export const LEVELS = {
-  easy:   { time: 1.30, read: .05, dig: .12, rec: -.03, blk: 1.4, smart: -.12, move: .98, pow: .97, bite: 1.1, learn: .65, combo: .5, far: .12, fly: 1, aim: -.12, our: 1.10, trick: 0, late: .4, sp: .13, star: .10 },
-  normal: { time: .88, read: -.02, dig: .32, rec: .06, blk: .82, smart: .08, move: 1.05, pow: 1.10, bite: 1.8, learn: 1, combo: 1, far: .18, fly: 1, aim: .08, our: 1.04, trick: .20, late: .38, sp: .24, star: .30 },
-  hard:   { time: .62, read: -.05, dig: .32, rec: .11, blk: .60, smart: .17, move: 1.12, pow: 1.14, bite: 1.6, learn: 1.25, combo: 1.25, far: .22, fly: .9, aim: .15, our: 1, trick: .42, late: .50, sp: .30, star: .38 },
+  easy:   { time: 1.30, read: .05, dig: .12, rec: -.03, blk: 1.4, smart: -.12, move: .98, pow: .97, bite: 1.1, learn: .65, combo: .5, far: .12, aim: -.12, our: 1.10, trick: 0, late: .4, star: .10 },
+  normal: { time: .88, read: -.02, dig: .32, rec: .06, blk: .82, smart: .08, move: 1.05, pow: 1.10, bite: 1.8, learn: 1, combo: 1, far: .18, aim: .08, our: 1.04, trick: .20, late: .38, star: .30 },
+  hard:   { time: .62, read: -.05, dig: .32, rec: .11, blk: .60, smart: .17, move: 1.12, pow: 1.14, bite: 1.6, learn: 1.25, combo: 1.25, far: .22, aim: .15, our: 1, trick: .42, late: .50, star: .38 },
 };
 
 export const OPTION_NAME = { L: '左翼', Q: '快攻', R: '右翼', P: '後排', D: '二次球' };

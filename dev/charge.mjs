@@ -197,15 +197,15 @@ for(const [time,sub,full] of [[.50,.01,false],[.51,.02,true]]){
 }
 function receive(reach,brace) {
   const {m}=game(), p=m.players[0];
-  let chance,q;
-  m.rng.chance=x=>{chance=x;return false;};
-  m.finishDig=(d,ok,v)=>{q=v;};
+  let saved,q;
+  m.rng.chance=()=>assert.fail('a timed dig cannot be rolled again');
+  m.finishDig=(d,ok,v)=>{saved=ok;q=v;};
   m.humanDig({grade:'g',b:{p,m:reach,dive:0},spd:23,info:{},tier:1,brace});
-  return {chance,q};
+  return {saved,q};
 }
 const plain=receive(.2,0),held=receive(.2,1);
-assert(held.chance>plain.chance && held.q>plain.q);
-assert.equal(receive(-1,1).chance,0);
+assert(held.saved && plain.saved && held.q>plain.q);
+assert(receive(-1,1).saved);
 
 // Compare like-for-like contact times with the real toss, jump, set,
 // blockers, aim and grading. No position or score overrides.
@@ -217,7 +217,8 @@ function trial(kind,hold,quick=false,fps=60) {
   m.placeForServe(true);
   for(let i=0;i<6000&&!m.over;i++){
     if(m.state==='serveWait'&&!m.serving) {
-      if(linked && kind==='float') assert(c.down(m,1,'tip',0,m.stick));
+      if(continuous && kind!=='attack') { assert(c.down(m,1,kind==='float'?'tip':'hit',0,m.stick)); started=true; }
+      else if(linked && kind==='float') assert(c.down(m,1,'tip',0,m.stick));
       else m.press(kind==='float'?'tip':'hit');
     }
     const bt=m.beat;
@@ -234,7 +235,7 @@ function trial(kind,hold,quick=false,fps=60) {
         m.stick.x=c.hold?.locked ? .55 : -.55;
         m.stick.y=.05;
       }
-      if(approach) {
+      if(approach || (continuous && kind!=='attack' && m.state==='toss')) {
         if(hold==='full' && bt.load===1 && !c.hold?.committed) c.up(m,1,0);
       } else if(linked && bt.kind==='jump' && left<=dt) {
         assert(c.down(m,1,code,0,m.stick));
@@ -252,6 +253,29 @@ function trial(kind,hold,quick=false,fps=60) {
   assert.fail('no '+kind);
 }
 // Same touch through the entire approach, with or without a jump prompt.
+// One press held from the service line, with no second jump or swing tap.
+for (const fps of [20,30,60,120]) for(const kind of ['serve','float']) {
+  const shot=trial(kind,'auto',false,fps);
+  assert.equal(shot.grade,'g');
+  assert.equal(shot.power,1);
+  const saved=trial(kind,'full',false,fps);
+  assert.equal(saved.power,1);
+  assert(['g','p'].includes(saved.grade));
+}
+{
+  const {m}=game(), plan={opt:{L:{ok:false},R:{ok:true},Q:{ok:true}}};
+  const direction=(x,y)=>{Object.assign(m.stick,{x,y});return m.setDirection(plan);};
+  assert.equal(direction(.31,0),'');
+  assert.equal(direction(.5,0),'R');
+  assert.equal(direction(.3,0),'R');
+  assert.equal(direction(.5,.51),'R');
+  assert.equal(direction(.4,.68),'Q');
+  assert.equal(direction(.5,.46),'Q');
+  assert.equal(direction(.2,0),'');
+  assert.equal(direction(0,-.6),'P');
+  assert.equal(m.setRoute(plan,direction(-1,0)),'R');
+  assert.equal(m.setRoute(plan,'D'),'D');
+}
 for (const fps of [20,30,60,120]) for (const quick of [false,true]) {
   const attempt=trial('attack','auto',quick,fps);
   assert.equal(attempt.power,1);

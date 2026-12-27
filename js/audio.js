@@ -87,8 +87,51 @@ export class Sound {
     if (!this.ok()) return; const t = this.ctx.currentTime, g = this.bedG.gain, f = this.bedF.frequency, was = this.brD || 0; d = clamp(d, 0, 1); if (!d && !was) return; this.brD = d; this.brT = d ? performance.now() + 2400 : 0;
     g.cancelScheduledValues(t); f.cancelScheduledValues(t); g.setTargetAtTime(this.deep(d), t, tc ?? (d ? .06 : .20)); f.setTargetAtTime(d ? 19000 * Math.pow(420 / 19000, Math.min(1, d * 1.15)) : 19000, t, d ? .05 : .04);
   }
-  // air drawn in through the teeth: the only thing to be heard up there
-  inhale(v = 1) { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; if (!this.nzL) { const b = this.nzL = c.createBuffer(1, c.sampleRate * .6 | 0, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nzL; b.type = 'bandpass'; b.Q.value = .9; b.frequency.setValueAtTime(1500, t); b.frequency.exponentialRampToValueAtTime(3400, t + .30); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.17 * v, t + .24); g.gain.exponentialRampToValueAtTime(.0006, t + .36); s.connect(b).connect(g).connect(this.sfx); s.start(t); s.stop(t + .40); }
+  // Unvoiced air through two moving bands. The burst of air follows
+  // the palm transient, leaving the original player's voice untouched.
+  inhale(v=1, deep=false) {
+    this.airSound(v,deep ? .73 : .38,false);
+  }
+  exhale(v,duration) {
+    this.airSound(v,Math.min(1.34,duration),true);
+  }
+  airSound(v,duration,out) {
+    if(!this.ok() || !this.on || !(duration>0 && v>0)) return;
+    const c=this.ctx, t=c.currentTime+(out ? .073 : .016);
+    if(!this.nzL){
+      const b=this.nzL=c.createBuffer(1,Math.ceil(c.sampleRate*1.44),c.sampleRate);
+      const d=b.getChannelData(0);
+      for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+    }
+    const src=c.createBufferSource(), env=c.createGain();
+    src.buffer=this.nzL;
+    const band=(from,to,q,weight)=>{
+      const f=c.createBiquadFilter(), g=c.createGain();
+      f.type='bandpass';
+      f.Q.value=q;
+      f.frequency.setValueAtTime(from,t);
+      f.frequency.exponentialRampToValueAtTime(to,t+duration);
+      g.gain.value=weight;
+      src.connect(f).connect(g).connect(env);
+    };
+    if(out) {
+      band(1250,565,1.68,.86);
+      band(3020,1580,2.3,.36);
+    } else {
+      band(1350,2980,1.28,.83);
+      band(640,1150,1.63,.37);
+    }
+    const level=v*(out ? .145 : .17)*(this.mix.next(t,.3)>t ? .35 : 1);
+    const g=env.gain;
+    g.setValueAtTime(.0001,t);
+    g.linearRampToValueAtTime(.66*level,t+duration*(out ? .045 : .32));
+    g.linearRampToValueAtTime(level,t+duration*(out ? .115 : .65));
+    g.linearRampToValueAtTime(level*(out ? .43 : .78),t+duration*(out ? .53 : .81));
+    g.exponentialRampToValueAtTime(.0001,t+duration);
+    env.connect(this.sfx);
+    src.start(t);
+    src.stop(t+duration);
+  }
   // --- court ---
   // A replay repeats the live impact. Leave the first hit alone, but
   // tuck its echo under a call already playing or about to start.

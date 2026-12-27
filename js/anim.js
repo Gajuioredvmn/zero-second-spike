@@ -2,6 +2,8 @@ import {drawPose,driveSwing,finishFlight,instep} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
+import { Exertion } from './exertion.js';
+import { prepareServe } from './serve-routines.js';
 import { SIGNATURE } from './arts.js';
 import { Mimic, pointSmile } from './mimic.js';
 import { responseOf } from './rally-response.js';
@@ -157,7 +159,7 @@ export class Animator {
     this.power = ss(.45, .95, .65 * pow + .35 * jump);
     this.quickness = ss(.5, 1, spd);
     this.defence = ss(.45, .98, .75 * rec + .25 * spd);
-    this.c = ch; this.p = pl; this.court = ch.court; this.left = !!pl.d.lefty; this.t = 0; this.seed = Math.random(); this.exM = this.exE = 0; this.T_ = { ...TEMPER[NATURE[pl.key] || 'stoic'] }; this.mi = new Mimic(ch, { lid: ch.look?.lid });
+    this.c = ch; this.p = pl; this.court = ch.court; this.left = !!pl.d.lefty; this.t = 0; this.seed = Math.random(); this.effort = this.court ? new Exertion(this.seed) : null; this.exM = this.exE = 0; this.T_ = { ...TEMPER[NATURE[pl.key] || 'stoic'] }; this.mi = new Mimic(ch, { lid: ch.look?.lid });
     const b = ch.bind, s = ch.scale; this.s = s; this.C = {}; for (const [a, n, x, y] of LIMB) this.C[a] = Q().setFromUnitVectors(b[n].clone().sub(b[a]).normalize(), V(x, y, 0)); this.Ci = {}; for (const k in PAR) { const c = this.C[PAR[k]]; if (c) this.Ci[k] = c.clone().invert(); }
     this.leg = (b[20].distanceTo(b[21]) + b[21].distanceTo(b[22])) * s; this.ank = b[22].y * s; this.toeH = b[23].y * s; this.mid = b[20].clone().add(b[24]).multiplyScalar(.5).sub(b[0]).multiplyScalar(s); this.palm = b[10].distanceTo(b[9]) * s * .95; this.Lua = ch.off[8].length() * s; this.Lfa = ch.off[9].length() * s;
     this.T = newPose(); this.U = newPose(); this.N = newPose(); this.NV = newPose(); this.In = new Inertia(); this.kU = this.kL = ''; this.tU = this.tL = 0;
@@ -327,9 +329,12 @@ export class Animator {
         if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .30, look: .75, stand: true }); S.re = true; return; } break; } // round the coach
       case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
       case 'pose': this.posing(act, t, a); return;
-      case 'serveIdle': { this.feetUnder(S, base, v, dt, null); S.hold = 1; if (S.loco) { S.carry = 1; S.look = .3; this.sA = null; return; }
-        if (this.sA == null) { this.sA = this.t; this.rit = Math.random(); } act('sserve', .10 + .08 * Math.sin(this.t * 1.7), { half: .14, look: .6, stand: true }); S.hold = 1; S.u.m = S.l.m = m; const q = this.t - this.sA - .45, n = Math.floor(q / 3.6), w = q - n * 3.6; if (q < 0) return;
-        if ((this.rit + n * .37) % 1 < .58) { if (w < 1.66) { S.drib = w<.20 ? 0 : w>=1.44 ? 1 : ((w-.20) % .62) / .62; S.dribW = ss(0, .20, w) * ss(1.66, 1.44, w); } } else if (w < 2.2) { S.pray = ss(.05, .45, w) * ss(2.15, 1.75, w); this.exE = w > .35 && w < 1.85 ? 1 : 0; S.look = .6 * (1 - S.pray); } return; } // two bounces, or a quiet moment with the ball by her shoulder
+      case 'serveIdle': {
+        this.feetUnder(S,base,v,dt,null);
+        if(!S.loco) act('sserve',.10+.08*Math.sin(this.t*1.7),{half:.14,stand:true});
+        prepareServe(this,S,dt);
+        return;
+      }
     }
     // Save the incoming pass before the simulation assigns her next job.
     // A 50 ms frame can jump right over the old 30 ms capture window.
@@ -536,8 +541,7 @@ export class Animator {
   // fingertips settle at different times; weight goes through the foot locks.
   offBall(S,dt) {
     const p=this.p, m=this.m, cue=S.guard;
-    const holding=p.act.k==='serveIdle' && S.hold && !S.carry;
-    if ((!cue && !holding) || !m || m.over || !p.on || p.air || S.ik || S.cp || S.solo ||
+    if (!cue || !m || m.over || !p.on || p.air || S.ik || S.cp || S.solo ||
         p.act.k==='blkReady' || p.act.k==='recv' || m.beat?.who===p) {
       this.restWeight=0;
       return;
@@ -553,9 +557,8 @@ export class Animator {
     const beat=restBeat(p.key,this.t,this.seed);
     if (!beat) return;
     const {kind,u}=beat;
-    const side=holding || kind==='roll' ? (this.left?1:-1) : beat.side;
-    const amp=beat.amount*w*available*(holding ? .68*(1-(S.pray||S.dribW||0)) :
-      calm ? 1-.94*cue.call : 1-cue.split);
+    const side=kind==='roll' ? (this.left?1:-1) : beat.side;
+    const amp=beat.amount*w*available*(calm ? 1-.94*cue.call : 1-cue.split);
     if (amp<=0) return;
     const pulse=(a,b,c,d)=>amp*ss(a,b,u)*(1-ss(c,d,u));
     const lead=pulse(0,.30,.39,.84), trail=pulse(.12,.46,.60,1);
@@ -568,7 +571,7 @@ export class Animator {
         pose.roll=side*(3.2*trail-1.4*lead);
         pose.tw=side*4*lead;
         S.drop+=.038*lead-.012*settle;
-        if (!holding) move.side=-side;
+        move.side=-side;
         move.out=.078*trail;
         move.raise=.046*lead;
         move.palm=.34*trail;
@@ -629,7 +632,7 @@ export class Animator {
       case 'look': {
         // Only look away from a stationary ball. Pick someone in view,
         // not a world-space left/right offset or a player behind her.
-        if (!calm || holding) break;
+        if (!calm) break;
         let best=Infinity;
         for (const mate of m.players||[]) {
           if (!mate.on || mate===p || mate.team!==p.team) continue;
@@ -1499,6 +1502,22 @@ export class Animator {
       S.nod=(S.nod || 0)-4*set;
       (S.add??=[]).push([6,0,5*set],[13,0,-5*set]);
     }
+    // A held approach sinks into the last two steps, even when the
+    // jumping clip has not begun yet. Return to the take-off height on time.
+    const h=m.hit;
+    if(h?.p===this.p && h.gather && !this.p.air && !h.tip && !h.jumped){
+      const dt=t-(h.tj ?? this.p.act.tj);
+      if(Number.isFinite(dt)){
+        const load=h.gather*ss(-.43,-.18,dt)*(1-ss(-.138,-.012,dt));
+        // The base clip has already consumed S.drop. Move the rig
+        // before foot IK, keeping both planted shoes on the floor.
+        this.c.hip.y-=.088*load;
+        this.c.hip.z-=.034*load;
+        S.pitch+=21*load;
+        (S.add??=[]).push([4,-8*load],[5,-5*load]);
+        (S.add??=[]).push([2,0,0,(this.left?1:-1)*11*load]);
+      }
+    }
     if(!this.sw || this.sw.tip) return;
     // Read the same gauge during the wind-up and the committed value
     // afterwards. driveSwing applies it once the final pose is known.
@@ -1576,8 +1595,19 @@ export class Animator {
     if(this.court)this.lastStep(S,t);
     // her own bearing comes and goes softly
     { const e = 1 - Math.exp(-8 * dt); this.wpi = (this.wpi || 0) + ((S.wpi || 0) - (this.wpi || 0)) * e; this.wro = (this.wro || 0) + ((S.wro || 0) - (this.wro || 0)) * e; S.pitch += this.wpi; if (Math.abs(this.wro) > .02) (S.add = S.add || []).push([0, 0, this.wro]); }
+    const airFlow=this.effort?.step(p,m,dt,c.u.uSweat.value);
     if (this.court) {
       this.exertion(t,S,m);
+      // Breathe through the ribs, shoulder girdle and collar. Leave the
+      // reaching chain to the contact solver and paired animations.
+      const lungs=this.effort, busy=S.exchange || S.cp?.pat || p.act.k==='joy' || m.state==='point';
+      c.u.uBreath.value=busy ? 0 : lungs.lift;
+      this.outBreath=busy ? 0 : lungs.exhale;
+      if (!busy && !S.ik && !S.solo && !p.air && !this.sw && p.act.k!=='blk') {
+        const k=lungs.lift*(m.state==='timeout' ? .36 : 1);
+        (S.add??=[]).push([2,-1.65*k],[3,-1.15*k],[4,1.6*k],[5,.76*k],
+          [6,0,3.55*k],[13,0,-3.55*k],[7,0,-2.3*k],[14,0,2.3*k]);
+      }
       if(p.act.k==='hit' || p.act.k==='serve' || p.act.k==='blk') this.readPlay(t,S,m);
     }
     // chest twist, lean into acceleration, small bends on top of the clip
@@ -1626,7 +1656,8 @@ export class Animator {
       }
       c.fkFrom(28);
     }
-    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t); c.sway(dt, null); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
+    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
+    c.sway(dt, airFlow); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
     c.clearChest();
     if (S.ik?.k === 'slide') {
       // The floor may lift the planted hand. Track the resolved position,
@@ -2038,11 +2069,17 @@ export class Animator {
   look(dt, ball, S, t) {
     // The server is behind her own team. Watch the opposite lane between
     // glances instead of craning backwards towards a ball by someone's hip.
+    if(S.prep && !S.carry) {
+      const p=this.p, eye=this.laneEye??=V();
+      eye.set(p.x*.48+S.prep.line*p.s,1.50,-p.s*4);
+      if(this.serveBall) eye.lerp(this.serveBall,.84*(S.dribW||0));
+      ball=eye;
+    }
     if (S.guard && this.p.team===this.m.serving &&
         (this.m.state==='preServe' || this.m.state==='serveWait')) {
       ball=(this.laneEye??=V()).set(this.p.x*.64,1.52,-this.p.s*3.5);
     }
-    const c = this.c, p = this.p, k = p.act.k, cd = S.listen?.coach ?? ((k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined), tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.pray) S.nod = 15 * S.pray; if (S.nod) { hx = S.nod * D2R; w = .8; }
+    const c = this.c, p = this.p, k = p.act.k, cd = S.listen?.coach ?? ((k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined), tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.nod) { hx = S.nod * D2R; w = .8; }
     const glance=S.exchange||S.rest;
     if (glance?.mate && glance.glance>0 && (tg || S.exchange)) {
       const q=glance.mate, amount=glance.glance;
@@ -2127,6 +2164,17 @@ export class Animator {
       const g = v4.set(tx + f.ox - off.x, ay, tz + f.oz - off.z), hip = c.wp[f.th], dx = g.x - hip.x, dz = g.z - hip.z, mx = this.leg * .997, dh = Math.sqrt(dx * dx + dz * dz); { const mn = this.leg * lerp(.30, .46, this.fold) * (S.nofoot ? 0 : ss(.42, .64, (hip.y - p.y) / this.leg)); if (dh < mn) g.y = Math.min(g.y, hip.y - Math.sqrt(mn * mn - dh * dh)); } /* a running leg never folds up completely */ if (f.cw > .3 && dh < mx) need = Math.max(need, hip.y - (g.y + Math.sqrt(mx * mx - dh * dh))); f.g = (f.g || V()).copy(g); f.q = (f.q || Q()).copy(q);
     }
     this.pdy += (clamp(this.pdy + need, 0, (S.loco ? .045 : .13) * s) * (air ? 0 : 1) - this.pdy) * (air ? 1 - Math.exp(-16 * dt) : need > 0 ? 1 - Math.exp(-30 * dt) : 1 - Math.exp(-6 * dt)); if (need <= 0 && this.pdy < .002) this.pdy = 0;
+    if (S.prep && stand) {
+      // After a half turn, the planted running toes can still point away
+      // from the net. Let the ankle pivot before the thighs would cross.
+      const side=v7.set(1,0,0).applyQuaternion(c.wq[0]).setY(0).normalize();
+      const gap=v8.copy(F0.g).sub(F1.g).dot(side);
+      if(gap<.144*s) {
+        const push=(.144*s-gap)*.5;
+        F0.g.addScaledVector(side,push);
+        F1.g.addScaledVector(side,-push);
+      }
+    }
     this.kneeDir(dt); this.apart(S, dt);
     for (const f of this.feet) { this.bend(f.th, f.sh, f.ft, f.g, null, 1, f); const lt = q4.copy(c.q[f.toe]); if (f.kn > .01) lt.multiply(q1.setFromAxisAngle(X, -54 * D2R * f.kn)); c.wq[f.ft].copy(f.q); c.wq[f.toe].copy(f.q).multiply(lt); c.wp[f.toe].copy(c.off[f.toe]).multiplyScalar(s).applyQuaternion(f.q).add(c.wp[f.ft]); }
   }
@@ -2139,23 +2187,29 @@ export class Animator {
     const tossing=a.k==='serve' && a.rel!=null && ball?.path && t<a.rel+.22
       && (t<a.rel || this.grip?.action===a);
     if (!idle && !tossing) {
-      this.grip=this.serveBall=this.sA=null;
+      this.grip=this.serveBall=this.preparing=this.serveContact=null;
       return;
     }
     const c=this.c, s=this.s, sd=this.left?-1:1, j=sd>0?7:14;
     const side=V(Math.cos(this.yaw),0,-Math.sin(this.yaw)).multiplyScalar(sd);
     const fore=V(Math.sin(this.yaw),0,Math.cos(this.yaw));
-    const g=this.grip??={carry:+!!S.carry, phase:0, start:V(), target:V(), center:V(), offset:V()};
+    const g=this.grip??={carry:+!!S.carry, phase:0, lift:0, reach:0, wide:0, start:V(), target:V(), center:V(), offset:V()};
     const release=tossing ? t-a.rel : -1;
     let turn=0, fall=0;
     if (idle) {
       g.carry+=(+!!S.carry-g.carry)*(1-Math.exp(-9*dt));
-      const lift=S.pray||0, phase=S.drib||0;
+      const phase=S.drib||0, prep=S.prep;
+      // Blend out of the running carry before changing grips at the line.
+      const settle=1-Math.exp(-16*dt);
+      g.lift+=(prep.lift-g.lift)*settle;
+      g.reach+=(prep.reach-g.reach)*settle;
+      g.wide+=(prep.wide-g.wide)*settle;
+      const lift=g.lift;
       turn=S.dribW||0;
       const q=2*Math.min(phase,1-phase);
       fall=q*(.52+.48*q);
-      g.target.copy(c.wp[0]).addScaledVector(side,s*(.342-.046*lift-.016*turn))
-        .addScaledVector(fore,s*(.252-.091*g.carry+.085*lift+.057*turn));
+      g.target.copy(c.wp[0]).addScaledVector(side,s*(.342-.046*lift-.016*turn+g.wide))
+        .addScaledVector(fore,s*(.252-.091*g.carry+.085*lift+.057*turn+g.reach+.105*turn*g.carry));
       g.target.y+=s*(.166+.29*lift-.018*g.carry);
       if (phase>=.5 && g.phase<.5) this.onBall?.(g.target.clone().setY(BALL_R));
       g.phase=phase;
@@ -2197,7 +2251,16 @@ export class Animator {
     this.hinge(sd,weight);
     c.wq[j+2].copy(c.wq[j+1]).multiply(rel);
     this.setHand(sd,fore,palm,weight,'cradle');
-    if(idle && !S.carry) this.fgt[-sd]=[HANDS.soft,.92];
+    if(idle && !S.carry) {
+      this.fgt[-sd]=[HANDS.soft,.92];
+      const h=S.prep.cue;
+      if(h) {
+        const o=this.armSpot(h.q,-sd);
+        o.tg.add(v1.set(-sd*h.x,h.y,h.z).multiplyScalar(s).applyQuaternion(c.wq[3]));
+        o.sign=2;
+        this.putArm(-sd,o,h.w);
+      }
+    }
     g.fall=fall;
     g.hand=j+2;
     g.side=sd;
@@ -2207,12 +2270,12 @@ export class Animator {
     const g=this.grip;
     if(!g) return;
     const c=this.c, q=c.wq[g.hand], s=this.s, pos=g.center;
-    pos.copy(c.wp[g.hand]).add(V(g.side*.067*s,-BALL_R-.004*s,0).applyQuaternion(q));
+    pos.copy(c.wp[g.hand]).add(V(g.side*.067*s,-BALL_R+(.009*g.carry-.004)*s,0).applyQuaternion(q));
     if(g.fall>0){
       // The palm follows the initial push only. The ball travels on its
       // own parabola, returning to that palm for the second bounce.
       pos.lerp(g.target,ss(0,.2,g.fall));
-      pos.y=lerp(g.target.y,BALL_R,g.fall);
+      pos.y=BALL_R+(g.target.y-BALL_R)*(1-g.fall);
     }
     if(g.action){
       // Reach down until the rebound reaches the cupped palm. Never
@@ -2227,6 +2290,13 @@ export class Animator {
     }
     pos.copy(displayBall(pos,[c]));
     this.serveBall=pos;
+    const hit=this.serveContact??={};
+    // Local -Y points out of the palm. Only a real push compresses the
+    // ball; carrying it and turning it over leave the panels round.
+    const normal=v1.set(0,-1,0).applyQuaternion(q);
+    hit.nx=normal.x; hit.ny=normal.y; hit.nz=normal.z;
+    hit.floor=1-ss(.002,.085,pos.y-BALL_R);
+    hit.hand=this.S.press||0;
   }
 
   reach(S, ball, t, air, dt) {
@@ -2404,10 +2474,10 @@ export class Animator {
       }
     }
     if(!expression && !effort && !this.wince && !this.force) expression=S.exchange?.face || S.reaction;
-    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince);
+    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince, this.force ? 0 : this.outBreath);
   }
   feel(t) {
-    const p = this.p, T = this.T_, a = p.act, A = p.air && this.airA ? this.airA : a, k = A.k, m = this.m, S = this.S; if (S.pray) return ['pray', 'proud'];
+    const p = this.p, T = this.T_, a = p.act, A = p.air && this.airA ? this.airA : a, k = A.k, m = this.m, S = this.S;
     if (p.fell && t < p.down + .9 && !p.air && p.fell.style !== 'sit') { const d = t - p.down; return d < .75 ? ['floor', 'ow'] : ['up', T.up || 'grit']; }
     if (k === 'hit' || k === 'serve') {
       if (p.air || k === 'serve') { const d = p.air ? this.hitD ?? -1 : A.tc !== undefined ? t - A.tc : -1; if (d > .42) return ['after', ['hurry', 'bold', 'focus'], .9]; if (d > -.13) return ['swing', k === 'serve' && !p.air ? 'huff' : T.hitN || (T.hitN = T.hit[Math.floor(Math.random() * T.hit.length)])]; T.hitN = null; return d > -.42 && p.air ? ['wind', 'grit'] : ['aim', 'focus']; }

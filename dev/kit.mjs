@@ -188,6 +188,8 @@ function checkShorts(rig,key) {
   const delta=Buffer.from(source.h.shapes[rig.look.style],'base64');
   const tops=[new THREE.Vector3(),new THREE.Vector3()], lips=[Infinity,Infinity];
   const sideHem=[Infinity,Infinity], waistTop=[0,0];
+  const bindings=[{front:Infinity,pit:Infinity},{front:Infinity,pit:Infinity}];
+  let ease=0;
   let pads=0, neck=Infinity;
   for(let i=0;i<source.h.nv;i++){
     const tag=aX.getX(i), x=p.getX(i), y=p.getY(i);
@@ -200,6 +202,13 @@ function checkShorts(rig,key) {
       pads++;
     }
     const side=+(x>0), top=tops[side];
+    if(tag===30 && Math.abs(x)>.095 && y>1.25) {
+      const seam=bindings[side], z=p.getZ(i);
+      if(Math.abs(z-.008)<.015) seam.pit=Math.min(seam.pit,y);
+      if(z>.071) seam.front=Math.min(seam.front,y);
+    }
+    if(tag===28 && y>1.02 && y<1.11 && Math.abs(x)<.08)
+      ease=Math.max(ease,aDrape.getZ(i));
     if(tag===30 && Math.abs(x)<.015 && y>1.27 && p.getZ(i)>.075) neck=Math.min(neck,y);
     if(tag===30 && Math.abs(x)>.135 && y<1.02) sideHem[side]=Math.min(sideHem[side],y);
     if(tag===21 && Math.abs(x)>.094) waistTop[side]=Math.max(waistTop[side],y);
@@ -208,7 +217,10 @@ function checkShorts(rig,key) {
   }
   assert.equal(pads,724,key+' kneepad shells');
   assert(neck>1.305 && neck<1.35,key+' V binding: '+neck);
+  assert(ease>.006 && ease<.019,key+' jersey must stand off the waist');
   for(const side of [0,1]){
+    const {front,pit}=bindings[side];
+    assert(front-pit>.020 && front-pit<.045,key+' curved armhole '+side);
     // Maximum airborne lift, including arm tension and residual drape.
     const rise=.064-.024+.28*.69*(.009+.039)+.003;
     assert(waistTop[side]>sideHem[side]+rise+.01,key+' exposed seam '+side);
@@ -350,6 +362,7 @@ for(const fps of [20,30,60,120]){
 const rep = new Replay(new Map([[{ s: 1 }, c]]));
 const clothX = c.cloth.x;
 c.tug.set(.7, 0);
+c.seat.set(.012,-.010,.005,.001);
 c.hemFit.set(.49,-1,0,0);
 const finger = c.u.uFg.value[0];
 finger.x = .2;
@@ -359,13 +372,16 @@ c.u.uDrift.value=.008;
 c.u.uBangs.value.set(.01,-.01,.02,0);
 c.u.uSw.value[2].set(.011,.02,-.04);
 c.face.live={MTH_A:[.2,.1]}; c.fu.uMO.value=.2; c.fu.uLook.value.set(.1,.18);
-rep.record(0, { ...far, contact: true });
+c.u.uSweat.value.set(.7,.4,1); c.u.uBreath.value=.8;
+rep.record(0, { ...far, contact: true, normal:{x:0,y:1,z:0}, impact:'set' });
+c.u.uSweat.value.set(.9,.6,3); c.u.uBreath.value=-.4;
 c.u.uBangs.value.set(-.01,.02,0,.01);
 c.u.uSw.value[2].set(-.011,0,.02);
 c.support.set(-.006,.004);
 c.u.uDrift.value=-.002;
 finger.x = .8;
 c.tug.set(0, -.9);
+c.seat.set(-.008,.012,.007,-.005);
 c.hemFit.set(0,-1,1,0);
 c.cloth.set(.7, 1.2, 1.1);
 c.face.live={MTH_A:[.8,.7]}; c.fu.uMO.value=.8; c.fu.uLook.value.set(.2,.02);
@@ -380,6 +396,7 @@ rep.t = .05;
 const ball = {};
 assert(rep.update(0, new THREE.PerspectiveCamera(), ball));
 assert.equal(finger.x, .5);
+assert(c.u.uSeat.value.clone().sub(new THREE.Vector4(.002,.001,.006,-.002)).length()<1e-7);
 assert.deepEqual(c.u.uHem.value.toArray(),[.245,-1,.5,0]);
 assert.equal(c.fu.uMO.value,.5);
 assert(Math.abs(c.fu.uLook.value.y-.1)<1e-6);
@@ -389,7 +406,42 @@ assert(Math.abs(c.u.uBangs.value.z-.01)<1e-7);
 assert(c.support.distanceTo(new THREE.Vector2(.003,-.002))<1e-7);
 assert(Math.abs(c.u.uDrift.value-.003)<1e-7);
 assert(ball.contact);
+assert.equal(ball.impact,'set');
+assert.equal(ball.normal.y,1);
+assert(c.u.uSweat.value.distanceTo(new THREE.Vector3(.8,.5,2))<1e-7);
+assert(Math.abs(c.u.uBreath.value-.2)<1e-7);
 assert.equal(ball.x, far.x);
+// A running stride loads opposite sides. A jump loads both sides
+// together. A replay pause or a reset must never inject an impulse.
+for (const fps of [20,30,60,120]) {
+  const rig=new Character(model,look,kit), dt=1/fps;
+  const b=rig.u.uSeat.value;
+  let split=0, stop=0, drop=0, returnUp=0;
+  for(let i=0;i<=fps*3;i++) {
+    const t=i*dt, u=t-1;
+    rig.wp[0].set(2*Math.min(t,.5),1+Math.max(0,5*u*(.8-u)),0);
+    rig.wp[21].y=t<.55?.10*Math.sin(36*t):0;
+    rig.wp[25].y=-rig.wp[21].y;
+    rig.seatSway(dt);
+    assert(Math.max(Math.abs(b.x),Math.abs(b.y))<=.01901);
+    assert(Math.abs(b.z)<=.00901 && Math.abs(b.w)<=.00701);
+    if(t<.5) split=Math.max(split,Math.abs(b.x-b.y));
+    if(t>.5 && t<.75) stop=Math.max(stop,b.z);
+    if(t>1.8 && t<2) drop=Math.max(drop,-b.x);
+    if(t>1.94 && t<2.25) returnUp=Math.max(returnUp,b.x);
+    if(i===fps*2) {
+      const held=b.clone();
+      rig.seatSway(0);
+      assert(b.equals(held));
+    }
+  }
+  assert(split>.001 && stop>.004 && drop>.008 && returnUp>.003);
+  assert(b.length()<.00001);
+  rig.wp[0].x+=2;
+  rig.seatSway(dt);
+  assert.equal(b.lengthSq(),0);
+  rig.free();
+}
 // Brake, turn the head, then jump and land. Long bangs lag behind
 // the short ones and both return to rest, even across a camera reset.
 for (const fps of [20,30,60,120]) {

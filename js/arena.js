@@ -592,15 +592,18 @@ export class Arena {
       };
       if(tape){
         // Rounded top cable, folded canvas, a shaded lip on the underside.
-        const hem=h=>[[0,0,1],[-.004,.009,1],[-.013,.011,.94],[-.022,.006,.97],
-          [-h+.013,.006,.90],[-h+.006,.008,.82],[-h,0,.68],
-          [-h+.006,-.008,.82],[-h+.013,-.006,.90],[-.022,-.006,.97],[-.013,-.011,.94],[-.004,-.009,1]];
-        strip(nx,hem(.07),false,0);
-        strip(nx,hem(.045).map(([y,z,l])=>[y+.045,z,l]),false,ny);
+        const hem=h=>[[0,0,1],[-.005,.012,1],[-.015,.016,.94],[-.026,.009,.96],
+          [-h+.016,.009,.91],[-h+.008,.011,.82],[-h,0,.53],
+          [-h+.008,-.011,.82],[-h+.016,-.009,.91],[-.026,-.009,.96],[-.015,-.016,.94],[-.005,-.012,1]];
+        strip(nx,hem(.081),false,0);
+        strip(nx,hem(.052).map(([y,z,l])=>[y+.052,z,l]),false,ny);
+        // Double-folded side bands wrap the last regulation square.
+        const side=hem(.056).map(([x,z,l])=>[x+.028,z*.84,l]);
+        for(const col of [3,nx-3])strip(ny,side,true,col);
       }else{
-        const cord=(depth)=>[[.003,depth,.48],[0,depth+.003,1],[-.003,depth,.25],[0,depth-.003,.87]];
-        for(let i=1;i<ny;i++)strip(nx,cord(.0021),false,i);
-        for(let i=0;i<=nx;i++)strip(ny,cord(-.0021),true,i);
+        const cord=depth=>[[.004,depth,.53],[0,depth+.004,1],[-.004,depth,.24],[0,depth-.004,.88]];
+        for(let i=1;i<ny;i++)strip(nx,cord(.003),false,i);
+        for(let i=0;i<=nx;i++)strip(ny,cord(-.003),true,i);
       }
       const geo=new THREE.BufferGeometry(), attr=new THREE.Float32BufferAttribute(positions,3);
       geo.setAttribute('position',attr);
@@ -618,15 +621,17 @@ export class Arena {
             float dist=length(cameraPosition-vW);
             #ifdef TAPE
               float y=${NET}+.016*pow(abs(vW.x)/4.8,2.)-vW.y;
-              float seam=min(abs(y-.061),abs(y-.964));
-              float thread=cov(seam,.0011)*(1.-smoothstep(.003,.008,fwidth(y)));
-              float stitch=smoothstep(.1,.31,abs(fract(vW.x*93.)-.5));
+              float x=abs(abs(vW.x)-4.5);
+              float seam=min(min(abs(y-.070),abs(y-.959)),abs(y-.023));
+              if(x<.028 && y>.08 && y<.948)seam=abs(x-.019);
+              float thread=cov(seam,.00145)*(1.-smoothstep(.003,.008,fwidth(y)));
+              float stitch=smoothstep(.1,.31,abs(fract((x<.028 ? vW.y : vW.x)*83.)-.5));
               vec3 c=mix(vec3(.63,.77,.91),vec3(1.,.994,.962),vL)*vL;
               c-=vec3(.37,.32,.29)*thread*(.45+.55*stitch);
               float alpha=smoothstep(.10,.40,dist);
               c=mix(c,vec3(1.),uInk);
             #else
-              float alpha=.88*(1.-smoothstep(1.68,3.80,dist))*smoothstep(.075,.42,dist);
+              float alpha=.95*(1.-smoothstep(1.68,3.80,dist))*smoothstep(.075,.42,dist);
               vec3 c=mix(vec3(.035,.08,.13),vec3(.20,.33,.41),vL*vL);
               c=mix(c,vec3(.08),uInk);
             #endif
@@ -662,13 +667,13 @@ export class Arena {
           // running parallel to the tape doesn't create a moving moire.
           vec2 dist=abs(fract(vU*10.+.5)-.5)*.1;
           vec2 px=max(fwidth(vU),vec2(.0001));
-          vec2 line=min(clamp((.0026-dist)/px+.5,0.,1.),.0052/px);
-          line=mix(line,vec2(.052),smoothstep(.036,.094,px));
+          vec2 line=min(clamp((.0036-dist)/px+.5,0.,1.),.0072/px);
+          line=mix(line,vec2(.058),smoothstep(.029,.088,px));
           float d=length(cameraPosition-vW);
           float gridMix=smoothstep(1.68,3.80,d);
-          float knot=(1.-smoothstep(.003,.0065,length(dist)))*(1.-smoothstep(1.4,3.8,d));
-          float opacity=(1.-(1.-line.x)*(1.-line.y))*.78*gridMix;
-          vec4 o=vec4(.065,.15,.22,max(opacity,.76*knot));
+          float knot=(1.-smoothstep(.004,.0085,length(dist)))*(1.-smoothstep(1.4,3.8,d));
+          float opacity=(1.-(1.-line.x)*(1.-line.y))*.84*gridMix;
+          vec4 o=vec4(.043,.095,.15,max(opacity,.91*knot));
           float t=cov(abs(vU.x-4.8)-4.5,.026);
           o=mix(o,vec4(.94,.96,1.,1.),t);
           o.rgb=mix(o.rgb,vec3(t>.5?1.:.1),uInk);
@@ -678,9 +683,58 @@ export class Arena {
         }
 ` })); m.renderOrder = 6; m.frustumCulled = false; this.g.add(m);
     this.weave();
-    const b = new Builder(); for (const s of [-1, 1]) for (let i = 0; i < 9; i++) b.cyl(s * 4.5, NET - 1 + .1 + i * .2, 0, .010, .2, i % 2 ? '#ffffff' : '#ff4a3a', .010, 8); for (const s of [-1, 1]) { b.cyl(s * 5.06, NET - .03, 0, .006, .56, '#ffffff', .006, 6, new THREE.Euler(0, 0, Math.PI / 2)); b.cyl(s * 5.06, NET - .97, 0, .006, .56, '#ffffff', .006, 6, new THREE.Euler(0, 0, Math.PI / 2)); } this.g.add(b.mesh());
+    const b = new Builder(), turn = new THREE.Euler(0,0,Math.PI/2);
+    for (const s of [-1,1]) {
+      for(let i=0;i<9;i++)
+        b.cyl(s*4.5,NET-.90+i*.2,.017,.012,.2,i%2?'#ffffff':'#ff4a3a',.012,8);
+      for(const y of [NET-.016,NET-.956]){
+        b.cyl(s*5.06,y,0,.009,.56,'#c0cfdb',.009,8,turn);
+        b.cyl(s*5.04,y,0,.023,.154,'#55708c',.023,8,turn);
+        for(const x of [4.82,4.965,5.115,5.27])
+          b.cyl(s*x,y,0,.029,.027,'#c7d5e4',.029,8,turn);
+        b.box(s*4.79,y,0,.038,.067,.041,'#eaf1fc');
+      }
+    }
+    this.g.add(b.mesh());
   }
-  pushNet(x, y, v) { const p = this.np; for (let i = 0; i < p.count; i++) { const dx = p.getX(i) - x, dy = p.getY(i) - y, d = dx * dx + dy * dy * 1.4; this.nv[i] += v * Math.exp(-d * 5); } }
+  pushNet(x,y,v) {
+    // Spread the initial load over the ball-sized patch and its neighbouring knots.
+    const p=this.np, stride=this.nx+1;
+    for(let k=0;k<p.count;k++){
+      if(k%stride===0 || k%stride===this.nx)continue;
+      const dx=p.getX(k)-x, dy=p.getY(k)-y;
+      const mass=k<stride ? .63 : k>=this.ny*stride ? .78 : 1;
+      this.nv[k]+=mass*v*Math.exp(-6*dx*dx-9*dy*dy);
+    }
+    this.netLive=true;
+  }
+  netStep(dt){
+    if(!this.netLive || dt<=0)return;
+    const n=this.nz,v=this.nv,w=this.nx+1;
+    // The upper cable transmits the impulse along the width first. Keep
+    // both ends pinned and integrate the same elapsed time on slower phones.
+    const span=Math.min(.10,dt),steps=Math.ceil(span*120),h=span/steps;
+    let live=false;
+    for(let step=0;step<steps;step++){
+      for(let j=0;j<=this.ny;j++){
+        const top=j===0, edge=top || j===this.ny;
+        const across=top?2380:edge?1300:940;
+        for(let i=1;i<this.nx;i++){
+          const k=j*w+i;
+          const along=n[k-1]+n[k+1]-2*n[k];
+          const down=(top?n[k]:n[k-w])+(j===this.ny?n[k]:n[k+w])-2*n[k];
+          v[k]+=h*(across*along+(edge?430:665)*down-(top?246:edge?116:59)*n[k]-(edge?5.8:4.65)*v[k]);
+        }
+      }
+      for(let k=0;k<n.length;k++)n[k]=Math.max(-.43,Math.min(.43,n[k]+h*v[k]));
+    }
+    for(let k=0;k<n.length;k++)if(Math.abs(n[k])>.00035||Math.abs(v[k])>.004){live=true;break;}
+    if(!live){n.fill(0);v.fill(0);}
+    this.netLive=live;
+    for(let k=0;k<n.length;k++)this.np.setZ(k,n[k]);
+    this.np.needsUpdate=true;
+    this.tension();
+  }
   banners() {
     // cheering banners tied to the rail above the last row
     // The top seam is fixed to a rail. A little slack at the bottom
@@ -764,24 +818,98 @@ export class Arena {
     this.hostPoints=points;
     this.props.flip(s); const g = this.sc.getContext('2d'), W = 768, H = 384; g.fillStyle = '#17325c'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff5a3c'; g.fillRect(0, 0, W / 2, 98); g.fillStyle = this.away.col.main; g.fillRect(W / 2, 0, W / 2, 98); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `60px ${FONT}`; g.fillStyle = '#fff'; g.fillText(this.home.short, W / 4, 53); g.fillStyle = this.away.col.acc; g.fillText(this.away.short, W * .75, 53); g.font = '236px "Vn",sans-serif'; g.fillStyle = '#fff'; g.fillText(s[0], W / 4, 252); g.fillText(s[1], W * .75, 252); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(serving ? W - 40 : 40, 130, 15, 0, 7); g.fill(); this.stx.needsUpdate = true; }
   update(dt) {
-    this.t += dt; const n = this.nz, v = this.nv, nx = this.nx + 1, ny = this.ny + 1, p = this.np; const h = Math.min(dt, .02); let act = false; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (i === 0 || i === nx - 1) { n[k] = v[k] = 0; continue; } const l = n[k - 1], r = n[k + 1], u = j ? n[k - nx] : n[k] * .35, d = j < ny - 1 ? n[k + nx] : n[k] * .55; v[k] += ((l + r + u + d - 4 * n[k]) * 900 - n[k] * 60 - v[k] * 3.2) * h; if (Math.abs(v[k]) > .01) act = true; } if (act || this.netLive) { for (let k = 0; k < n.length; k++) { n[k] = Math.max(-.45, Math.min(.45, n[k] + v[k] * h)); p.setZ(k, n[k]); } p.needsUpdate = true; this.tension(); this.netLive = act; }
+    this.t += dt;
+    this.netStep(dt);
     this.pulse.value=Math.min(2,this.pulse.value+dt);
     this.stands.update(dt); this.cheer[0] += (.16 - this.cheer[0]) * (1 - Math.exp(-dt * .34)); this.cheer[1] += (.13 - this.cheer[1]) * (1 - Math.exp(-dt * .34));
   }
 }
 
 // --- ball: 18 panels in three colours, spins and squashes for real ---
+// A broken brush arc, short pressure strokes and a few sweat beads.
+// Draw it in view space from the world-space palm tangent. Each camera,
+// including the manga insert, gets its own projection of the same strike.
+function palmPrint(){
+  const material=new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, depthTest:true,
+    uniforms:{pole:{value:new THREE.Vector3()}, center:{value:new THREE.Vector3()},
+      flight:{value:new THREE.Vector3()}, age:{value:0}, force:{value:0}},
+    vertexShader:`
+      uniform vec3 pole,center,flight;
+      varying vec2 xy,dir;
+      varying float reach;
+      void main(){
+        vec3 n=mat3(viewMatrix)*pole;
+        vec2 v=(mat3(viewMatrix)*flight).xy;
+        dir=length(v)>.16 ? normalize(v) : length(n.xy)>.12 ? normalize(n.xy) : vec2(.87,.493);
+        vec4 p=viewMatrix*vec4(center,1.);
+        reach=length(n.xy);
+        // A camera looking down the shot sees both sides of the palm.
+        xy=position.xy*4.6;
+        p.xy+=xy*.105;
+        p.z+=.038;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      varying vec2 xy,dir;
+      varying float reach;
+      uniform float age,force;
+      float edge(float d,float width,float aa){
+        return 1.-smoothstep(width-aa*.42,width+aa*.82,abs(d));
+      }
+      void main(){
+        vec2 p=vec2(dot(xy,dir),dot(xy,vec2(-dir.y,dir.x)));
+        float aa=max(.017,fwidth(p.y)*.68);
+        float r=length(p);
+        float t=age, push=t*(2.-t);
+        float strength=.55+.45*force;
+        float split=abs(p.y);
+        // Keep the palm, fingers and ball markings free of ink.
+        float clear=smoothstep(.93,1.12,r)*smoothstep(.46,.94,split);
+        float rim=0.,ink=0.,drop=0.;
+        float radius=1.14+push*(.54+.83*force);
+        float sweep=1.-smoothstep(.45,1.5,abs(p.x+.13*reach));
+        rim=edge(r-radius,.104*strength*sweep,aa)*sweep;
+        rim+=edge(r-radius-.24,.037,aa)*max(0.,1.-abs(p.x+.52))*.8*force;
+        float s=sign(p.y);
+        for(int i=0;i<5;i++){
+          float j=float(i), seed=fract(j*.618+.33+s*.21);
+          float y=.92+.4*j+.18*s;
+          float head=1.0+seed*.87+push*(1.4+force*1.38);
+          float u=clamp((p.x+.9-t*.86)/(head+.9-t*.86),0.,1.);
+          float path=y+.52*push+(.27*j-.38)*u+.17*u*u;
+          float width=(.069+.049*seed)*strength*(1.-u);
+          float weight=smoothstep(0.,.14,u)*(1.-smoothstep(.74,1.,u));
+          ink=max(ink,edge(split-path,width,aa)*weight*step(j,1.5+force*2.6));
+          // Faster contact throws a wider fan. Droplets leave after the ink.
+          vec2 bead=vec2(-1.+seed*1.84+push*(seed*2.7-.91),
+                         .99+.18*j+push*(1.1+j*.37)-s*.48*t*t);
+          float d=length((vec2(p.x,split)-bead)*vec2(1.,.72));
+          drop=max(drop,edge(d,.036+.059*seed,aa)*smoothstep(.03,.15,t));
+        }
+        float lines=max(ink,rim)*(1.-smoothstep(.21,.80,t));
+        float opacity=max(lines,drop*(1.-smoothstep(.52,1.,t)))*clear*strength;
+        vec3 col=mix(vec3(1.,.78,.31),vec3(1.,1.,.98),smoothstep(.08,.60,lines));
+        if(drop>lines) col=vec3(.83,.97,1.);
+        gl_FragColor=vec4(col,clamp(opacity,0.,1.));
+      }`
+  });
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+  mesh.renderOrder=8;
+  mesh.visible=mesh.frustumCulled=false;
+  return mesh;
+}
 export class BallView {
   constructor(scene) {
     const g = new THREE.SphereGeometry(BALL_R, 40, 28); this.u = { ...shared, uSq: { value: new THREE.Vector4(0, 1, 0, 0) }, uRot: { value: new THREE.Matrix3() }, uHot: { value: 0 }, uHotC: { value: col('#ff5a1f') }, uFar: { value: 1 }, uGround: { value: 0 }, uDn: { value: new THREE.Vector4(0, 1, 0, 0) } }; const V = `uniform vec4 uSq,uDn; uniform float uGround; uniform mat3 uRot; uniform float uFar; varying vec3 vL,vN,vW; varying vec4 vD; void main(){ vL=normalize(position); vec3 p=uRot*position*uFar; vec3 n=normalize(p); float s=dot(p,uSq.xyz); p+=uSq.xyz*s*uSq.w-(p-uSq.xyz*s)*uSq.w*.5; vN=n; vD=vec4(0.);
       if(uDn.w>.002){ vec3 d=uDn.xyz; float k=uDn.w, R=.105*uFar, h=dot(p,d); vec3 l=p-d*h; float lr=length(l), e=h/R; vec3 lu=lr>1e-5?l/lr:vec3(1.,0.,0.); vec3 t0=normalize(cross(d,vec3(.31,.17,.93))), t1=cross(d,t0); float an=atan(dot(lu,t1),dot(lu,t0));
         // d points toward the contact plane. Pin the contact pole. At a
         // palm keep the entire deformed patch inside the collision sphere.
-        float k0=k*mix(.20,.255,uGround);
-        float cap=smoothstep(.46,1.,e);
+        float k0=k*mix(.27,.32,uGround);
+        float cap=smoothstep(.38,.96,e);
         float hh=mix(h,R,k0);
-        hh+=k0*cap*(R-h)*.64;
-        l*=1.+k0*.40;
+        hh+=k0*cap*(R-h)*.75;
+        l*=1.+k0*.48;
         p=d*hh+l;
         if(uGround<.5) p*=min(1.,R/max(length(p),.00001));
         vD=vec4(k*.28,an,e,0.);
@@ -790,6 +918,8 @@ export class BallView {
         float q=vD.y*1.7507+.37*sin(vD.y*3.+1.), id=floor(q), g=abs(fract(q)-.5), len=.35+.65*fract(sin(id*47.3)*917.), s0=smoothstep(.98,.55,vD.z)*smoothstep(-1.05*len*vD.x,-.55*len*vD.x+.25,vD.z); float wd=fwidth(q)+.02; c=mix(c,c*vec3(.45,.40,.52),smoothstep(.30,.44,g)*s0*vD.x*.75); c=mix(c,vec3(.10,.09,.20),smoothstep(.5-.030-wd,.5-.012,g)*s0*vD.x); }
       float fr=1.-max(dot(normalize(vN),V),0.); c+=uHotC*uHot*(.10+fr*.9); c=mix(c,vec3(1.),uInk); gl_FragColor=vec4(c,1.); }` }));
     this.l = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, vertexShader: V.replace('OUT', 'float dist=length(cameraPosition-(modelMatrix*vec4(0.,0.,0.,1.)).xyz); p+=n*clamp(dist*.0014,.003,.03);').replace('END', ''), fragmentShader: 'precision mediump float; varying vec3 vL,vN,vW; uniform float uHot; uniform vec3 uHotC; void main(){ gl_FragColor=vec4(mix(vec3(.20,.13,.22),uHotC*.9,min(1.,uHot)),1.); }' })); for (const m of [this.m, this.l]) { m.frustumCulled = false; m.renderOrder = 5; scene.add(m); }
+    this.stamp=palmPrint();
+    this.m.add(this.stamp);
     this.sh = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x1d4a66, transparent: true, opacity: .4, depthWrite: false })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
   }
   // Deform only the render meshes. The centre, radius and spin used for
@@ -814,21 +944,52 @@ export class BallView {
     this.u.uDn.value.w=0;
     this.u.uGround.value=0;
     const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z); const s = BALL_R * (1 + b.y * .16); this.sh.position.set(b.x + b.y * .02, .012, b.z + b.y * .02); this.sh.scale.set(s, s, 1); this.sh.material.opacity = .42 / (1 + b.y * .35);
-    if(!b.contact || !b.normal) {
+    // Carry, dribble and toss share the same contact frame as the hand rig.
+    // A soft push and a floor rebound must not inherit the last rally's squash.
+    // One stroke per confirmed hand contact, even across multiple
+    // frozen frames. Stay at the point of contact as the ball flies away.
+    const stamp=this.stamp, U=stamp.material.uniforms;
+    const strike=b.contact && b.normal && ['serve','attack','block'].includes(b.impact);
+    if(strike && this.lastStrike!==b.impact && !b.held){
+      U.age.value=0;
+      U.force.value=b.impact==='block' ? .53 : .32+.68*(b.charge||0);
+      U.pole.value.copy(b.normal).normalize();
+      U.center.value.copy(this.m.position);
+      U.flight.value.set(b.vx,b.vy,b.vz).normalize();
+      if(U.flight.value.dot(U.pole.value)<.18)U.flight.value.copy(U.pole.value);
+      stamp.visible=true;
+    }else if(stamp.visible){
+      U.age.value+=frameDt/(.125+.078*U.force.value);
+      if(U.age.value>=1 || b.held || b.serveContact || b.y<=BALL_R)stamp.visible=false;
+    }
+    this.lastStrike=strike ? b.impact : null;
+    const touch=b.serveContact;
+    if(touch){
+      this.pressHandled=false;
+      this.pressAge=this.sq=this.sqv=0;
+      this.u.uSq.value.w=0;
+      this.u.uFar.value=1;
+      if(touch.floor>0){
+        this.compress({x:0,y:1,z:0},touch.floor*.79,true,false);
+        this.m.position.y=this.l.position.y=Math.max(BALL_R,b.y);
+      }else if(touch.hand>0){
+        this.compress({x:touch.nx,y:touch.ny,z:touch.nz},touch.hand*.57,false,false);
+      }
+    }else if(!b.contact || !b.normal) {
       this.pressHandled=false;
       this.pressAge=0;
-      if(b.y<=BALL_R+.0001 && b.vy>0 && !b.held) this.compress({x:0,y:1,z:0},Math.min(.66,b.vy*.072),true);
-    } else if(!this.pressHandled){
-      let load=b.impact==='set' ? .09 : .22;
-      if(b.impact==='attack' || b.charge){
-        // During hit-stop the simulation clock stands still. Release the
-        // ordinary spike on display time. Comic inserts take over below.
-        const age=this.pressAge || 0;
-        load=(.80+.20*(b.charge||0))*(1-THREE.MathUtils.smoothstep(age,.026,.151));
-        this.pressAge=age+frameDt;
-        this.sq=this.sqv=0;
+      if(b.y<=BALL_R+.0001 && b.vy>0 && !b.held){
+        this.compress({x:0,y:1,z:0},Math.min(.86,b.vy*.14),true,false);
       }
-      this.compress(b.normal,load,false,false);
+    }else if(!this.pressHandled){
+      // Contact time can be frozen during a cut-in. Use display time for a
+      // single compression and recovery, including forearm passes and sets.
+      const age=this.pressAge || 0;
+      const hit=b.impact==='attack'||b.impact==='serve'||b.charge;
+      const strength=hit ? .82+.18*(b.charge||0) : b.impact==='set' ? .29 : .53;
+      this.pressAge=age+frameDt;
+      this.sq=this.sqv=0;
+      this.compress(b.normal,strength*(1-THREE.MathUtils.smoothstep(age,.026,hit ? .151 : .102)),false,false);
     }
   }
 }

@@ -3,6 +3,8 @@
 const threshold = .12;
 const spike = m => m?.state === 'set' && m.hit?.p && m.hit.opt !== 'SV' &&
   !m.hit.swung && m.isHuman(m.hit.p.team);
+const serving = m => m?.state==='toss' && m.hit?.opt==='SV' &&
+  m.hit.p && m.isHuman(m.hit.p.team) && !m.hit.swung;
 const needsTip = (m, bt) => !bt.free && !bt.both && m.colour(bt) === 'b';
 const duration = lead => Math.min(.52, Math.max(.26, lead - .12));
 function mode(m, b, sub = 0) {
@@ -21,6 +23,7 @@ export class Charge {
     return !!(spike(m) && !m.over && !m.beat && !m.hit.jumped && m.hit.wall !== 'closed');
   }
   cancel() {
+    if (this.run) delete this.run.hit.gather;
     this.run = null;
     if (this.hold) {
       delete this.hold.bt.load;
@@ -31,7 +34,7 @@ export class Charge {
   }
   check(m) {
     const run = this.run;
-    if (run && (m !== run.m || m.over || m.hit !== run.hit || !spike(m) ||
+    if (run && (m !== run.m || m.over || m.hit !== run.hit || !(run.serve ? serving(m) : spike(m)) ||
         (m.beat && (m.beat.who !== run.hit.p || !['hit','jump'].includes(m.beat.kind) ||
           needsTip(m, m.beat))))) this.cancel();
     const h = this.hold;
@@ -58,12 +61,21 @@ export class Charge {
   }
   down(m, id, b, sub, aim) {
     if (this.check(m) || this.run) return false;
+    // The initial red press still tosses immediately. A finger kept
+    // down can ride the toss, jump and strike without a second tap.
+    if(b==='hit' && m.state==='serveWait' && m.isHuman(m.serving)){
+      this.press(b,sub);
+      if(!serving(m) || m.beat?.kind!=='jump') return false;
+      this.run={m,hit:m.hit,id,start:m.rt+sub,serve:true};
+      this.show(m);
+      return true;
+    }
     const before = m.beat;
     // A quick can have a short gap before the hitter takes off. At the
     // other extreme a high set can invite a press before the jump window.
-    if (b === 'hit' && spike(m) && (this.waiting(m) || (before?.kind === 'jump' &&
+    if (b === 'hit' && (spike(m) || serving(m)) && (this.waiting(m) || (before?.kind === 'jump' &&
         !before.done && m.realLeft(before) - sub > before.early))) {
-      this.run = {m,hit:m.hit,id,start:m.rt+sub};
+      this.run = {m,hit:m.hit,id,start:m.rt+sub,serve:serving(m)};
       this.show(m);
       return true;
     }
@@ -86,6 +98,7 @@ export class Charge {
   start(m, id, b, start, aim, link, receive) {
     const bt = m.beat;
     this.hold = {m, bt, b, id, link, receive, start, aim:{x:aim.x, y:aim.y},
+      serve:!receive && serving(m),
       spike:!receive && b === 'hit' && spike(m) && !needsTip(m,bt),
       full:link ? null : duration(m.realLeft(bt) + m.rt - start)};
   }
@@ -106,7 +119,7 @@ export class Charge {
     const k = this.power(h, sub);
     // Releasing on the full flash can precede the contact window.
     // Keep that shot, with its direction already committed.
-    if (h.spike && k === 1 && m.realLeft(h.bt)-sub > m.win.g) {
+    if ((h.spike || h.serve) && k === 1 && m.realLeft(h.bt)-sub > m.win.g) {
       h.locked ??= {...m.stick};
       h.committed = true;
       return;
@@ -129,12 +142,18 @@ export class Charge {
     const run = this.run;
     if (run) {
       const bt = m.beat;
-      if (!bt || m.rt+dt-run.start < threshold) return;
+      const age=m.rt+dt-run.start;
+      if (age < threshold) return;
+      // A held approach can start before the jump ring. This value
+      // is visual only. The actual power clock starts after takeoff.
+      run.hit.gather=Math.min(1,(age-threshold)/.19);
+      if (!bt) return;
       if (bt.kind === 'jump') {
         const left = m.realLeft(bt);
         if (left > dt) return;
         this.press('hit', left, 0, m.stick, true);
       }
+      delete run.hit.gather;
       this.run = null;
       if (m.beat?.kind !== 'hit' || m.beat.who !== run.hit.p || needsTip(m,m.beat)) return this.cancel();
       this.start(m,run.id,'hit',m.rt,m.stick,true,false);
@@ -152,12 +171,12 @@ export class Charge {
       }
       // Give manual releases the centre of the ring. A finger still
       // down just past centre commits once, at most a good, never perfect.
-      if (h.spike && k > 0 && m.rt + dt - h.start >= .20) {
+      if ((h.spike || h.serve) && k > 0 && m.rt + dt - h.start >= .20) {
         const left = m.realLeft(h.bt);
         const due = left + (h.committed ? 0 : m.win.p * .55);
         if (due <= dt) {
           this.cancel();
-          this.press('hit', due, k, h.locked || m.stick, true);
+          this.press(h.b, due, k, h.locked || m.stick, true);
         }
       }
     } else {

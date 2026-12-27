@@ -21,6 +21,15 @@ for(const z of [9,-1,1,-9]){
   cords.onBeforeRender(null,null,cam);
   assert.equal(cords.geometry.drawRange.count>0,Math.abs(z)<2);
 }
+// Tape travel is independent of frame rate, including on low-end phones.
+let reference;
+for(const fps of [20,30,60,120]){
+  arena.pushNet(.34,NET-.15,6);
+  for(let i=0;i<fps/10;i++) arena.netStep(1/fps);
+  reference ??= arena.nz.slice();
+  assert(arena.nz.every((d,i)=>Math.abs(d-reference[i])<.0001));
+  arena.nz.fill(0); arena.nv.fill(0);
+}
 arena.pushNet(.34,NET-.15,6);
 arena.pushNet(4.44,NET-.2,5);
 for(let i=0;i<360;i++){
