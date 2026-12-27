@@ -177,7 +177,6 @@ class Game {
       case 'wall': if (!demo) this.wallUp(e); break;
       case 'sit': if (d.name === 'theirs') d.o.back = d.t; if (!demo) { if (e.right && e.p) { const p = e.p; this.film.close(p, { mood: 'glare', quick: .10 }); this.film.shutIn(1.0); this.touch('read', e, { pos: { x: p.x, y: .95, z: p.z }, who: [p] }); snd.zero(); fx.bits.dust(p.x,p.z,3,.58); } else { for (const p of e.who) fx.mark(this.ch.get(p), 'bang', .8, { s: .22 }); this.say('她真的要扣，要跳起來攔！', 1.1); } } break;
       case 'fooled': if (!demo) { fx.mark(this.ch.get(e.p), 'what', 1.0, { s: .24 }); this.say('上當了！她只是輕輕一吊', 1.2); } break;
-      case 'early': if (!demo) this.shakeR = .28; break;
       case 'wrong': if (!demo) { this.say(e.want === 'b' ? '藍圈要按藍色鈕！' : '紅圈要按紅色鈕！', 1.1); } break;
       case 'soul': if (!demo) { Brush.earn(e.n); snd.stamp?.(e.n); if (e.n === 4) this.later(.7, () => { if (!this.gone) this.tut('soul', '一球入魂！', '按得準就會蓋上字，四個字集滿了。<br>下一次扣球圈圈會變<i class="y">金色</i>：一、球、入，數到<b>魂</b>就按下去！'); }); } break;
       case 'five': { const q = e.pos; snd.clap(this.pan(q)); fx.ring(q.x, q.y, q.z, .55, .24, '#ffffff', { n: V(cam.position.x - q.x, cam.position.y - q.y, cam.position.z - q.z) }); fx.bits.sparks(q.x, q.y, q.z, 9, .55, '#ffd23e'); if (d.name === 'five') {  fx.word('啪！', V(q.x, q.y + .16, q.z), { h: .17, c: '#ffd23e', c2: '#ff8a1f', life: .7, dx: .16, dy: .02 }); } break; }
@@ -200,7 +199,8 @@ class Game {
       case 'read': if (!demo) this.say('讀到了！隊友提早補位', 1.1); break;
       case 'choice': if (!demo) this.grades[1] = e.grade === 'p' ? 2 : 1; break;
       case 'judge': { if (e.beat === 'block' && d.name === 'theirs' && (e.grade === 'o' || e.grade === 'b' || e.off)) d.o.back = d.t; const t = { p: '完美!', g: '好!' }[e.grade]; if (e.off) break; if (e.grade === 'p' && ['recv', 'set', 'jump'].includes(e.beat)) snd.chain((e.beat === 'recv' ? 1 : m.chain.r + m.chain.s + m.chain.j + (e.beat === 'set' || e.beat === 'jump' ? 1 : 0)) || 1); if (e.beat === 'hit') this.grades[3] = e.grade === 'p' ? 2 : 1; break; }
-      case 'late': snd.breath(0); if (!demo) Brush.uncount(200); if (this.smash.on) this.smash.end(); $('hud').classList.remove('whip'); if (e.beat === 'block' && d.name === 'theirs') d.o.back = d.t; if (!demo && e.beat !== 'block' && !e.out && !e.cover) { this.tut('idle', '不按，她就不會動', '接球、托球、起跳、扣球，<br>每一下都要你按。<br>圈圈縮到白圈就按下去，<br>早一點也沒關係。'); fx.word('沒按到!', { sx: clamp(this.rx ?? .5, .22, .78), sy: clamp(this.ry ?? .5, .2, .72) }, { h: .15, c: '#ffd23a', life: .95, dy: .10, dx: 0, rot: -.05 }); if (e.who) this.an.get(e.who)?.mi?.set('shock', 1.4, 8); } break;
+      case 'early':
+      case 'late': snd.breath(0); if (!demo) Brush.uncount(200); if (this.smash.on) this.smash.end(); $('hud').classList.remove('whip'); if (e.beat === 'block' && d.name === 'theirs') d.o.back = d.t; if (e.type === 'early') break; if (!demo && e.beat !== 'block' && !e.out && !e.cover) { this.tut('idle', '不按，她就不會動', '接球、托球、起跳、扣球，<br>每一下都要你按。<br>白圈亮起再點按，<br>搶按會揮空。'); fx.word('沒按到!', { sx: clamp(this.rx ?? .5, .22, .78), sy: clamp(this.ry ?? .5, .2, .72) }, { h: .15, c: '#ffd23a', life: .95, dy: .10, dx: 0, rot: -.05 }); if (e.who) this.an.get(e.who)?.mi?.set('shock', 1.4, 8); } break;
       case 'noopt': if (!demo) this.say('一傳太差，那一點托不到', 1.2); break;
       case 'floor': {
         if (!demo && !e.win && e.why === 'kill' && this.rep.ballCam)
@@ -438,14 +438,18 @@ class Game {
       if (this.smash.on) { this.gx = lerp(this.gx, .5, 1 - Math.exp(-dt * 22)); this.gy = lerp(this.gy, .585, 1 - Math.exp(-dt * 22)); sx = this.gx; sy = this.gy; } else { this.gx = sx; this.gy = sy; } sx = clamp(sx, .14, .86);
       sy = clamp(sy, .18, .86); this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
       // it closes at the same speed for every touch: two and a half beats, drawn a little early because a screen, an eye and a thumb all take a moment
-      const lv_ = m.opt.level, real = m.realLeft(bt), left = real - m.cal, gold = col === 'y', lead = BEAT * (gold ? 3.6 : lv_ === 'easy' ? 3 : lv_ === 'hard' ? 1.75 : 2.5), u = clamp(left / lead, -.4, 1), px = Math.min(W, H) * (gold ? .112 : .088), un = R.material.uniforms, on_ = bt.kind === 'recv' ? Math.abs(real) <= m.windowFor(bt) : Math.abs(left) < m.win.g;
+      const lv_ = m.opt.level, real = m.realLeft(bt), left = real - (bt.kind === 'recv' ? 0 : m.cal), gold = col === 'y', lead = BEAT * (gold ? 3.6 : lv_ === 'easy' ? 3 : lv_ === 'hard' ? 1.75 : 2.5), px = Math.min(W, H) * (gold ? .112 : .088), un = R.material.uniforms, on_ = real <= m.ringStart(bt) && (bt.kind === 'recv' ? real >= -m.windowFor(bt) : left > -m.win.g);
+      // The coloured band touches the white target at radius 1.20.
+      // Keep the same lead and centre, including on a tight defensive read.
+      const edge = m.ringStart(bt) - (real - left);
+      const u = left <= edge ? Math.max(-.4, left * (left > 0 ? .10 / edge : 1 / lead))
+        : .10 + .90 * Math.min(1, (left - edge) / (lead - edge));
       // Holding the serve button already schedules the jump. Keep
       // its cue readable without masking the backswing and the plant.
       const gathered=bt.kind==='jump' && m.hit?.opt==='SV' ? m.hit.gather || 0 : 0;
-      if (this.shakeR > 0) this.shakeR -= dt;
-      R.position.set(sx * W + (this.shakeR > 0 ? Math.sin(this.shakeR * 70) * this.shakeR * W * .10 : 0), sy * H, 3); const dial=px*7*(1-.23*gathered);
+      R.position.set(sx * W, sy * H, 3); const dial=px*7*(1-.23*gathered);
       R.scale.set(dial,dial,1);
-      un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = (bt.load && on_ ? .58 : left > lead ? .7 : 1)*(1-.45*gathered)*reveal; un.uN.value += ((on_ ? 1 : 0) - un.uN.value) * (1 - Math.exp(-dt * 45)); un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.opacity = reveal; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
+      un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = (bt.load && on_ ? .58 : left > lead ? .7 : 1)*(1-.45*gathered)*reveal; un.uN.value = on_ ? 1 : 0; un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.opacity = reveal; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
       if (!meter.hidden) {
         const edge = sx * W + px * 1.7;
         // The tossed ball comes down through the top of the serve ring.
@@ -482,7 +486,7 @@ class Game {
   punch(k) { this.pz = (this.pz || 0) + k; } // the face in the corner jumps a step closer with every knock
   // What the thumb feels: the button answers in the very moment it is touched, whatever the ball is doing.
   feel(e, b) {
-    const B = $(b === 'tip' ? 'tip' : 'hit'), early = e.type === 'early', gold = !early && !e.off && e.beat === 'hit' && e.col === 'y', k = early ? 'er' : e.off ? 'bd' : gold ? 'gp' : { p: 'pf', g: 'gd', o: 'ok', b: 'bd' }[e.grade], w = early ? '太早' : e.off ? '按錯顏色' : gold ? '魂!!' : { p: '完美!', g: '好!', o: e.beat === 'recv' ? '救起!' : e.err < 0 ? '早了一點' : '晚了一點', b: e.err < 0 ? '太早' : '太晚' }[e.grade], L = $('gr');
+    const B = $(b === 'tip' ? 'tip' : 'hit'), early = e.type === 'early', gold = !early && !e.off && e.beat === 'hit' && e.col === 'y', k = early ? 'er' : e.off ? 'bd' : gold ? 'gp' : { p: 'pf', g: 'gd', o: 'ok', b: 'bd' }[e.grade], w = early ? (e.beat === 'hit' ? '揮空' : e.beat === 'recv' ? '撲空' : '太早') : e.off ? '按錯顏色' : gold ? '魂!!' : { p: '完美!', g: '好!', o: e.beat === 'recv' ? '救起!' : e.err < 0 ? '早了一點' : '晚了一點', b: e.err < 0 ? '太早' : '太晚' }[e.grade], L = $('gr');
     if (!early && !gold) Brush.uncount(120); for (const q of ['pf', 'gd', 'ok', 'bd', 'er', 'gp', 'kn']) B.classList.remove(q); void B.offsetWidth; B.classList.add(k); L.textContent = w; L.className = k; void L.offsetWidth; L.classList.add('in'); if (early) { snd.s('okay', .3, { fix: 1, rate: .8 }); navigator.vibrate?.(5); return; }
     snd.tick(e.off ? 'b' : e.grade); navigator.vibrate?.(gold ? [90, 30, 160] : e.off || e.grade === 'b' ? 8 : { p: 36, g: 24, o: 14 }[e.grade]); if (gold) { Brush.uncount(); this.fx.lu.uFc.value.set('#ffe9a8'); this.fx.flash = 1; } save.d.cal = +this.m.cal.toFixed(3);
   }
@@ -585,7 +589,11 @@ pad.addEventListener('pointerdown', e => {
 });
 pad.addEventListener('pointermove', e => { if (e.pointerId !== input.id) { if (e.pointerType === 'mouse' && G_ && !G_.demo) { const [x, y] = toStage(e); const nx = (x / W - .5) * 2.6, ny = -(y / H - .46) * 2.8, l = Math.hypot(nx, ny); input.mx = l > 1 ? nx / l : nx; input.my = l > 1 ? ny / l : ny; } return; } const [x, y] = toStage(e); let dx = (x - input.ox) / 46, dy = -(y - input.oy) / 46; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; if (l > 1.5) { input.ox = x - dx * 46 * 1.5; input.oy = y + dy * 46 * 1.5; } } input.x = dx; input.y = dy; setKnob(); });
 const up = e => { charge.up(activeMatch(), e.pointerId, subFrame(), e.type !== 'pointerup'); if (e.pointerId === input.id) { input.id = null; input.x = input.y = 0; setKnob(); stickE.classList.remove('dragging'); stickE.style.left = stickE.style.bottom = ''; } }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up); pad.addEventListener('lostpointercapture', up); addEventListener('contextmenu', e => e.preventDefault());
-$('opts').addEventListener('pointerdown', e => { const b = e.target.closest('.opt'); if (b && G_) { e.stopPropagation(); snd.start(); G_.m.pick(b.dataset.k); } });
+$('opts').addEventListener('pointerdown', e => { const b = e.target.closest('.opt'); if (b && G_) { e.stopPropagation(); snd.start();
+    const m = G_.m, n = m.ev.length;
+    m.pick(b.dataset.k, subFrame());
+    const early = m.ev.slice(n).find(q => q.type === 'early');
+    if (early) G_.feel(early, b.dataset.k === 'D' ? 'tip' : 'hit'); } });
 const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' }; const keyStick = () => { const k = input.keys; let x = (k.r ? 1 : 0) - (k.l ? 1 : 0), y = (k.u ? 1 : 0) - (k.d ? 1 : 0); const l = Math.hypot(x, y) || 1; input.x = x / l; input.y = y / l; setKnob(); };
 addEventListener('keydown', e => { if (KEY[e.code]) { input.keys[KEY[e.code]] = 1; keyStick(); e.preventDefault(); return; } if (e.repeat) return; if (['Space', 'KeyJ', 'Enter'].includes(e.code)) { if (!$('tut').classList.contains('hide')) return closeTut(); beginPress(e.code, 'hit'); if (screen === 'vs' && G_?.lu) G_.lu.skip = true; if (screen === 'play') e.preventDefault(); } if (['ShiftLeft', 'ShiftRight', 'KeyK'].includes(e.code)) beginPress(e.code, 'tip'); if (e.code === 'KeyT') $('toB').click(); if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); }); addEventListener('keyup', e => { charge.up(activeMatch(), e.code, subFrame()); if (KEY[e.code]) { input.keys[KEY[e.code]] = 0; keyStick(); } });
 function closeTut() { if (!G_ || performance.now() - (G_.tutAt || 0) < 450) return; $('tut').classList.add('hide'); G_.stop = false; } $('vs').addEventListener('pointerdown', () => { snd.start(); if (G_?.lu && G_.lu.t > .3) G_.lu.skip = true; }); $('tut').addEventListener('pointerdown', () => { snd.start(); closeTut(); });
