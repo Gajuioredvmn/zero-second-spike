@@ -105,12 +105,13 @@ export class Smash {
     const eye=lap.eye.set(body.x+sx*radius,y,body.z+sz*radius);
     const at=lap.at.lerpVectors(body,ball,.49+.095*punch);
     // Rotate the unmodified lens by the same azimuth before blending
-    // towards the close framing. This also preserves roll at both ends.
+    // towards the close framing. Level the blend on its way in and out.
     lap.turn.setFromAxisAngle(UP,theta-a);
     cam.quaternion.premultiply(lap.turn);
     lap.look.setFromRotationMatrix(lap.mat.lookAt(eye,at,UP));
     cam.position.copy(eye);
     cam.quaternion.slerp(lap.look,mix);
+    if(mix>0 && mix<1)cam.lookAt(at.set(0,0,-1).applyQuaternion(cam.quaternion).add(eye));
     const tall=clamp((1.15-cam.aspect)/.7,0,1);
     cam.fov=lerp(cam.fov,44+24*tall-3*punch,mix);
     cam.userData.bend=lerp(cam.userData.bend||0,.23+.17*punch,mix);
@@ -178,8 +179,8 @@ export class Smash {
   // where it comes down: the lens lies on the floor beside the spot, the ball goes flat, the boards answer
   land(q, side, o = {}) { this.fl = { t: 0, T: o.T || .34, x: q.x, z: q.z, a: (side < 0 ? 1 : -1) * .55, s: Math.sign(q.z) || 1 }; }
   floor(cam, dt, H, W) { // true while it lasts; moves the main camera and squashes the ball
-    const F = this.fl; if (!F) return false; F.t += dt; const B = this.g.ballV, u = B.u.uDn.value; if (F.t >= F.T) { this.fl = null; u.w = 0; return false; } const t = F.t, tall = H > W, k = (1 - Math.pow(1 - clamp(t / .05, 0, 1), 3)) * (1 - ss(F.T - .06, F.T, t)) * (1 + .12 * Math.sin(t * 75) * Math.exp(-t * 12)), R = lerp(tall ? .56 : .50, tall ? .47 : .42, t / F.T), sh = Math.exp(-t * 10) * .016, dz = -F.s; B.compress({x:0,y:1,z:0},k,true); B.m.position.set(F.x, BALL_R, F.z); B.l.position.copy(B.m.position); B.u.uHot.value = 0; B.u.uFar.value = 1; B.u.uSq.value.w = 0;
-    cam.position.set(F.x + Math.sin(F.a) * R + Math.sin(t * 190) * sh, .125 + .03 * t / F.T + Math.cos(t * 160) * sh * .6, F.z - dz * Math.cos(F.a) * R); cam.up.set(F.a > 0 ? .16 : -.16, 1, 0); cam.fov = (tall ? 64 : 46) + 14 * Math.exp(-t * 22); cam.lookAt(F.x, .115, F.z); cam.up.set(0, 1, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return true;
+    const F = this.fl; if (!F) return false; F.t += dt; const B = this.g.ballV, u = B.u.uDn.value; if (F.t >= F.T) { this.fl = null; u.w = 0; return false; } const t = F.t, tall = H > W, k = (1 - Math.pow(1 - clamp(t / .05, 0, 1), 3)) * (1 - ss(F.T - .06, F.T, t)) * (1 + .12 * Math.sin(t * 75) * Math.exp(-t * 12)), R = lerp(tall ? .56 : .50, tall ? .47 : .42, t / F.T), dz = -F.s; B.compress({x:0,y:1,z:0},k,true); B.m.position.set(F.x, BALL_R, F.z); B.l.position.copy(B.m.position); B.u.uHot.value = 0; B.u.uFar.value = 1; B.u.uSq.value.w = 0;
+    cam.position.set(F.x + Math.sin(F.a) * R, .125 + .03 * t / F.T, F.z - dz * Math.cos(F.a) * R); cam.up.set(0, 1, 0); cam.fov = (tall ? 64 : 46) + 14 * Math.exp(-t * 22); cam.lookAt(F.x, .115, F.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return true;
   }
   end() {
     this.lap=null;
