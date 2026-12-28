@@ -147,6 +147,7 @@ export class Smash {
     // The matchup screen and the isolated illustration viewer still
     // own their own layouts.
     if(this.g.onCourt){
+      fx.holdImpact=true;
       this.rake=SIGNATURE[p.key]?.rake ?? .68;
       this.intensity=this.g.m.matchPoint()===p.team ? 1 : o.big || o.art ? .85 : .58;
       return;
@@ -185,6 +186,7 @@ export class Smash {
     cam.position.set(F.x + Math.sin(F.a) * R, .125 + .03 * t / F.T, F.z - dz * Math.cos(F.a) * R); cam.up.set(0, 1, 0); cam.fov = (tall ? 64 : 46) + 14 * Math.exp(-t * 22); cam.lookAt(F.x, .115, F.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return true;
   }
   end() {
+    this.g.fx.holdImpact=false;
     this.lap=null;
     this.on = false;
     this.mode = '';
