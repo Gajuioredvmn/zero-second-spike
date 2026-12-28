@@ -317,7 +317,7 @@ export class Animator {
       case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
       case 'pose': this.posing(act, t, a); return;
       case 'serveIdle': {
-        if(this.m?.serviceBeat?.p!==p)this.feetUnder(S,base,v,dt,null);
+        this.feetUnder(S,base,v,dt,null);
         if(!S.loco) act('sserve',.10+.08*Math.sin(this.t*1.7),{half:.14,stand:true});
         prepareServe(this,S,dt);
         return;
@@ -921,10 +921,12 @@ export class Animator {
 
   // legs follow the ground speed: small corrections are single steps, faster movement uses the shuffle, walk or run cycle
   feetUnder(S, base, v, dt, up) {
-    const p = this.p, k = p.act.k; if (this.mov ? v < .7 : v > 1.25) this.mov = !this.mov; if (!this.mov || !p.on && v < .5) { S.u = S.l = base; S.stand = true; S.yaw = p.yaw; return; }
-    const mv = Math.atan2(p.vx, p.vz), rel = wrap(mv - p.yaw), ar = Math.abs(rel), game = k === 'ready' || k === 'blk' || k === 'blkReady' || k === 'recv' || k === 'set', side = game && v < (k === 'blk' || k === 'blkReady' ? 3.9 : 3.3) && ar > 50 * D2R && ar < 130 * D2R; this.back = !side && ar > (this.back ? 100 : 118) * D2R && v < (this.back ? 4.9 : 3.7); S.loco = true; S.dx = p.vx / v; S.dz = p.vz / v; let c, r;
+    const p = this.p, k = p.act.k;
+    const walkingServe=this.m?.serviceBeat?.p===p;
+    if (this.mov ? v < .7 : v > (walkingServe ? .72 : 1.25)) this.mov = !this.mov; if (!this.mov || !p.on && v < .5) { S.u = S.l = base; S.stand = true; S.yaw = p.yaw; return; }
+    const mv = Math.atan2(p.vx, p.vz), rel = wrap(mv - p.yaw), ar = Math.abs(rel), game = k === 'ready' || k === 'blk' || k === 'blkReady' || k === 'recv' || k === 'set', side = game && v < (k === 'blk' || k === 'blkReady' ? 3.9 : 3.3) && ar > 50 * D2R && ar < 130 * D2R; this.back = !walkingServe && !side && ar > (this.back ? 100 : 118) * D2R && v < (this.back ? 4.9 : 3.7); S.loco = true; S.dx = p.vx / v; S.dz = p.vz / v; let c, r;
     if (side) { c = CLIP.shuffle; r = clamp(Math.pow(v / c.v, .75), .75, 1.55); S.l = { c, t: 0, m: rel < 0 }; S.yaw = p.yaw + clamp(wrap(rel - Math.sign(rel) * Math.PI / 2), -.7, .7); }
-    else { const walk = v < (this.wk ? 2.3 : 1.9); this.wk = walk; const st = this.m && this.m.state === 'preServe' && !this.back && p.on && v > 1.1 && v < 3.3, joy = st && p.skip; c = joy ? CLIP.skip : walk ? CLIP.walk : CLIP.run; if (st && p.slump) { S.nod = 20; S.pitch = 9; } r = joy ? clamp(v / 1.95, .85, 1.35) : walk ? clamp(Math.pow(v / c.v, .7), .75, 1.6) : clamp(lerp(.80, 1.08, (v - 2) / 3.4), .78, 1.2); S.l = { c, t: 0, m: false }; S.yaw = this.back ? mv + Math.PI : p.yaw + clamp(rel, -1.75, 1.75); }
+    else { const walk = walkingServe || v < (this.wk ? 2.3 : 1.9); this.wk = walk; const st = this.m && this.m.state === 'preServe' && !this.back && p.on && v > 1.1 && v < 3.3, joy = st && !walkingServe && p.skip; c = joy ? CLIP.skip : walk ? CLIP.walk : CLIP.run; if (st && p.slump) { S.nod = 20; S.pitch = 9; } r = joy ? clamp(v / 1.95, .85, 1.35) : walk ? clamp(Math.pow(v / c.v, .7), .75, 1.6) : clamp(lerp(.80, 1.08, (v - 2) / 3.4), .78, 1.2); S.l = { c, t: 0, m: false }; S.yaw = this.back ? mv + Math.PI : p.yaw + clamp(rel, -1.75, 1.75); }
     S.ss = clamp(v / (c.v * r), .25, 1.5); this.ph += dt * r / c.dur * (this.back ? -1 : 1); this.ph -= Math.floor(this.ph); S.l.t = (this.ph + (c === CLIP.walk ? .15 : c === CLIP.skip ? .25 : 0)) * c.dur; S.u = S.l; if (k === 'blk' || k === 'blkReady') { S.u = { c: CLIP.blkready, t: base.t, m: base.m }; } S.pr = r / c.dur; S.half = .10; S.yr = 11;
   }
 
@@ -1296,6 +1298,15 @@ export class Animator {
         const g = U[o + i], late = (M.up ? i : 4 - i) * .020, S_ = t - M.t < late && M.was ? M.was : H, T = S_ ? S_.g[i] : null, A = add && T ? add[i] : null, f = fl && T && i < 4 ? (own ? fl[0] : fl[1]) * D2R * Math.sin(t * fl[2] * TAU - i * 1.15) : 0, ls = T ? 0 : life, n1 = this.seed * 40 + o * 3 + i * 2.1;
         let x = (T ? T[0] * w : 0) + f, y = (T ? T[1] * w : 0) + f * .6, z = T ? (T[2] || 0) * w : 0; if (A && i < 4) { x += A[0] * D2R * w; y += A[1] * D2R * w; z += A[2] * D2R * w; } else if (A) { x += A[2] * 1.1 * D2R * w; y += A[2] * .9 * D2R * w; }
         if (ls > .01 && i < 4) { x += D2R * ls * ([-7, -1, 4, 8][i] + 4.5 * Math.sin(t * (.9 + i * .17) + n1)); y += D2R * ls * ([-9, 0, 5, 8][i] + 6 * Math.sin(t * (.7 + i * .21) + n1 * 1.7)); z += D2R * ls * 2.2 * Math.sin(t * .6 + n1); } else if (ls > .01) y += D2R * ls * 5 * Math.sin(t * .8 + n1);
+        // Let the driving fingers fan off the surface on the flick,
+        // then round back around the ball before it stops.
+        const turn=this.S.turnBall;
+        if(turn?.hand===sd && i<4){
+          const open=turn.release;
+          x-=open*.085;
+          y-=open*.10;
+          z+=open*(1.5-i)*.023;
+        }
         const move=this.S.rest;
         if (move && move.side===sd && i<4 && T && !c.joined &&
             (move.kind==='fingers' || move.kind==='loose')) {
@@ -2975,7 +2986,7 @@ export class Animator {
     }else if(S.prep && !S.carry) {
       const p=this.p, eye=this.laneEye??=V();
       eye.set(p.x*.48+S.prep.line*p.s,1.50,-p.s*4);
-      if(this.serveBall) eye.lerp(this.serveBall,.84*(S.dribW||0));
+      if(this.serveBall) eye.lerp(this.serveBall,(S.turnBall?.watch??.84)*(S.dribW||0));
       ball=eye;
     }
     if (S.guard && this.p.team===this.m.serving &&
@@ -3268,10 +3279,11 @@ export class Animator {
         .addScaledVector(fore,s*(.252-.091*g.carry+.085*lift+.057*turn+g.reach+.105*turn*g.carry));
       g.target.y+=s*(.166+.29*lift-.018*g.carry);
       if(turn){
-        const top=S.turnBall ? 1.24 : S.lob ? 1.16+.102*S.lob.hand :
+        const spin=S.turnBall;
+        const top=spin ? (spin.height??(1.235+.034*spin.lift))-.019*spin.check : S.lob ? 1.16+.102*S.lob.hand :
           S.power>.7 ? (S.double?1.37:1.28) : 1.105;
-        const axis=S.double ? 0 : S.lob ? .37 : .335;
-        const reach=S.turnBall ? .375 : S.double ? .43 : S.lob ? .26 : .33;
+        const axis=S.double ? (spin?.lane||0) : S.lob ? .37 : .335;
+        const reach=spin ? (spin.reach??.365) : S.double ? .445 : S.lob ? .26 : .33;
         // A planted dribble stays over the same patch of floor, independent
         // of the pelvis dropping into the stroke. A walking one travels ahead.
         const anchor=V(this.p.x,(top+(S.stroke?.lift||0)*.045)*s,this.p.z)
@@ -3280,7 +3292,10 @@ export class Animator {
       }
       if(S.lob && S.lob.air===0 && g.inAir)this.onPush?.(g.target,.17);
       g.inAir=S.lob && S.lob.air>0;
-      if (phase>=.5 && g.phase<.5) this.onBall?.(g.target.clone().setY(BALL_R),S.power||.45);
+      g.lead=S.double && S.stroke ? .17*s : 0;
+      if(phase>=.5 && g.phase<.5){
+        this.onBall?.(g.target.clone().addScaledVector(fore,g.lead).setY(BALL_R),S.power||.45);
+      }
       if(S.stroke?.hit && !g.pushed){
         g.pushed=true;
         this.onPush?.(g.target,S.power||.45);
@@ -3365,18 +3380,48 @@ export class Animator {
     center.y-=(center.y-BALL_R)*(S.stroke?.hand||0);
     for(const sd of S.double ? [1,-1] : [g.side]){
       const h=sd>0?9:16, side=V(fore.z,0,-fore.x).multiplyScalar(sd);
-      const angle=this.gripAngle(S);
+      const turn=S.turnBall, swipe=turn?.hand===sd;
+      // Build the tangent and inward palm in the server's own frame.
+      // The support hand stays on the shell even as it trades height and
+      // depth with the driving hand. The shoulders keep facing the court.
+      const sign=swipe ? 1 : -1;
+      let angle=this.gripAngle(S), sweep=0, wrap=.21, yaw=0;
+      if(turn?.exchange!=null){
+        const d=turn.exchange*sign, high=turn.overhead||0;
+        angle+=.60*d-.18*high;
+        yaw=sd*d*.51;
+        sweep=.30+.47*d+high*.69;
+        wrap-=.19*d;
+      }else if(turn?.stack!=null){
+        angle+=sign*turn.stack*(swipe?1.43:1.08);
+        sweep=sign*turn.stack*(.81+.49*sign*turn.slide);
+        wrap+=sign*.21*turn.slide;
+      }else if(turn){
+        angle+=swipe ? 1.13*turn.lift-.48*turn.load : -.49*turn.cradle;
+        if(swipe){
+          sweep=.51*turn.release;
+          wrap+=.075*turn.load-.22*turn.release;
+        }
+      }
       const palm=side.clone().multiplyScalar(-Math.sin(angle)).setY(Math.cos(angle));
       const pole=side.clone().multiplyScalar(.64).addScaledVector(fore,-.75).setY(-.86);
-      const rub=S.turnBall, tangent=fore.clone();
-      if(rub){
-        // Opposite tangential velocities on the two sides of one sphere.
-        // Open the fingertips a little on the return stroke.
-        const a=-rub.rub*.92;
-        palm.applyAxisAngle(Y,a);
-        tangent.applyAxisAngle(Y,a*.86);
+      const tangent=fore.clone();
+      if(turn){
+        const arc=side.clone().multiplyScalar(Math.cos(angle)).setY(Math.sin(angle));
+        tangent.multiplyScalar(Math.cos(sweep)).addScaledVector(arc,Math.sin(sweep));
+        if(yaw){
+          tangent.applyAxisAngle(Y,yaw);
+          palm.applyAxisAngle(Y,yaw);
+        }
+        if(turn.stack && swipe)pole.y+=1.03*turn.stack;
+        const axis=tangent.clone();
+        tangent.multiplyScalar(Math.cos(wrap)).addScaledVector(palm,Math.sin(wrap));
+        palm.multiplyScalar(Math.cos(wrap)).addScaledVector(axis,-Math.sin(wrap));
       }
-      const at=center.clone().addScaledVector(tangent,-.069*s).addScaledVector(palm,-BALL_R-.012*s);
+      // Both forearm capsules must clear the held sphere. Otherwise
+      // the final contact pass can eject a ball trapped between wrists.
+      const heel=turn && (turn.exchange!=null || turn.stack!=null) ? .087 : .069;
+      const at=center.clone().addScaledVector(tangent,-heel*s).addScaledVector(palm,-BALL_R-.012*s);
       const w=ss(.50,1,g.turn);
       if(!w)continue;
       this.bend(h-2,h-1,h,at,pole,w,{dir:pole});
@@ -3395,7 +3440,7 @@ export class Animator {
           const d=diff.length()-hand.r[i]-BALL_R;
           if(d<gap){gap=d;normal.copy(diff);}
         }
-        const pad=.0005+(rub ? .003*rub.release : 0);
+        const pad=.0005+(swipe ? .038*turn.release : 0);
         if(Math.abs(gap-pad)<.0002)break;
         at.copy(c.wp[h]).addScaledVector(normal.normalize(),(pad-gap)*w);
         this.bend(h-2,h-1,h,at,pole,1,{dir:pole});
@@ -3414,6 +3459,13 @@ export class Animator {
       if(g.fall>0)pos.y=BALL_R+(g.target.y-BALL_R)*(1-g.fall);
       if(this.S.stroke?.air!=null)pos.y=this.S.stroke.air;
       if(this.S.lob)pos.y+=this.S.lob.air*g.turn;
+      // Keep the low, free part of a hard bounce ahead of the stride,
+      // including the first frame of an above-the-head rebound.
+      if(g.lead){
+        const extra=ss(.85,.16,pos.y)*g.lead;
+        pos.x+=Math.sin(this.yaw)*extra;
+        pos.z+=Math.cos(this.yaw)*extra;
+      }
     }
     if(g.action){
       // Reach down until the rebound reaches the cupped palm. Never
@@ -3436,7 +3488,11 @@ export class Animator {
     hit.nx=normal.x; hit.ny=normal.y; hit.nz=normal.z;
     hit.power=this.S.power||.45;
     hit.dribbling=g.fall>0 || this.S.stroke?.air!=null;
-    hit.seam=this.S.turnBall?.angle;
+    hit.bouncePlan=this.S.bouncePlan;
+    hit.spinPlan=this.S.spinPlan;
+    hit.turn=this.S.turnBall;
+    hit.seam=hit.turn?.angle;
+    if(hit.turn)hit.seamYaw=this.yaw;
     // Start tracking on the pickup, before the first release.
     hit.lob=!!(this.preparing?.toss && this.S.carry);
     hit.floor=pos.y<=BALL_R+.001 ? (this.S.floorLoad || 1) : 0;

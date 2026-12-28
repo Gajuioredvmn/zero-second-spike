@@ -1081,7 +1081,7 @@ function palmPrint(){
 }
 export class BallView {
   constructor(scene) {
-    const g = new THREE.SphereGeometry(BALL_R, 40, 28); this.u = { ...shared, uSq: { value: new THREE.Vector4(0, 1, 0, 0) }, uRot: { value: new THREE.Matrix3() }, uHot: { value: 0 }, uHotC: { value: col('#ff5a1f') }, uFar: { value: 1 }, uGround: { value: 0 }, uFree: { value: 0 }, uDn: { value: new THREE.Vector4(0, 1, 0, 0) } }; const V = `uniform vec4 uSq,uDn; uniform float uGround,uFree; uniform mat3 uRot; uniform float uFar; varying vec3 vL,vN,vW; varying vec4 vD; void main(){ vL=normalize(position); vec3 p=uRot*position*uFar; vec3 n=normalize(p); float s=dot(p,uSq.xyz); p+=uSq.xyz*s*uSq.w-(p-uSq.xyz*s)*uSq.w*.5; vN=n; vD=vec4(0.);
+    const g = new THREE.SphereGeometry(BALL_R, 40, 28); this.u = { ...shared, uSq: { value: new THREE.Vector4(0, 1, 0, 0) }, uRot: { value: new THREE.Matrix3() }, uWhirl:{value:new THREE.Vector4(0,0,1,0)}, uBrush:{value:0}, uHot: { value: 0 }, uHotC: { value: col('#ff5a1f') }, uFar: { value: 1 }, uGround: { value: 0 }, uFree: { value: 0 }, uDn: { value: new THREE.Vector4(0, 1, 0, 0) } }; const V = `uniform vec4 uSq,uDn; uniform float uGround,uFree; uniform mat3 uRot; uniform float uFar; varying vec3 vL,vN,vW; varying vec4 vD; void main(){ vL=normalize(position); vec3 p=uRot*position*uFar; vec3 n=normalize(p); float s=dot(p,uSq.xyz); p+=uSq.xyz*s*uSq.w-(p-uSq.xyz*s)*uSq.w*.5; vN=n; vD=vec4(0.);
       if(uDn.w>.002){
         vec3 d=uDn.xyz;
         float k=uDn.w, R=${BALL_R}*uFar, h=dot(p,d), e=clamp(h/R,-1.,1.);
@@ -1105,7 +1105,76 @@ export class BallView {
         vD=vec4(k*.45,an,e,0.);
         vN=n;
       } OUT vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; END }`;
-    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: V.replace('OUT', '').replace('END', ''), fragmentShader: `precision highp float; varying vec3 vL,vN,vW; varying vec4 vD; uniform vec3 uLight,uHotC; uniform float uInk,uHot; void main(){ vec3 p=normalize(vL), a=abs(p); int ax=a.x>a.y?(a.x>a.z?0:2):(a.y>a.z?1:2); float u,v; if(ax==0){u=p.y/a.x;v=p.z/a.x;} else if(ax==1){u=p.z/a.y;v=p.x/a.y;} else {u=p.x/a.z;v=p.y/a.z;} float b=u+.18*sin(v*2.2); float st=(b+1.)*1.5; float k=floor(st); float ln=min(abs(st-1.),abs(st-2.)); float ed=1.-max(abs(u),abs(v)); vec3 A=vec3(1.,.985,.93),B=vec3(1.,.36,.22),D=vec3(.16,.33,.78); vec3 c=k<.5?A:k<1.5?B:D; if(ax==1) c=k<.5?D:k<1.5?A:B; float f=fwidth(st)*.7; float seam=max(1.-smoothstep(.035-f*.5,.035+f,ln),1.-smoothstep(.030-f*.5,.030+f,ed)); float nl=dot(normalize(vN),uLight), lit=smoothstep(-.16,-.08,nl); c=mix(c,c*vec3(.55,.50,.60),seam*.65); c=mix(c*vec3(.80,.80,.92),c,lit); vec3 V=normalize(cameraPosition-vW); vec3 H=normalize(uLight+V); c=mix(c,vec3(1.),smoothstep(.955,.975,dot(normalize(vN),H))*.75); if(vD.x>.03){ // folds run out from the palm, drawn with a pen
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: V.replace('OUT', '').replace('END', ''), fragmentShader: `precision highp float; varying vec3 vL,vN,vW; varying vec4 vD; uniform vec3 uLight,uHotC; uniform float uInk,uHot;
+      uniform mat3 uRot;
+      uniform vec4 uWhirl;
+      uniform float uBrush;
+      // A single tapered brush stroke. The curve lives on the sphere,
+      // so fingers occlude it in the same depth pass as the panels.
+      float stroke(float angle,float radius,float start,float span,float r,float width,float slope){
+        float t=fract(angle-start)/span;
+        float taper=clamp(4.*t*(1.-t),0.,1.);
+        float line=r+slope*(t-.5)+.004*sin(t*7.+start*21.);
+        float edge=abs(radius-line);
+        return (1.-smoothstep(width*taper,width*taper+.011,edge))*smoothstep(0.,.20,taper);
+      }
+      void main(){
+        vec3 p=normalize(vL);
+        float speed=abs(uWhirl.w);
+        // Sweep the tips of the painted wedges along the circumference.
+        // Keep the ink seams sharp, including in the fastest frame.
+        if(speed>.001){
+          vec3 axis=uWhirl.xyz*uRot;
+          float z=dot(axis,p), r2=1.-z*z;
+          float a=uWhirl.w*r2*(.49+.34*r2);
+          p=p*cos(a)+cross(axis,p)*sin(a)+axis*z*(1.-cos(a));
+        }
+        vec3 a=abs(p);
+        int ax=a.x>a.y ? (a.x>a.z ? 0:2) : (a.y>a.z ? 1:2);
+        vec2 uv=ax==0 ? p.yz/a.x : ax==1 ? p.zx/a.y : p.xy/a.z;
+        float st=(uv.x+.18*sin(uv.y*2.2)+1.)*1.5;
+        float ln=min(abs(st-1.),abs(st-2.));
+        float ed=1.-max(abs(uv.x),abs(uv.y));
+        vec3 A=vec3(1.,.985,.93),B=vec3(1.,.36,.22),D=vec3(.16,.33,.78);
+        vec3 c=st<1. ? A:st<2. ? B:D;
+        if(ax==1)c=st<1. ? D:st<2. ? A:B;
+        // Vary the pressure along the stitch, never with frame noise.
+        float f=fwidth(st)*.7;
+        float pen=.032+.008*sin(uv.y*7.+st*2.);
+        float seam=max(1.-smoothstep(pen-f*.5,pen+f,ln),
+                       1.-smoothstep(.027-f*.5,.027+f,ed));
+        vec3 n=normalize(vN);
+        float lit=smoothstep(-.16,-.08,dot(n,uLight));
+        c=mix(c,c*vec3(.47,.40,.52),seam*.72);
+        if(speed>.001){
+          vec3 rim=normalize(vec3(uWhirl.z,0.,-uWhirl.x));
+          vec2 xy=vec2(dot(n,rim),dot(n,cross(uWhirl.xyz,rim)));
+          float r=length(xy);
+          float t=(atan(xy.y,xy.x+.000001)-uBrush)*.15915494;
+          float dry=stroke(t,r,.06,.193,.92,.016,.024)+stroke(t,r,.105,.135,.877,.019,.061)
+            +stroke(t,r,.48,.213,.789,.012,-.042)+stroke(t,r,.70,.142,.574,.012,.063);
+          float light=stroke(t,r,.42,.133,.926,.026,.034)+stroke(t,r,.45,.176,.875,.008,.051)
+            +stroke(t,r,.81,.178,.732,.023,.013)+stroke(t,r,.19,.135,.549,.017,.035);
+          c=mix(c,vec3(.13,.09,.18),.68*speed*dry);
+          c=mix(c,vec3(1.,.983,.91),.92*speed*light);
+        }
+        c=mix(c*vec3(.80,.80,.92),c,lit);
+        // A broken, tapered patch of reflected light follows the rim.
+        // The ball stays legible when the wrist brakes to a still pose.
+        vec3 V=normalize(cameraPosition-vW);
+        vec3 H=normalize(uLight+V);
+        vec3 right=normalize(cross(vec3(0.,1.,0.),V)+vec3(.00001,0.,0.));
+        vec3 up=cross(V,right);
+        vec2 paper=vec2(dot(n,right),dot(n,up));
+        vec2 key=vec2(dot(H,right),dot(H,up));
+        float r=length(paper);
+        float t=atan(paper.y,paper.x+.000001)*.15915494;
+        float h=atan(key.y,key.x+.000001)*.15915494;
+        float stripe=stroke(t,r,h-.075,.128,.72,.052,-.072)
+                    +stroke(t,r,h-.021,.091,.81,.020,-.047)
+                    +stroke(t,r,h-.092,.033,.79,.017,-.023);
+        c=mix(c,vec3(1.,.99,.94),min(stripe,1.)*(.78-.26*speed));
+        if(vD.x>.03){ // folds run out from the palm, drawn with a pen
         float q=vD.y*1.7507+.37*sin(vD.y*3.+1.), id=floor(q), g=abs(fract(q)-.5), len=.35+.65*fract(sin(id*47.3)*917.), s0=(1.-smoothstep(.55,.98,vD.z))*smoothstep(-1.05*len*vD.x,-.55*len*vD.x+.25,vD.z); float wd=fwidth(q)+.02; c=mix(c,c*vec3(.45,.40,.52),smoothstep(.30,.44,g)*s0*vD.x*.75); c=mix(c,vec3(.10,.09,.20),smoothstep(.5-.030-wd,.5-.012,g)*s0*vD.x); }
       float fr=1.-max(dot(normalize(vN),V),0.); c+=uHotC*uHot*(.10+fr*.9); c=mix(c,vec3(1.),uInk); gl_FragColor=vec4(c,1.); }` }));
     this.l = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, vertexShader: V.replace('OUT', 'float dist=length(cameraPosition-(modelMatrix*vec4(0.,0.,0.,1.)).xyz); p+=n*clamp(dist*.0014,.003,.03);').replace('END', ''), fragmentShader: 'precision mediump float; varying vec3 vL,vN,vW; uniform float uHot; uniform vec3 uHotC; void main(){ gl_FragColor=vec4(mix(vec3(.20,.13,.22),uHotC*.9,min(1.,uHot)),1.); }' })); for (const m of [this.m, this.l]) { m.frustumCulled = false; m.renderOrder = 5; scene.add(m); }
@@ -1120,7 +1189,7 @@ export class BallView {
       fragmentShader:`precision mediump float; varying vec2 disk; uniform float density,penumbra;
         void main(){ float r=length(disk);
           gl_FragColor=vec4(.049,.141,.243,density*(1.-smoothstep(penumbra,1.,r))); }`
-    })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.seamY=new THREE.Vector3(0,1,0);this.seamQ=new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
+    })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.seamAxis=new THREE.Vector3();this.seamQ=new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
   }
   // Deform only the render meshes. The centre, radius and spin used for
   // prediction and input never change. The floor is tangent at y=0.
@@ -1167,8 +1236,21 @@ export class BallView {
     // the previous frame. Pausing a hand, releasing or regripping cannot
     // reset the orientation or add spin to the simulated serve.
     const seam=b.serveContact?.seam;
-    if(seam!=null && this.seam!=null && Math.abs(seam-this.seam)<.8)
-      this.q.premultiply(this.seamQ.setFromAxisAngle(this.seamY,seam-this.seam));
+    if(seam!=null){
+      const turn=b.serveContact.turn, tilt=turn?.tilt||0;
+      const yaw=b.serveContact.seamYaw+(turn?.skew||0);
+      this.seamAxis.set(Math.sin(yaw)*Math.cos(tilt),Math.sin(tilt),Math.cos(yaw)*Math.cos(tilt));
+      if(this.seam!=null && this.seamOwner===b.held)
+        this.q.premultiply(this.seamQ.setFromAxisAngle(this.seamAxis,seam-this.seam));
+    }
+    const ink=this.u.uWhirl.value;
+    ink.w=0;
+    if(seam!=null && b.serveContact.turn?.speed>0){
+      const direction=Math.sign(seam);
+      ink.set(this.seamAxis.x,this.seamAxis.y,this.seamAxis.z,direction*Math.min(1,b.serveContact.turn.speed/27));
+      this.u.uBrush.value=seam*.43;
+    }
+    this.seamOwner=b.held;
     this.seam=seam;
     const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z);
     // Preserve the vertical height cue. This is a diffuse overhead

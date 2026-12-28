@@ -51,7 +51,7 @@ const smooth=(a,b,x)=>{
 const pulse=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
 // Preferred way of resetting under pressure / celebrating, and how readily
 // she does it. A quiet player can keep her usual carry even at match point.
-// 1 = slap with one hand, 2 = gather in both hands, 0 = no extra stop.
+// 1 = slap with one hand, 2 = gather in both hands, 0 = usual walk.
 const preference = {
   ace:[2,1,1], setter:[0,0,3], quick:[1,1,1], lefty:[1,0,2],
   elegant:[0,1,3], tower:[2,0,3], libero:[1,1,2], xia:[1,0,2],
@@ -67,8 +67,8 @@ const preference = {
 // These are habits, not a second lottery at each frame of the clip.
 const carryToss={setter:.20,elegant:.25,quick:.30,tang:.31,i_wave:.28,i_violet:.22,
   b_wave:.23,b_spark:.32,b_shadow:.20,c_spark:.30,c_shadow:.22,c_giant:.24};
-const spinBeats={ace:3,lefty:2,han:3,i_cannon:3,i_goggle:2,i_violet:2,
-  b_shadow:2,b_cannon:3,c_queen:3,c_goggle:2,c_violet:3};
+const spinTime={ace:.74,lefty:.85,han:.74,i_cannon:.74,i_goggle:.85,i_violet:.85,
+  b_shadow:.85,b_cannon:.74,c_queen:.74,c_goggle:.85,c_violet:.74};
 const highRebound=new Set(['ace','han','i_cannon','i_wave','b_cannon','c_queen','c_spark']);
 const memory=new WeakMap();
 export function rememberPoint(m,e) {
@@ -94,21 +94,7 @@ export function beginService(m) {
   const since=m.rally-(prev.last.get(p)??-Infinity);
   if(!hands || (tense ? stress : joy)<threshold || since<2) return;
   const dx=p.goal.x-p.x, dz=p.goal.z-p.z;
-  if(Math.hypot(dx,dz)<1.5)return;
-  // Turn into an open pocket, away from the group that just celebrated.
-  const heading=Math.atan2(dx,dz), side=p.d.lefty?-1:1;
-  let yaw=heading, best=-Infinity;
-  for(const angle of [0,.55,-.55,1,-1,1.52,-1.52]){
-    const a=heading+angle, x=Math.sin(a), z=Math.cos(a);
-    let clearance=1.2;
-    for(const q of m.players)if(q!==p && q.on){
-      const u=(q.x-p.x)*x+(q.z-p.z)*z, v=(q.x-p.x)*z-(q.z-p.z)*x;
-      clearance=Math.min(clearance,Math.hypot(u-.42,v-(hands===2?0:side*.31)));
-    }
-    const score=Math.min(.9,clearance)-.11*Math.abs(angle);
-    if(score>best){best=score; yaw=a;}
-  }
-  if(best<.38)return;
+  const distance=Math.hypot(dx,dz), yaw=Math.atan2(dx,dz);
   const two=hands===2, tempo=r.beats[0] || .72;
   const period=(two ? .67 : .60)+(tempo-.64)*.48;
   const beats=tense ? [period+.068,period] : [period,period-.041];
@@ -118,8 +104,14 @@ export function beginService(m) {
   const apex=p.d.h+(tense ? .39 : .31);
   const rise=Math.sqrt(2*(apex-BALL_R)/9.81);
   const drop=Math.sqrt(2*(apex-1.405*p.d.h/1.78)/9.81);
-  const wind=tense ? .29 : .17, floor=wind+.28+beats[0]+beats[1]/2;
-  const end=floor+(high ? rise+drop : beats[1]/2);
+  // Leave a step for the turn before loading the first stroke.
+  const wind=tense ? .36 : .28, floor=wind+.28+beats[0]+beats[1]*DOWN;
+  const end=floor+(high ? rise+drop : beats[1]*(1-DOWN));
+  const total=end+(high ? .63 : tense ? .47 : .40);
+  // Reserve room to catch in stride and turn at the line. If she is
+  // already there she keeps her normal waiting routine.
+  const pace=Math.min(tense ? 1.63 : 1.77,(distance-1.08)/total);
+  if(pace<1.15)return;
   // Find a teammate in view, without looking back over a shoulder.
   let mate, bestView=-.12;
   if(!tense)for(const q of m.players)if(q!==p && q.on && q.team===p.team){
@@ -128,20 +120,30 @@ export function beginService(m) {
     if(view>bestView){bestView=view;mate=q;}
   }
   prev.last.set(p,m.rally);
-  m.serviceBeat={p,two,tense,yaw,wind,beats,end,mate,high,apex,rise,floor,age:0,
-    total:end+(high ? .63 : tense ? .47 : .40)};
+  m.serviceBeat={p,two,tense,yaw,wind,beats,end,mate,high,apex,rise,floor,age:0,total,pace};
 }
 
-// Play only in dead time, before the walk. No command, scheduler, shot
-// clock, RNG or rally state advances while the optional close-up is playing.
+// The optional walk remains skippable dead time. Use the same court
+// movement and separation as Match.step, without advancing the whistle,
+// scheduled events, AI or playable clock. No speed survives a skip.
 export function servicePause(m,dt) {
   const b=m.serviceBeat;
   if(!b)return false;
   if(m.state!=='preServe' || m.server!==b.p || m.ball.held!==b.p || b.skip ||
-      m.fast || (b.age+=dt)>=b.total){
+      m.fast || m.hasty || (b.age+=dt)>=b.total){
     m.serviceBeat=null;
     return false;
   }
+  const goal=b.p.goal, speed=goal.spd;
+  goal.spd=b.pace;
+  for(let left=dt;left>1e-6;){
+    const h=Math.min(left,1/120);
+    for(const p of m.players)m.movePlayer(p,h);
+    m.separate(h);
+    left-=h;
+  }
+  m.moveBall(dt);
+  goal.spd=speed;
   return true;
 }
 
@@ -149,9 +151,9 @@ function resetStroke(S,b,r,step) {
   const t=b.age, w=pulse(t,0,.32,b.end+.04,b.total);
   S.carry=1;
   S.tw=0;
-  S.yaw=b.yaw;
+  if(!S.loco)S.yaw=b.yaw;
   S.look=.48+.32*smooth(b.end-.13,b.total,t);
-  dribble(S,t-b.wind,b.beats,2,step);
+  dribble(S,t-b.wind,b.beats,2,step,true);
   const rebound=t-b.floor, caught=t-b.end;
   if(b.high && rebound>0){
     // Hands wait below the ball. Follow with the eyes before bringing
@@ -176,42 +178,148 @@ function resetStroke(S,b,r,step) {
   S.double=b.two;
   const stroke=S.stroke;
   const down=(stroke?.push||0)*drive, up=(stroke?.lift||0)*w;
-  S.pitch+=w*(b.tense?7:2)+down*(b.two?23:17)-up*5;
-  // The legs initiate a throw. Hold the squat through the bounce,
-  // extend on the way up, then soften the knees again on a high catch.
-  const first=b.wind+.28, kick=second ? drive : b.tense ? 1 : .84;
-  const squat=b.two ? Math.max(
-    pulse(t,first-.115,first+.18,first+.31,first+b.beats[0]-.062)*(b.tense?.87:.96),
-    pulse(t,first+b.beats[0]-.105,b.floor-.12,b.floor-.012,b.floor+.30)*kick,
-    b.high ? .27*pulse(caught,-.04,.1,.15,.34) : 0) : 0;
-  S.drr=b.two ? 22 : 13;
-  S.drop+=w*(b.tense ? .032 : .015)+(b.two ? .225*squat : .105*down);
+  // Power comes from the shoulder and wrist. Let the walking clip
+  // own both legs throughout the drive, rebound and catch.
+  S.pitch+=w*(b.tense?4:1)+down*(b.two?14:11)-up*4;
   if(S.trackUp) S.pitch-=10*S.trackUp;
   S.cp={nod:(b.tense?10:4)*w+down*5-6*smooth(b.end-.12,b.total,t)-16*(S.trackUp||0),
     roll:b.two ? 0 : r.line*(6*down-3*up),
     tw:(b.two?3:11)*r.line*(up-down),shift:r.line*(b.two ? .012 : .034)*down};
-  S.spread=[(b.two?.085:.05)*w,.072*w];
   S.reaction=b.tense ? (down>.4?'grit':'focus') : (down>.55?'bold':r.face);
   S.prep.mate=b.mate;
   S.prep.glance=smooth(b.end+.05,b.end+.35,t);
 }
 
-// The seam moves around the vertical axis in short strokes. The hands
-// regain their purchase while the panels keep their new orientation.
-function rollBall(S,t,count,sd){
-  const T=count===3?.39:.50;
-  const w=pulse(t,.02,.31,.32+count*T,.61+count*T);
+// Gather, brush up one side, let the panels coast against the other
+// palm, then brake between both hands. The angle is cumulative. A
+// returning wrist never unwinds the ball.
+function rollBall(S,t,duration,sd,opening,key){
+  // The first server is already at the line with the ball gathered.
+  // Make a shorter spin at full speed so the grip precedes the whistle.
+  const peak=3.2*2*Math.PI/(.84*duration);
+  if(opening)duration=.56;
+  const u=(t-(opening ? .22 : .39))/duration;
+  const w=opening ? 1-smooth(1.22,1.60,t) : pulse(t,.015,.32,1.53,1.91);
   if(!w)return;
-  const cycle=Math.max(0,Math.min(count,(t-.32)/T)), u=cycle%1;
-  const drive=smooth(0,.62,u);
-  S.turnBall={angle:-sd*1.12*(Math.floor(cycle)+drive),
-    rub:sd*w*(-.52+drive-smooth(.65,1,u)),release:pulse(u,.58,.79,.85,1)};
+  const lift=smooth(-.04,.21,u), back=smooth(.43,.97,u);
+  const open=pulse(u,.14,.31,.77,1);
+  // Integral of a trapezoidal speed profile, continuous at release and
+  // at the catch. The hands stay at playing speed while the ball
+  // runs at 4–5 turns per second between the release and brake.
+  const x=Math.min(1,Math.max(0,u)), up=.16, brake=.84;
+  const travel=x<up ? x*x/(2*up) : x<brake ? x-up*.5 :
+    brake-(1-x)*(1-x)/(2*(1-brake));
+  const load=pulse(u,-.30,-.025,.014,.26);
+  const speed=peak*Math.min(x/up,1,(1-x)/(1-brake));
+  S.turnBall={hand:sd,grip:w,angle:sd*peak*duration*travel,speed,phase:x,duration,
+    lift:lift-back,load,release:open,cradle:pulse(u,-.25,.21,.68,1),
+    check:pulse(u,.92,1.04,1.08,1.24)};
   S.dribW=w;
   S.double=true;
-  S.pitch+=4*w;
+  S.pitch+=3*w;
   S.look=.72;
-  S.cp={nod:12*w,tw:5*S.turnBall.rub,roll:1.8*S.turnBall.rub};
+  const follow=lift-back;
+  S.cp={nod:12*pulse(t,.05,.33,1.07,1.55),tw:sd*(4*load-5*follow),roll:-sd*2*follow};
   S.reaction='focus';
+  // Ma's underhand brush stays at the sternum. Other servers change the
+  // grip itself, not the player's facing or the timing of the service.
+  if(key==='i_cannon')return;
+  const ball=S.turnBall;
+  const raise=pulse(u,-.35,.16,.83,1.52), pose=pulse(u,-.34,-.02,1.02,1.44);
+  const across=smooth(.01,.32,u)*2-1-smooth(.55,.91,u);
+  const sense=pulse(u,-.32,-.02,.89,1.18);
+  // Angles are relative to the server, also on the opposite baseline.
+  // exchange > 0 brings the driving palm up and in, support down and out.
+  // stack > 0 places the driving hand on top, with the other underneath.
+  S.reaction=SERVE_ROUTINES[key].face;
+  S.cp.tw=0;
+  S.cp.roll=0;
+  switch(key){
+    case 'i_goggle': // Inspect a seam just below the eyes.
+      ball.height=1.235+.152*raise;
+      ball.reach=.378-.061*raise;
+      ball.exchange=across*pose;
+      ball.tilt=.99;
+      ball.watch=.84+.158*sense;
+      S.cp.nod=4*pose-3*raise;
+      break;
+    case 'lefty': // Left over right. Pull across the top and catch low.
+      ball.height=1.24-.066*pose+.036*follow;
+      ball.reach=.389;
+      ball.stack=pose;
+      ball.slide=across*pose;
+      ball.skew=-sd*.55;
+      ball.tilt=.26;
+      S.cp.roll=sd*3*pose;
+      break;
+    case 'han': // Quiet waist-high turn with the eyes already up.
+      ball.height=1.225-.131*pose;
+      ball.reach=.36;
+      ball.stack=.81*pose;
+      ball.slide=across*.54*pose;
+      ball.tilt=.38;
+      S.cp.nod=4*load;
+      S.look=.37;
+      break;
+    case 'i_violet': // A small alternating roll on each side of the ribs.
+      ball.height=1.215+.05*raise;
+      ball.exchange=-.77*pose*Math.cos(3*Math.PI*smooth(-.09,1,u));
+      ball.lane=.055*ball.exchange;
+      ball.tilt=.59;
+      S.cp.nod=7*pose;
+      break;
+    case 'b_shadow': // Draw it across the centreline, glance up early.
+      ball.height=1.24+.113*raise;
+      ball.lane=(.128-.22*smooth(-.08,.87,u))*pose;
+      ball.exchange=.79*across*pose;
+      ball.tilt=1.25;
+      ball.watch=.84+.15*pulse(u,-.28,.04,.32,.6);
+      S.cp.nod=5*load;
+      break;
+    case 'b_cannon': // Both hands carry the spinning ball above the brow.
+      ball.height=1.235+.575*pulse(u,-.25,.40,.95,1.59);
+      ball.reach=.39-.035*raise;
+      ball.exchange=across*pose;
+      ball.overhead=pulse(u,.01,.44,.98,1.59);
+      ball.tilt=.81;
+      ball.watch=.84+.16*pulse(u,-.29,.02,1.27,1.6);
+      S.cp.nod=-9*ball.overhead;
+      S.pitch-=6*raise;
+      S.look=.87;
+      break;
+    case 'c_queen': // Lift out in front and present the ball at full reach.
+      ball.height=1.21+.165*raise;
+      ball.reach=.347+.108*raise;
+      ball.tilt=.22;
+      S.pitch-=4*pose;
+      S.cp.nod=-4*raise;
+      break;
+    case 'c_goggle': // Bring one seam beside the cheek, then look down court.
+      ball.height=1.23+.201*raise;
+      ball.reach=.353;
+      ball.lane=.138*raise;
+      ball.exchange=.83*pose*(across-.42*pulse(u,.63,.82,.95,1.18));
+      ball.tilt=.77;
+      ball.watch=.84+.159*sense;
+      S.cp.nod=3*pose;
+      S.cp.roll=-5*raise;
+      break;
+    case 'c_violet': // A short diagonal chop and a firm two-handed check.
+      ball.height=1.23+.133*load-.052*follow;
+      ball.lane=.056*(load-follow);
+      ball.stack=.73*pose;
+      ball.slide=across*pose;
+      ball.skew=sd*.49;
+      S.cp.roll=-sd*4*load;
+      break;
+    case 'ace':
+      ball.height=1.205-.072*load+.091*follow;
+      ball.lane=.059*follow;
+      ball.tilt=.29;
+      S.cp.tw=sd*(4*load-5*follow);
+      S.cp.roll=-sd*3*follow;
+      break;
+  }
 }
 
 function walkToss(S,t,height,room){
@@ -229,7 +337,8 @@ function walkToss(S,t,height,room){
   S.cp={nod:w*(7-8*arc/height),roll:2*w};
 }
 const walking=[.64,.61];
-function dribble(S,t,beats,n,dt) {
+const DOWN=.365;
+function dribble(S,t,beats,n,dt,hard=false) {
   if(n===0 || t<0) return;
   const turn=smooth(0,.28,t);
   t-=.28;
@@ -239,20 +348,20 @@ function dribble(S,t,beats,n,dt) {
       S.dribW=turn;
       // Resolve a short compression interval at the bottom of the
       // parabola, borrowing time from both sides of the same bounce.
-      const delta=t-d*.5, half=Math.max(.023,Math.min(.042,dt*.5));
+      const down=d*(hard?DOWN:.5), delta=t-down, half=Math.max(.023,Math.min(.042,dt*.5));
       const blend=smooth(half,.146,Math.abs(delta));
       const time=Math.max(0,Math.abs(delta)-half*(1-blend)-1e-9);
-      S.drib=Math.max(0,.5+Math.sign(delta)*time/d);
+      S.drib=Math.max(0,.5+.5*Math.sign(delta)*time/(delta<0?down:d-down));
       S.floorLoad=1-.16*smooth(.006,half,Math.abs(delta));
       // Start with a loaded wrist. Follow the ball through the first
       // part of its descent, then lift the palm before the rebound.
       const q=2*Math.min(S.drib,1-S.drib);
-      const fall=q*(.20+.80*q);
+      const fall=hard ? q*(delta<0 ? .79+.21*q : .11+.89*q) : q*(.20+.80*q);
       const follow=Math.max(0,fall-.16);
       const hand=fall-follow+.18*(1-Math.exp(-follow/.18));
-      const drive=pulse(t,-.05,.15,.21,d-.055);
+      const drive=hard ? pulse(t,-.028,.099,down,down+.23) : pulse(t,-.05,.15,.21,d-.055);
       const load=pulse(t,-.25,-.055,.015,.17)+smooth(d-.16,d,t);
-      S.stroke={fall,hand,push:drive,lift:load,hit:t>=0 && t<d*.5};
+      S.stroke={fall,hand,push:drive,lift:load,hit:t>=0 && delta<0};
       S.press=Math.max(pulse(t,-.048,.006,.046,.089),.63*smooth(d-.056,d,t));
       return;
     }
@@ -302,7 +411,13 @@ export function prepareServe(anim,S,dt) {
   const prep=S.prep={lift:0,reach:0,wide:0,line:0};
   // Retain the starting action across the preServe / serveWait boundary.
   if(anim.preparing?.action!==p.act) anim.preparing={action:p.act};
-  const a=anim.preparing;
+  const a=anim.preparing, m=anim.m;
+  // Decide once on the way out. Let the lens approach the hands
+  // before the flick, including the opening serve.
+  a.spin??=m && !m.fast && !m.hasty && !m.opt?.drill &&
+    (p.act.opening || m.rally>0 && (p.key==='i_goggle' || (m.rally+p.d.no)%3!==0))
+    ? spinTime[p.key] || 0 : 0;
+  S.spinPlan=a.spin;
   // A paused frame must keep the exact same contact and indentation.
   if(dt>0) a.dt=dt;
   const step=a.dt || 0;
@@ -350,14 +465,19 @@ export function prepareServe(anim,S,dt) {
   const short=cycle%2;
   // A server can start a toss at any time, including mid-turn. Keep the
   // normal routine on the next wait instead of spinning on an endless loop.
-  const turns=spinBeats[p.key];
-  if(turns && anim.m && !cycle && !anim.m?.fast && !anim.m?.hasty && !anim.m?.opt?.drill &&
-      anim.m.rally>0 &&
-      (p.key==='i_goggle' || (anim.m.rally+p.d.no)%3!==0)){
-    rollBall(S,t,turns,sd);
+  if(a.spin && !cycle && !m.fast && !m.hasty){
+    rollBall(S,t,a.spin,sd,p.act.opening,p.key);
     if(S.turnBall || t<2.2)return;
   }else{
-    dribble(S,t-.18,r.beats,short?Math.min(1,r.beats.length):r.beats.length,step);
+    const n=short?Math.min(1,r.beats.length):r.beats.length;
+    // Compose the whole run of bounces once. Following the ball's
+    // instantaneous height would make the camera nod on every stroke.
+    if(n){
+      let end=.18+.28;
+      for(let i=0;i<n;i++)end+=r.beats[i];
+      S.bouncePlan=1-smooth(end-.08,end+.36,t);
+    }
+    dribble(S,t-.18,r.beats,n,step);
   }
   const turn=S.dribW||0;
   if(S.stroke){
