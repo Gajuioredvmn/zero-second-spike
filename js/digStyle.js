@@ -168,6 +168,8 @@ export function digStyle(rig,S,t) {
     const old=c;
     c=rig.digPhrase=choose(rig,a,reaction,t);
     if(old.shown)c.label=old.label;
+    // A seated landing still belongs to the pass that put her there.
+    c.formChoice=old.formChoice;
   }
   if(before && a.whiff) {
     pose(rig,S,c,c.exit,t,c.entered,Math.min(a.tc-.13,c.entered+.34),true);

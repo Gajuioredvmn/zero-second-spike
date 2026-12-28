@@ -17,6 +17,14 @@ export class Exertion {
   }
   contact(e, left) {
     if (!effort[e.type]) return;
+    if(['serve','attack','recv','shank','set'].includes(e.type)){
+      const a=e.p?.act;
+      this.touch={type:e.type,at:this.clock,tip:e.tip,speed:e.speed||0,
+        power:saturate((e.speed||0)/36+.36*(e.charge||0)),
+        side:e.pos && e.p ? Math.sign((e.pos.x-e.p.x)*Math.cos(e.p.yaw)-(e.pos.z-e.p.z)*Math.sin(e.p.yaw))||0 : 0,
+        low:a?.how==='bump'||a?.how==='setlow',dive:e.dive||a?.how==='lunge',
+        fast:e.T<.46,clean:e.grade==='p'||e.grade==='g'};
+    }
     const strength = e.tip ? .19 : e.type==='set' ? .22 :
       e.type==='leap'||e.type==='jump' ? .44 :
       saturate(.15 + (e.speed || 13)/41 + .28*(e.charge||0) + (e.dive ? .22 : 0));
@@ -150,4 +158,74 @@ export function readDig(a,t,S,m,signature) {
     JAW:.1*pain+(loud ? .57 : .29)*look, ep:[1-.165*grip-.058*look,.98,1,0],
     fx:[.29*pain,0,0,.55*grip+.75*pain]
   };
+}
+
+// Keep the decision strictly local to the play. Before a touch only
+// timing, travel, effort and the incoming ball are public. A release may
+// then reflect the actual pass or hit, even after a new act was assigned.
+export function courtExpression(rig,t,cue) {
+  const {p,m,S,effort,sw}=rig;
+  if(!p.on || rig.force || S.missedDig || S.solo || S.exchange || S.cp ||
+      !['pass','set','toss'].includes(m?.state))return;
+  const a=p.air && rig.airA || p.act, e=effort?.touch;
+  const age=e ? effort.clock-e.at : Infinity;
+  const recent=age>=0 && age<.375;
+  if(!recent && (a.whiff || a.none!=null || a.decoy || a.style==='leave'))return;
+  const kind=recent ? e.type : a.k==='hit'?'attack':a.k==='recv'?'recv':a.k;
+  const hit=kind==='attack'||kind==='serve', dig=kind==='recv'||kind==='shank';
+  if(!hit && !dig && kind!=='set')return;
+  const d=recent ? age : hit && sw ? sw.d : t-a.tc;
+  if(!recent && !(d>-.44 && d<=0))return;
+  const rise=(start,end)=>ease((d-start)/(end-start));
+  const inPlay=rise(-.44,-.27)*(1-rise(.21,.375));
+  const track=1-rise(-.25,-.065), brace=rise(-.28,-.07)*(1-rise(.006,.12));
+  const out=recent ? rise(0,.085) : 0;
+  const side=cue.rake, asym=(v,s)=>[v*(1-s),v*(1+s)];
+  const loud=['roar','kiai','yah'].includes(cue.release);
+  const breath=effort?.heat||0;
+  const lead=recent ? e.side : side;
+  const base={mix:inPlay,ep:[1-.10*brace,.98,1+.08*track,0]};
+  if(hit){
+    const soft=recent && e.tip;
+    const power=recent ? e.power : saturate(sw?.charge||a.charge||0);
+    const drive=soft ? .10 : .51+.49*power;
+    const shout=(recent ? rise(0,.058) : 0)*(1-rise(.105,.34))*drive;
+    const open=shout*(loud ? .98 : cue.release==='grit' ? .36 : .68);
+    const jaw=brace*(soft ? .10 : .51+.33*drive);
+    return {...base,phase:recent ? soft?'place':'strike':'load',
+      BRW_Angry:asym(.33+.54*jaw+.42*shout,side*.16),BRW_Close:.18+.58*jaw+.35*shout,
+      BRW_Up:.37*track+.36*out*(1-shout), EYE_Angry:.51*jaw+.23*shout,
+      EYE_Surprised:.34*track+.32*out*(1-shout),EYE_Close:asym(.09*jaw+.19*shout,side*.31),
+      MTH_I:.73*jaw, MTH_Small:soft?.46:.17*brace, MTH_A:.29*track+open,
+      MTH_U:out*(soft?.28:.26*(1-shout)),MTH_Wide:.42*shout+.26*jaw,
+      MTH_Side:.18*side*jaw,JAW:.18*track+open+.20*breath*out,CHEEK:.35*shout};
+  }
+  if(dig){
+    const stretch=recent ? e.dive : a.style==='dive'||a.how==='lunge';
+    const speed=recent ? e.speed : m.dig?.spd||0;
+    const hard=ease((speed-13)/12);
+    const danger=stretch ? .94 : .14+.56*hard;
+    const failed=kind==='shank';
+    const chase=out*(failed ? 1 : .34+.47*danger);
+    return {...base,phase:recent ? failed?'deflect':'follow':stretch?'reach':'read',
+      BRW_Up:.31*track+.58*chase, BRW_InUp:failed?.80*out:.25*danger,
+      BRW_Close:.15+(.22+.43*danger)*brace, BRW_Angry:asym(.22+.46*brace,lead*.29),
+      EYE_Angry:brace*(.19+.23*danger), EYE_Surprised:track*(.19+.51*danger)+.62*chase,
+      EYE_Close:asym(.10*brace*hard,lead*.32),MTH_I:brace*(.17+.55*danger),
+      MTH_O:failed?.72*out:.12*track,MTH_A:danger*.49*track+chase*(failed?.1:.51),
+      JAW:.32*track*danger+.45*chase, MTH_Side:lead*brace*.17};
+  }
+  // A scramble below the shoulders is different from a settled overhead
+  // pass. Don't use the set plan, future hitter, or destination here.
+  const low=recent ? e.low : a.how==='bump'||a.how==='setlow';
+  const rush=low ? 1 : ease((Math.hypot(p.vx||0,p.vz||0)-1.4)/3.6);
+  const quick=recent && e.fast;
+  const read=track*(.48+.4*rush)+out*(quick?.68:.38);
+  return {...base,phase:recent ? quick?'quick':'send':low?'scramble':'locate',
+    BRW_Up:asym(.76*read+.14*brace,side*.29),BRW_Close:brace*(.28+.23*rush),
+    BRW_InUp:.55*rush,BRW_Angry:.36*brace,EYE_Surprised:.73*read+.20*rush,
+    EYE_Angry:.19*brace,EYE_Close:.04*brace,MTH_Small:.32*brace,
+    MTH_I:.36*brace*rush,MTH_O:track*(.17+.32*rush),MTH_U:out*(quick?.20:.49),
+    MTH_A:.21*read+.34*rush*out, JAW:.22*read+.23*out*(rush+breath),
+    MTH_Fun:recent && !low && e.clean?.25*out:0};
 }

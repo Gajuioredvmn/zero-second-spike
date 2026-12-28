@@ -2,9 +2,10 @@ import {drawPose,driveSwing,finishFlight,instep,touchBall} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
 // floor while they carry weight, and makes the hands actually meet the ball.
+import { rallyForm } from './rallyForm.js';
 import { onBall } from './onball.js';
 import { offBall } from './offball.js';
-import { Exertion, readDig } from './exertion.js';
+import { Exertion, readDig, courtExpression } from './exertion.js';
 import { prepareServe } from './serve-routines.js';
 import { SIGNATURE } from './arts.js';
 import { Mimic, pointSmile } from './mimic.js';
@@ -1635,8 +1636,12 @@ export class Animator {
   }
 
   update(t, dt, rdt, m, ball) {
+    this.c.passCentre=null;
     this.restoreReach();
-    if(this.fresh) this.readLine=null;
+    if(this.fresh || dt>.23) {
+      this.readLine=this.platformRead=this.bankHistory=null;
+      this.releaseBank=false;
+    }
     this.pull = this.seam = 0;
     const c = this.c, p = this.p, s = this.s; this.t += dt; this.dt_ = dt; this.m = m; this.choose(t, dt); const S = this.S, T = this.T, U = S.u, L = S.l, same = U === L || (U.c === L.c && U.m === L.m && Math.abs(U.t - L.t) < 1e-4);
     // target pose, and restart the blending spring when a different movement begins
@@ -1858,6 +1863,7 @@ export class Animator {
     const locked = claspedDive || this.court && S.ik?.k === 'plat' && c.joined > .98 &&
       c.wp[9].distanceTo(c.wp[16]) < .058 * c.scale;
     if (!locked && c.clearChest()) c.clearGrip(dt, receiving, true);
+    if (this.court && S.ik?.k==='set' && S.ik.p && W) this.setWindow(S.ik,W);
     if (this.court) this.finishWrists(dt, receiving, locked);
     // Keep the last fraction of a long reach on the ball after wrist
     // damping. Carry the airborne rig, never scale the striking arm.
@@ -1896,6 +1902,43 @@ export class Animator {
     if(this.hemReach) this.pullHem();
     this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; }
     this.finishReach(strike,W,t,dt,air);
+    // The collision pose keeps its own motion history. Apply the same
+    // wrist continuity constraints to the visible bank and its release.
+    if(c.passCentre || this.releaseBank){
+      this.saveReach();
+      const previous=this.finalArms, gripGap=c.gripGap;
+      this.finalArms=this.bankHistory;
+      this.finishWrists(dt,receiving,locked);
+      c.gripGap=gripGap;
+      // Only hand off after both wrist tracks agree on position and
+      // velocity, including on a slow-motion exit from a lateral pass.
+      this.releaseBank=!!c.passCentre || this.finalArms.some((h,i)=>
+        h.position.distanceToSquared(previous[i].position)>1e-12 ||
+        h.velocity.distanceToSquared(previous[i].velocity)>1e-12);
+      this.bankHistory=this.finalArms;
+      this.finalArms=previous;
+      if(c.passCentre){
+        const shift=touchBall(c.passCentre,c,{type:'recv',style:'plat',pos:c.passCentre,p},BALL_R);
+        const pivot=V().subVectors(c.passCentre,shift).clampLength(0,.14);
+        for(let i=0;i<40;i++)c.wp[i].add(pivot);
+        for(const f of this.feet){
+          this.bend(f.th,f.sh,f.ft,this.beforeReach.p[f.ft],null,1,f);
+          this.one(f.toe);
+        }
+      }
+    }else if(this.court && strike?.k==='plat' && this.finalArms){
+      const history=this.bankHistory??=this.finalArms.map(()=>({position:V(),velocity:V(),delta:V(),pole:V()}));
+      for(let k=0;k<2;k++){
+        const src=this.finalArms[k],dst=history[k];
+        dst.position.copy(src.position);
+        dst.velocity.copy(src.velocity);
+        dst.pole.copy(src.pole);
+      }
+    }else this.bankHistory=null;
+    if(this.court && m && !m.hold) {
+      const form=rallyForm(this,S);
+      if(form)this.drawForm(form);
+    }
     c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
@@ -1904,6 +1947,7 @@ export class Animator {
   restoreReach() {
     const c=this.c;
     if (!c.matchPose) return;
+    if(c.matchPose!==this.beforeReach?.p){ c.matchPose=null; return; }
     for(let i=0;i<40;i++) {
       c.wp[i].copy(c.matchPose[i]);
       c.wq[i].copy(this.beforeReach.q[i]);
@@ -1915,6 +1959,224 @@ export class Animator {
       before.grip=false;
     }
     c.matchPose=null;
+  }
+  armsClear() {
+    const c=this.c, probe=V(), push=V();
+    for(const arm of [7,14])for(let i=3;i<=10;i++){
+      const j=i<=5?arm:arm+1, f=i<=5?i/5:(i-5)/5;
+      probe.lerpVectors(c.wp[j],c.wp[j+1],f);
+      if(c.outOf(probe,i<=5?.045-.008*f:.041-.013*f,push,true))return false;
+    }
+    return true;
+  }
+  resetUpperBody() {
+    const c=this.c,before=this.beforeReach;
+    for(let i=1;i<40;i++){
+      if(i>=20 && i<28)continue;
+      c.wp[i].copy(before.p[i]);
+      c.wq[i].copy(before.q[i]);
+    }
+  }
+  // Counterbalance the head and let the elbows open around the line
+  // from shoulder to wrist. Neither hand loses its original orientation.
+  drawForm(form) {
+    // On a short pass the new assignment replaces the original follow-through
+    // after .36 s. Fade before handoff, preserving the solved direction
+    // of each forearm relative to its shoulder throughout recovery.
+    const act=this.S.digStyle && this.digPhrase?.act;
+    if(act && this.m.t>act.tc){
+      const floor=act.style==='sit' || act.style==='dive';
+      const short=act.style==='plat' && act===this.tail && !this.p.shv;
+      if(floor || short){
+        const fade=short ? 1-ss(.325,.371,this.m.t-act.tc) : 1;
+        form.weight=Math.min(short?.60:.72,1-(1-form.weight)**3.4)*fade;
+      }
+    }
+    // Fit within the available room beside the ribs.
+    for(let amount=1;amount>.1;amount*=.5){
+      this.applyForm(form,amount);
+      if(this.armsClear()){form.weight*=amount;return}
+      this.resetUpperBody();
+    }
+    this.S.technique=null;
+  }
+  applyForm({pose,side,weight},amount) {
+    const c=this.c,w=c.wp, q=c.wq, [bend,bank,yaw,lead,other,gaze]=pose;
+    const before=this.saveReach().p, gain=D2R*weight*amount;
+    const base=Q().setFromAxisAngle(Y,this.yaw);
+    const turn=Q().setFromEuler(e1.set(bend*gain,yaw*side*gain,bank*side*gain,'YXZ'));
+    turn.premultiply(base).multiply(base.invert());
+    for(const j of [1,2,3,4,5,6,13]){
+      w[j].sub(w[0]).applyQuaternion(turn).add(w[0]);
+      q[j].premultiply(turn);
+    }
+    q[4].premultiply(Q().slerp(turn.clone().invert(),.65))
+      .premultiply(Q().setFromAxisAngle(Y,gaze*side*gain));
+    this.one(5);
+    c.fkFrom(28);
+    for(const j of [7,14]){
+      const sd=j===7?1:-1;
+      const shift=w[j].clone().sub(w[0]).applyQuaternion(turn).add(w[0]).sub(before[j]);
+      for(let k=j;k<=j+5;k++)w[k].add(shift);
+      const axis=V().subVectors(w[j+2],w[j]).normalize();
+      const roll=Q().setFromAxisAngle(axis,sd*(sd===side?lead:other)*gain);
+      w[j+1].sub(w[j]).applyQuaternion(roll).add(w[j]);
+      q[j].premultiply(roll);
+      q[j+1].premultiply(roll);
+    }
+  }
+  saveReach() {
+    const c=this.c;
+    if(c.matchPose)return this.beforeReach;
+    const before=this.beforeReach??={p:c.wp.slice(0,40).map(()=>V()),q:c.wq.slice(0,40).map(()=>Q())};
+    c.matchPose=before.p;
+    for(let i=0;i<40;i++) {
+      before.p[i].copy(c.wp[i]);
+      before.q[i].copy(c.wq[i]);
+    }
+    return before;
+  }
+  // Place a locked passing platform under the original ball. Pivot both
+  // shoulders together from the hips, leaving the elbows, grip and fingers
+  // in their solved frame. Keep the old ankles as the ends of the leg IK.
+  meetPass(point,d) {
+    const c=this.c, p=this.p, w=c.wp;
+    const amount=ss(-.125,-.01,d)*(1-ss(.040,.15,d))*ss(.64,.98,c.joined);
+    if(!amount)return;
+    const before=this.saveReach().p;
+    const event={type:'recv',style:'plat',pos:point,p};
+    const contact=touchBall(point,c,event,BALL_R);
+    const axis=V().subVectors(w[7],w[14]).setY(0).normalize();
+    const trunk=V().addVectors(w[6],w[13]).multiplyScalar(.5).sub(w[0]);
+    const forward=axis.x*trunk.z-axis.z*trunk.x;
+    // Solve the drop along the arc of the collarbones. Share the
+    // movement with the knees without pushing tall players into a squat
+    // so low that their hands pass between their knees.
+    const height=contact.y-point.y;
+    const drop=height-clamp(height*.35,-.055,Math.max(0,w[0].y-.35*this.s));
+    const radius=Math.hypot(forward,trunk.y);
+    const angle=Math.acos(clamp((trunk.y-drop)/(radius||1),-1,1));
+    const pitch=amount*clamp(angle-Math.atan2(forward,trunk.y),-.13,.68);
+    // A high pass can tuck the inner elbow into the side of the
+    // uniform. Reduce the hinge before moving the hip instead.
+    const offset=V();
+    for(let k=1;k>.1;k*=.5) {
+      const turn=Q().setFromAxisAngle(axis,pitch*k);
+      for(const j of [1,2,3,4,5,6,13]) {
+        w[j].sub(w[0]).applyQuaternion(turn).add(w[0]);
+        c.wq[j].premultiply(turn);
+      }
+      // Advance both shoulders equally to preserve the solved grip.
+      offset.addVectors(w[6],w[13]).sub(before[6]).sub(before[13]).multiplyScalar(.5);
+      for(const j of [7,14])for(let i=j;i<=j+5;i++)w[i].add(offset);
+      c.wq[4].premultiply(turn.invert());
+      this.one(5);
+      c.fkFrom(28);
+      if(this.armsClear())break;
+      this.resetUpperBody();
+      offset.set(0,0,0);
+    }
+    const delta=V().subVectors(point,contact).sub(offset);
+    const lead=Math.max(0,-d);
+    delta.x-=p.vx*lead;
+    delta.z-=p.vz*lead;
+    delta.y=clamp(delta.y,.30*this.s-w[0].y,.11);
+    delta.clampLength(0,.34).multiplyScalar(amount);
+    for(let i=0;i<40;i++)w[i].add(delta);
+    for(const f of this.feet) {
+      this.bend(f.th,f.sh,f.ft,before[f.ft],null,1,f);
+      // In a long lateral step, rotate the knee around the fixed
+      // hip-to-ankle line until the pad rests above the floor.
+      const pad=.076*this.s;
+      if(w[f.sh].y<pad) {
+        const leg=V().subVectors(w[f.ft],w[f.th]).normalize();
+        const pole=V().subVectors(w[f.sh],w[f.th]);
+        const centre=w[f.th].y+leg.y*pole.dot(leg);
+        pole.addScaledVector(leg,-pole.dot(leg));
+        const tangent=V().crossVectors(leg,pole);
+        const peak=Math.atan2(tangent.y,pole.y);
+        const limit=Math.acos(clamp((pad-centre)/(Math.hypot(pole.y,tangent.y)||1),-1,1));
+        const q=Q().setFromAxisAngle(leg,peak-Math.sign(peak)*limit);
+        w[f.sh].sub(w[f.th]).applyQuaternion(q).add(w[f.th]);
+        c.wq[f.th].premultiply(q);
+        c.wq[f.sh].premultiply(q);
+      }
+      this.one(f.toe);
+    }
+    this.bankPass(point,d,V().copy(contact).add(offset).add(delta));
+  }
+  // The receiving surface tilts into the impulse from the incoming
+  // flight to the pass. Read the approaching ball until actual contact.
+  bankPass(point,d,b) {
+    const c=this.c, p=this.p, m=this.m, path=m?.ball?.path;
+    if(!path?.vel || !c.matchPose || c.joined<.52 || p.act.how==='bump')return;
+    const w=c.wp, q=c.wq, tc=m.t-d;
+    let read=this.platformRead;
+    if(d<0 && m.dig?.b?.p===p) {
+      if(!read || Math.abs(read.tc-tc)>.05) {
+        const incoming=V().copy(path.vel(tc));
+        // Expect the setter near the middle of the front row.
+        const send=V(p.s-point.x,0,p.s-point.z).multiplyScalar(.77).setY(7.5);
+        read=this.platformRead={tc,incoming,send};
+      }
+    }
+    if(!read || Math.abs(read.tc-tc)>.05)return;
+    if(d>=0 && m.lastTouch===p && m.state==='pass' && path.v0)
+      read.send.copy(path.v0);
+    const amount=ss(-.161,-.047,d)*(1-ss(.019,.120,d))*ss(.52,.97,c.joined);
+    if(!amount)return;
+    const aim=V().subVectors(read.send,read.incoming).normalize();
+    if(aim.y<.05)return;
+    // Locate the two contact normals on the sleeves. Keep the arms
+    // rigid through the turn so the clasp cannot be pried apart.
+    const current=V();
+    for(const i of [8,15]){
+      const tangent=V().subVectors(w[i+1],w[i]).normalize();
+      const n=V().subVectors(b,w[i]);
+      current.add(n.addScaledVector(tangent,-n.dot(tangent)).normalize());
+    }
+    current.normalize();
+    const line=V().subVectors(w[7],w[14]).normalize();
+    // A frontal reception needs bent knees and a higher platform.
+    // A sideways chase also needs a bank into the court.
+    const roll=ss(.32,.85,Math.abs(line.dot(aim)));
+    const limit=.57+.54*roll;
+    const arc=Math.acos(clamp(current.dot(aim),-1,1));
+    const Q1=Q().setFromUnitVectors(current,aim);
+    const turn=Q().slerp(Q1,amount*Math.min(.94,limit/(arc||1)));
+    const centre=V().lerpVectors(w[7],w[14],.5);
+    const shoulder=centre.clone().sub(b).applyQuaternion(turn).add(b);
+    const offset=shoulder.clone().sub(centre);
+    const bank=Q().setFromUnitVectors(line,line.clone().applyQuaternion(turn));
+    const torso=centre.clone().sub(w[0]);
+    const upright=Q().setFromUnitVectors(torso.clone().normalize(),
+      torso.clone().addScaledVector(Y,Math.max(0,offset.y)*2).normalize());
+    const rotate=bank.clone().multiply(upright);
+    const full=Q().slerp(rotate,.70);
+    const delta=shoulder.clone().sub(torso.clone().applyQuaternion(full)).sub(w[0]);
+    for(const i of [7,14])for(let j=i;j<=i+5;j++){
+      w[j].sub(b).applyQuaternion(turn).add(b);
+      q[j].premultiply(turn);
+    }
+    for(const i of [1,2,3,4,5,6,13]){
+      w[i].sub(centre).applyQuaternion(full).add(shoulder);
+      if(i!==5)q[i].premultiply(full);
+    }
+    w[0].add(delta);
+    // Clear the jersey away from the braced forearms, keeping the
+    // contact point fixed. Do not displace the ball or the feet.
+    const wrist=w[9].clone();
+    c.clearPlatform();
+    const away=wrist.sub(w[9]);
+    for(let j=0;j<20;j++)w[j].add(away);
+    delta.add(away);
+    c.fkFrom(28);
+    for(const f of this.feet){
+      for(const i of [f.th,f.sh,f.ft,f.toe])w[i].add(delta);
+      this.bend(f.th,f.sh,f.ft,this.beforeReach.p[f.ft],null,1,f);
+      this.one(f.toe);
+    }
+    c.passCentre=b;
   }
   finishReach(K,W,t,dt,air) {
     if (!this.court) return;
@@ -1955,15 +2217,14 @@ export class Animator {
       this.readLine={pos:point,tc:a.tc,start:t,dir,near:range<=.78};
     }
     const judge=(waiting||yielding||pass) && this.readLine;
+    if(pass && !judge && active && !this.S.missedDig && !a.whiff && !a.none) {
+      this.meetPass(point,W.d);
+      return;
+    }
     const reach=hit?ss(.58,.75,range):dive?ss(.98,1.34,range):0;
     const weight=reach*ss(.58,1,K?.w||0)*ss(-.071,-.012,W?.d||0)*(1-ss(.018,.079,W?.d||0));
     if(!judge && !weight)return;
-    const before=this.beforeReach??={p:c.wp.slice(0,40).map(()=>V()),q:c.wq.slice(0,40).map(()=>Q())};
-    c.matchPose=before.p;
-    for(let i=0;i<40;i++) {
-      before.p[i].copy(c.wp[i]);
-      before.q[i].copy(c.wq[i]);
-    }
+    const before=this.saveReach();
     if (judge) {
       // Only close the last gap on a confirmed reception. Reading a
       // ball out or swinging early must leave it clear of the arms.
@@ -2774,6 +3035,55 @@ export class Animator {
     hit.hand=this.S.press||0;
   }
 
+  // Draw the setter's window as a pair. A regulation ball stays the same
+  // size for every player, so scale the finger reach, not the ball radius.
+  setWindow(K,W) {
+    const a=this.p.act, c=this.c, d=W.d;
+    if (a.whiff || a.none!=null || this.S.missedDig || d<=-.21 || d>=.18) return;
+    const weight=ss(-.21,-.032,d)*(1-ss(.063,.18,d));
+    const lift=ss(.014,.114,d), back=a.dir==='back', dump=!!a.dump;
+    const front=V(Math.sin(this.yaw),0,Math.cos(this.yaw)), side=V(front.z,0,-front.x);
+    const prep=1-ss(-.18,-.010,d), size=c.scale-1;
+    const center=V().copy(K.p).lerp(c.wp[5].clone().addScaledVector(front,.16).addScaledVector(Y,.30),prep);
+    const before=this.saveReach(), shape=HANDS.cradle;
+    before.grip=true;
+    before.joined=c.joined;
+    before.fg??=c.fg.map(v=>v.clone());
+    c.fg.forEach((v,i)=>{
+      before.fg[i].copy(v);
+      const [x,y,z]=shape.g[i%5];
+      v.set(lerp(v.x,x,weight),lerp(v.y,y,weight),lerp(v.z,z||0,weight),v.w*(1-weight));
+    });
+    for (const sd of [1,-1]) {
+      const j=sd>0?7:14, h=j+2, guide=dump && sd!==(this.left?1:-1);
+      // Thumbs behind the ball, palms tipped up. Turn out the elbows as
+      // the pass arrives, then let the fingers extend along the release.
+      const wide=.0853+.028*prep+.030*lift+(guide ? .055+.075*lift : 0);
+      const push=dump ? .086 : back ? -.056 : .043;
+      const wrist=center.clone().addScaledVector(side,sd*wide)
+        .addScaledVector(front,-.033+.047*size+push*lift-(guide ? .036 : 0));
+      wrist.y+=-.1195-.092*size+(guide ? -.038-.145*lift : .080*lift);
+      const pole=side.clone().multiplyScalar(sd*.68).addScaledVector(front,.57).setY(-.28);
+      this.bend(j,j+1,h,wrist,null,weight,{dir:pole});
+      const stroke=guide ? -.24 : lift*(dump ? .82 : back ? -.16 : .37);
+      const fingers=V(0,.919,0).addScaledVector(side,.013*sd)
+        .addScaledVector(front,-.393).normalize().applyAxisAngle(side,stroke);
+      const palm=V(0,.295,0).addScaledVector(side,-sd*.68)
+        .addScaledVector(front,.671).applyAxisAngle(side,stroke);
+      palm.addScaledVector(fingers,-palm.dot(fingers)).normalize();
+      const basis=(this.m5??=new THREE.Matrix4()).makeBasis(fingers.clone().multiplyScalar(sd),palm.clone().negate(),
+        V().crossVectors(fingers,palm).multiplyScalar(-sd));
+      c.wq[h].slerp(Q().setFromRotationMatrix(basis),weight);
+      for (let n=h+1;n<=h+3;n++) {
+        this.one(n);
+        const local=n===h+3 ? Q().setFromEuler(e1.set(0,sd*shape.e[1],sd*shape.e[2])) : Q();
+        c.wq[n].slerp(local.premultiply(c.wq[c.par[n]]),weight);
+      }
+    }
+    c.curl();
+    for (const k of [0,1]) feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
+  }
+
   reach(S, ball, t, air, dt) {
     const c = this.c, s = this.s, p = this.p, K = S.ik, both = S.hold; if (!ball) return; const fw = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), left = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), bp = K && K.p ? V(K.p.x, K.p.y, K.p.z) : V(ball.x, ball.y, ball.z);
     const go = (sd, tg, w, pole) => { const u = sd > 0 ? 7 : 14, f = u + 1, h = u + 2; const rel = q4.copy(c.wq[f]).invert().multiply(c.wq[h]); this.bend(u, f, h, tg, pole, w); c.wq[h].copy(c.wq[f]).multiply(rel); for (const b of [h + 1, h + 2, h + 3]) this.one(b); };
@@ -3017,12 +3327,13 @@ export class Animator {
       }
     }
     if(!expression && !effort && !this.wince && !this.force) expression=S.exchange?.face || S.reaction;
+    const live=cue && courtExpression(this,t,cue);
     if(this.digFace && !this.force) {
       mi.bl=-1; mi.next=Math.max(mi.next,.14);
-      mi.update(dt,1,this.digFace);
+      mi.update(dt,1,this.digFace,null,0,0,live && {...live,mix:live.mix*.36});
       return;
     }
-    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince, this.force ? 0 : this.outBreath);
+    if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince, this.force ? 0 : this.outBreath,live);
   }
   feel(t) {
     const p = this.p, T = this.T_, a = p.act, A = p.air && this.airA ? this.airA : a, k = A.k, m = this.m, S = this.S;

@@ -102,7 +102,7 @@ export class Mimic {
   talk(v, dt = .06) { this.talkQ = { v, dt, t: 0 }; }
   hush() { this.talkQ = null; }
   // eyes: point in the world, or null for straight ahead
-  update(dt, near = 1, expression, effort, wince = 0, outBreath = 0) {
+  update(dt, near = 1, expression, effort, wince = 0, outBreath = 0, live) {
     this.t += dt; this.until -= dt; if (this.until <= 0 && this.name !== this.base) { this.prio = 0; this.name = this.base; this.goal = MOODS[this.base] || MOODS.calm; this.str = 1; }
     this.acc += dt; if (near < 1 && this.acc < (near < .4 ? .10 : .05)) return; dt = Math.min(this.acc, .1); this.acc = 0; // far away faces need not move sixty times a second
     const G = (typeof expression==='object' && expression) || MOODS[expression] || this.goal, S = this.S, k = this.str * this.k, w = {}; let talk = null; if (this.talkQ) { const q = this.talkQ, i = Math.floor(q.t / q.dt); q.t += dt * (this.rt || 1); if (i >= q.v.length) this.talkQ = null; else talk = q.v[i]; }
@@ -140,6 +140,16 @@ export class Mimic {
         add('MTH_Side',.13*side*strike);
       }
     }
+    // Blend into the existing facial springs. Preserve visemes during
+    // speech and let the impact solver own the actual recoil of a hard dig.
+    if(live) {
+      const alpha=live.mix*.90;
+      const pair=(x,i)=>Array.isArray(x)?x[i]:x||0;
+      for(const n of new Set([...Object.keys(w),...Object.keys(live)])){
+        if(n==='phase'||n==='ep'||n==='mix'||talk&&MOUTH(n))continue;
+        w[n]=[0,1].map(i=>pair(w[n],i)*(1-alpha)+pair(live[n],i)*alpha);
+      }
+    }
     if (wince>0) {
       const k=wince;
       add('BRW_InUp',.94*k);
@@ -158,7 +168,7 @@ export class Mimic {
     if (out.X_EyeExtra_On || out.EYE_Extra) { const x = i => (out.EYE_Extra?.[i] || 0) > .70 ? 1 : 0; out.X_EyeExtra_On = [x(0), x(1)]; } // the drawn > < is there or it is not, never half
     // lids that are already shut do not shut twice
     const shut = i => Math.min(1, Math.max(0, (out.EYE_Joy?.[i] || 0) + (out.EYE_Extra?.[i] || 0))), ec = out.EYE_Close || [0, 0]; out.EYE_Close = [0, 1].map(i => Math.max(0, Math.min(1 - shut(i), Math.max(ec[i], b * (1 - shut(i)))))); if (b > 0) for (const n of ['EYE_Surprised', 'EYE_Angry', 'EYE_Sorrow']) if (out[n]) out[n] = [out[n][0] * (1 - b), out[n][1] * (1 - b)];
-    const FX = G.fx || [], EP = G.ep || [1, 1, 1, 0], f1 = 1 - Math.exp(-dt * 9), f2 = 1 - Math.exp(-dt * 16); for (let i = 0; i < 4; i++) { this.fx[i] += ((FX[i] || 0) * this.str - this.fx[i]) * f1; this.ep[i] += ((EP[i] ?? 1) - this.ep[i]) * f2; }
+    const FX = G.fx || [], EP = live?.ep || G.ep || [1, 1, 1, 0], f1 = 1 - Math.exp(-dt * 9), f2 = 1 - Math.exp(-dt * 16); for (let i = 0; i < 4; i++) { this.fx[i] += ((FX[i] || 0) * this.str - this.fx[i]) * f1; this.ep[i] += ((EP[i] ?? 1) - this.ep[i]) * f2; }
     const L = this.c.look?.iris || 1, u = this.c.fu; u.uFx.value.set(...this.fx); u.uEP.value.set(L * this.ep[0], this.ep[1], this.ep[2], this.ep[3]); u.uLook.value.set(this.gx * .33, this.gy * .33); const mo = ['MTH_A', 'MTH_I', 'MTH_U', 'MTH_E', 'MTH_O', 'MTH_Joy', 'MTH_Surprised', 'MTH_Sorrow']; for (const n of mo) if (out[n]) sum += Math.max(0, out[n][0], out[n][1]); u.uMO.value = Math.min(1, sum);
     u.uSh.value.set(Math.min(1, shut(0) + out.EYE_Close[0]), Math.min(1, shut(1) + out.EYE_Close[1]));
     u.uXe.value = Math.min(1, Math.max(0, out.X_EyeExtra_On ? Math.max(...out.X_EyeExtra_On) : 0)); const wide = Math.max(0, ...['MTH_A', 'MTH_Joy', 'MTH_Surprised'].map(n => out[n] ? Math.max(...out[n]) : 0)); if (wide > .2) out.TEETH = [Math.min(1, wide), Math.min(1, wide)];

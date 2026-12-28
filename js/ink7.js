@@ -480,7 +480,7 @@ export function touchBall(ball, c, e, radius) {
     best = new Vector3();
   const fist = e.type==='recv' && e.style==='dive' ? c.saveHand : null;
   const contactHand = e.type==='attack' || e.type==='serve' ? Number(!e.p.d.lefty) : fist;
-  const platform = e.style === 'plat' || e.p.act.how === 'bump';
+  const platform = e.style === 'plat' || e.style === 'sit' && c.joined > .95 || e.p.act.how === 'bump';
   const both = platform || (e.type === 'set' && !e.p.act.dump) || e.style === 'over';
   const distances = [0, 0],
     normals = [new Vector3(), new Vector3()];
@@ -509,7 +509,7 @@ export function touchBall(ball, c, e, radius) {
     }
     distances[k] = gap - 0.0005;
   }
-  if (platform) {
+  if (platform && !(c.passCentre && center.distanceToSquared(c.passCentre)<.0001)) {
     // An incoming pass meets both distal forearms, above the clasp.
     center.lerpVectors(c.wp[8], c.wp[9], 0.68);
     center.add(best.lerpVectors(c.wp[15], c.wp[16], 0.68)).multiplyScalar(0.5);
