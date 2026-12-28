@@ -15,7 +15,8 @@ const pcm=new Int16Array(wav.buffer,wav.byteOffset+44,6*count);
 for(let i=0;i<6;i++) {
   const samples=pcm.slice(i*count,(i+1)*count);
   assert(Math.max(...samples.map(Math.abs))<22000);
-  assert(samples.findIndex(x=>Math.abs(x)>1500)<216);
+  const attack=samples.findIndex(x=>Math.abs(x)>1500);
+  assert(attack>=0 && attack<216);
   assert(Math.abs(samples.at(-1))<20);
 }
 for (const hz of [24000,32000,44100,48000]) {
@@ -69,6 +70,23 @@ for (const hz of [24000,32000,44100,48000]) {
       assert.equal(log.at(-1).t,s.ctx.currentTime);
     }
   }
+  const before=log.length;
+  s.big=()=>{throw Error('heat meter doubled a palm hit')};
+  s.stamp(2);
+  assert.equal(log.length,before);
+  const beats=[];
+  const ctrl=()=>({start:0,setValueAtTime(v){this.start=v;},
+    linearRampToValueAtTime(v){assert(v<=.17);},
+    exponentialRampToValueAtTime(){}});
+  s.ctx.createGain=()=>({gain:ctrl(),connect(){}});
+  s.ctx.createOscillator=()=>({frequency:ctrl(),connect(g){return g;},
+    start(t){this.t=t;},stop(t){beats.push([this.type,this.frequency.start,this.t,t]);}});
+  s.tok(2,.03,.6);s.tok(1,.36,.8);
+  assert.equal(beats.length,2);
+  assert(beats.every(([type,f,t,end])=>type==='sine' && f<=440 && end-t<.062));
+  assert.equal(beats[0][2],s.ctx.currentTime+.03);
+  assert.equal(beats[1][2],s.ctx.currentTime+.36);
+  assert(beats[0][1]<beats[1][1]);
   s.setT();s.bump(.5);
   assert(log.slice(-2).every(x=>x.buf===s.buf.sfx));
   s.tick('b','hit');

@@ -285,7 +285,13 @@ export class Sound {
     if (!this.big('wall_' + (v >= 1 ? 0 : 1), .75*v)) this.boom(.5*v);
     this.duck(.55,.5,.6);
   }
-  stamp(n) { if (!this.big('stamp_' + clamp(n, 1, 4), n === 4 ? .95 : .7)) this.chain(n); } soul() { if (!this.big('soul', 1)) this.boom(1); this.duck(.8, .5, .7); } zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
+  // The heat meter can advance on the very same input as a save.
+  // Keep its ink animation but leave this onset to the ball.
+  stamp(n) {
+    if(!this.ok() || this.ctx.currentTime-this.cleanTap<.16)return;
+    if(!this.big('stamp_'+clamp(n,1,4),n===4 ? .42 : .3))this.chain(n);
+  }
+  soul() { if (!this.big('soul', 1)) this.boom(1); this.duck(.8, .5, .7); } zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
   hush(on) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const [q, v] of [[this.stand.gain, .66], [this.crowd.gain, .50]]) { q.cancelScheduledValues(t); q.setTargetAtTime(on ? .06 : v, t, on ? .10 : .02); } this.quietT = on ? performance.now() + 2600 : 0; } // the hall holds its breath
   // Six isolated 112 ms palm contacts. Rotate within the chosen strength
   // without drawing extra random numbers from the match.
@@ -314,10 +320,21 @@ export class Sound {
     if(!this.ok() || this.ctx.currentTime-this.cleanTap<.16)return;
     this.tick(n>=2?'p':'g');
   }
-  // the count before a touch: two knocks on the beat of the music; the third one is the player's own
+  // Keep the two lead-in beats distinct from the actual palm strike.
+  // Same clock and spacing as the timing ring, without the square-wave click.
   tok(n, at = 0, v = 1) {
-    if (!this.ok()) return; const c = this.ctx, t = c.currentTime + Math.max(0, at), f = n > 1 ? 330 : 440;
-    for (const [m, a, d, k] of [[1, .52, .075, 'triangle'], [2.76, .24, .030, 'sine'], [5.4, .08, .012, 'square']]) { const o = c.createOscillator(), g = c.createGain(); o.type = k; o.frequency.setValueAtTime(f * m * 1.4, t); o.frequency.exponentialRampToValueAtTime(f * m, t + .028); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(a * v, t + .002); g.gain.exponentialRampToValueAtTime(.0008, t + d + .05); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + d + .07); }
+    if (!this.ok() || v<=0) return;
+    const c=this.ctx, t=c.currentTime+Math.max(0,at);
+    const o=c.createOscillator(), g=c.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(n>1 ? 340 : 440,t);
+    o.frequency.exponentialRampToValueAtTime(n>1 ? 233 : 311,t+.037);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(.17*v,t+.002);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.058);
+    o.connect(g).connect(this.sfx);
+    o.start(t);
+    o.stop(t+.061);
   }
   tap() { this.s('tap', .9, { fix: 1 }); } go() { this.s('go', .95, { fix: 1 }); } card(v = .8) { this.s('card', v, { fix: 1 }); }
   whistle(long) { this.s(long ? 'whistle_l' : 'whistle_s', .62, { fix: 1, pan: .25, must: 1 }); } whistleEnd() { this.s('whistle_e', .7, { fix: 1, pan: .25, must: 1 }); }
