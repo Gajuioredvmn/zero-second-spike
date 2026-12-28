@@ -2108,25 +2108,13 @@ export class Animator {
   // The receiving surface tilts into the impulse from the incoming
   // flight to the pass. Read the approaching ball until actual contact.
   bankPass(point,d,b) {
-    const c=this.c, p=this.p, m=this.m, path=m?.ball?.path;
-    if(!path?.vel || !c.matchPose || c.joined<.52 || p.act.how==='bump')return;
-    const w=c.wp, q=c.wq, tc=m.t-d;
-    let read=this.platformRead;
-    if(d<0 && m.dig?.b?.p===p) {
-      if(!read || Math.abs(read.tc-tc)>.05) {
-        const incoming=V().copy(path.vel(tc));
-        // Expect the setter near the middle of the front row.
-        const send=V(p.s-point.x,0,p.s-point.z).multiplyScalar(.77).setY(7.5);
-        read=this.platformRead={tc,incoming,send};
-      }
-    }
-    if(!read || Math.abs(read.tc-tc)>.05)return;
-    if(d>=0 && m.lastTouch===p && m.state==='pass' && path.v0)
-      read.send.copy(path.v0);
+    const c=this.c, p=this.p;
+    if(!c.matchPose || c.joined<.52 || p.act.how==='bump')return;
+    const aim=this.passImpulse(point,d);
+    if(!aim)return;
     const amount=ss(-.161,-.047,d)*(1-ss(.019,.120,d))*ss(.52,.97,c.joined);
     if(!amount)return;
-    const aim=V().subVectors(read.send,read.incoming).normalize();
-    if(aim.y<.05)return;
+    const w=c.wp, q=c.wq;
     // Locate the two contact normals on the sleeves. Keep the arms
     // rigid through the turn so the clasp cannot be pried apart.
     const current=V();
@@ -2189,6 +2177,25 @@ export class Animator {
     }
     c.passCentre=b;
   }
+  passImpulse(point,d) {
+    const m=this.m,p=this.p,path=m?.ball?.path;
+    if(!path?.vel)return;
+    const tc=m.t-d;
+    let read=this.platformRead;
+    if(d<0 && m.dig?.b?.p===p) {
+      if(!read || Math.abs(read.tc-tc)>.05) {
+        const incoming=V().copy(path.vel(tc));
+        // Expect the setter near the middle of the front row.
+        const send=V(p.s-point.x,0,p.s-point.z).multiplyScalar(.77).setY(7.5);
+        read=this.platformRead={tc,incoming,send};
+      }
+    }
+    if(!read || Math.abs(read.tc-tc)>.05)return;
+    if(d>=0 && m.lastTouch===p && m.state==='pass' && path.v0)
+      read.send.copy(path.v0);
+    const aim=V().subVectors(read.send,read.incoming).normalize();
+    if(aim.y>.05)return aim;
+  }
   finishReach(K,W,t,dt,air) {
     if (!this.court) return;
     const c=this.c, p=this.p, a=p.act;
@@ -2232,6 +2239,13 @@ export class Animator {
       this.meetPass(point,W.d);
       return;
     }
+    // Even a short two-arm dive can meet a deflection at waist height.
+    // The horizontal slide alone cannot put the platform under that ball.
+    if(active && !judge && K?.k==='dive' && K.h==='LR' && c.joined>.75 && point.y>=.32 &&
+        !this.S.missedDig && !a.whiff && a.none==null) {
+      this.divePlatform(point, W.d, K.w);
+      return;
+    }
     const reach=hit?ss(.58,.75,range):dive?ss(.98,1.34,range):0;
     const weight=reach*ss(.58,1,K?.w||0)*ss(-.071,-.012,W?.d||0)*(1-ss(.018,.079,W?.d||0));
     if(!judge && !weight)return;
@@ -2257,6 +2271,68 @@ export class Animator {
       correction.y=0;
     }
     for(const q of c.wp) q.add(correction);
+  }
+  divePlatform(point, d, strength) {
+    const c=this.c, w=c.wp, p=this.p;
+    const aim=this.passImpulse(point,d);
+    const blend=ss(-.122,-.012,d)*(1-ss(.034,.144,d))*ss(.50,.99,strength)*ss(.75,.98,c.joined);
+    if(!blend)return;
+    // Account for the remaining slide without dragging a wrist ahead of
+    // its shoulder. Keep the grip, the length of both arms and the legs.
+    const target=V().copy(point);
+    if(d<0)target.addScaledVector(V(p.vx,0,p.vz),d);
+    const e={p,type:'recv',pos:target,style:'dive'};
+    let surface=touchBall(target,c,e,BALL_R);
+    if(aim) {
+      // On a chase along the baseline, use the outside forearm to
+      // deflect the ball back across the body. Probe only reachable
+      // tangents, including the folded hands on a very low pickup.
+      const tangent=V().addVectors(w[9],w[16]).sub(w[8]).sub(w[15]).normalize();
+      const mid=V().lerpVectors(w[9],w[16],.5);
+      const direction=aim.clone().addScaledVector(tangent,-aim.dot(tangent)).normalize();
+      const score=b=>b.normal ? b.normal.dot(aim)-2*target.distanceTo(b) : -2;
+      let best=score(surface);
+      for(const n of [direction,aim]){
+        if(n.y<.16)continue;
+        for(const u of [-.065,0,.054]){
+          const pos=mid.clone().addScaledVector(tangent,u*c.scale).addScaledVector(n,BALL_R+.041*c.scale);
+          if(pos.distanceToSquared(target)>.044)continue;
+          e.pos=pos;
+          const b=touchBall(pos,c,e,BALL_R);
+          if(!b.normal || target.distanceToSquared(b)>.036 || b.normal.y<.12)continue;
+          const merit=score(b);
+          if(merit>best){surface=b;best=merit;}
+        }
+      }
+    }
+    const delta=V().subVectors(target,surface).clampLength(0,.19).multiplyScalar(blend);
+    if(delta.lengthSq()<1e-10)return;
+    this.saveReach();
+    const from=V().subVectors(w[3],w[0]);
+    const dest=from.clone().add(delta);
+    const turn=Q().setFromUnitVectors(from.clone().normalize(),dest.clone().normalize());
+    const slide=dest.sub(from.applyQuaternion(turn));
+    // Hinge below the collar. The shoulders, elbows and wrists must
+    // travel together or the fitted grip reverses on the next frame.
+    for(let i=1;i<3;i++) {
+      w[i].sub(w[0]).applyQuaternion(turn).add(w[0]).add(slide);
+      c.wq[i].premultiply(turn);
+    }
+    for(let i=3;i<20;i++)w[i].add(delta);
+    w[0].add(slide);
+    const wrist=w[9].clone();
+    c.clearPlatform();
+    const away=wrist.sub(w[9]);
+    for(let i=0;i<20;i++)w[i].add(away);
+    slide.add(away);
+    c.fkFrom(28);
+    for(let i=20;i<28;i++)w[i].add(slide);
+    for(const f of this.feet) {
+      const end=w[f.ft].clone();
+      end.y-=slide.y;
+      this.bend(f.th,f.sh,f.ft,end,null,1,f);
+      this.one(f.toe);
+    }
   }
   linePass(judge,point,t,pass,original) {
     const c=this.c,p=this.p;
