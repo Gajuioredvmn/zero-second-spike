@@ -1207,12 +1207,15 @@ export class Director {
     if(prev)focus.lerp(prev,1-k);
     this.sight=focus;
     const eye=shot.eye.copy(a.offset);
-    const radius=block?2.30:kind==='recv'?2.69:swing?2.16:jump?2.20:2.40;
+    // Stay with the face when arriving from a very wide high set.
+    const push=jump ? .135*ss(.44,.37,cam.aspect)*ss(94,101,a.from) : 0;
+    const radius=block?2.30:kind==='recv'?2.69:swing?2.16:jump?2.20-push:2.40;
     eye.setLength(clamp(eye.length(),1.95,radius));
     eye.add(head);
     if(high){
       // Lift to the hands as the high ball drops towards the attacker.
-      eye.y+=.45*enter;
+      const slim=ss(.45,.37,cam.aspect)*ss(.82,1.44,Math.abs(b.x-head.x));
+      eye.y+=(.45-.7*slim)*enter;
       eye.x+=clamp(.37*(b.x-head.x),-.54,.54)*enter;
       eye.z+=ss(.82,1.42,Math.abs(b.x-head.x))*.24*enter;
     }
@@ -1491,7 +1494,8 @@ export class Director {
           // using only the current incoming flight, never the return.
           if(incoming && quick) {
             const lateral=ss(5,9,Math.abs(m.ball.vx||0));
-            cam.fov+=16*ss(1,.45,cam.aspect)*lateral;
+            cam.fov+=(16*ss(1,.45,cam.aspect)+clamp((.5-cam.aspect)*220,0,16))*lateral;
+            cam.position.z+=clamp((.45-cam.aspect)*4,0,.38)*lateral;
           }
           if(incoming && name==='square' && cam.aspect>1)
             cam.fov+=5*ss(1,1.7,cam.aspect)*ss(.12,.48,ball.y-C.y);
@@ -1552,7 +1556,10 @@ export class Director {
       // Near the lens the ball can take up more room than the usual
       // safety border. Reserve the projected radius, not just its centre.
       const distance=Math.hypot(b.z,axis?b.y:b.x);
-      const outer=guardDt && !court ? Math.atan(t)-Math.asin(Math.min(1,(BALL_R+.03)/distance)) : Math.PI;
+      // A bent lens moves the side of the ball further than its centre.
+      // On narrow phones keep the entire ink silhouette inside the rail.
+      const side=axis ? 1 : 1-ss(.48,.41,cam.aspect)*(1-safe)/(1+cam.aspect*cam.aspect);
+      const outer=guardDt && !court ? Math.atan(t*side)-Math.asin(Math.min(1,(BALL_R+.03)/distance)) : Math.PI;
       const l=Math.min(Math.atan(ma*t),Math.max(.02,outer)), k=Math.atan(mr*t);
       const lo=Math.max(a-l,y-k), hi=Math.min(a+l,y+k);
       let delta=clamp(0,lo,hi);
@@ -1664,6 +1671,7 @@ export class Director {
             // Keep the same framing on a line shot until actual contact.
             const room=ss(2.45,3.7,Math.abs(C.x))*ss(1,.45,cam.aspect);
             at.x-=rail*(wing*.09+Math.sign(C.x)*.22*room);
+            eye.z+=rail*room*clamp((.45-cam.aspect)*6,0,.42);
           }
           at.z=lerp(at.z,C.z-.14,rail);
         }
