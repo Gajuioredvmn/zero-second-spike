@@ -2275,38 +2275,37 @@ export class Animator {
   divePlatform(point, d, strength) {
     const c=this.c, w=c.wp, p=this.p;
     const aim=this.passImpulse(point,d);
-    const blend=ss(-.122,-.012,d)*(1-ss(.034,.144,d))*ss(.50,.99,strength)*ss(.75,.98,c.joined);
+    const blend=ss(-.122,-.012,d)*(1-ss(.034,.125,d))*ss(.34,.99,strength)*ss(.75,.98,c.joined);
     if(!blend)return;
     // Account for the remaining slide without dragging a wrist ahead of
     // its shoulder. Keep the grip, the length of both arms and the legs.
     const target=V().copy(point);
     if(d<0)target.addScaledVector(V(p.vx,0,p.vz),d);
-    const e={p,type:'recv',pos:target,style:'dive'};
-    let surface=touchBall(target,c,e,BALL_R);
     if(aim) {
-      // On a chase along the baseline, use the outside forearm to
-      // deflect the ball back across the body. Probe only reachable
-      // tangents, including the folded hands on a very low pickup.
-      const tangent=V().addVectors(w[9],w[16]).sub(w[8]).sub(w[15]).normalize();
+      // Tip the joined hands back towards the source of the incoming
+      // ball. On a retreat the arm can be nearly vertical, with the
+      // usable face on the side of the clasp rather than the sleeve.
+      this.saveReach();
+      const along=V().addVectors(w[9],w[16]).sub(w[8]).sub(w[15]).normalize();
+      const flat=along.clone().addScaledVector(aim,-along.dot(aim));
       const mid=V().lerpVectors(w[9],w[16],.5);
-      const direction=aim.clone().addScaledVector(tangent,-aim.dot(tangent)).normalize();
-      const score=b=>b.normal ? b.normal.dot(aim)-2*target.distanceTo(b) : -2;
-      let best=score(surface);
-      for(const n of [direction,aim]){
-        if(n.y<.16)continue;
-        for(const u of [-.065,0,.054]){
-          const pos=mid.clone().addScaledVector(tangent,u*c.scale).addScaledVector(n,BALL_R+.041*c.scale);
-          if(pos.distanceToSquared(target)>.044)continue;
-          e.pos=pos;
-          const b=touchBall(pos,c,e,BALL_R);
-          if(!b.normal || target.distanceToSquared(b)>.036 || b.normal.y<.12)continue;
-          const merit=score(b);
-          if(merit>best){surface=b;best=merit;}
+      const roll=Q().setFromUnitVectors(along,flat.normalize());
+      const rot=Q().slerp(roll,Math.min(.92,.54/(roll.angleTo(ONE)||1))*blend);
+      for(const j of [7,14]){
+        // Turn around the shared grip. Share the few millimetres of
+        // wrist travel with the elbow and shoulder, preserving length.
+        const offset=w[j+2].clone().sub(mid).applyQuaternion(rot).add(mid).sub(w[j+2]);
+        w[j].add(offset);
+        w[j+1].add(offset);
+        for(let i=j+2;i<=j+5;i++) {
+          w[i].sub(mid).applyQuaternion(rot).add(mid);
+          c.wq[i].premultiply(rot);
         }
       }
     }
-    const delta=V().subVectors(target,surface).clampLength(0,.19).multiplyScalar(blend);
-    if(delta.lengthSq()<1e-10)return;
+    const reach=aim ? .29 : .19;
+    const delta=this.diveOffset(target,aim,reach).multiplyScalar(blend);
+    if(!aim && delta.lengthSq()<1e-10)return;
     this.saveReach();
     const from=V().subVectors(w[3],w[0]);
     const dest=from.clone().add(delta);
@@ -2325,6 +2324,12 @@ export class Animator {
     const away=wrist.sub(w[9]);
     for(let i=0;i<20;i++)w[i].add(away);
     slide.add(away);
+    if(aim){
+      // Keep the eyes on the contact as the shoulders bank into the pass.
+      const sight=Z.clone().applyQuaternion(c.wq[5]);
+      const gaze=Q().setFromUnitVectors(sight,target.clone().sub(w[5]).normalize());
+      c.wq[5].premultiply(Q().slerp(gaze,blend*Math.min(.68,.48/(gaze.angleTo(ONE)||1))));
+    }
     c.fkFrom(28);
     for(let i=20;i<28;i++)w[i].add(slide);
     for(const f of this.feet) {
@@ -2333,6 +2338,44 @@ export class Animator {
       this.bend(f.th,f.sh,f.ft,end,null,1,f);
       this.one(f.toe);
     }
+  }
+  // Compare the actual exposed contact surfaces, including the other
+  // arm and the folded fingers. A ball touching the outside of an elbow
+  // can have zero gap and still be facing the baseline.
+  diveOffset(target,aim,reach) {
+    const c=this.c,w=c.wp,e={p:this.p,type:'recv',pos:target,style:'dive'};
+    let surface=touchBall(target,c,e,BALL_R);
+    if(aim) {
+      const score=b=>b.normal ? b.normal.dot(aim)-1.1*target.distanceToSquared(b)-.10*target.distanceTo(b) : -2;
+      let best=score(surface);
+      const probe=pos=>{
+        if(pos.distanceToSquared(target)>(reach+.045)**2)return;
+        e.pos=pos;
+        const b=touchBall(pos,c,e,BALL_R);
+        if(!b.normal || target.distanceToSquared(b)>reach*reach || b.normal.y<.12)return;
+        const merit=score(b);
+        if(merit>best){surface=b;best=merit;}
+      };
+      const radius=BALL_R+.034*c.scale+.0005;
+      const side=aim.clone().setY(.21).normalize();
+      for(const j of [8,15]){
+        const wrist=w[j+1],tangent=V().subVectors(wrist,w[j]).normalize();
+        const across=aim.clone().addScaledVector(tangent,-aim.dot(tangent)).normalize();
+        for(const n of [across,aim]){
+          if(n.y<.05)continue;
+          for(const u of [-.12,-.075,-.045,0,.05]){
+            probe(wrist.clone().addScaledVector(tangent,u*c.scale).addScaledVector(n,radius));
+          }
+        }
+        // On a very low scoop the ball can graze the thumb side of
+        // the fist. Check both edges of the palm as well as the knuckles.
+        const hand=c.handPieces(j===8?0:1);
+        for(const n of [aim,side])for(const i of [0,3,13,15,18]){
+          probe(hand.b[i].clone().addScaledVector(n,BALL_R+hand.r[i]+.0005));
+        }
+      }
+    }
+    return V().subVectors(target,surface).clampLength(0,reach);
   }
   linePass(judge,point,t,pass,original) {
     const c=this.c,p=this.p;

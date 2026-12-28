@@ -9,19 +9,33 @@ import {Match,Path} from '../js/sim.js';
 import {Animator} from '../js/anim.js';
 import {touchBall} from '../js/ink7.js';
 import {displayBall} from '../js/contact.js';
-import {BALL_R} from '../js/config.js';
+import {BALL_R,PLAYERS} from '../js/config.js';
 
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 THREE.TextureLoader.prototype.load=(_,done)=>done(new THREE.Texture());
 await loadMotion();
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
-const match=new Match({human:0,seed:1,level:'normal',away:'iron',target:3});
 Math.random=()=>.35;
-let plays=0,maxShift=0,maxAnkle=0;
-for(const key of ['setter','tower','lefty','libero','i_goggle']){
-  const p=match.players.find(q=>q.key===key),look=lookOf(p.key);
+let plays=0,maxShift=0,maxAnkle=0,worst=1;
+const seen=new Set();
+const reserves=['setter','xia','han','tang','elegant','tower'];
+const full=new Set(['setter','tower','lefty','libero','i_goggle']);
+const cases=[[.72,.72],[.76,.4],[.92,.4],[.85,.72],[1.54,.4]];
+for(const [away,six] of [['iron'],['bolt'],['crown'],['iron',reserves]]){
+  const match=new Match({human:0,seed:1,level:'normal',away,six,target:3});
+  for(const p of match.players){
+    if(seen.has(p.key))continue;
+    seen.add(p.key);
+    await checkPlayer(match,p);
+  }
+}
+async function checkPlayer(match,p){
+  const key=p.key,look=lookOf(key);
   const c=new Character(await loadModel(look.style),look,kit,{height:p.d.h});
-  for(const back of [false,true])for(const side of [-1,1])for(const [r,height] of [[.72,.72],[.76,.4],[.92,.4],[.85,.72],[1.54,.4]]){
+  // Keep the height and reach sweep. Also chase both sidelines with every reserve.
+  const directions=full.has(key)?[false,true]:[true];
+  const targets=full.has(key)?cases:[[.92,.4]];
+  for(const back of directions)for(const side of [-1,1])for(const [r,height] of targets){
     const pos=new THREE.Vector3(side*.72*r,height,p.s*(4+(back?1:-1)*.694*r));
     const act={k:'recv',t0:.6,tc:1,p:pos,style:'dive',how:'dive',sd:side,gx:0,gz:4*p.s};
     Object.assign(p,{on:true,x:0,y:0,z:4*p.s,yaw:p.s===1?Math.PI:0,vx:0,vz:0,air:null,
@@ -52,8 +66,21 @@ for(const key of ['setter','tower','lefty','libero','i_goggle']){
       if(back) {
         const dir=outgoing.clone().sub(incoming).normalize();
         assert(rig.platformRead,label+' failed to read incoming path');
-        assert(hit.normal.y>0,label+' scoop pushed downward');
-        assert(hit.normal.dot(dir)>0,label+' reversed deflection');
+        // A positive dot alone still allows nearly perpendicular returns.
+        // The support surface must face up and back towards the net.
+        worst=Math.min(worst,hit.normal.dot(dir));
+        assert(hit.normal.y>.25,label+' insufficient lift');
+        assert(hit.normal.z*p.s<-.25,label+' scoop faces the baseline');
+        assert(hit.normal.dot(dir)>.85,label+' misdirected deflection');
+        if(i===12){
+          assert(before,label+' missing collision pose');
+          const grip=w[9].clone().sub(w[16]),old=before[9].clone().sub(before[16]);
+          assert(Math.abs(grip.length()-old.length())<1e-6,label+' changed grip');
+          for(const j of [7,14]){
+            const relative=w[j+2].clone().sub(w[j]);
+            assert(relative.distanceTo(before[j+2].clone().sub(before[j]))<1e-6,label+' unhinged wrist');
+          }
+        }
       }
       assert(shift<.002,label+' ball shift '+shift);
       assert(c.joined>.95&&w[9].distanceTo(w[16])<.06*c.scale,label+' open grip');
@@ -72,4 +99,7 @@ for(const key of ['setter','tower','lefty','libero','i_goggle']){
     plays++;
   }
 }
+
+assert.deepEqual(seen,new Set(Object.keys(PLAYERS)));
+console.log(seen.size,'players. Worst angle (degrees)',Math.acos(worst)*180/Math.PI);
 console.log(plays,'dives, each with six stopped frames. Max ball and ankle change (mm)',maxShift*1000,maxAnkle*1000);
