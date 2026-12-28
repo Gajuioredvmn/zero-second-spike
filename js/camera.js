@@ -2,7 +2,7 @@
 // keeping the same left/right axis even as the lens rides over the tape, so "left" on the stick is always left on screen, and it keeps whatever matters next (the ring, the landing
 // spot, a face) at the same place in the picture: the eye can rest while everything around it rushes by. Power comes from being low and close with a wide
 // lens, from pushing in, and from time itself; not from switching. Only a story on the far side of the net gets its own view, faded in softly.
-import { NET } from './config.js';
+import { NET, BALL_R } from './config.js';
 import { SIGNATURE, LOOK as MOVE } from './arts.js';
 import * as THREE from './vendor/three.module.min.js';
 
@@ -665,6 +665,19 @@ export class Director {
       move.y=clamp(move.y,-8*step,8*step);
     }
     move.clampLength(0,speed*step);
+    // On a change of possession the new target can be behind the lens.
+    // Bleed off forward speed before pulling back, preserving lateral aim.
+    if(this.sideOfPlay && !special && a.motion && step>0){
+      const v=a.motion.length();
+      if(v>2){
+        const opposing=-move.dot(a.motion)/v;
+        if(opposing>0){
+          const keep=ss(2,12,v);
+          move.addScaledVector(a.motion,keep*(opposing/v+.37*step));
+          move.clampLength(0,speed*step);
+        }
+      }
+    }
     cam.position.copy(a.eye).add(move);
     // Lift gradually before the tape, spending the same travel
     // budget on the climb and on horizontal motion.
@@ -732,6 +745,7 @@ export class Director {
         this.level();
       }
     }
+    (a.motion??=V()).subVectors(cam.position,a.eye).multiplyScalar(1/Math.max(.001,step));
     a.eye.copy(cam.position);
     a.q.copy(cam.quaternion);
     a.f=cam.fov;
@@ -869,7 +883,10 @@ export class Director {
     const ready=m.state==='serveWait' || m.state==='preServe' && p?.goal &&
       Math.hypot(p.x-p.goal.x,p.z-p.goal.z)<3.4;
     const toss=m.state==='toss' && h?.opt==='SV';
-    const live=m.dig?.def===0 && m.attackInfo?.serve && m.attackInfo.p===p && !h;
+    // A serve into the tape still has a flight, even though there is
+    // no receiver. Keep retreating with it until the point is called.
+    const live=(m.dig?.def===0 || (!m.dig && m.state==='toss')) &&
+      m.attackInfo?.serve && m.attackInfo.p===p && !h;
     if(!p || p.team!==1 || m.human!==0 || m.serving!==1 || m.serviceBeat || m.opt?.drill ||
         this.free || this.only || m.over || this.court || reduceMotion() || !LIVE.has(this.name) ||
         (!ready && !toss && !live) || m.state==='point' || m.state==='timeout'){
@@ -930,7 +947,7 @@ export class Director {
       a.origin=V().copy(b);
       a.lens=this.track?.f ?? cam.fov;
     }
-    const pick=m.dig.b, to=pick?.P, receiver=pick?.p;
+    const pick=m.dig?.b, to=pick?.P, receiver=pick?.p;
     const progress=clamp((b.z-a.origin.z)/Math.max(1,(to?.z ?? 8)-a.origin.z),0,1);
     // Keep a lead in front of fast jump serves, then ease to the
     // receiver as the ball falls. Reveal both forearms above the HUD.
@@ -1018,12 +1035,23 @@ export class Director {
     const who=held ? m.server : air ? h.p : reception ? d.b.p : setting ? pass.S : m.lastTouch;
     shot.close=false;
     shot.active=who?.team===side ? who : null;
+    if(name!=='stuff')shot.blockSide=null;
     // Keep the lens looking down the same playing axis. Above the net,
     // use the attacker as the far subject and the blocking hands as the
     // foreground. A perfect block can take the foreground before contact.
     if(shot.active && !this.netClose && !this.chase)this.subject=shot.active;
-    if(setting && pass.S && !h){
+    if(name==='stuff' && m.lastTouch?.team===0 && !h && b.z<0){
+      // A roofed attack reverses the flight before it leaves the tape.
+      // Stay just inside the blocker and keep her hands on the near edge.
+      const w=ss(.12,1.02,-b.z);
+      const shoulder=shot.blockSide ??= Math.sign((this.track?.eye||cam.position).x-b.x)||1;
+      const rail=shot.eye.set(b.x+shoulder*1.92,1.80,3.09);
+      cam.position.lerp(rail,w);
+      this.sight=shot.aim.copy(b);
+      this.sight.y+=.15*w;
+    }else if(setting && pass.S && !h){
       const p=pass.S, face=this.ch.get(p)?.wp[5], at=pass.tgt;
+      if(name==='digLow' && pass.passer && this.flight?.pass===pass && m.t-this.flight.t<.18)this.subject=pass.passer;
       const left=pass.ts-m.t, w=ss(.68,.12,left);
       if(at && w>0){
         const lean=p.d?.lefty?-1:1;
@@ -1046,14 +1074,27 @@ export class Director {
           shot.receiver=d;
           const near=this.track?.eye || cam.position;
           shot.shoulder=Math.sign(near.x-target.x) || 1;
+          shot.platform=!side && p.act.style==='plat' && (p.goal?.z??p.z)-target.z>.22 &&
+            Math.abs(target.x-(p.goal?.x??p.x))<.20;
+          // When the defender dives towards the tape, look past the
+          // outstretched forearm. Choose the exposed shoulder once,
+          // without switching sides as the torso slides into the save.
+          const front=(p.z-target.z)>.38;
+          if(!side && p.act.style==='dive' && front && Math.abs(p.x-target.x)>.24)
+            shot.shoulder=Math.sign(target.x-p.x);
         }
         const t=p.act.tc-m.t;
         const close=ss(side?.39:.48,.05,t);
         const w=close*ss(.06,.84,Math.abs(b.z))*(side?ss(.35,.005,t)*.45:1);
         if(w>0){
           const reach=p.act.style==='dive'||p.act.style==='slide';
-          const eye=shot.eye.set(target.x+shot.shoulder*(reach?1.71:1.43),
+          const eye=shot.eye.set(target.x+shot.shoulder*(reach?1.78:1.43),
             reach?.71:1.49,target.z+(reach?2.46:2.75));
+          if(shot.platform){
+            // Move along the visible forearm, never across a joined pair
+            // of wrists. Keep the pass above the controls.
+            eye.set(target.x+shot.shoulder*2.16,1.03,target.z+2.18);
+          }
           if(side){
             const tape=ss(-3.12,-1.44,eye.z);
             eye.y=lerp(eye.y,NET+1.03,tape);
@@ -1074,6 +1115,20 @@ export class Director {
       // way down instead of staying on the last successful pose.
       this.sight=shot.aim.copy(b);
       this.sight.y+=clamp(.35*(1.45-b.y),-.44,.50);
+      // A mishandled first pass can send the ball deep. Follow it to
+      // the floor with no pullback. Only continue past the tape when
+      // the flight has carried the eye into the receiving half already.
+      if(!d && side && m.lastTouch.team===1 && m.attackInfo?.p?.team===0 && this.track){
+        if(shot.loose?.play!==m.attackInfo){
+          shot.loose={play:m.attackInfo,eye:this.track.eye.clone(),lens:this.track.f,x:b.x,z:b.z};
+        }
+        const loose=shot.loose;
+        cam.position.copy(loose.eye);
+        const drift=1-ss(-.55,.28,loose.eye.z);
+        cam.position.x+=.58*drift*(b.x-loose.x);
+        cam.position.z+=.65*drift*Math.min(0,b.z-loose.z);
+        cam.fov=loose.lens;
+      }
     }
     if(held && !side && name==='serveUs' && !this.sight && m.server){
       // The longer run-up can start beyond the old back rail. Follow
@@ -1161,17 +1216,28 @@ export class Director {
       eye.x+=clamp(.37*(b.x-head.x),-.54,.54)*enter;
       eye.z+=ss(.82,1.42,Math.abs(b.x-head.x))*.24*enter;
     }
+    if(impact && this.rise?.fast){
+      eye.y=NET+.96;
+      eye.z-=.15;
+    }
     if(cross){
       eye.z+=.58*cross*open;
       eye.y+=.20*cross*open;
     }
+    if(kind==='recv' && shot.platform && !shot.team && this.name==='dig' && head.z>b.z) {
+      eye.x=lerp(eye.x,head.x+a.side*2.15,.72);
+      eye.y=lerp(eye.y,1.04,.75);
+    }
+    if(kind==='recv' && head.y<.48 && head.z>b.z && eye.z>head.z) {
+      eye.y=Math.max(eye.y,1.27);
+    }
     if(block){
       eye.x=lerp(eye.x,head.x+1.28*a.side,.56);
-      eye.z=head.z+2.24+.99*width+.49*(1-tall);
+      eye.z=head.z+2.21+.89*width+.49*(1-tall);
       eye.y=lerp(eye.y,Math.max(.85+width*.65,head.y-1.32),.68);
     }
     cam.position.lerp(eye,block ? Math.max(k,.92*enter*fall*room) : k);
-    const lens=impact ? lerp(54+6*cross,67+10*cross+6*ss(.015,.12,m.t-m.attackInfo.t),tall) :
+    const lens=impact ? lerp(54+5*cross,66+6*cross+6*ss(.015,.12,m.t-m.attackInfo.t),tall) :
       block ? lerp(52,62,tall)+14*width : Math.min(a.from,lerp(37,55,tall));
     cam.fov=lerp(cam.fov,lens,k);
     shot.close=true;
@@ -1203,7 +1269,10 @@ export class Director {
       this.flight={info,start:from.clone(),origin:V().copy(b),side:Math.sign(from.x-b.x)||handed};
     }
     const ride=this.flight;
-    if (m.freeze>0 || m.t<=info.t || b.z>=ride.origin.z) return;
+    if (m.freeze>0 || m.t<=info.t || b.z>=ride.origin.z) {
+      if(!info.serve)ride.start.copy(from);
+      return;
+    }
     const finish=pick?.P?.z ?? -7;
     const u=clamp((ride.origin.z-b.z)/Math.max(.7,ride.origin.z-finish),0,1);
     const arrive=ss(.40,.99,u);
@@ -1220,9 +1289,13 @@ export class Director {
       const lane=lerp(b.x,end,arrive*.56);
       const cross=ss(7,16,Math.abs(dx));
       const z=Math.max(-3.7,b.z+4.19+1.66*cross+.86*(1-tall));
-      const over=ss(5,.81,z);
+      // Once the approach has closed the distance, keep moving
+      // towards the net. Pulling back to a preset gap for one frame
+      // before chasing the spike makes a visible counter-move.
+      const rail=Math.min(z,from.z);
+      const over=ss(5,.81,rail);
       cam.position.set(lerp(ride.start.x,lane+shoulder*.78,open),
-        lerp(ride.start.y,NET+1.23,over),lerp(ride.start.z,z,open));
+        lerp(ride.start.y,NET+1.23,over),lerp(Math.min(ride.start.z,from.z),rail,open));
       const at=this.gaze??=V();
       at.copy(b);
       at.x+=dx*.065*(1-ss(.60,.95,u));
@@ -1255,10 +1328,11 @@ export class Director {
     if (m.state!=='pass' || !pass || this.free || this.only || m.human!==0 ||
         m.opt?.drill || reduceMotion()) return;
     const home=pass.i===0;
-    // The serve camera remains 'dig' or 'digLow' for the contact
-    // hold. Preserve that eye before receiveServe retires the flight.
-    const catchShot=home && (this.name==='dig'||this.name==='digLow') &&
-      (this.inbound?.launched || (this.flight?.pass===pass && this.flight.reception));
+    // A save or serve reception can stay in the low view for the
+    // entire contact hold. Catch that pose before handing off to the
+    // next setter, who can still be several metres behind the ball.
+    const incoming=this.inbound?.launched || (this.flight?.pass===pass && this.flight.reception);
+    const catchShot=home && (this.name==='digLow' || this.name==='dig' && incoming);
     if (home ? this.name!=='set' && !catchShot : this.name!=='rally' && this.name!=='fly') return;
     if(this.flight?.pass!==pass) {
       this.flight={pass,t:m.t,from:(this.track?.eye || cam.position).clone(),f:this.track?.f ?? cam.fov,
@@ -1376,9 +1450,38 @@ export class Director {
             // Two blockers close the outside lane. Line up with
             // the seam between them instead of the second head.
             const offset=side*(pair ? .93 : 1.40);
-            eye.lerp(v3_.set(C.x+offset,0.45+(pair ? .84 : .61)*rise,1.88+.21*tall+(pair ? .56 : 0)),rail);
+            const railZ=1.88+.21*tall+(pair ? .56 : 0);
+            eye.lerp(v3_.set(C.x+offset,0.45+(pair ? .84 : .61)*rise,railZ),rail);
             at.lerp(v3_.set(C.x+side*(pair ? .22 : .04),NET-.13+.16*rise,-.22),rail);
-            if(quick)eye.y=Math.max(eye.y,1.9+.26*(1-tall));
+            // Keep the visible contact clear of the blocking arms.
+            // A high, deep set puts two bodies on the near side. Lock
+            // the exit at take-off, before the camera sees their hands.
+            if(shot.lane==null){
+              const start=C.x+offset;
+              let slide=0, spread=0, back=0;
+              const aheadTime=clamp(shot.hit.th-m.t,0,.32);
+              for(const p of jumping){
+                const rel=side*(p.x+(p.vx||0)*aheadTime-C.x);
+                spread=Math.max(spread,rel);
+                back=Math.max(back,p.z);
+                const ahead=(p.z-C.z)/(railZ-C.z);
+                if(ahead<.605 || ahead>1.05)continue;
+                const x=lerp(C.x,start,ahead);
+                const room=side*(x-p.x);
+                if(room<-.20)continue;
+                slide=Math.max(slide,(.37-room)/ahead);
+              }
+              const deep=pair ? ss(1.17,1.94,-C.z) : 0;
+              const closed=pair ? 1-ss(.33,.53,spread) : 0;
+              const high=ss(.67,1.02,back)*deep;
+              const late=!pair && quick ? ss(.79,1.27,back)*(1-ss(.30,.96,Math.abs(C.x-jumping[0].x))) : 0;
+              shot.lane=lerp(Math.min(slide,.45)+closed*.20,
+                lerp(-.66,.89,closed)+.32*high,deep)-.38*late;
+              shot.high=1.38*high+.37*deep*closed+.40*late+deep*(1-closed)*(1-high)*.83;
+            }
+            eye.x+=side*rail*shot.lane;
+            eye.y+=rail*shot.high;
+            if(quick)eye.y=Math.max(eye.y,1.9+.26*(1-tall)+rail*shot.high);
             this.netClose=rail;
           }
           cam.position.lerp(eye,1-fade);
@@ -1446,7 +1549,11 @@ export class Director {
       const edgeY=court ? (y<0 ? .49 : .55) : .72-(approaching && y<0 ? .43*cushion : 0);
       const edgeX=court ? lerp(.47,.81,ss(.55,1,cam.aspect)) : .81;
       const mr=!dual ? ma : guardDt ? (axis ? edgeY : edgeX)*safe : (axis ? (y>0?.39:.43) : .55);
-      const l=Math.atan(ma*t), k=Math.atan(mr*t);
+      // Near the lens the ball can take up more room than the usual
+      // safety border. Reserve the projected radius, not just its centre.
+      const distance=Math.hypot(b.z,axis?b.y:b.x);
+      const outer=guardDt && !court ? Math.atan(t)-Math.asin(Math.min(1,(BALL_R+.03)/distance)) : Math.PI;
+      const l=Math.min(Math.atan(ma*t),Math.max(.02,outer)), k=Math.atan(mr*t);
       const lo=Math.max(a-l,y-k), hi=Math.min(a+l,y+k);
       let delta=clamp(0,lo,hi);
       if (lo>hi) {
@@ -1569,6 +1676,12 @@ export class Director {
           cam.quaternion.copy(start.q);
           cam.fov=start.fov;
           eye.z+=.72*lift;
+        }
+        if(fast && !following && shot.canRide){
+          // Start climbing as the first-tempo hitter passes the tape.
+          // Looking down the outgoing lane before contact lets the ball
+          // clear the head even when hit stop keeps that same view.
+          eye.y=lerp(eye.y,NET+.96,ss(-.19,-.024,m.t-hit.th));
         }
         const strength=open*drive;
         this.netClose=rail*strength;

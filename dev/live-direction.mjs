@@ -112,3 +112,87 @@ for(const side of [-1,1])for(const aspect of [.45,1.78]){
   }
 }
 console.log('Service marker and level signature orbit OK');
+
+// A fault can leave a live ball with no receiver. When a server hits
+// the tape the lens should still ride with it until the whistle.
+for(const side of [true,false]){
+  const c=new PerspectiveCamera(50,.45,.03,120);
+  const server={team:1,d:{lefty:side,h:1.83},x:1,y:0,z:-9.3};
+  const m={state:'toss',human:0,serving:1,server,rally:2,
+    attackInfo:{p:server,serve:true},dig:null};
+  const d=new Director(c,m,{},new Map());
+  c.position.set(.8,2.9,-5.5);
+  const ball=v(.8,3,-8.9);
+  ball.vz=19;
+  d.receiveServe(1,ball);
+  assert(d.inbound?.launched);
+  const z=c.position.z;
+  ball.set(.68,2.24,-.2);
+  d.receiveServe(1,ball);
+  assert(c.position.z>z && d.sight.distanceTo(ball)<.5,'lost serve into net');
+  m.state='point';
+  d.receiveServe(1,ball);
+  assert.equal(d.inbound,null);
+}
+
+// A digLow camera can be held during a dive with no inbound serve.
+// Switching to a high setter target during hit stop looks like a jump.
+{
+  const c=new PerspectiveCamera(55,.45,.03,128);
+  const passer={team:0}, S={team:0};
+  const m={state:'pass',human:0,t:3,rally:9,setPlan:{i:0,passer,S,ts:4.1}};
+  const d=new Director(c,m,{},new Map());
+  const eye=v(-2,.98,7.8), b=v(0,.37,5);
+  d.track={eye:eye.clone(),f:62};
+  for(const view of ['digLow','set']){
+    d.shot(view);
+    c.position.set(2.3,3,5);
+    d.passFrame(1,b);
+    assert(c.position.distanceTo(eye)<1e-6 && c.fov===62,'lost low dig');
+    assert.equal(d.subject,passer);
+  }
+  m.t+=.97;
+  d.passFrame(1,b.set(.3,2.6,1.7));
+  assert.equal(d.subject,S);
+  assert(c.position.distanceTo(eye)>1);
+}
+
+// A shanked ball can keep travelling away from the camera. Never
+// pull backwards towards the normal rally position on that frame.
+for(const fps of [20,30,60]){
+  const c=new PerspectiveCamera(57,.45,.03,128);
+  const m={state:'toss',human:0,t:4,rally:3,serving:0,lastTouch:{team:1},
+    attackInfo:{p:{team:0},serve:true},dig:null};
+  const d=new Director(c,m,{},new Map());
+  const eye=v(-.4,3.4,-1.2), b=v(-.35,.89,-6);
+  const dt=1/fps;
+  c.position.copy(eye);
+  c.lookAt(b);
+  d.track={eye:eye.clone(),f:57,q:c.quaternion.clone()};
+  for(let i=0;i<fps/2;i++){
+    const z=c.position.z;
+    c.position.set(0,4,13);
+    c.fov=77;
+    d.rallyFrame(dt,1,b);
+    d.continuity(dt,false,b);
+    assert.equal(d.sideOfPlay.team,1);
+    assert(c.position.z<=z+1e-5 && Math.abs(c.fov-57)<1e-4,'shank pullback');
+    b.z-=5*dt;
+    b.x+=4*dt;
+    m.t+=dt;
+  }
+  assert(c.position.z<eye.z-.7,'did not track the loose ball');
+}
+
+// On a low-angle phone view even a centre inside the frame can crop
+// the ball. Check the full sphere against the left and right planes.
+for(const sign of [-1,1]){
+  const c=new PerspectiveCamera(44,.45,.03,128);
+  const d=new Director(c,{human:0,state:'set'},{},new Map());
+  const b=v(sign*.16,0,-.9);
+  d.fitRally(b,null,1/30);
+  const pos=b.clone().applyQuaternion(c.quaternion.clone().invert());
+  const t=Math.tan(c.fov*Math.PI/360)*c.aspect;
+  assert((-pos.z*t-Math.abs(pos.x))/Math.hypot(1,t)>.105,'cropped ball');
+}
+console.log('Net fault, low dig, shank tracking and close-ball framing OK');
