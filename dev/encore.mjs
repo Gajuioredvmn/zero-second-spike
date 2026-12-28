@@ -17,7 +17,7 @@ for(const key of Object.keys(PLAYERS)){
   assert.equal(new Set(MINE[key]).size,MINE[key].length);
   let film;
   for(let n=0;n<length;n++){
-    if(!(n%4))film=new Film(null,null,JSON.parse(JSON.stringify(film?.memo||memo)));
+    if(!(n%4))film=new Film({onCourt:true},null,JSON.parse(JSON.stringify(film?.memo||memo)));
     const id=film.card({key},n%9===0);
     assert(!seen.has(id),id);
     seen.add(id);

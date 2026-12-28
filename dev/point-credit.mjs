@@ -14,7 +14,7 @@ for (const away of ['iron','bolt','crown']) for (const win of [0,1]) {
   const scorer = players.find(p=>p.role === 'OH');
   const snaps = [], unlocked = [], shots = [], timers = [];
   const g = {
-    away,m,fx:{W:390,H:844,bits:{dust(){}}},dir:{shot:(name,options)=>shots.push({name,...options})},
+    away,m,onCourt:true,fx:{W:390,H:844,bits:{dust(){}}},dir:{shot:(name,options)=>shots.push({name,...options})},
     an:new Map(m.players.map(p=>[p,{c:{}}])),ch:new Map(m.players.map(p=>[p,{scale:1}])),
     book:{saw:(...args)=>unlocked.push(args)}, shoot:(...args)=>snaps.push(args),
     later:(delay,fn)=>timers.push({delay,fn}),pan:()=>0,slowmo(){}
@@ -99,7 +99,7 @@ for (const away of ['iron','bolt','crown']) for (const win of [0,1]) {
   for(let i=1;i<120;i++)results.card(scorer);
   assert.equal(JSON.stringify(memo),saved);
 }
-const first=new Film();
+const first=new Film({onCourt:true});
 assert.equal(first.card({key:'quick'},true,true),'quick:encore13');
 assert.notEqual(first.card({key:'quick'},true,true),'quick:encore13');
 console.log(errors,'team points,',scores,'credited points, results draws isolated');

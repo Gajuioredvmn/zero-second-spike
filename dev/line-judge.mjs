@@ -31,12 +31,16 @@ for(const fps of [30,60])for(const judge of judges){
     staff.on({type:'point',...ev},m);
     assert.equal(staff.lineCall.sig,expected);
     assert.equal(staff.lineCall.judge,judge);
-    const film=new Film(),cam=new T.PerspectiveCamera();
+    const cam=new T.PerspectiveCamera();
     const fx={W:412,H:915,panels:[],panelUp(i){return this.panels[i]},
       panel(i,shape,life,fn,{tag}){this.panels[i]={tag,fn}},dropPanel(i){this.panels[i]=null}};
     const match={state:'point',score:[1,0]},ref={sig:{kind:'whistle'}};
     const arena={stands:{rw:0},g:new T.Group()};
-    film.g={m:match,ref,staff,fx,arena,scene};
+    const g={m:match,ref,staff,fx,arena,scene,onCourt:true};
+    new Film(g).reaction();
+    assert.equal(fx.panels[1],undefined,'live matches show the flag on court');
+    // Check the framing in the legacy inset mode independently.
+    const film=new Film({...g,onCourt:false});
     film.reaction();
     const insert=fx.panels[1].fn;
     const c=judge.c,flag=judge.item.m,cloth=flag.children[0].geometry.attributes.position;
