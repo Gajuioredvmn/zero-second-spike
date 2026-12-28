@@ -232,7 +232,7 @@ class Game {
     }
   }
   inHands(m, b) {
-    const p = b.held || (m.state === 'toss' && m.t < b.path?.t0 + .22 ? m.server : null);
+    const p = b.held || (m.state === 'toss' ? m.server : null);
     const a = p && this.an.get(p), q = a?.serveBall;
     if (q) return { ...b, x:q.x, y:q.y, z:q.z, serveContact:a.serveContact };
   }
