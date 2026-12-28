@@ -1383,6 +1383,15 @@ export class Director {
           }
           cam.position.lerp(eye,1-fade);
           cam.fov=lerp(cam.fov,lerp(lerp(41,62,tall),lerp(51,61,tall)+(pair ? 8 : 0)+11*tall*ss(.38,1.4,span),rail),1-fade);
+          // On a quick, a lateral set can cross an entire phone frame
+          // before the camera can pan. Allow space on the way *in*,
+          // using only the current incoming flight, never the return.
+          if(incoming && quick) {
+            const lateral=ss(5,9,Math.abs(m.ball.vx||0));
+            cam.fov+=16*ss(1,.45,cam.aspect)*lateral;
+          }
+          if(incoming && name==='square' && cam.aspect>1)
+            cam.fov+=5*ss(1,1.7,cam.aspect)*ss(.12,.48,ball.y-C.y);
           this.subject=wall ? jumping[0] : track;
           this.sight=(this.gaze ??= V()).copy(at).lerp(ball,fade);
           cam.lookAt(this.sight);
@@ -1544,7 +1553,10 @@ export class Director {
           at.y=lerp(at.y,NET+.12+.095*snap+(shot.face ? .18*tall : 0),rail);
           if(shot.face){
             eye.z+=rail*(.16+.17*tall);
-            at.x-=wing*rail*.09;
+            // Leave space inside the antenna for a hard diagonal exit.
+            // Keep the same framing on a line shot until actual contact.
+            const room=ss(2.45,3.7,Math.abs(C.x))*ss(1,.45,cam.aspect);
+            at.x-=rail*(wing*.09+Math.sign(C.x)*.22*room);
           }
           at.z=lerp(at.z,C.z-.14,rail);
         }
