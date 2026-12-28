@@ -2,6 +2,7 @@
 import { CourtLens, projectLens } from './lens.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
+import { BALL_R } from './config.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const TIER = ['#ffb08a', '#ffc62e', '#ff8a1f', '#ff4326'];
@@ -25,12 +26,26 @@ export class Trail {
   update(cam, t, dt) { this.k += (this.want - this.k) * Math.min(1, dt * 14); this.un.uK.value = this.k; this.m.visible = this.k > .02 && this.pts.length > 2; if (!this.m.visible) return; while (this.pts.length > 2 && t - this.pts[this.pts.length - 1].t > this.life) this.pts.pop(); const P = this.pts, n = this.n, c = cam.position; for (let i = 0; i < n; i++) { const a = P[Math.min(i, P.length - 1)], b = P[Math.min(i + 1, P.length - 1)], q = i < P.length - 1 ? b : P[Math.max(0, P.length - 2)]; let dx = a.x - q.x, dy = a.y - q.y, dz = a.z - q.z; const s = i < P.length - 1 ? 1 : -1; const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z; let nx = dy * vz - dz * vy, ny = dz * vx - dx * vz, nz = dx * vy - dy * vx; const l = Math.hypot(nx, ny, nz) || 1, u = clamp((t - a.t) / this.life, 0, 1), dc = clamp((Math.hypot(vx, vy, vz) - .9) / 3.2, 0, 1), w = this.w * dc * (1 - u * .8) / l * s; nx *= w; ny *= w; nz *= w; const o = i * 6; this.p[o] = a.x + nx; this.p[o + 1] = a.y + ny; this.p[o + 2] = a.z + nz; this.p[o + 3] = a.x - nx; this.p[o + 4] = a.y - ny; this.p[o + 5] = a.z - nz; const k = i * 4; this.u[k] = this.u[k + 2] = u; this.u[k + 1] = 0; this.u[k + 3] = 1; } this.g.attributes.position.needsUpdate = true; this.g.attributes.uv.needsUpdate = true; }
 }
 
+// Give the ball a clear centre during a held strike. The sparks face the
+// camera and the ring faces the net, so a hole in texture space would
+// not follow the ball when the camera moves around the two contacts.
+const impactEdge=`
+  varying highp vec3 eyePoint;
+  uniform highp vec4 contact;
+  float strokeMask(){
+    if(contact.z>=-.01) return 1.;
+    highp vec2 gap=eyePoint.xy*(contact.z/min(-.01,eyePoint.z))-contact.xy;
+    return smoothstep(contact.w,contact.w*1.48,length(gap));
+  }`;
+
 // Little cartoon particles: dust puffs, ink splats, sparks
 class Bits {
-  constructor(scene, n = 170) {
+  constructor(scene, contact, n = 170) {
     this.n = n; this.i = 0; const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); this.a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.c = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); for (const x of [this.a, this.b, this.c]) x.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', this.a); g.setAttribute('iB', this.b); g.setAttribute('iC', this.c); this.s = Array.from({ length: n }, () => ({ l: 0 }));
-    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, transparent: true, depthWrite: false, vertexShader: `attribute vec4 iA,iB,iC; varying vec2 vU; varying vec4 vC; varying float vK; void main(){ vU=uv; vC=vec4(iC.rgb,iB.y); vK=iC.a; float s=iA.w; vec4 v=viewMatrix*vec4(iA.xyz,1.); float c=cos(iB.x),n=sin(iB.x); vec2 p=position.xy*vec2(s*iB.z,s*iB.w); v.xy+=vec2(p.x*c-p.y*n,p.x*n+p.y*c); gl_Position=projectionMatrix*v; if(iB.y<=0.) gl_Position=vec4(2.); }`,
-      fragmentShader: `precision mediump float; varying vec2 vU; varying vec4 vC; varying float vK; uniform float uInk; void main(){ vec2 p=vU-.5; float a; vec3 c=vC.rgb; if(vK<.5){ float k=min(1.,vC.a*1.7), f=length(p)-.17*k; for(int i=0;i<4;i++){ float g=float(i)*1.7+.6; f=min(f,length(p-vec2(cos(g),sin(g)*.72)*(.15+.05*(1.-k)))-(.13+.025*sin(g*3.))*k); } a=smoothstep(.012,-.02,f)*min(1.,vC.a*2.2)*.92; c=mix(vec3(.80,.90,.96),vec3(1.),smoothstep(-.10,.04,p.y+f*.5)); } else if(vK<1.5){ a=smoothstep(1.02,.94,abs(p.y)*2.+abs(p.x)*2.); } else { float d=length(p)*2.; a=smoothstep(.97,.93,d)*smoothstep(.93-.30*vC.a,.97-.30*vC.a,d); } if(a<.02) discard; c=mix(c,vec3(vK<.5?1.:0.),uInk); gl_FragColor=vec4(c,a); }` })); this.m.frustumCulled = false; this.m.renderOrder = 7; scene.add(this.m); this.col = new THREE.Color();
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared, contact }, transparent: true, depthWrite: false, vertexShader: `varying highp vec3 eyePoint; attribute vec4 iA,iB,iC; varying vec2 vU; varying vec4 vC; varying float vK; void main(){ vU=uv; vC=vec4(iC.rgb,iB.y); vK=iC.a; float s=iA.w; vec4 v=viewMatrix*vec4(iA.xyz,1.); float c=cos(iB.x),n=sin(iB.x); vec2 p=position.xy*vec2(s*iB.z,s*iB.w); v.xy+=vec2(p.x*c-p.y*n,p.x*n+p.y*c); eyePoint=v.xyz; gl_Position=projectionMatrix*v; if(iB.y<=0.) gl_Position=vec4(2.); }`,
+      fragmentShader: `precision mediump float; varying vec2 vU; varying vec4 vC; varying float vK; uniform float uInk;
+      ${impactEdge}
+      void main(){ vec2 p=vU-.5; float a; vec3 c=vC.rgb; if(vK<.5){ float k=min(1.,vC.a*1.7), f=length(p)-.17*k; for(int i=0;i<4;i++){ float g=float(i)*1.7+.6; f=min(f,length(p-vec2(cos(g),sin(g)*.72)*(.15+.05*(1.-k)))-(.13+.025*sin(g*3.))*k); } a=smoothstep(.012,-.02,f)*min(1.,vC.a*2.2)*.92; c=mix(vec3(.80,.90,.96),vec3(1.),smoothstep(-.10,.04,p.y+f*.5)); } else if(vK<1.5){ a=smoothstep(1.02,.94,abs(p.y)*2.+abs(p.x)*2.)*strokeMask(); } else { float d=length(p)*2.; a=smoothstep(.97,.93,d)*smoothstep(.93-.30*vC.a,.97-.30*vC.a,d); } if(a<.02) discard; c=mix(c,vec3(vK<.5?1.:0.),uInk); gl_FragColor=vec4(c,a); }` })); this.m.frustumCulled = false; this.m.renderOrder = 7; scene.add(this.m); this.col = new THREE.Color();
   }
   add(k, x, y, z, vx, vy, vz, size, life, c, o = {}) { const s = this.s[this.i = (this.i + 1) % this.n]; Object.assign(s, { k, x, y, z, vx, vy, vz, size, l: life, L: life, wait:o.wait||0, r: o.r ?? Math.random() * 6.28, g: o.g ?? 0, d: o.d ?? 3, gr: o.gr ?? 0, sx: o.sx ?? 1, sy: o.sy ?? 1, rs: o.rs ?? 0 }); this.col.set(c); s.c = [this.col.r, this.col.g, this.col.b]; }
   // Fine floor dust behind the sliding knee. Use the actual line of
@@ -138,8 +153,20 @@ function pressureInk() {
 
 export class FX {
   constructor(scene, renderer) {
-    this.scene = scene; this.r = renderer; this.trail = new Trail(scene); this.arm = new Trail(scene, 18); this.arm.life = .14; this.bits = new Bits(scene); this.rings = []; this.words = []; this.panels = []; this.t = 0; this.ink = 0; this.shake = 0; this.dim = 0; this.dimWant = 0; this.night = 0; this.nightWant = 0; this.lines = { k: 0, want: 0, x: .5, y: .5, r: .35, c: new THREE.Color('#0d0a14'), w: 0 }; this.flash = 0;
-    const rg = new THREE.PlaneGeometry(2, 2); for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(rg, new THREE.ShaderMaterial({ uniforms: { ...shared, uP: { value: 0 }, uC: { value: new THREE.Color('#fff') }, uS: { value: i }, uJag: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 vU; void main(){ vU=position.xy; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform float uP,uS,uInk,uJag; uniform vec3 uC; float h(float n){return fract(sin(n*91.7+uS*7.)*43758.5);} void main(){ float r=length(vU), a=atan(vU.y,vU.x)/6.2832+.5; float sp=h(floor(a*36.)); float o=mix(.95,.55+.45*sp,uJag); float R=uP*o, w=(1.-uP)*(.20+.25*uJag*sp)+.012; float k=smoothstep(R+.012,R,r)*smoothstep(R-w-.012,R-w,r); if(k<.02||uP>=1.) discard; vec3 c=mix(vec3(1.),uC,smoothstep(.1,.9,uJag)*.65+.35); if(uInk>.5){ if(uJag<.5) discard; float q=max(R-r,abs(fract(a*36.)-.5)>.40?0.:.03); c=vec3(q<.030?0.:1.); } gl_FragColor=vec4(c,k*(1.-uP*uP*.6)); }` })); m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, l: 0, L: 1, s: 1 }); }
+    this.scene = scene; this.r = renderer; this.trail = new Trail(scene); this.arm = new Trail(scene, 18); this.arm.life = .14;
+    this.contact={value:new THREE.Vector4(0,0,0,BALL_R)};
+    this.bits = new Bits(scene, this.contact); this.rings = []; this.words = []; this.panels = []; this.t = 0; this.ink = 0; this.shake = 0; this.dim = 0; this.dimWant = 0; this.night = 0; this.nightWant = 0; this.lines = { k: 0, want: 0, x: .5, y: .5, r: .35, c: new THREE.Color('#0d0a14'), w: 0 }; this.flash = 0;
+    const rg = new THREE.PlaneGeometry(2, 2); for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(rg, new THREE.ShaderMaterial({ uniforms: { ...shared, contact:this.contact, uP: { value: 0 }, uC: { value: new THREE.Color('#fff') }, uS: { value: i }, uJag: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `
+      varying vec2 vU;
+      varying highp vec3 eyePoint;
+      void main(){
+        vU=position.xy;
+        vec4 view=modelViewMatrix*vec4(position,1.);
+        eyePoint=view.xyz;
+        gl_Position=projectionMatrix*view;
+      }`, fragmentShader: `precision highp float;
+      ${impactEdge}
+      varying vec2 vU; uniform float uP,uS,uInk,uJag; uniform vec3 uC; float h(float n){return fract(sin(n*91.7+uS*7.)*43758.5);} void main(){ float r=length(vU), a=atan(vU.y,vU.x)/6.2832+.5; float sp=h(floor(a*36.)); float o=mix(.95,.55+.45*sp,uJag); float R=uP*o, w=(1.-uP)*(.20+.25*uJag*sp)+.012; float k=smoothstep(R+.012,R,r)*smoothstep(R-w-.012,R-w,r)*strokeMask(); if(k<.02||uP>=1.) discard; vec3 c=mix(vec3(1.),uC,smoothstep(.1,.9,uJag)*.65+.35); if(uInk>.5){ if(uJag<.5) discard; float q=max(R-r,abs(fract(a*36.)-.5)>.40?0.:.03); c=vec3(q<.030?0.:1.); } gl_FragColor=vec4(c,k*(1.-uP*uP*.6)); }` })); m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, l: 0, L: 1, s: 1 }); }
     // screen-space layer
     this.o = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10); this.lu = { ...shared, uC: { value: this.lines.c }, uCen: { value: new THREE.Vector2(.5, .5) }, uK: { value: 0 }, uR: { value: .35 }, uAsp: { value: 1.7 }, uW: { value: 0 }, uFl: { value: 0 }, uFc: { value: new THREE.Color('#fff') }, uVg: { value: 0 }, uWh: { value: 0 }, uWd: { value: 1 }, uNg: { value: 0 }, uNc: { value: new THREE.Vector2(.5, .55) } };
     this.pressInk=pressureInk(); this.o.add(this.pressInk);
@@ -245,7 +272,17 @@ export class FX {
   }
   update(dt, sdt, cam, ball, simT) {
     this.bend=cam.userData.bend;
-    this.t += dt; shared.uTime.value = this.t; this.ink = Math.max(0, this.ink - dt); shared.uInk.value = this.ink > 0 ? 1 : 0; this.shake *= Math.exp(-dt * 9); this.dim += (this.dimWant - this.dim) * Math.min(1, dt * 7); shared.uDim.value = this.dim; this.flash = Math.max(0, this.flash - dt * 7); { const T = this.tu, k = T.uA.value + (this.rushW - T.uA.value) * (1 - Math.exp(-dt * (this.rushW > T.uA.value ? 13 : 9))); T.uA.value = k; T.uT.value += dt; this.tun.visible = k > .015; } const L = this.lines; L.k += (L.want - L.k) * Math.min(1, dt * 16); this.lu.uK.value = L.k; this.lu.uCen.value.set(L.x, L.y); this.lu.uR.value = L.r; this.lu.uW.value = L.w; this.lu.uFl.value = this.flash; if (this.flash <= 0) this.lu.uFc.value.set('#fff'); this.lu.uVg.value = this.dim * .55; this.night += (this.nightWant - this.night) * (1 - Math.exp(-dt * (this.nightWant > this.night ? 4.5 : 9))); this.lu.uNg.value = this.night; let wk = 0; if (this.wh) { this.wh.t += dt; const q = this.wh.t / .20; wk = q >= 1 ? 0 : Math.sin(Math.PI * q); this.lu.uWd.value = this.wh.d; if (q >= 1) this.wh = null; } this.lu.uWh.value = wk; this.fl.visible = L.k > .02 || this.flash > .01 || this.dim > .02 || wk > .01 || this.night > .01; if (this.snap.a > 0) { this.snap.a = Math.max(0, this.snap.a - dt / .42); const u = this.snap.a; this.snap.m.material.opacity = u * u * (3 - 2 * u); this.snap.m.visible = u > 0; }
+    const contact=this.contact.value;
+    contact.z=0;
+    if(this.holdImpact){
+      contact.set(ball.x,ball.y,ball.z,1).applyMatrix4(cam.matrixWorldInverse);
+      contact.w=BALL_R;
+      // A frozen rally still has a moving camera. Old segments should
+      // expire with the swipe, even at low FPS and during a block.
+      const age=Math.max(0,dt-sdt);
+      for(const p of this.trail.pts)p.t-=age;
+    }
+    this.t += dt; shared.uTime.value = this.t; this.ink = Math.max(0, this.ink - dt); shared.uInk.value = this.ink > 0 ? 1 : 0; this.shake *= Math.exp(-dt * 9); this.dim += (this.dimWant - this.dim) * Math.min(1, dt * 7); shared.uDim.value = this.dim; this.flash = Math.max(0, this.flash - dt * 7); { const T = this.tu, k = T.uA.value + (this.rushW - T.uA.value) * (1 - Math.exp(-dt * (this.rushW > T.uA.value ? 13 : 9))); T.uA.value = k; T.uT.value += dt; this.tun.visible = k > .015; } const L = this.lines; L.k += (L.want - L.k) * Math.min(1, dt * 16); this.lu.uK.value = L.k; this.lu.uCen.value.set(L.x, L.y); this.lu.uR.value = L.r; this.lu.uW.value = L.w; this.lu.uFl.value = this.holdImpact ? .36*this.flash : this.flash; if (this.flash <= 0) this.lu.uFc.value.set('#fff'); this.lu.uVg.value = this.dim * .55; this.night += (this.nightWant - this.night) * (1 - Math.exp(-dt * (this.nightWant > this.night ? 4.5 : 9))); this.lu.uNg.value = this.night; let wk = 0; if (this.wh) { this.wh.t += dt; const q = this.wh.t / .20; wk = q >= 1 ? 0 : Math.sin(Math.PI * q); this.lu.uWd.value = this.wh.d; if (q >= 1) this.wh = null; } this.lu.uWh.value = wk; this.fl.visible = L.k > .02 || this.flash > .01 || this.dim > .02 || wk > .01 || this.night > .01; if (this.snap.a > 0) { this.snap.a = Math.max(0, this.snap.a - dt / .42); const u = this.snap.a; this.snap.m.material.opacity = u * u * (3 - 2 * u); this.snap.m.visible = u > 0; }
     this.trail.push(ball.x, ball.y, ball.z, simT); this.trail.update(cam, simT, dt); this.arm.update(cam, simT, dt); this.bits.update(sdt, this.holdImpact ? Math.max(dt, sdt) : sdt,dt); for (const r of this.rings) if (r.l > 0) { if(r.wait>1e-5){r.wait-=dt;continue;} r.m.visible=true; r.l -= dt; const u = 1 - Math.max(0, r.l) / r.L; r.m.material.uniforms.uP.value = 1 - (1 - u) ** 2.4; r.m.scale.setScalar(r.s); if (r.l <= 0) r.m.visible = false; }
     const W = this.W, H = this.H; for (let i = this.words.length - 1; i >= 0; i--) { const w = this.words[i]; if (w.late > 0 && w.l > .11) { w.late -= dt; w.l -= dt; w.L = w.l; w.m.visible = false; continue; } w.l -= dt; if (w.l <= 0) { this.o.remove(w.m); w.m.geometry.dispose(); w.m.material.dispose(); this.words.splice(i, 1); continue; } let sx, sy; if (w.pos.sx !== undefined) { sx = w.pos.sx; sy = w.pos.sy; } else if (this.cut && w.sx !== undefined) { w.pos = { sx: w.sx, sy: w.sy }; sx = w.sx; sy = w.sy; if (w.L - w.l > .22) w.l = Math.min(w.l, .09); } else { projectLens(w.v.copy(w.pos).project(cam),cam); sx = w.v.x * .5 + .5; sy = w.v.y * .5 + .5; if (w.v.z > 1) { w.m.visible = false; continue; } } w.m.visible = true; const u = 1 - w.l / w.L, pop = u < .12 ? .4 + 5.4 * u : 1.05 - .05 * Math.min(1, (u - .12) * 6), jx = 0, jy = 0; const base = Math.min(H, W * .72), h = base * w.h * pop; w.sx = sx; w.sy = sy; const hw = Math.min(W * .5, base * w.h * w.a * .56 + 10), hh = base * w.h * .62 + 6; const px = clamp((sx + w.dx + jx) * W, hw, W - hw), py = clamp((sy + w.dy + jy) * H, hh, H - hh - 44); w.m.position.set(px, py, 2); w.m.scale.set(h * w.a, h, 1); w.m.rotation.z = w.rot; w.m.material.opacity = w.l < .12 ? w.l / .12 : 1; }
     if (this.marks) for (let i = this.marks.length - 1; i >= 0; i--) { const q = this.marks[i]; if (q.late > 0) { q.late -= dt; continue; } q.l -= dt; if (q.l <= 0) this.dropMark(i); else this.placeMark(q, cam); }

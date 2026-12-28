@@ -86,3 +86,37 @@ for(const rate of [20,30,60,120]){
   smash.end();
 }
 console.log('One path, two ordered contacts and two distinct loads at 20/30/60/120 fps.');
+
+// The first palm, the short flight and the second palm use wall time.
+// Let the tail age while the player and the ground are held still.
+for(const rate of [20,30,60,120]){
+  const ink=new FX(new Scene(),{});
+  const c=new PerspectiveCamera(64,412/915,.03,80);
+  const end=new Vector3(.75,2.41,-.20);
+  const dt=1/rate, pts=ink.trail.pts;
+  ink.holdImpact=true;
+  ink.trail.set(1,3,.08,.14);
+  ink.trail.push(-.4,3,0,4-.03);
+  ink.trail.push(-.2,2.5,0,4-.01);
+  ink.flash=1;
+  for(let i=0;i<rate*.6;i++){
+    const t=i*dt;
+    const b=ball.clone().lerp(end,Math.min(1,t/.25));
+    c.position.set(2*Math.sin(t*3),1.62,2*Math.cos(t*3));
+    c.lookAt(ball);
+    c.updateMatrixWorld();
+    ink.update(dt,0,c,b,4);
+    const expected=b.clone().applyMatrix4(c.matrixWorldInverse);
+    const {value:mask}=ink.contact;
+    assert(expected.distanceTo(mask)<1e-6,'stroke mask off the displayed ball');
+    assert(mask.w>.1 && mask.w<.12);
+    assert(ink.lu.uFl.value<.37,'flash hides first contact');
+    if(t>.46)assert(pts.every(o=>Math.hypot(o.x-end.x,o.y-end.y,o.z-end.z)<1e-6),'trail stuck in hold');
+  }
+  assert.equal(ink.bits.m.material.uniforms.contact,ink.contact);
+  assert(ink.rings.every(r=>r.m.material.uniforms.contact===ink.contact));
+  ink.holdImpact=false;
+  ink.update(dt,dt,c,ball,4+dt);
+  assert.equal(ink.contact.value.z,0);
+}
+console.log('Held collision ink follows the ball, then clears at all four rates.');
