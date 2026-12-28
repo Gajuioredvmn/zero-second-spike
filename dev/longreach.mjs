@@ -39,16 +39,13 @@ function measure(c, pos){
 // lead or trail the anchor. Never relax the limits on either test.
 const cases = [
   [5, 413, 'quick', 'dive'],
-  [7, 9105, 'lefty', 'dive'],
-  [11, 6615, 'c_violet', 'attack'],
-  [17, 13266, 'c_violet', 'dive'],
-  [22, 8724, 'elegant', 'dive'],
-  [34, 1971, 'lefty', 'dive'],
-  [35, 2673, 'quick', 'dive'],
-  [38, 2181, 'c_violet', 'dive'],
+  [32, 7894, 'quick', 'dive'],
+  [35, 9645, 'c_violet', 'attack'],
+  [38, 2478, 'quick', 'dive'],
   [40, 4735, 'ace', 'plat'],
-  [40, 11901, 'quick', 'dive'],
-  [56, 5603, 'quick', 'dive'],
+  [40, 6358, 'b_libero', 'dive'],
+  [44, 6352, 'c_goggle', 'attack'],
+  [55, 4762, 'lefty', 'plat'],
 ]
 for(const [g,frame,key,kind] of cases){
  const type=kind==='attack'?'attack':'recv';
@@ -57,7 +54,7 @@ for(const [g,frame,key,kind] of cases){
  m.pauseLen=.05; m.tmo=[0,0]
  const q=m.players.find(x=>x.key===key),look=lookOf(key)
  const c=new Character(await loadModel(look.style),look,kit,{height:q.d.h})
- let a,found=false,lastWrist
+ let a,found=false,lastWrist,hips,arm
  for(let i=0;!m.over&&i<=frame;i++){
   const t=m.t,b=m.beat
   if(m.state==='timeout')m.resume()
@@ -78,6 +75,17 @@ for(const [g,frame,key,kind] of cases){
     const wrist=c.wp[9];
     if(lastWrist) assert(wrist.distanceTo(lastWrist)<.15,'last-frame reach popped');
     lastWrist=wrist.clone();
+   }
+   // The wide set in match 44 used to bring the wrist back to the
+   // original mark one frame before take-off, then miss by 29 cm.
+   if(type==='attack' && i>=frame-40) {
+    const j=q.d.lefty?7:14
+    const relative=c.wp[j+2].clone().sub(c.wp[j])
+    if(q.air && hips)assert(c.wp[0].distanceTo(hips)<.125,key+' jump discontinuity')
+    if(arm && q.act.k==='hit' && q.act.tc-m.t>.31)
+      assert(relative.distanceTo(arm)<.16,key+' late set dropped the arm')
+    hips=c.wp[0].clone()
+    arm=relative
    }
    if(i===frame){
     assert(e && e.type===type && (e.style||null)===style, key)

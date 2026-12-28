@@ -170,11 +170,14 @@ export function drawPose(anim, t, S) {
   // the set. A slide takes off from one foot and keeps its own approach.
   const plant=k==='hit' && a.run && !a.tip && !a.decoy && a.how!=='slide' &&
     Number.isFinite(a.tj) && !a.none ? t-a.tj : null;
+  // The setter may choose a runner only one or two frames before
+  // lift-off. Keep her existing arm arc while the live set takes over.
+  const commit = k==='hit' && Number.isFinite(a.t0) ? smooth((t-a.t0)/.105) : 1;
   if (plant!=null && plant>-.31 && plant<.1) {
     // The pelvis reverses before the chest. Extend hard in the last
     // tenth of a second without moving the simulation take-off.
-    const load=smooth((plant+.31)/.186)*smooth(-plant/.103);
-    const fold=smooth((plant+.295)/.20)*smooth(-plant/.085);
+    const load=commit*smooth((plant+.31)/.186)*smooth(-plant/.103);
+    const fold=commit*smooth((plant+.295)/.20)*smooth(-plant/.085);
     if (!p.air) {
       c.hip.y-=.074*load*loadFactor;
       c.hip.z-=.048*load;
@@ -233,7 +236,7 @@ export function drawPose(anim, t, S) {
     u[j] +
     (v[j] - u[j]) * f * f * (3 - 2 * f) +
     h * f * (1 - f) * ((1 - f) * slope(i - 1, j) - f * slope(i, j));
-  const w = smooth((d - seq[0][0]) / 0.135) * smooth((seq.at(-1)[0] - d) / 0.15);
+  const w = commit * smooth((d - seq[0][0]) / 0.135) * smooth((seq.at(-1)[0] - d) / 0.15);
   const hit = k === 'hit',
     dive = k === 'dive',
     set = k === 'set';
@@ -312,7 +315,7 @@ export function drawPose(anim, t, S) {
       side*(lateral*(1-arc)+(arc ? (path[3]-.25)*arc : 0)),along(1-1.5*pull-.32*leadElbow,4),weight);
   }
   if (plant!=null && plant>-.29 && plant<.115 && d<-.12) {
-    const wind=smooth((plant+.29)/.135)*smooth((.115-plant)/.105)*smooth((-.12-d)/.10);
+    const wind=commit*smooth((plant+.29)/.135)*smooth((.115-plant)/.105)*smooth((-.12-d)/.10);
     const rise=smooth((plant+.134)/.194);
     const trail=smooth((plant+.112)/.194);
     for (const sd of [-1,1]) {
