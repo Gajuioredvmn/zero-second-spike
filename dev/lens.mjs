@@ -104,3 +104,31 @@ console.log('Deep receive cue and live projection OK');
   const [x,y]=receiveCue(target,cam,360,640);
   assert(Math.abs(x-.24)<1e-6 && Math.abs(y-.29)<1e-6);
 }
+
+// A deep sideline pass used to meet the ball under the red button.
+// Exercise both arms of the handoff, before and during contact stop.
+for(const aspect of [.45,.5,9/16,.64])for(const name of ['dig','digLow'])for(const fps of [20,30,60]){
+  const cam=new PerspectiveCamera(65,aspect,.08,90);
+  const m={human:0,state:'set',rt:0,beat:{kind:'recv',T1:.52}};
+  const dir=new Director(cam,m,{},new Map());
+  dir.name=name;
+  for(const sign of [-1,1]){
+    m.state='set';m.beat.kind='recv';m.rt=0;delete m.setPlan;
+    cam.quaternion.identity();
+    cam.updateMatrixWorld();
+    cam.userData.bend=.14;
+    const B=new Vector3(sign*.62,-.75,.95).unproject(cam);
+    for(let i=0;i<Math.ceil(.52*fps);i++){
+      m.rt=i/fps;
+      const snap=JSON.stringify(m);
+      dir.fitRally(B,B,1/fps,false,true);
+      assert.equal(JSON.stringify(m),snap);
+    }
+    m.state='pass';m.beat.kind='set';m.setPlan={i:0};
+    dir.fitRally(B,new Vector3(1,2,-9),1/fps);
+    cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    const screen=projectLens(B.clone().project(cam),cam);
+    assert(screen.y>=-.351 && Math.abs(screen.x)<.90,'button obscures '+name+' '+screen.toArray());
+  }
+}
+console.log('Portrait reception, both sidelines and contact hold OK');

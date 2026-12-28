@@ -880,6 +880,15 @@ export class Director {
   // widening only if the ball and marker cannot fit at once.
   fitRally(ball,mark,guardDt=0,court=false,relay=false) {
     const cam=this.cam;
+    // Once the receive cue is public, reserve the bottom of a phone
+    // screen for the two buttons. Carry the space through contact even
+    // when the next set marker has already replaced the receive marker.
+    const dig=!court && guardDt && this.m.human===0 &&
+      (this.name==='dig' || this.name==='digLow') && cam.aspect<1;
+    const approaching=dig && this.m.beat?.kind==='recv' && !this.m.beat.done;
+    const left=approaching ? (this.m.beat.T1 ?? this.m.rt+.52)-this.m.rt : 0;
+    const cushion=dig ? ss(1,.68,cam.aspect)*(approaching ? ss(.52,.135,left) :
+      this.m.state==='pass' && this.m.setPlan?.i===0 ? 1 : 0) : 0;
     for (let axis=0;axis<2;axis++) {
       const inv=qB.copy(cam.quaternion).invert();
       const b=v2.copy(ball).sub(cam.position).applyQuaternion(inv);
@@ -894,8 +903,8 @@ export class Director {
       // Make room for a cross-court exit without snapping the lens
       // to the new heading when the contact hold is released.
       const flight=!court && !dual && this.name==='fly' && this.rise?.face && this.m.t>this.rise.hit.th;
-      const ma=guardDt ? (axis ? .76 : flight ? .7 : .86)*safe : axis ? (a>0?.54:.62) : .79;
-      const edgeY=court ? (y<0 ? .49 : .55) : .72;
+      const ma=guardDt ? (axis ? (a<0 ? .76-.41*cushion : .76) : flight ? .7 : .86)*safe : axis ? (a>0?.54:.62) : .79;
+      const edgeY=court ? (y<0 ? .49 : .55) : .72-(approaching && y<0 ? .43*cushion : 0);
       const edgeX=court ? lerp(.47,.81,ss(.55,1,cam.aspect)) : .81;
       const mr=!dual ? ma : guardDt ? (axis ? edgeY : edgeX)*safe : (axis ? (y>0?.39:.43) : .55);
       const l=Math.atan(ma*t), k=Math.atan(mr*t);
@@ -913,7 +922,7 @@ export class Director {
       }
       if (guardDt && dual) {
         const edge=clamp(0,a-l,a+l);
-        const limit=(court ? (cam.aspect<1 ? .61 : .48) : relay ? .08 : .84)*guardDt;
+        const limit=(court ? (cam.aspect<1 ? .61 : .48) : relay ? .08+(axis && approaching ? .76*cushion : 0) : .84)*guardDt;
         delta=edge+clamp(delta-edge,-limit,limit);
       }
       if (axis) cam.rotateX(delta);
