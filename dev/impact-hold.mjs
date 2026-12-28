@@ -28,3 +28,61 @@ for(const rate of [20,30,60,120]){
   fx.bits.update(1);
 }
 console.log('Contact clears in the hold, dust stays on court time at 20/30/60/120 fps.');
+
+// A blocked spike may emit both events in one simulation update. Two
+// small contact surfaces let us verify the tangent, phase and order.
+const hand=z=>{
+  const r=new Vector3(0,2,z);
+  return {scale:1,wp:Array.from({length:28},()=>new Vector3(8,0,0)),
+    handPieces:()=>({a:[r],b:[r],r:[.03]})};
+};
+const net={act:{}};
+p.act={};
+smash.g.ch.set(p,hand(.96));
+smash.g.ch.set(net,hand(-.04));
+smash.g.m.t=7;
+const hit={p,type:'attack',time:7,pos:new Vector3(0,2,.80)};
+const block={type:'block',p:net,hitter:p,result:'stuff',time:7,pos:new Vector3(0,2,.12)};
+const real=new Vector3(0,2,.12);
+const same=real.clone();
+const V=smash.g.ballV;
+V.compress=(n,k)=>{V.load=k;};
+for(const rate of [20,30,60,120]){
+  smash.hit(p,hit.pos,new Vector3(0,-6,-19),{T:2.09});
+  assert.equal(smash.deflect({...hit,time:6.99},block),0);
+  assert.equal(smash.deflect(hit,{...block,hitter:net}),0);
+  const at=smash.deflect(hit,block), dt=1/rate;
+  assert.equal(at,.25);
+  fx.ring(0,2,0,1,.3,'#fff',{wait:at});
+  fx.bits.sparks(0,2,0,4,1,'#ffc000',at);
+  const ring=fx.rings.find(r=>r.l>0);
+  let z=1,free=0,contact=0,press=0,netPress=0;
+  for(let i=0;i*dt<.72;i++){
+    const t=i*dt;
+    const b=smash.g.display=smash.contact(real,block,dt);
+    fx.update(dt,0,cam,b,7);
+    smash.update(dt);
+    assert(real.equals(same),'match path mutated');
+    assert(b.z<=z+.00001,'backwards travel towards hitter');
+    z=b.z;
+    if(i===0)assert.equal(b.impact,'attack');
+    if(t+1e-6<at){
+      assert(!ring.m.visible,'early ring');
+      if(t>.10)free++;
+      if(b.impact==='attack')press=Math.max(press,V.load);
+    }else{
+      if(!contact){
+        assert(ring.m.visible,'missing ring');
+        assert.equal(fx.bits.s.filter(s=>s.k===1&&s.l>0&&s.wait<=1e-5).length,4);
+      }
+      contact++;
+      assert.equal(b.impact,'block');
+      assert(Math.abs(b.z-.0955)<.001);
+      netPress=Math.max(netPress,V.load);
+    }
+  }
+  assert(free>0 && press>.5 && netPress>.5);
+  assert(!ring.m.visible && !smash.pair);
+  smash.end();
+}
+console.log('One path, two ordered contacts and two distinct loads at 20/30/60/120 fps.');

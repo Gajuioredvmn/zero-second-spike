@@ -1,4 +1,5 @@
 // The impact insert is a second view of the court pose. Never take over the input camera.
+import { touchBall } from './ink7.js';
 import { projectLens } from './lens.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
@@ -121,6 +122,35 @@ export class Smash {
     cam.updateMatrixWorld();
   }
 
+  // The net and the hitting hand can both be reached within one
+  // simulation step. Use the existing hold for the two distinct
+  // contacts, with a single ball in flight between the hands.
+  deflect(hit,block){
+    this.pair=null;
+    if(!this.g.onCourt || block?.type!=='block' || hit?.type!=='attack' || hit.time!==this.g.m.t ||
+       hit.p!==block.hitter || !hit.pos || !block.pos)return 0;
+    const stop=this.on ? Math.min(.25,this.T*.48) :
+      block.result==='stuff' ? .062 : block.blast ? .048 : .029;
+    if(this.on)this.stopAt=stop;
+    this.pair={hit,block,stop,age:0};
+    return stop;
+  }
+  contact(ball,meet,dt){
+    const pair=this.pair, ch=this.g.ch;
+    const resolve=e=>touchBall(ball,ch.get(e.p),e,BALL_R);
+    if(!pair || pair.block!==meet || pair.hit.time!==this.g.m.t)return resolve(meet);
+    const time=pair.age, hold=pair.stop*.34;
+    pair.age+=dt;
+    if(time>=pair.stop-1e-5){
+      this.pair=null;
+      return resolve(meet);
+    }
+    const first=resolve(pair.hit);
+    if(time<=hold)return first;
+    const last=resolve(meet), t=(time-hold)/(pair.stop-hold);
+    return {...ball,x:lerp(first.x,last.x,t),y:lerp(first.y,last.y,t),z:lerp(first.z,last.z,t)};
+  }
+
   // Only Game.bigHit can open this insert, after the attack event.
   hit(p, pos, vel, o = {}) {
     this.p = p;
@@ -187,6 +217,8 @@ export class Smash {
   }
   end() {
     this.g.fx.holdImpact=false;
+    this.stopAt=null;
+    this.pair=null;
     this.lap=null;
     this.on = false;
     this.mode = '';
@@ -205,7 +237,12 @@ export class Smash {
     this.C.copy(b);
     // Tie compression to the hand, even on a longer comic insert.
     // Reach full load in one or two frames, then release just once.
-    const phase=this.t/Math.min(.22,this.T);
+    // Each hand loads and releases once. Do not keep squashing the
+    // ball in the gap, or trigger the first strike again at the net.
+    const elapsed=this.t-dt, lead=Math.min(dt,.026);
+    const phase=this.stopAt!=null ?
+      (elapsed+1e-5<this.stopAt ? (elapsed+lead)/Math.min(.105,this.stopAt*.52) : (elapsed+lead-this.stopAt)/.17) :
+      this.t/Math.min(.22,this.T);
     const load=ss(0,.14,phase)*(1-ss(.24,.92,phase));
     this.g.ballV.compress(b.normal||this.normal,load*this.force);
   }
@@ -304,6 +341,7 @@ export class Smash {
   frame(cam) {
     if(!this.g.onCourt){this.reply();this.frameGlance(cam);}
     if (!this.on) return;
+    if(this.stopAt!=null && this.g.display)this.C.copy(this.g.display);
     if(this.lap)this.orbit(cam);
     this.fitStrike(cam);
   }
