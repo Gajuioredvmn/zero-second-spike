@@ -48,7 +48,7 @@ const renderer = (() => { const o = { canvas: $('gl'), antialias: true, stencil:
 const cam = new THREE.PerspectiveCamera(44, 1.7, .08, 90), snd = new Sound(); let T_ = null, W = 1, H = 1, rot = false, wantLand = false, pr = Math.min(devicePixelRatio || 1, 2.25), G_ = null, paused = false, screen = 'load';
 
 function resize() {
-  const iw = innerWidth, ih = innerHeight; rot = wantLand && ih > iw; W = rot ? ih : iw; H = rot ? iw : ih; Object.assign(stage.style, { width: W + 'px', height: H + 'px', transform: rot ? `translateX(${iw}px) rotate(90deg)` : 'none' }); renderer.setPixelRatio(pr); renderer.setSize(W, H, false); cam.aspect = W / H; shared.uRes.value.set(W * pr, H * pr); shared.uDpr.value = pr; if (G_) G_.fx.resize(W, H); if (T_?.ready && !G_) T_.resize(W, H); $('turn').classList.toggle('hide', !(ih > iw) || !('ontouchstart' in window || DEV)); $('turn').textContent = rot ? '直著玩' : '橫著玩'; stage.classList.toggle('rot', rot);
+  const iw = innerWidth, ih = innerHeight; rot = wantLand && ih > iw; W = rot ? ih : iw; H = rot ? iw : ih; Object.assign(stage.style, { width: W + 'px', height: H + 'px', transform: rot ? `translateX(${iw}px) rotate(90deg)` : 'none' }); renderer.setPixelRatio(pr); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); shared.uRes.value.set(W * pr, H * pr); shared.uDpr.value = pr; if (G_) G_.fx.resize(W, H); if (T_?.ready && !G_) T_.resize(W, H); $('turn').classList.toggle('hide', !(ih > iw) || !('ontouchstart' in window || DEV)); $('turn').textContent = rot ? '直著玩' : '橫著玩'; stage.classList.toggle('rot', rot);
 }
 addEventListener('resize', resize);
 const toStage = e => rot ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];
