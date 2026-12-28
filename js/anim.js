@@ -132,6 +132,16 @@ const airNeck = breather(pinchCollar, ['chest',.096,.087,.246,...pinchCollar.sli
 const smoothHem = breather(pinchSeam, ['hips',.23,-.212,.048,...pinchSeam.slice(4)],
   ['hips',.28,-.085,.07,-.14,-.98,.1,-1,.2,0,.7,.1,-.65,'soft'],14,4);
 
+// Normalized distance and speed at the load, push, crossover and close.
+// Smooth Hermite segments share the same velocity at both ends.
+const RUN_STEPS=[[0,0,0],[.225,.106,.70],[.511,.353,1.07],[.78,.747,1.63],[.91,.936,1.09],[1,1,.43]];
+function driveDistance(u){
+  let i=1;
+  while(i<RUN_STEPS.length-1 && u>RUN_STEPS[i][0])i++;
+  const [t,x,v]=RUN_STEPS[i-1], [end,y,w]=RUN_STEPS[i];
+  const h=end-t,q=clamp((u-t)/h,0,1);
+  return x+(y-x)*q*q*(3-2*q)+h*q*(1-q)*((1-q)*v-q*w);
+}
 export class Animator {
   constructor(ch, pl) {
     // Ratings change the wind-up and tempo, never limb lengths or match timing.
@@ -146,7 +156,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.setRead=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.c.runwayZ=0; this.setRead=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -1640,7 +1650,8 @@ export class Animator {
       // feet. A short pass does not require folding the elbows into the ribs.
       const pass=K.k==='plat', set=K.k==='set'
       const alpha=ss(spike?-.14:-.29,-.025,W.d)*(1-ss(.04,spike?.17:.24,W.d))
-      if(alpha || W.carry){
+      const jumpServe=spike && this.airA?.k==='serve' && this.airA.style==='jump';
+      if(alpha || W.carry || jumpServe){
         const anchor=spike?L[K.h==='L'?7:14]:v4.addVectors(L[7],L[14]).multiplyScalar(.5)
         const reach=this.Lua+this.Lfa
         if(pass){
@@ -1652,6 +1663,18 @@ export class Animator {
         const dx=W.p.x-anchor.x-fz.x*ahead-p.vx*lead
         const dz=W.p.z-anchor.z-fz.z*ahead-p.vz*lead
         const dy=clamp(W.p.y-anchor.y-below-y,Math.max(-.34,.43-L[0].y-y),spike?.25:.09)
+        // A server is already airborne when her hitting shoulder
+        // swings through. Keep the waist travelling forward instead of
+        // dragging it back half a metre with the rotating shoulder.
+        if(jumpServe){
+          const d=clamp(W.d,-.30,.24);
+          const w=ss(-.29,-.068,d)*(1-ss(.052,.235,d));
+          const along=W.p.z+p.s*(.346*this.s-1.18*d);
+          const side=W.p.x-p.s*(this.left?-1:1)*.118*this.s;
+          const height=W.p.y-1.104*this.s;
+          return m.set((side-L[0].x)*w,clamp(height-L[0].y,-.16,.18)*w,
+            clamp(along-L[0].z,-.42,.42)*w);
+        }
         const carry=W.carry || 0;
         if(carry){
           // On a long crossing jump, the shoulder rotates around the
@@ -1902,8 +1925,16 @@ export class Animator {
     // An early jump can interrupt the backswing. Finish it during
     // takeoff, using the same blend as the last foot plant in legs().
     const stride=this.runup;
+    // Carry the contact rig, feet and held ball together. The offset
+    // belongs only to this server, never to the match or aiming inputs.
+    c.runwayZ=0;
+    if(this.court && m?.server===p && p.act.k==='serveIdle' && m.ball?.held===p) {
+      c.runwayZ=this.apron(p.z);
+      c.root.z+=c.runwayZ;
+    }
     const runPhase=approach?.u ?? (stride ? lerp(stride.u,1,ss(0,.155,t-p.air.t0)) : 1);
-    if(runPhase<1)this.loadServe(S,stride,runPhase);
+    if(approach?.float)this.floatStep(approach);
+    else if(runPhase<1)this.loadServe(S,stride,runPhase,air);
     else if(this.court)this.chaseStep(S,t,dt);
     // her own bearing comes and goes softly
     { const e = 1 - Math.exp(-8 * dt); this.wpi = (this.wpi || 0) + ((S.wpi || 0) - (this.wpi || 0)) * e; this.wro = (this.wro || 0) + ((S.wro || 0) - (this.wro || 0)) * e; S.pitch += this.wpi; if (Math.abs(this.wro) > .02) (S.add = S.add || []).push([0, 0, this.wro]); }
@@ -1970,7 +2001,7 @@ export class Animator {
       }
       c.fkFrom(28);
     }
-    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); if(S.pump)this.pumpArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
+    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1 && !stride.float)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); if(S.pump)this.pumpArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
     // Read the posed feet so the hair catches each change of support, even
     // on a jump serve where the approach is animated inside the player's rig.
     const pace=up_ ? 0 : approach ? ss(.05,.73,approach.u) : ss(.85,4.7,Math.hypot(p.vx||0,p.vz||0));
@@ -1988,7 +2019,7 @@ export class Animator {
     const live=m && (m.state==='toss' || m.state==='pass' || m.state==='set');
     const dash=live && !m.hold && p.on && !up_ && !S.nofoot;
     let vx=dash?p.vx:0, vz=dash?p.vz:0;
-    if(approach){
+    if(approach && !approach.float){
       const span=Math.max(.25,approach.act.tj-approach.act.t0);
       const velocity=(.48+1.42*ss(.19,.76,approach.u))*(1-ss(.81,1,approach.u))/span;
       vx=approach.dx*velocity;
@@ -2089,7 +2120,7 @@ export class Animator {
     c.u.uTousle.value.set(0,0,0,0);
     this.cheekContact(this.S, t);
     if(this.hemReach) this.pullHem();
-    this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; }
+    this.streak(dt, t); { const L = c.wp, k = 1 - Math.exp(-20 * dt), X = clamp((L[0].x + L[2].x) / 2 - p.x, -.55, .55), Z_ = clamp((L[0].z + L[2].z) / 2 - p.z - c.runwayZ, -.55, .55); p.ox = (p.ox || 0) + (X - (p.ox || 0)) * k; p.oz = (p.oz || 0) + (Z_ - (p.oz || 0)) * k; }
     this.finishReach(strike,W,t,dt,air);
     // The collision pose keeps its own motion history. Apply the same
     // wrist continuity constraints to the visible bank and its release.
@@ -3225,23 +3256,34 @@ export class Animator {
     const k = this.fresh ? 1 : 1 - Math.exp(-26 * dt); this.fresh = false; for (const f of this.feet) { const dg = v1.copy(f.g).sub(f.g0), dd = v2.copy(f.dir).sub(f.d0); f.ag = f.ag || V(); f.ad = f.ad || V(); f.ag.lerp(dg, k); f.ad.lerp(dd, k); f.g.copy(f.g0).add(f.ag); f.dir.copy(f.d0).add(f.ad).normalize(); }
   }
 
-  // A jump serve carries a tossing upper body through a four-step approach.
-  // Plant toes in court coordinates. The dominant foot takes the long
-  // penultimate stride, then the other foot closes across for takeoff.
-  serviceSteps(t, air) {
-    const p=this.p, a=p.act, to=this.m.hit?.to;
-    if(this.runup && air && p.air && a===this.runup.act && t-p.air.t0<.155)
-      return null; // blend out of the last plant in legs()
-    if(!this.court || air || a.k!=='serve' || a.style!=='jump' ||
-        a.jumped || !to || this.m.hit.p!==p || !(a.tj>a.t0)) {
+  // The end boards are 7 m behind the line. Use the free zone on
+  // both halves, leaving space for the walk, the ball and a backswing.
+  apron(z) {
+    const p=this.p, d=z*p.s;
+    const extra=clamp(2.23+(p.d.h-1.78)*2.4,1.94,2.52);
+    return p.s*Math.min(extra,Math.max(0,15.14-d))*ss(6.35,12.15,d);
+  }
+  serviceSteps(t,air){
+    const p=this.p,a=p.act,h=this.m?.hit;
+    if(this.runup && !this.runup.float && air && p.air && a===this.runup.act && t-p.air.t0<.155)
+      return null;
+    const floating=a.style==='float';
+    if(!this.court || air || a.k!=='serve' || a.jumped || !h || h.p!==p ||
+       (!floating && !h.to) || !(a.tj>a.t0) || t>=a.tj) {
       this.runup=null;
       return null;
     }
-    if(this.runup?.act!==a) {
-      const x=p.x, z=p.z, dx=to.x-x, dz=to.z-z;
-      if(Math.hypot(dx,dz)<1.5) return null;
-      this.runup={act:a,x,z,dx,dz,u:0};
-      for(const f of this.feet) {
+    if(this.runup?.act!==a){
+      // Recover the exact pre-input mark even if the first frame ran
+      // several physics ticks. A late frame must not shorten the sprint.
+      const b=this.m.ball?.path?.p0;
+      if(!b){this.runup=null;return null;}
+      const start=b.z+p.s*(floating?.50:.52);
+      const x=floating?p.x:b.x, z=start+this.apron(start);
+      const dx=floating?0:h.to.x-x, dz=(floating ? start-p.s*.78 : h.to.z)-z;
+      if(Math.abs(dz)<1.5){this.runup=null;return null;}
+      this.runup={act:a,x,z,dx,dz,start,float:floating,u:0};
+      for(const f of this.feet){
         f.homeX=f.lock ? f.lx : x-f.side*p.s*.12*this.s;
         f.homeZ=f.lock ? f.lz : z-p.s*.08*this.s;
       }
@@ -3249,15 +3291,37 @@ export class Animator {
     this.runup.u=clamp((t-a.t0)/(a.tj-a.t0),0,1);
     return this.runup;
   }
-  // Keep the toss and takeoff on the match clock. Let the hips fall
-  // behind the steady travel during the toss, then drive through the
-  // penultimate stride. The planted shoes stay fixed in court space.
-  loadServe(S,{dx,dz},u) {
-    // Carry weight through a short first step; close the distance in
-    // one long drive. Avoid a constant glide followed by a speed spike.
-    const lag=.112*ss(.015,.54,u)*(1-ss(.56,.94,u));
-    this.c.root.x-=dx*lag;
-    this.c.root.z-=dz*lag;
+  // A float server carries the ball up with three measured walking
+  // steps. Finish the weight transfer before the standing strike.
+  floatStep(path) {
+    const {z,dz,u}=path;
+    const v=clamp(u/.94,0,1), b=.17;
+    const progress=(v<b ? v*v/(2*b) : v>1-b ?
+      1-b-(1-v)*(1-v)/(2*b):v-b*.5)/(1-b);
+    // Transfer weight onto the toes. Let the rear heel come up
+    // without tumbling the whole pose out of its last footprint.
+    this.c.hip.y-=.028*this.s*ss(.69,.82,u)*(1-ss(.91,1,u));
+    const extra=(z+dz*progress-this.p.z)*(1-ss(.91,1,u));
+    this.c.runwayZ=extra;
+    this.c.root.z+=extra;
+  }
+  // Four ground contacts, progressively lengthening into the broad
+  // penultimate stride, then closing across the line of travel.
+  loadServe(S,path,u,air) {
+    const {x,z,dx,dz}=path,c=this.c,p=this.p;
+    if(!air){
+      const dist=driveDistance(u);
+      // Account for the motion clip's own travel at the waist. Without
+      // this subtraction the last plant sprints a second time.
+      const clip=v2.copy(c.hip).applyQuaternion(c.rootQ).z;
+      const extra=z+dz*dist-p.z-clip*ss(.02,.30,u)*(1-ss(.80,1,u));
+      c.root.x+=x+dx*dist-p.x;
+      c.root.z+=extra;
+      c.runwayZ=path.extra=extra;
+    }else{
+      c.runwayZ=(path.extra||0)*(1-ss(0,.155,this.m.t-p.air.t0));
+      c.root.z+=c.runwayZ;
+    }
     const drive=ss(.19,.55,u)*(1-ss(.76,.97,u));
     this.c.hip.y-=this.s*(.026*ss(.13,.23,u)*(1-ss(.23,.35,u))
       +.021*ss(.42,.525,u)*(1-ss(.525,.61,u))
@@ -3293,30 +3357,53 @@ export class Animator {
       this.setHand(sd,back,v5.set(-sd,0,0).applyQuaternion(c.rootQ),w,'soft');
     }
   }
+  walkPlant(f,path) {
+    const {x,z,dz,u}=path,s=this.s,sign=this.p.s;
+    const lead=f.i===(this.left?1:0);
+    const t1=lead ? ss(.01,.24,u):ss(.108,.464,u);
+    const t2=lead ? ss(.312,.795,u):ss(.582,.87,u);
+    const weight=t2>0?t2:t1;
+    const dz1=lead?.299:.594, dz2=lead?1.033:1.007;
+    const tx=lerp(f.homeX,x-sign*f.side*s*.112,t1);
+    const tz=lerp(f.homeZ,z+dz*lerp(dz1,dz2,t2),t1);
+    const yaw=(sign>0?Math.PI:0)+f.side*(.058+.076*t2);
+    const pitch=.25*Math.sin(2*Math.PI*weight)+.39*(lead?ss(.24,.334,u):ss(.472,.608,u))*(1-t2)
+      +(lead?0:.32*ss(.022,.117,u)*(1-t1))
+      +(lead?.51:.62)*ss(.833,1,u);
+    return this.setPlant(f,tx,tz,weight,yaw,pitch,.13*Math.sin(Math.PI*weight));
+  }
   strideFoot(f, path) {
     const {x,z,dx,dz,u}=path, side=f.side, s=this.s, sign=this.p.s;
     const drive=f.i===(this.left?0:1);
-    const first=drive ? .222 : .526, next=drive ? .777 : .904;
-    const plant=drive ? .196 : .459, stop=drive ? .955 : 1.043;
-    const start=drive ? 0 : .145, push=drive ? .418 : .655;
+    if(path.float)return this.walkPlant(f,path);
+    const first=drive ? .225 : .511, next=drive ? .808 : .915;
+    const plant=drive ? .158 : .435, stop=drive ? .922 : 1.035;
+    const start=drive ? 0 : .125, push=drive ? .332 : .592;
     const swing1=clamp((u-start)/(first-start),0,1);
     const swing2=clamp((u-push)/(next-push),0,1);
-    const lead=ss(0,1,swing1), close=ss(0,1,swing2);
+    const lead=ss(0,1,swing1);
+    const close=ss(0,1,swing2)*(1-(drive?.615:.17)*(1-swing2));
     const along=lerp(plant,stop,close);
     const tx=lerp(f.homeX,x+along*dx-sign*side*s*(.103+.048*close),lead);
     const tz=lerp(f.homeZ,z+along*dz,lead);
     const swing=(swing2>0?swing2:swing1);
     const arc=Math.sin(Math.PI*swing);
-    const rise=arc*arc*(swing2>0 ? (drive ? .22 : .175) : (drive ? .115 : .179));
+    const spring=drive ? ss(.88,.985,u) : 0;
+    const rise=arc*arc*(swing2>0 ? (drive ? .25 : .21) : (drive ? .115 : .179))
+      +.125*spring;
     // Roll off the toes, then lower the heel as the sole takes weight.
     const roll=drive ? ss(.25,push,u) : .72*(1-lead)*ss(.045,.15,u)+ss(.55,push,u);
-    const pitch=.50*roll*(1-close)+.16*arc*(1-2*swing)+(drive ? .49 : .30)*ss(.92,1,u);
+    const pitch=.50*roll*(1-close)+.16*arc*(1-2*swing)+(drive ? .73*ss(.84,.995,u) : .36*ss(.92,1,u));
     const yaw=(sign>0 ? Math.PI:0)+side*(.065+.105*close);
+    return this.setPlant(f,tx,tz,swing,yaw,pitch,rise,spring>0);
+  }
+  setPlant(f,tx,tz,swing,yaw,pitch,rise,away=false) {
+    const s=this.s;
     const q=(f.q??=Q()).setFromEuler(e1.set(pitch,yaw,0,'YXZ'));
     const off=v3.copy(this.c.off[f.toe]).multiplyScalar(s).applyQuaternion(q);
     const g=(f.g??=V()).set(tx-off.x,Math.max(this.ank,this.toeH-off.y)+s*rise,tz-off.z);
-    const locked=(swing===0 || swing===1);
-    if(locked && !f.lock && u>.12) {
+    const locked=!away && (swing===0 || swing===1);
+    if(locked && !f.lock && swing===1) {
       f.pos.set(tx,0,tz);
       this.onStep?.(Math.hypot(this.p.vx,this.p.vz),f.pos);
     }
@@ -3437,7 +3524,7 @@ export class Animator {
   // resolved again after the wrist/jersey guards, in finishServe().
   serveGrip(S, ball, t, dt) {
     const a=this.p.act, idle=S.hold && a.k==='serveIdle';
-    const tossing=a.k==='serve' && a.rel!=null && ball?.path && t<a.rel+.22
+    const tossing=a.k==='serve' && a.rel!=null && this.m.state==='toss' && ball?.path && t<a.rel+(a.style==='jump'?.93:.56)
       && (t<a.rel || this.grip?.action===a);
     if (!idle && !tossing) {
       this.grip=this.serveBall=this.preparing=this.serveContact=null;
@@ -3471,7 +3558,7 @@ export class Animator {
         const reach=spin ? (spin.reach??.365) : S.double ? .445 : S.lob ? .26 : .33;
         // A planted dribble stays over the same patch of floor, independent
         // of the pelvis dropping into the stroke. A walking one travels ahead.
-        const anchor=V(this.p.x,(top+(S.stroke?.lift||0)*.045)*s,this.p.z)
+        const anchor=V(this.p.x,(top+(S.stroke?.lift||0)*.045)*s,this.p.z+c.runwayZ)
           .addScaledVector(side,axis*s).addScaledVector(fore,reach*s);
         g.target.lerp(anchor,turn);
       }
@@ -3495,6 +3582,7 @@ export class Animator {
       if(g.action!==a){
         g.action=a;
         g.released=false;
+        g.lastHold=null;
         g.start.copy(this.serveBall || ball.path.p0);
         g.gather=ss(.015,.21,c.wp[0].y+.133*s-g.start.y);
         g.offset.set(0,0,0);
@@ -3503,9 +3591,13 @@ export class Animator {
       // The run-up advances almost half a metre before release. A
       // world-space launch point would put the wrist through the face.
       const launch=V().copy(ball.path.p0);
+      // Start near the supporting palm, then throw out in front.
+      if(this.runup)launch.z=this.p.z+c.runwayZ-this.p.s*.56;
       const lead=V().subVectors(launch,c.wp[3]).dot(fore);
       launch.addScaledVector(fore,Math.max(0,.402*s-lead));
-      if(a.style==='jump') launch.addScaledVector(side,.077*s);
+      // Keep a hand-width of clearance here. After a low bounce,
+      // the forearm would otherwise be pushed aside by the shirt.
+      if(a.style==='jump')launch.addScaledVector(side,.175*s);
       g.target.copy(g.start).lerp(launch,lift);
       const progress=clamp((t-a.t0)/(a.rel-a.t0),0,1);
       g.target.y=lerp(g.target.y,lerp(g.start.y,launch.y,progress),g.gather);
@@ -3656,15 +3748,33 @@ export class Animator {
       // Reach down until the rebound reaches the cupped palm. Never
       // stretch an arm to retrieve a ball still below knee height.
       if(g.gather && g.release<=0) pos.lerp(g.target,g.gather*ss(0,.09,pos.y-g.target.y));
-      if(g.release<=0) g.offset.subVectors(pos,ball.path.p0);
+      if(g.release<=0) {
+        g.offset.subVectors(pos,ball.path.p0);
+        g.lastHold=g.release;
+      }
       else {
-        if(!g.released) g.offset.subVectors(pos,ball.path.p0);
+        if(!g.released){
+          // Interpolate the exact frame where the fingers let go. The
+          // first airborne frame must not include another frame of arm travel.
+          const fraction=g.lastHold==null?1:-g.lastHold/(g.release-g.lastHold);
+          g.offset.lerp(v1.subVectors(pos,ball.path.p0),fraction);
+        }
         g.released=true;
-        pos.copy(ball).addScaledVector(g.offset,1-ss(0,.22,g.release));
+        // Project the visible throw along the full approach. Match the
+        // original flight before the earliest legal swing, with no jump
+        // in position or velocity as the impact solver takes ownership.
+        const end=g.action.style==='jump'?.92:.55;
+        const u=clamp(g.release/end,0,1);
+        pos.copy(ball);
+        pos.z+=g.offset.z*(1-u)*(1-u)*(1+.65*u-.82*u*u);
+        const fade=1-ss(0,.22,g.release);
+        pos.x+=g.offset.x*fade;
+        pos.y+=g.offset.y*fade;
       }
     }
     pos.copy(displayBall(pos,[c]));
     this.serveBall=pos;
+    if(g.release>=.22){this.serveContact=null;return;}
     const hit=this.serveContact??={};
     // Local -Y points out of the palm. Only a real push compresses the
     // ball; carrying it and turning it over leave the panels round.

@@ -106,6 +106,7 @@ export class Director {
       rally: () => { const near = ss(3, -5, this.bz); P.set(this.bx * lerp(.30, .46, tall) + 2.05 * (1 - .82 * tall), lerp(2.95, 3.9, near) + tall * 1.35, lerp(11.2, 12.0, near) + tall * .3); L.set(this.bx * lerp(.42, .56, tall), 1.35 + clamp(b.y, 0, 5) * .12, -1.6 + this.bz * .10); this.wy = tall * .26; this.k = 2.7; this.wf = 45; },
       serveUs: () => {
         const p=o.p, up=p.y, hand=p.d?.lefty ? 1 : -1;
+        const z=p.z+(this.ch.get(p)?.runwayZ||0);
         // Anticipate the last steps to the baseline. Look over the tossing
         // shoulder so the held ball clears both the body and bottom HUD.
         const hold=!o.go && (m.state==='preServe' || m.state==='serveWait');
@@ -113,8 +114,17 @@ export class Director {
         this.wx=hand*tall*(hold ? .46 : .28);
         this.wy=tall*(hold ? .22 : .14);
         P.set(p.x+hand*(1.27-tall*.18),1.75+up*.60+tall*(hold ? .26 : .70),
-          p.z+lead+3.4+tall*.5);
-        L.set(p.x*.72,hold ? 1.57 : 2.05+Math.max(0,b.y-2.6)*.22*(p.air ? .2 : 1),p.z-6);
+          Math.min(16.89,z+lead+3.4+tall*.5));
+        L.set(p.x*.72,hold ? 1.57 : 2.05+Math.max(0,b.y-2.6)*.22*(p.air ? .2 : 1),z-6);
+        if(z>12.35){
+          // Keep both shoes above the end boards. Working diagonally
+          // gives room to see the line and the full width of the stride.
+          const back=ss(12.35,14.25,z);
+          P.x+=hand*(1.54+.27*tall)*back;
+          L.lerp(v1.set(p.x-hand*.22,hold?1.36:1.89,z-.50),back);
+          this.wx*=1-back;
+          this.wy*=1-back;
+        }
         this.wf=47;
         this.k=hold ? 5.6 : 4.2;
       },
@@ -355,9 +365,15 @@ export class Director {
       const server=this.o.p || h?.p;
       const hand=server?.d?.lefty ? 1 : -1;
       const sx=server?.x ?? ball.x;
+      const offset=this.ch.get(server)?.runwayZ||0;
       target.set(sx*.68+hand*(1.14-.25*tall),waiting ? 2.03 : 2.46,15.8+.45*tall);
+      if(offset>.2){
+        target.z+=Math.min(.65,offset*.45);
+        target.x+=hand*Math.min(1.64,offset*.76);
+      }
       // Frame the ball over the inside shoulder, clear of the hit buttons.
       at.set(sx-hand*(waiting ? 1.58 : .80),waiting ? 1.47 : 2.62,6.8);
+      if(offset>.2)at.lerp(v1.set(sx-hand*.24,waiting?1.25:1.94,server.z+offset-.65),ss(.2,1.76,offset));
       fov+=waiting ? 6 : 9;
     }else if(push){
       target.lerp(cam.position,push);
@@ -544,6 +560,7 @@ export class Director {
     if(!shot) return;
     if(run){
       const p=h.p, side=p.d.lefty ? -1 : 1;
+      const z=p.z+(this.ch.get(p)?.runwayZ||0);
       const u=clamp((m.t-shot.start)/Math.max(.25,h.tj-shot.start),0,1);
       // Follow the toss from just off the shoulder. Let the runner
       // get half a stride ahead, then catch her on the closing step.
@@ -555,12 +572,12 @@ export class Director {
       // Court-space brush marks belong to the approach only. Let the
       // ground settle before the overhead swing takes over.
       if(!h.jumped && u>.35 && u<1)
-        cam.userData.approach=shot.approach.set(p.x,p.z,u);
+        cam.userData.approach=shot.approach.set(p.x,z,u);
       const radius=lerp(3.76,3.65,tall)+.50*first-1.37*drive;
-      const angle=side*(-.13-.08*first+.61*travel+(p.d.lefty ? .01 : .14)*flight);
+      const angle=side*(-.13-.08*first-.72*(1-ss(.17,.97,u))+.61*travel+(p.d.lefty ? .01 : .14)*flight);
       const r=lerp(radius,2.06-.27*power,close);
-      shot.eye.set(p.x+r*Math.sin(angle),1.92-.15*first-1.25*plant+1.26*flight,p.z+r*Math.cos(angle));
-      shot.aim.set(p.x+side*.12*flight,1.55+.06*travel+.96*flight,p.z-.22);
+      shot.eye.set(p.x+r*Math.sin(angle),1.92-.15*first-1.25*plant+1.26*flight,Math.min(16.89,z+r*Math.cos(angle)));
+      shot.aim.set(p.x+side*.12*flight,1.55+.06*travel+.96*flight,z-.22);
       m4.lookAt(shot.eye,shot.aim,UP);
       shot.q.setFromRotationMatrix(m4);
       shot.fov=lerp(lerp(59,66,tall)+plant*lerp(22,18,tall),lerp(71,74,tall),flight);
@@ -701,6 +718,7 @@ export class Director {
   // a serve interrupts the spin. No vertical tracking before the toss.
   serviceView(dt,cut,tall,b){
     const {m,cam}=this, p=m.server, beat=m.serviceBeat, touch=b.serveContact;
+    const z=p ? p.z+(this.ch.get(p)?.runwayZ||0) : 0;
     const held=b.held===p && (m.state==='preServe' || m.state==='serveWait');
     const tossing=m.state==='toss' && m.hit?.opt==='SV';
     let a=this.serviceShot;
@@ -719,10 +737,10 @@ export class Director {
       const angle=beat ? this.clear(p,beat.yaw+hand*(beat.two?1.03:.71),
         3.2,{yaw:beat.yaw}) : front-hand*.19;
       const start=!cut && this.track?.eye;
-      const side=start ? Math.atan2(start.x-p.x,start.z-p.z) : angle;
+      const side=start ? Math.atan2(start.x-p.x,start.z-z) : angle;
       const h=!beat && room<.6 ? p.d.h*.756 : beat?.high ? 1.08 : .96;
-      a=this.serviceShot={beat,p,rally:m.rally,angle,side,at:V(p.x,h,p.z),
-        radius:start ? Math.hypot(start.x-p.x,start.z-p.z) : beat ? 3.02 : room>.6 ? 3.46 : 2.07,
+      a=this.serviceShot={beat,p,rally:m.rally,angle,side,at:V(p.x,h,z),
+        radius:start ? Math.hypot(start.x-p.x,start.z-z) : beat ? 3.02 : room>.6 ? 3.46 : 2.07,
         y:start ? start.y : 1.34,f:start ? this.track.f : beat || room>.6 ? 56 : 44};
       a.face=front+Math.sign(Math.sin(angle-front))*.10;
     }
@@ -734,7 +752,7 @@ export class Director {
     // Frame both shoulders during the turn. The ball travels from
     // the hip into the hands; only close the lens as they meet.
     const detail=focus ? enter*(.20+.80*(touch.turn?.grip||0)) : 0;
-    const dest=leaving ? Math.atan2(cam.position.x-p.x,cam.position.z-p.z) :
+    const dest=leaving ? Math.atan2(cam.position.x-p.x,cam.position.z-z) :
       active ? a.angle : a.face;
     let turn=Math.atan2(Math.sin(dest-a.side),Math.cos(dest-a.side));
     // Commit to one shoulder on a near half-turn, even if the
@@ -745,14 +763,14 @@ export class Director {
     }
     const rate=tossing ? 2.53 : 2.18;
     a.side+=clamp(turn*(1-Math.exp(-9*step)),-rate*step,rate*step);
-    const distance=Math.hypot(cam.position.x-p.x,cam.position.z-p.z);
+    const distance=Math.hypot(cam.position.x-p.x,cam.position.z-z);
     const close=1.98+.25*ss(.55,.42,cam.aspect);
     const radius=leaving ? Math.max(2,distance) : lerp(3.67-.69*tall,close,detail);
     const height=leaving ? cam.position.y : lerp(1.29,1.38,detail);
     // Anticipate the high catch with one stable composition.
     const brow=touch?.turn?.overhead!=null ? .23*detail : 0;
     const y=leaving ? p.d.h*.756 : lerp(beat?.high ? 1.08 : .96,p.d.h*.756+brow,enter);
-    const aim=v1.set(p.x,y,p.z);
+    const aim=v1.set(p.x,y,z);
     if(leaving){
       const look=v2.set(0,0,-distance).applyQuaternion(cam.quaternion).add(cam.position);
       aim.lerp(look,1-ss(.08,1.42,Math.abs(turn)));
@@ -765,8 +783,8 @@ export class Director {
     a.at.lerp(aim,k);
     // The incoming serve aims at the same moving torso. Keep travelling
     // with it until the toss, or the last step lags behind a narrow frame.
-    if(!leaving || (this.inbound && held)){a.at.x=p.x;a.at.z=p.z;}
-    const eye=v3_.set(p.x+Math.sin(a.side)*a.radius,a.y,p.z+Math.cos(a.side)*a.radius);
+    if(!leaving || (this.inbound && held)){a.at.x=p.x;a.at.z=z;}
+    const eye=v3_.set(p.x+Math.sin(a.side)*a.radius,a.y,z+Math.cos(a.side)*a.radius);
     if(leaving && Math.abs(turn)<.07 && Math.abs(a.radius-distance)<.15 && Math.abs(a.y-height)<.13){
       a.done=true;
       return false;
@@ -805,6 +823,7 @@ export class Director {
     const room=Math.hypot(p.x-p.goal.x,p.z-p.goal.z);
     const walking=touch?.lob && room>(p.team ? 3.4 : 1.65);
     if(!walking){this.handView=null;return;}
+    const z=p.z+(this.ch.get(p)?.runwayZ||0);
     const yaw=p.team ? 0 : Math.PI, side=p.d.lefty ? 1 : -1;
     const a=this.handView??={at:V()};
     // Stand just off the server's lane and let her pass. Both hands
@@ -814,8 +833,8 @@ export class Director {
     const turn=ss(5.5,1.66,room);
     const distance=3.24+.40*turn;
     const angle=yaw+side*lerp(1.76,p.team ? .55 : 2.97,turn);
-    cam.position.set(p.x+Math.sin(angle)*distance,1.44,p.z+Math.cos(angle)*distance);
-    a.at.set(p.x,1.18,p.z);
+    cam.position.set(p.x+Math.sin(angle)*distance,1.44,z+Math.cos(angle)*distance);
+    a.at.set(p.x,1.18,z);
     this.sight=a.at;this.subject=p;
     cam.lookAt(a.at);
     cam.fov=lerp(41,53,tall);
@@ -843,6 +862,7 @@ export class Director {
     if(!live){
       this.subject=p;
       const head=p.y+p.d.h*.91;
+      const z=p.z+(this.ch.get(p)?.runwayZ||0);
       const u=toss ? ss(h.p.act.t0,h.th,m.t) : 0;
       const rise=toss ? ss(1.78,3.60,b.y) : 0;
       const retreat=ss(.36,1,u);
@@ -863,8 +883,8 @@ export class Director {
       const cross=ss(-7,-2,from);
       const room=rise*(1.45-.55*power)+retreat*(1.57-.84*power)-.53*lift;
       const sideStep=lerp(.79,.38,turn)+.61*power-.40*lift-.28*runway;
-      cam.position.set(p.x+side*sideStep,lerp(height,NET+1.21,cross),p.z+3.17+room+trackBack);
-      at.set(p.x,head-.37,p.z);
+      cam.position.set(p.x+side*sideStep,lerp(height,NET+1.21,cross),z+3.17+room+trackBack);
+      at.set(p.x,head-.37,z);
       if(toss)at.lerp(b,(.23+.23*rise)*ss(0,.20,u));
       at.y+=.06+.20*rise-.21*power;
       cam.fov=lerp(lerp(36,49,tall),lerp(42,61,tall),rise)-lerp(2.8,6.5,tall)*lift;

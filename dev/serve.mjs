@@ -51,7 +51,7 @@ for(const [turn,button,fps,wait,expected,opponent] of [
   let bounces=0, hit=false, hands=0, maxGap=0, maxStep=0, last=null;
   a.onBall=q=>{assert.equal(q.y,BALL_R); bounces++;};
   const strikes=[], peaks=[0,0], plants=new Map(), gait=[], beats=[];
-  let maxSlip=0, maxLaunch=0, lastToes;
+  let maxSlip=0, maxLaunch=0, lastToes, waitZ;
   a.onStep=(speed,pos)=>{
     if(p.act.k==='serve' && p.act.style==='jump' && !p.air) {
       strikes.push((pos.x-p.x)*p.s>0 ? 'R':'L');
@@ -66,6 +66,7 @@ for(const [turn,button,fps,wait,expected,opponent] of [
     const b=m.ball, raw=[b.x,b.y,b.z];
     a.update(m.t,m.t-start,dt,m,b);
     assert.deepEqual([b.x,b.y,b.z],raw);
+    if(m.state==='serveWait')waitZ=rig.wp[0].z;
     if(p.act.k==='serve' && p.act.style==='jump' && (!p.air || m.t-p.air.t0<.075)){
       const toes=[rig.wp[23],rig.wp[27]];
       if (!p.air && a.runup) {
@@ -104,6 +105,9 @@ for(const [turn,button,fps,wait,expected,opponent] of [
         // the visible pelvis and keep the arms behind the last stride.
         const at=u=>gait.reduce((a,b)=>Math.abs(b.u-u)<Math.abs(a.u-u)?b:a);
         const pace=(a,b)=>p.s*(a.z-b.z)/(b.t-a.t);
+        const run=p.s*(waitZ-gait.at(-1).z);
+        assert(run>4.25 && run<5.65, p.key+' short or excessive sprint '+run);
+        assert(Math.abs(waitZ)<15.20, p.key+' reached the back boards');
         const early=pace(at(.21),at(.46)), late=pace(at(.65),at(.88));
         console.log(p.key,'pace m/s',early.toFixed(2),late.toFixed(2),'backswing m',at(.69).reach.toFixed(2));
         assert(late>1.55*early,'run-up should accelerate before planting');
