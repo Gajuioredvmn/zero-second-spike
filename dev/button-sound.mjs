@@ -91,6 +91,18 @@ for (const hz of [24000,32000,44100,48000]) {
   assert(log.slice(-2).every(x=>x.buf===s.buf.sfx));
   s.tick('b','hit');
   assert.equal(log.at(-1).offset,ix.sfx.bad[0]);
+  // The effects budget must not swallow feedback in a noisy long rally.
+  s.live=42;
+  const full=log.length;
+  s.s('tap');
+  assert.equal(full,log.length);
+  s.tick('p','block');s.bump(.81);s.bump(.5,0,'g');s.setT(0,'p');s.block(.7);
+  assert.equal(full+5,log.length);
+  s.heart(.9);s.heart();
+  s.ctx.currentTime+=.03;s.heart();
+  assert.equal(full+6,log.length);
+  s.ctx.currentTime+=.26;s.heart();
+  assert.equal(full+7,log.length);
   delete s.buf.palm1;
   for (const k of ['o','g','p']) {
     const n=log.length;

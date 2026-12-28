@@ -222,17 +222,17 @@ export class Sound {
   spike(p = .8, tier = 0, pan = 0, level = 1) { const t = clamp(tier, 0, 2) | 0; this.any('sfx', `spike${t}_`, 3, level * (.55 + .5 * p), { pan: pan * .6, rate: rnd(.97, 1.04), must: 1 }); if (tier > 1) this.s('boom', level * (.42 + .2 * (tier - 1)), { must: 1 }); this.duck([.72, .86, .94][t], .10 + .07 * t, .16 + .06 * t); }
   bump(p = .5, pan = 0, grade) {
     if (p > .68) {
-      this.any('sfx', 'dig_', 3, .5 + .55 * p, { pan: pan * .6, rate: rnd(.97, 1.03) });
+      this.any('sfx', 'dig_', 3, .5 + .55 * p, { pan: pan * .6, rate: rnd(.97, 1.03), must: 1 });
       this.duck(.70, .10, .16);
     } else {
       const take=this.palmTake(grade), rate=rnd(.96,1.04);
       this.any('sfx','bump_',4,(.5+.7*p)*(take ? .79 : 1),
-        {pan:pan*.6,rate:take?1:rate,fix:!!take,take});
+        {pan:pan*.6,rate:take?1:rate,fix:!!take,take,must:1});
     }
   }
   setT(pan = 0, grade) {
     const take=this.palmTake(grade), rate=rnd(.96,1.04);
-    this.any('sfx','set_',4,take ? .53 : .85,{pan:pan*.6,rate:take?1:rate,fix:!!take,take});
+    this.any('sfx','set_',4,take ? .53 : .85,{pan:pan*.6,rate:take?1:rate,fix:!!take,take,must:1});
   }
   floor(p = .8, pan = 0, level = 1) { this.any('sfx', 'floor_', 3, level * (.35 + .75 * p), { pan: pan * .6, rate: rnd(.96, 1.03), must: 1 }); if (p > .5) this.duck(.92, .16, .20); }
   bounce(p, pan = 0) { this.any('sfx', 'bounce_', 3, .9 * p, { pan: pan * .6, rate: rnd(.95, 1.08) }); }
@@ -249,7 +249,7 @@ export class Sound {
       this.s('stuff', .95, { pan: pan * .5, must: 1 });
       this.duck(.90, .13, .16);
     } else {
-      this.any('sfx', 'block_', 3, .9, { pan: pan * .5 });
+      this.any('sfx', 'block_', 3, .9, { pan: pan * .5, must: 1 });
       this.duck(.72, .10, .16);
     }
   }
@@ -270,7 +270,11 @@ export class Sound {
   swish(p = .6, pan = 0) { this.any('sfx', 'swish_', 2, p, { pan: pan * .6, rate: rnd(.92, 1.1) }); }
   slow() { this.s('slowin', .85, { fix: 1 }); } slowEnd() { this.s('slowout', .8, { fix: 1 }); }
   charge() { this.s('charge', .95, { fix: 1, must: 1 }); } boom(v = 1) { this.s('boom', v, { fix: 1, must: 1 }); this.duck(.6, .35, .4); } riser(v = .8) { this.s('riser', v, { fix: 1 }); }
-  heart(v = 1) { this.s('heart', v, { fix: 1, must: 1 }); }
+  heart(v = 1) {
+    // A lock-on and a timing beat may start on the same audio quantum.
+    if(!this.ok() || this.ctx.currentTime-this.lastPulse<.095)return;
+    if(this.s('heart',v,{fix:1,must:1}))this.lastPulse=this.ctx.currentTime;
+  }
   // a camera: the mirror goes up, the mirror comes down
   shutter() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime; if (!this.nz) { const b = this.nz = c.createBuffer(1, Math.floor(c.sampleRate * .06), c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / d.length * 7); } for (const [at, f, v] of [[0, 3400, .55], [.062, 2300, .42], [.085, 5200, .25]]) { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nz; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = 1.1; g.gain.value = v; s.connect(b).connect(g).connect(this.sfx); s.start(t + at); } }
   // the signature moments: a wall that rises, a brush stamp, the soul spike, somebody faster than the eye
@@ -313,8 +317,8 @@ export class Sound {
     if(beat==='recv' || beat==='set' || beat==='hit')return;
     const take=this.palmTake(g);
     const i=g==='p'?2:g==='g'?1:0;
-    if(take)return this.s('palm',[.19,.22,.25][i],{fix:1,take});
-    return this.s(['set_1','bump_0','spike0_2'][i],[.19,.20,.17][i],{fix:1});
+    if(take)return this.s('palm',[.19,.22,.25][i],{fix:1,take,must:1});
+    return this.s(['set_1','bump_0','spike0_2'][i],[.19,.20,.17][i],{fix:1,must:1});
   }
   chain(n) {
     if(!this.ok() || this.ctx.currentTime-this.cleanTap<.16)return;
