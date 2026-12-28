@@ -275,8 +275,44 @@ export class Sound {
   }
   stamp(n) { if (!this.big('stamp_' + clamp(n, 1, 4), n === 4 ? .95 : .7)) this.chain(n); } soul() { if (!this.big('soul', 1)) this.boom(1); this.duck(.8, .5, .7); } zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
   hush(on) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const [q, v] of [[this.stand.gain, .66], [this.crowd.gain, .50]]) { q.cancelScheduledValues(t); q.setTargetAtTime(on ? .06 : v, t, on ? .10 : .02); } this.quietT = on ? performance.now() + 2600 : 0; } // the hall holds its breath
-  tick(g) { const k = { p: 'perfect', g: 'good', o: 'okay', b: 'bad' }[g]; if (k) this.s(k, .8, { fix: 1 }); }
-  chain(n) { this.s('chain_' + clamp(n, 1, 3), .85, { fix: 1, at: .05 }); }
+  // A fingertip on taut rubber. Keep the whole cue shorter than the
+  // interval between a quick set and a jump, even during hit stop.
+  tick(g) {
+    if(g==='b')return this.s('bad',.8,{fix:1});
+    if(!this.ok() || (g!=='p' && g!=='g' && g!=='o'))return;
+    const c=this.ctx, t=c.currentTime;
+    const grade=g==='p'?2:g==='g'?1:0;
+    const cache=this.taps??={};
+    if(!cache[g]){
+      const rate=c.sampleRate, length=.066+.014*grade;
+      const buf=c.createBuffer(1,Math.ceil(rate*length),rate);
+      const data=buf.getChannelData(0), base=329+grade*83;
+      let phase=0, noise=0, seed=257;
+      for(let i=0;i<data.length;i++){
+        const s=i/rate;
+        phase+=2*Math.PI*base*(1+.62*Math.exp(-147*s))/rate;
+        // A fixed, low-passed texture keeps the tap distinct from
+        // the ball strike without consuming any game randomness.
+        seed=Math.imul(seed,1664525)+1013904223|0;
+        noise+=(seed/2147483648-noise)*(1-Math.exp(-7400/rate));
+        const body=Math.sin(phase)+.29*Math.sin(1.81*phase)*Math.exp(-96*s);
+        const tail=(1-Math.exp(-1450*s))*Math.exp(-4.6*s/length);
+        data[i]=(.094+.015*grade)*tail*Math.min(1,(length-s)*125)*
+          (body+.81*noise*Math.exp(-330*s));
+      }
+      cache[g]=buf;
+    }
+    const source=c.createBufferSource();
+    source.buffer=cache[g];
+    source.connect(this.sfx);
+    source.start(t);
+    if(g==='p')this.cleanTap=t;
+  }
+  chain(n) {
+    // The input and its perfect-chain event refer to the same touch.
+    if(!this.ok() || this.ctx.currentTime-this.cleanTap<.12)return;
+    this.tick(n>=2?'p':'g');
+  }
   // the count before a touch: two knocks on the beat of the music; the third one is the player's own
   tok(n, at = 0, v = 1) {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime + Math.max(0, at), f = n > 1 ? 330 : 440;
