@@ -89,8 +89,13 @@ export class Smash {
     const lap=this.lap, u=clamp(this.t/this.T,0,1);
     const ramp=.135;
     const phase=(u<ramp ? .5*u*u/ramp : u>1-ramp ? 1-ramp-.5*(1-u)**2/ramp : u-.5*ramp)/(1-ramp);
-    const mix=ss(0,.265,u)*(1-ss(.714,1,u));
     const ball=this.C, body=lap.centre;
+    // A stretching block needs space for the hitter and the second
+    // contact throughout the orbit, even during the initial compression.
+    const reach=lap.reach??Math.hypot(body.x-ball.x,body.z-ball.z);
+    const slim=clamp((.5-cam.aspect)/.125,0,1);
+    const spread=ss(.38,.86,reach)*ss(.82,.48,cam.aspect);
+    const mix=ss(0,.265-.058*spread,u)*(1-ss(.714,1,u));
     const x=cam.position.x-body.x,z=cam.position.z-body.z;
     const a=Math.atan2(x,z);
     if(lap.start==null)lap.start=a;
@@ -100,13 +105,15 @@ export class Smash {
     // hand on the far side while keeping the hitter and ball in profile.
     const high=ss(.88,-.42,sz);
     const punch=ss(.16,.41,u)*(1-ss(.56,.79,u));
-    const reach=Math.hypot(body.x-ball.x,body.z-ball.z);
-    const radius=lerp(Math.hypot(x,z),2.44-.46*punch+Math.max(0,reach-.48),mix);
+    const reachWide=ss(.74,1.08,reach);
+    const room=(.6+.4*slim)*spread;
+    const space=.40*room+(.11+.13*slim)*spread*reachWide;
+    const radius=lerp(Math.hypot(x,z),2.44-.46*punch+Math.max(0,reach-.48)+space,mix);
     // Keep the far shoulder below the ball on the way back from a long reach.
     const clear=ss(.52,.86,reach)*ss(.5,.68,u);
     const y=lerp(cam.position.y,ball.y-1.13+1.75*high+1.27*clear*(1-high),mix);
     const eye=lap.eye.set(body.x+sx*radius,y,body.z+sz*radius);
-    const at=lap.at.lerpVectors(body,ball,.49+.095*punch);
+    const at=lap.at.lerpVectors(body,ball,.49+(.095-(.06+.016*slim)*spread)*punch);
     // Rotate the unmodified lens by the same azimuth before blending
     // towards the close framing. Level the blend on its way in and out.
     lap.turn.setFromAxisAngle(UP,theta-a);
@@ -116,8 +123,10 @@ export class Smash {
     cam.quaternion.slerp(lap.look,mix);
     if(mix>0 && mix<1)cam.lookAt(at.set(0,0,-1).applyQuaternion(cam.quaternion).add(eye));
     const tall=clamp((1.15-cam.aspect)/.7,0,1);
-    cam.fov=lerp(cam.fov,44+24*tall-3*punch,mix);
-    cam.userData.bend=lerp(cam.userData.bend||0,.23+.17*punch,mix);
+    const take=ss(0,.135,u)*(1-ss(.22,.35,u));
+    const lens=44+24*tall-3*punch+room*(8+5*punch)+slim*(2.8+.7*spread);
+    cam.fov=lerp(cam.fov,lens,mix)+take*reachWide*room*4.5;
+    cam.userData.bend=lerp(cam.userData.bend||0,.23+.17*punch-.048*room,mix);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }
@@ -132,6 +141,11 @@ export class Smash {
     const stop=this.on ? Math.min(.25,this.T*.48) :
       block.result==='stuff' ? .062 : block.blast ? .048 : .029;
     if(this.on)this.stopAt=stop;
+    if(this.lap){
+      const c=this.lap.centre;
+      const reach=b=>Math.hypot(c.x-b.x,c.z-b.z);
+      this.lap.reach=Math.max(reach(hit.pos),reach(block.pos));
+    }
     this.pair={hit,block,stop,age:0};
     return stop;
   }

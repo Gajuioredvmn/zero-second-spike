@@ -75,3 +75,36 @@ for(const fps of [20,30,60])for(const aspect of [.45,.5]){
   assert(maxTurn<2.9,'orbit whips on return');
 }
 console.log('Quick-set outline and orbit clearance OK');
+// Freeze the camera's working distance across the whole reach. A second
+// contact must not zoom the phone lens in and out as the ball crosses.
+for(const aspect of [.375,.4,412/915,.5,9/16])for(const hand of [-1,1]){
+  const p={d:{lefty:hand<0}}, wall={};
+  const centre=v(0,2.43,.964);
+  const start=v(.129*hand,2.93,.665), end=v(.599*hand,2.77,.107);
+  const smash=Object.assign(Object.create(Smash.prototype),{
+    g:{onCourt:true,m:{t:4}},on:true,C:start.clone(),T:6*BEAT,t:0,
+    lap:{side:hand,centre,eye:v(),at:v(),turn:new Quaternion(),look:new Quaternion(),mat:new Matrix4()}
+  });
+  const pause=smash.deflect({p,pos:start,type:'attack',time:4},
+    {p:wall,hitter:p,pos:end,type:'block',time:4});
+  assert(Math.abs(smash.lap.reach-Math.hypot(end.x,end.z-centre.z))<1e-8);
+  const base=new PerspectiveCamera(74,aspect,.03,150), cam=base.clone();
+  base.position.set(1.35*hand,2.06,3.6);
+  base.lookAt(centre.clone().lerp(end,.54));
+  base.userData.bend=.23;
+  const n=Math.ceil(60*smash.T);
+  let last=base.fov;
+  for(let i=0;i<=n;i++){
+    smash.t=i*smash.T/n;
+    smash.C.lerpVectors(start,end,Math.min(1,Math.max(0,(smash.t/pause-.34)/.66)));
+    cam.copy(base);
+    smash.orbit(cam);
+    assert(Math.abs(cam.fov-last)<1.2,'orbit lens steps');
+    assert(Math.abs(cam.matrixWorld.elements[1])<1e-6,'inclined horizon');
+    assert(rim(cam,smash.C)<.99,'clipped block at '+aspect+' '+i);
+    assert(rim(cam,centre)<.99,'lost hitter at '+aspect+' '+i);
+    last=cam.fov;
+  }
+  assert.equal(cam.fov,base.fov);
+}
+console.log('Continuous two-contact orbit on both wings OK');
