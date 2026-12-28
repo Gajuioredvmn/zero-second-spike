@@ -504,7 +504,7 @@ class Game {
       1-THREE.MathUtils.smoothstep(m.realLeft(bt),.62,.80)) : 1;
     $('beats').classList.toggle('low', !!setting || this.fx.panels[2]?.l > 0);
     const wait = setting && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
-      let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = { x: bt.who.x, y: 1.22, z: bt.who.z }; else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
+      let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = this.dir.jumpTarget(bt.who); else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
       let [sx, sy] = bt.kind==='recv' ? receiveCue(q,cam,W,H) : this.proj(q.x, q.y, q.z);
       // A live serve is seen from the far half first. The receiver
       // is still behind the lens. Keep the ring below the flight until
