@@ -63,8 +63,8 @@ function entrance(key, still) {
 
 const pairs = new Set(), poses = new Set();
 for (const key in PLAYERS) {
-  const film = new Film(), seen = new Set();
-  const big = new Film(), special=big.card({key},true);
+  const film = new Film({onCourt:true}), seen = new Set();
+  const big = new Film({onCourt:true}), special=big.card({key},true);
   assert.equal(special,key+':'+SIGNATURE[key]);
   assert(cardOf(special).T>0 && big.card({key},true)!==special);
   const photo=JSON.stringify(cardOf(key+':photo0').k), sign=JSON.stringify(SIGN[key].o);
