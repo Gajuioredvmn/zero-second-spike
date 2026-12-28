@@ -20,7 +20,8 @@ export function observe(e,m) {
   }
   if(state.event===e)return state;
   state.event=e;
-  const [a,b]=e.score || m.score || [0,0];
+  // A drill awards a scalar number of points, not a match score pair.
+  const [a,b]=Array.isArray(e.score) ? e.score : m.score || [0,0];
   const now=m.t || 0;
   const cue=(kind,player,team,weight=1)=>({kind,player,team,weight,at:now});
   switch(e.type){

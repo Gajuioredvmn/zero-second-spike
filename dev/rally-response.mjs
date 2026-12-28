@@ -6,6 +6,13 @@ import { Staff } from '../js/staff.js';
 import { Supporters } from '../js/stands.js';
 import { observe, responseOf } from '../js/rally-response.js';
 
+{
+  const drill={score:[0,0],t:1.2};
+  const state=observe({type:'drill',k:'land',score:6},drill);
+  assert.equal(state.turn,0);
+  assert.equal(state.beat,null);
+}
+
 const sample=(p,m,more={})=>{
   const a={p,m,seed:(p.d.no*.153)%1};
   const S={guard:{},drop:0,wpi:0,wro:0,...more};
