@@ -290,6 +290,6 @@ export class Replay {
       fov=lerp(46,60,chase);
       cam.userData.bend=.32*ss(-.28,-.045,after)*(1-ss(0,.16,after));
     }
-    if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(D * -.09, 1, 0); cam.lookAt(this.L); cam.up.set(0,1,0); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov;
+    if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(0,1,0); cam.lookAt(this.L); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov;
   }
 }

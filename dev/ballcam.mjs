@@ -116,7 +116,13 @@ for (const kind of ['hit','stuff','chase']) {
   if (kind==='chase') rep.f.at(-5).x += 1.5;
   assert(rep.start(star,tc,kind,1));
   assert(!rep.chase);
-  assert(rep.update(1/60,new PerspectiveCamera(),{}));
+  const camera=new PerspectiveCamera();
+  let seen=0;
+  while(rep.update(1/60,camera,{})){
+    assert(Math.abs(camera.matrixWorld.elements[1])<1e-6,'replay rolls during '+kind);
+    assert(++seen<600,'replay did not exit');
+  }
+  assert(seen>12);
 }
 delete globalThis.location;
 console.log('Ball camera opt-in, reduced motion, level horizon, framing and replay fallback OK');
