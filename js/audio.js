@@ -9,7 +9,7 @@ const BPM = 172, BAR = 240 / BPM, CLICK = .05;
 export class Sound {
   constructor() { this.calls = new CourtVoice(this); this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
   // fetching starts at once, decoding after the first tap
-  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'palm1', 'grip1', 'voice', 'stand', 'm_title', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + (n === 'palm1' ? '.wav' : '.mp3'))).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
+  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'palm1', 'grip1', 'voice', 'stand', 'five1', 'm_title', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + (n === 'palm1' || n === 'five1' ? '.wav' : '.mp3'))).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
   // the lines of the substitutes, the coach in a time-out and the practice court: fetched only when one of these is about to be used
   more() { if (this.moreP) return this.moreP; return this.moreP = Promise.resolve(this.idx).then(() => fetch(DIR + FILE.bench + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw.bench = b; this.lc = null; this.decode('bench'); }).catch(() => { this.moreP = null; }); }
   start() { // must be called from a tap
@@ -265,7 +265,19 @@ export class Sound {
   jump(pan = 0) { this.any('sfx', 'jump_', 2, .85, { pan: pan * .6, rate: rnd(.96, 1.05) }); }
   land(p = .7, pan = 0) { this.any('sfx', 'land_', 2, p, { pan: pan * .6, rate: rnd(.95, 1.06) }); }
   dive(pan = 0) { this.s('dive', .9, { pan: pan * .6 }); }
-  clap(pan = 0) { if (this.has('sfx', 'clap_0')) this.any('sfx', 'clap_', 2, 1, { pan: pan * .5, rate: rnd(.96, 1.05) }); else this.any('sfx', 'set_', 4, 1, { pan: pan * .5, rate: 1.35 }); }
+  clap(pan = 0) {
+    // High fives can happen several times in one huddle. They have no
+    // air resonance and never borrow a setter's contact, even offline.
+    const buf=this.buf.five1;
+    if(!buf) {
+      if(this.has('sfx','clap_0'))this.any('sfx','clap_',2,.65,{pan:pan*.5,fix:1});
+      return;
+    }
+    let i=Math.random()*4|0;
+    if(i===this.last.five)i=(i+1)%4;
+    this.last.five=i;
+    this.s('clap_'+i,.63,{pan:pan*.5,fix:1,take:{buf,span:[i*.112,.112],delta:0}});
+  }
   whoosh(p = .5, up = false) { this.s(up ? 'whoosh_2' : p > .5 ? 'whoosh_1' : 'whoosh_0', .4 + .8 * p, { fix: 1 }); }
   swish(p = .6, pan = 0) { this.any('sfx', 'swish_', 2, p, { pan: pan * .6, rate: rnd(.92, 1.1) }); }
   slow() { this.s('slowin', .85, { fix: 1 }); } slowEnd() { this.s('slowout', .8, { fix: 1 }); }

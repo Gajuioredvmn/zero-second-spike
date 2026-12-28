@@ -10,6 +10,9 @@ assert.equal(wav.readUInt16LE(22),1);
 assert.equal(wav.readUInt32LE(24),24000);
 assert.equal(wav.readUInt16LE(34),16);
 const count=2688;
+const five=file('five1.wav');
+assert.equal(five.readUInt32LE(24),24000);
+assert.equal(five.length,44+4*count*2);
 assert.equal(wav.length,44+6*count*2);
 const pcm=new Int16Array(wav.buffer,wav.byteOffset+44,6*count);
 for(let i=0;i<6;i++) {
@@ -69,6 +72,18 @@ for (const hz of [24000,32000,44100,48000]) {
       assert.equal(log.at(-1).buf,newTake?s.buf.palm1:s.buf.sfx);
       assert.equal(log.at(-1).t,s.ctx.currentTime);
     }
+  }
+  const noClap=log.length;
+  s.clap();
+  assert.equal(log.length,noClap);
+  s.buf.five1={};
+  for(let i=0;i<12;i++){
+    s.clap();
+    const q=log.at(-1);
+    assert.equal(q.buf,s.buf.five1);
+    assert.equal(q.len,.112);
+    assert(q.offset>=0 && Math.round(q.offset*24000)<=3*count);
+    if(i)assert.notEqual(q.offset,log.at(-2).offset);
   }
   const before=log.length;
   s.big=()=>{throw Error('heat meter doubled a palm hit')};
