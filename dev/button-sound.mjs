@@ -1,46 +1,88 @@
-// node dev/button-sound.mjs — capture exactly what the Web Audio source plays.
+// node dev/button-sound.mjs — use the shipped PCM and the real Sound.play path.
 import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
 import {Sound} from '../js/audio.js';
-for(const rate of [24000,32000,44100,48000]){
-  const s=new Sound(), played=[], samples=[];
-  s.sfx={};
-  s.ctx={state:'running',currentTime:0,sampleRate:rate,
-    createBuffer(ch,n,hz){
-      assert(ch===1 && hz===rate);
-      const signal=new Float32Array(n);
-      return {getChannelData:k=>{assert.equal(k,0);return signal;}};
-    },
+const file=n=>readFileSync(new URL('../assets/snd/'+n,import.meta.url));
+const wav=file('palm1.wav'), ix=JSON.parse(file('index10.json'));
+assert.equal(wav.toString('ascii',0,4),'RIFF');
+assert.equal(wav.readUInt16LE(20),1);
+assert.equal(wav.readUInt16LE(22),1);
+assert.equal(wav.readUInt32LE(24),24000);
+assert.equal(wav.readUInt16LE(34),16);
+const count=2688;
+assert.equal(wav.length,44+6*count*2);
+const pcm=new Int16Array(wav.buffer,wav.byteOffset+44,6*count);
+for(let i=0;i<6;i++) {
+  const samples=pcm.slice(i*count,(i+1)*count);
+  assert(Math.max(...samples.map(Math.abs))<22000);
+  assert(samples.findIndex(x=>Math.abs(x)>1500)<216);
+  assert(Math.abs(samples.at(-1))<20);
+}
+for (const hz of [24000,32000,44100,48000]) {
+  const s=new Sound(), log=[];
+  s.sfx={};s.ix=ix;s.off.sfx=0;s.buf.sfx={};s.buf.palm1={};
+  s.ctx={state:'running',currentTime:0,sampleRate:hz,
+    createGain(){return {gain:{}, connect(){}};},
     createBufferSource(){
-      return {connect(out){assert.equal(out,s.sfx);},start(t){
-        assert.equal(t,s.ctx.currentTime);
-        played.push(this.buffer);
+      return {playbackRate:{},connect(out){this.g=out.gain;},start(t,offset,len){
+        log.push({buf:this.buffer,gain:this.g.value,t,offset,len,rate:this.playbackRate.value});
+        if(this.buffer===s.buf.palm1) {
+          assert.equal(this.playbackRate.value,1);
+          assert.equal(len,.112);
+          assert(Math.round((offset+len)*hz)<=Math.ceil(.672*hz));
+        }
       }};
     }
   };
-  s.s=(key)=>samples.push(key);
-  for(const grade of ['o','g','p','p']){
-    s.ctx.currentTime+=.20;
-    s.tick(grade);
-    if(grade==='p'){s.ctx.currentTime+=.046;s.chain(2);}
+  s.duck=()=>{};
+  let previous=0;
+  for (const grade of ['o','g','p']){
+    for(const beat of ['jump','block']) {
+      s.ctx.currentTime+=.25;
+      const before=log.length;
+      s.tick(grade,beat);
+      s.ctx.currentTime+=.052;
+      s.chain(3);
+      assert.equal(log.length,before+1);
+      const v=log.at(-1);
+      assert.equal(v.buf,s.buf.palm1);assert(v.gain<=.25);
+      if(beat==='jump')assert(v.gain>previous);
+      previous=v.gain;
+    }
   }
-  assert.equal(played.length,4);
-  assert.deepEqual(samples,[]);
-  assert.equal(played[2],played[3]);
-  let previous=0, max=0;
-  for(const b of played.slice(0,3)){
-    const data=b.getChannelData(0);
-    assert(data.length<=rate*.095);
-    const peak=Math.max(...data.map(Math.abs));
-    const rms=Math.sqrt(data.reduce((sum,v)=>sum+v*v,0)/data.length);
-    assert(rms>previous && peak<.165);
-    max=Math.max(max,peak);
-    assert(data[0]===0 && Math.abs(data.at(-1))<.0001);
-    previous=rms;
+  assert.equal(new Set(log.map(x=>x.offset)).size,6);
+  for(const [beat,contact,newTake] of [
+    ['hit',()=>s.spike(.86,1),false],
+    ['recv',()=>s.bump(.8,0,'p'),false],
+    ['recv',()=>s.bump(.5,0,'g'),true],
+    ['set',()=>s.setT(0,'p'),true]
+  ]) {
+    for (const dt of [0,1/30,4/30]) {
+      s.ctx.currentTime+=.25;
+      const before=log.length;
+      s.tick('p',beat);
+      assert.equal(log.length,before);
+      s.ctx.currentTime+=dt;
+      contact();
+      assert.equal(log.length,before+1);
+      assert.equal(log.at(-1).buf,newTake?s.buf.palm1:s.buf.sfx);
+      assert.equal(log.at(-1).t,s.ctx.currentTime);
+    }
   }
-  s.tick('b');
-  assert.deepEqual(samples,['bad']);
+  s.setT();s.bump(.5);
+  assert(log.slice(-2).every(x=>x.buf===s.buf.sfx));
+  s.tick('b','hit');
+  assert.equal(log.at(-1).offset,ix.sfx.bad[0]);
+  delete s.buf.palm1;
+  for (const k of ['o','g','p']) {
+    const n=log.length;
+    s.tick(k,'jump');
+    assert.equal(log.length,n+1);
+    assert.equal(log.at(-1).buf,s.buf.sfx);
+  }
   s.ctx.state='suspended';
+  const n=log.length;
   s.tick('p');
-  assert.equal(played.length,4);
-  console.log(rate,'Hz, peak',max.toFixed(3),'longest tap',played[2].getChannelData(0).length/rate);
+  assert.equal(log.length,n);
+  console.log(hz,'Hz, 6 palm samples, 12 single impacts, miss and fallback OK');
 }

@@ -9,7 +9,7 @@ const BPM = 172, BAR = 240 / BPM, CLICK = .05;
 export class Sound {
   constructor() { this.calls = new CourtVoice(this); this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
   // fetching starts at once, decoding after the first tap
-  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'grip1', 'voice', 'stand', 'm_title', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
+  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'palm1', 'grip1', 'voice', 'stand', 'm_title', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + (n === 'palm1' ? '.wav' : '.mp3'))).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
   // the lines of the substitutes, the coach in a time-out and the practice court: fetched only when one of these is about to be used
   more() { if (this.moreP) return this.moreP; return this.moreP = Promise.resolve(this.idx).then(() => fetch(DIR + FILE.bench + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw.bench = b; this.lc = null; this.decode('bench'); }).catch(() => { this.moreP = null; }); }
   start() { // must be called from a tap
@@ -220,8 +220,20 @@ export class Sound {
     else this.spike(1,2,0,level);
   }
   spike(p = .8, tier = 0, pan = 0, level = 1) { const t = clamp(tier, 0, 2) | 0; this.any('sfx', `spike${t}_`, 3, level * (.55 + .5 * p), { pan: pan * .6, rate: rnd(.97, 1.04), must: 1 }); if (tier > 1) this.s('boom', level * (.42 + .2 * (tier - 1)), { must: 1 }); this.duck([.72, .86, .94][t], .10 + .07 * t, .16 + .06 * t); }
-  bump(p = .5, pan = 0) { if (p > .68) { this.any('sfx', 'dig_', 3, .5 + .55 * p, { pan: pan * .6, rate: rnd(.97, 1.03) }); this.duck(.70, .10, .16); } else this.any('sfx', 'bump_', 4, .5 + .7 * p, { pan: pan * .6, rate: rnd(.96, 1.04) }); }
-  setT(pan = 0) { this.any('sfx', 'set_', 4, .85, { pan: pan * .6, rate: rnd(.96, 1.04) }); }
+  bump(p = .5, pan = 0, grade) {
+    if (p > .68) {
+      this.any('sfx', 'dig_', 3, .5 + .55 * p, { pan: pan * .6, rate: rnd(.97, 1.03) });
+      this.duck(.70, .10, .16);
+    } else {
+      const take=this.palmTake(grade), rate=rnd(.96,1.04);
+      this.any('sfx','bump_',4,(.5+.7*p)*(take ? .79 : 1),
+        {pan:pan*.6,rate:take?1:rate,fix:!!take,take});
+    }
+  }
+  setT(pan = 0, grade) {
+    const take=this.palmTake(grade), rate=rnd(.96,1.04);
+    this.any('sfx','set_',4,take ? .53 : .85,{pan:pan*.6,rate:take?1:rate,fix:!!take,take});
+  }
   floor(p = .8, pan = 0, level = 1) { this.any('sfx', 'floor_', 3, level * (.35 + .75 * p), { pan: pan * .6, rate: rnd(.96, 1.03), must: 1 }); if (p > .5) this.duck(.92, .16, .20); }
   bounce(p, pan = 0) { this.any('sfx', 'bounce_', 3, .9 * p, { pan: pan * .6, rate: rnd(.95, 1.08) }); }
   block(p = 1, pan = 0) {
@@ -275,42 +287,31 @@ export class Sound {
   }
   stamp(n) { if (!this.big('stamp_' + clamp(n, 1, 4), n === 4 ? .95 : .7)) this.chain(n); } soul() { if (!this.big('soul', 1)) this.boom(1); this.duck(.8, .5, .7); } zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
   hush(on) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const [q, v] of [[this.stand.gain, .66], [this.crowd.gain, .50]]) { q.cancelScheduledValues(t); q.setTargetAtTime(on ? .06 : v, t, on ? .10 : .02); } this.quietT = on ? performance.now() + 2600 : 0; } // the hall holds its breath
-  // A fingertip on taut rubber. Keep the whole cue shorter than the
-  // interval between a quick set and a jump, even during hit stop.
-  tick(g) {
+  // Six isolated 112 ms palm contacts. Rotate within the chosen strength
+  // without drawing extra random numbers from the match.
+  palmTake(grade) {
+    const buf=this.buf.palm1;
+    if(!buf || !['o','g','p'].includes(grade))return;
+    const prev=this.last.palms??={};
+    const pair=grade==='p'?[0,4]:grade==='g'?[1,3]:[2,5];
+    const i=prev[grade]===pair[0]?pair[1]:pair[0];
+    prev[grade]=i;
+    return {buf,span:[i*.112,.112],delta:0};
+  }
+  tick(g, beat) {
     if(g==='b')return this.s('bad',.8,{fix:1});
-    if(!this.ok() || (g!=='p' && g!=='g' && g!=='o'))return;
-    const c=this.ctx, t=c.currentTime;
-    const grade=g==='p'?2:g==='g'?1:0;
-    const cache=this.taps??={};
-    if(!cache[g]){
-      const rate=c.sampleRate, length=.066+.014*grade;
-      const buf=c.createBuffer(1,Math.ceil(rate*length),rate);
-      const data=buf.getChannelData(0), base=329+grade*83;
-      let phase=0, noise=0, seed=257;
-      for(let i=0;i<data.length;i++){
-        const s=i/rate;
-        phase+=2*Math.PI*base*(1+.62*Math.exp(-147*s))/rate;
-        // A fixed, low-passed texture keeps the tap distinct from
-        // the ball strike without consuming any game randomness.
-        seed=Math.imul(seed,1664525)+1013904223|0;
-        noise+=(seed/2147483648-noise)*(1-Math.exp(-7400/rate));
-        const body=Math.sin(phase)+.29*Math.sin(1.81*phase)*Math.exp(-96*s);
-        const tail=(1-Math.exp(-1450*s))*Math.exp(-4.6*s/length);
-        data[i]=(.094+.015*grade)*tail*Math.min(1,(length-s)*125)*
-          (body+.81*noise*Math.exp(-330*s));
-      }
-      cache[g]=buf;
-    }
-    const source=c.createBufferSource();
-    source.buffer=cache[g];
-    source.connect(this.sfx);
-    source.start(t);
-    if(g==='p')this.cleanTap=t;
+    if(!this.ok() || !['o','g','p'].includes(g))return;
+    this.cleanTap=this.ctx.currentTime;
+    // Pressing just before contact must not sound like a second hit.
+    // The court event carries the sound even when the ball arrives later.
+    if(beat==='recv' || beat==='set' || beat==='hit')return;
+    const take=this.palmTake(g);
+    const i=g==='p'?2:g==='g'?1:0;
+    if(take)return this.s('palm',[.19,.22,.25][i],{fix:1,take});
+    return this.s(['set_1','bump_0','spike0_2'][i],[.19,.20,.17][i],{fix:1});
   }
   chain(n) {
-    // The input and its perfect-chain event refer to the same touch.
-    if(!this.ok() || this.ctx.currentTime-this.cleanTap<.12)return;
+    if(!this.ok() || this.ctx.currentTime-this.cleanTap<.16)return;
     this.tick(n>=2?'p':'g');
   }
   // the count before a touch: two knocks on the beat of the music; the third one is the player's own
