@@ -118,6 +118,18 @@ for (const hz of [24000,32000,44100,48000]) {
   assert.equal(full+6,log.length);
   s.ctx.currentTime+=.26;s.heart();
   assert.equal(full+7,log.length);
+  // A feint is announced before the press. It cannot consume the next
+  // successful input or leave the menu chime ringing over it.
+  s.rate=.45;
+  s.shiftCue(.75);
+  const change=log.at(-1);
+  assert.equal(change.offset,ix.sfx.swish_0[0]);
+  assert.equal(change.rate,1.25);
+  assert(change.gain<=.4);
+  s.ctx.currentTime+=.1;
+  s.tick('p','block');
+  assert.equal(full+9,log.length);
+  assert.equal(log.at(-1).buf,s.buf.palm1);
   delete s.buf.palm1;
   for (const k of ['o','g','p']) {
     const n=log.length;

@@ -280,6 +280,11 @@ export class Sound {
   }
   whoosh(p = .5, up = false) { this.s(up ? 'whoosh_2' : p > .5 ? 'whoosh_1' : 'whoosh_0', .4 + .8 * p, { fix: 1 }); }
   swish(p = .6, pan = 0) { this.any('sfx', 'swish_', 2, p, { pan: pan * .6, rate: rnd(.92, 1.1) }); }
+  // A late change of line needs its own cue before the player commits.
+  // Keep this quiet brush of air distinct from the ensuing palm contact.
+  shiftCue(pan = 0) {
+    this.s('swish_0', .5, {fix:1, rate:1.25, pan:pan*.52, must:1});
+  }
   slow() { this.s('slowin', .85, { fix: 1 }); } slowEnd() { this.s('slowout', .8, { fix: 1 }); }
   charge() { this.s('charge', .95, { fix: 1, must: 1 }); } boom(v = 1) { this.s('boom', v, { fix: 1, must: 1 }); this.duck(.6, .35, .4); } riser(v = .8) { this.s('riser', v, { fix: 1 }); }
   heart(v = 1) {
