@@ -91,6 +91,35 @@ function checkTails(c,key,fps) {
   assert(gap(tips(),settled)<.002 && gap(tips(),rest)<.03,key+' tail recovery');
 }
 
+// Cross-court, fore-aft and braking should react in the head frame.
+// At rest or while scrubbing a replay there must be no residual wind.
+function pursuit(c,key,fps) {
+  const dt=1/fps, d=c.u.uDraft.value;
+  const forward=new THREE.Vector3(0,0,1).applyQuaternion(c.wq[5]);
+  forward.y=0; forward.normalize().multiplyScalar(5.6);
+  assert.equal(d.lengthSq(),0,key+' wind before the first step');
+  let split=0,brake=0;
+  for(let i=0;i<fps;i++){
+    c.runWind(dt,forward.x,forward.z,Math.sin(i*dt*4*Math.PI));
+    split=Math.max(split,Math.abs(d.z-d.w));
+    assert(d.toArray().every(x=>Number.isFinite(x)&&Math.abs(x)<1.65),key+' unstable hair');
+  }
+  assert(d.y<-.84 && split>.23,key+' headwind and layered ends');
+  const stop=d.clone();
+  c.runWind(0,0,0,0);
+  assert(d.equals(stop),key+' pause');
+  for(let i=0;i<fps*2;i++){
+    c.runWind(dt,0,0,0);
+    brake=Math.max(brake,d.y);
+  }
+  assert(brake>.14 && d.lengthSq()<1e-8,key+' brake and settle');
+  for(const dir of [-1,1]){
+    for(let i=0;i<fps;i++)c.runWind(dt,dir*forward.z,-dir*forward.x,0);
+    assert(dir*d.x<-.8,key+' sideways chase');
+    c.runWind(dt,0,0,0,true);
+    assert.equal(d.lengthSq(),0,key+' new formation');
+  }
+}
 function jump(c, key, fps, speed) {
   // Check the shared, seam-wrapped drawing on every cut and timestep.
   const cel=c.hair.material.uniforms.uHairCel.value;
@@ -104,6 +133,7 @@ function jump(c, key, fps, speed) {
   const {uHairLift:lift, uBangs:bangs, uSw:tips}=c.u;
   c.hip.copy(c.bind[0]).multiplyScalar(c.scale);
   c.fk();
+  pursuit(c,key,fps);
   checkTails(c,key,fps);
   approach(c,key,fps);
   c.liftHair(.12,0,0);
@@ -173,4 +203,4 @@ for(const [key,d] of roster) {
 }
 assert.equal(roster.length,31);
 assert(links>0);
-console.log(roster.length,'players, 30/60 Hz,',frames,'jump frames,',links,'hair segments, stride, swing, lift and hem recovery OK');
+console.log(roster.length,'players, 30/60 Hz,',frames,'jump frames,',links,'hair segments, chase, braking, stride, swing, lift and hem recovery OK');

@@ -13,7 +13,7 @@ function recording(from, to, seconds) {
   const torso = v(), player = {
     wp:{3:torso}, B:[], support:v(), tug:v(), hemFit:new Vector4(), seat:new Vector4(), cloth:v(), fit:v(), face:{},
     fu:Object.fromEntries(['uFx','uEP','uLook','uSh','uSweat','uMO','uXe'].map(k=>[k,{value:v()}])),
-    u:{uBreath:{value:0},uFg:{value:[]},uSw:{value:[]},uBangs:{value:new Vector4()},uDrift:{value:0},uHairLift:{value:0}}
+    u:{uBreath:{value:0},uFg:{value:[]},uSw:{value:[]},uBangs:{value:new Vector4()},uDraft:{value:new Vector4()},uDrift:{value:0},uHairLift:{value:0}}
   };
   const replay = new Replay(new Map([[star,player]]));
   for (let i=-16; i<=16; i++) {

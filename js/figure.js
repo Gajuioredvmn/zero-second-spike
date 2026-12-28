@@ -51,6 +51,7 @@ export const shared = {
 const FRINGE = /* glsl */`
 uniform vec4 uBangs;
 uniform float uHairLift;
+uniform vec4 uDraft;
 vec2 browFlow(float phase) {
   vec2 lag=mix(uBangs.xy,uBangs.zw,.08+.84*phase);
   vec2 sweep=lag*vec2(1.95,1.33);
@@ -78,16 +79,24 @@ vec3 tuft(vec3 raw) {
   vec3 p=swayTuft(raw);
   // Keep the silhouette at the crown. Only the lower half of a bob
   // trails behind the head. The ears open a little before the tips.
-  float wind=uHairLift*aFringe.y;
-  if (wind>0.) {
+  // The lift can reach zero while the ends are still swinging forward
+  // after a stop. Keep that return arc on the free tips until it settles.
+  if (aFringe.y>0.) {
     float t=smoothstep(.40,1.,uv.y);
-    float pull=wind*t;
+    float pull=uHairLift*aFringe.y*t;
     float fan=smoothstep(.025,.10,abs(raw.x))*pull;
     p.x+=sign(raw.x)*.035*fan;
     p.y+=(.023+.046*t)*pull;
     p.z-=.061*pull+.012*fan;
     float swept=mix(uBangs.x,uBangs.z,t);
     p.x+=.64*swept*sqrt(aFringe.y)*t*t*smoothstep(0.,.24,uHairLift);
+    // Different lengths catch the draught at slightly different times.
+    // Pivot just the free ends of the bob; leave the part pinned down.
+    float freeEnd=t*t*aFringe.y;
+    float curl=mix(uDraft.z,uDraft.w,fract(aT.w*.618034));
+    p.x+=freeEnd*(.037*uDraft.x+.009*curl*sign(raw.x));
+    p.y+=freeEnd*(.035*curl-.013*uDraft.y);
+    p.z+=freeEnd*(.037*uDraft.y-.017*curl);
   }
   if (aFringe.x!=0.) {
     // The shorter locks lead a reversal. The longer tips trail out
@@ -102,6 +111,12 @@ vec3 tuft(vec3 raw) {
     float slide=flow.x*(.64+.36*center)+part*aFringe.x;
     // Lift the free end away from the face before sweeping it sideways.
     // A flatter curve at the hairline keeps the drawn silhouette intact.
+    // The hairline stays planted. Let a lock peel up before its end
+    // folds over the brow, then spill forward on braking.
+    float flick=mix(uDraft.z,uDraft.w,.12+.78*phase);
+    float headwind=max(0.,-uDraft.y), brake=max(0.,uDraft.y);
+    float liftOff=(.014*headwind+.020*flick)*(.64+.36*phase);
+    slide+=(.022*uDraft.x+.017*headwind*aFringe.x+.011*flick*aFringe.x);
     float rise=flow.y+.011*air+.085*abs(slide);
     float up=rise*inversesqrt(1.+pow(abs(rise)/(rise>0. ? .029 : .012),2.));
     float bow=.009*air+.32*max(0.,up)+.20*abs(slide);
@@ -109,8 +124,8 @@ vec3 tuft(vec3 raw) {
     p=mix(raw,p,.12+.48*curtain);
     float flex=bend*(1.-.42*curtain);
     p.x+=slide*flex;
-    p.y+=up*flex*(1.-.76*smoothstep(1.56,1.65,raw.y));
-    p.z+=bow*flex*(.48+.52*center);
+    p.y+=(up+liftOff)*flex*(1.-.76*smoothstep(1.56,1.65,raw.y));
+    p.z+=(bow+.022*brake+.27*max(0.,liftOff))*flex*(.48+.52*center);
     // A long centre lock curls up as it swings across the eye.
     float eye=smoothstep(.021,.048,abs(p.x))*(1.-smoothstep(.027,.049,abs(raw.x)));
     eye*=smoothstep(1.532,1.56,raw.y)*(1.-smoothstep(1.58,1.613,raw.y));
@@ -1169,7 +1184,8 @@ void main(){
     // The atlas is in bind space. Move only its fringe shadow and
     // fade that motion at the edges, well inside this player's tile.
     vec2 drift=browFlow(.52);
-    drift.y+=.009*uHairLift;
+    drift.x+=.017*uDraft.x;
+    drift.y+=.009*uHairLift+.009*max(0.,-uDraft.y)+.009*(uDraft.z+uDraft.w);
     shadeAt-=drift*.61*(1.-smoothstep(.068,.098,abs(vBind.x)))
       *smoothstep(1.54,1.585,vBind.y)*(1.-smoothstep(1.62,1.69,vBind.y));
   #endif
@@ -2186,6 +2202,7 @@ export class Character {
     }
     this.u = {
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
+      uDraft: { value:new THREE.Vector4(0,0,0,0) },
       uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
@@ -2801,6 +2818,45 @@ export class Character {
       out.setComponent(i,limit*Math.tanh(x/limit));
     }
   }
+  // Drive loose ends from actual velocity, not a repeating sine wave.
+  // Air resistance builds over the run. The tips carry on during a
+  // stop, then fall back. Two damped responses separate the cut layers
+  // without vibrating the scalp or making the bangs change length.
+  runWind(dt,vx,vz,support,reset) {
+    const out=this.u.uDraft.value;
+    const d=this.draft??={vx:0,vz:0,side:0,flow:0,short:0,long:0};
+    if(reset || dt>.1) {
+      d.vx=d.vz=d.side=d.flow=d.short=d.long=0;
+      out.set(0,0,0,0);
+      return;
+    }
+    if(!(dt>0))return;
+    if(!vx && !vz && out.lengthSq()<1e-9 &&
+       Math.abs(d.vx)+Math.abs(d.vz)+Math.abs(d.side)+Math.abs(d.flow)+Math.abs(d.short)+Math.abs(d.long)<1e-4){
+      d.vx=d.vz=d.side=d.flow=d.short=d.long=0;
+      out.set(0,0,0,0);
+      return;
+    }
+    const v=Math.hypot(vx,vz);
+    const pressure=THREE.MathUtils.smoothstep(v,1.50,5.45);
+    const local=t1.set(vx,0,vz).applyQuaternion(qd.copy(this.wq[5]).invert());
+    const steps=Math.ceil(dt*144), h=dt/steps;
+    const blend=1-Math.exp(-11*h), drag=pressure/(v||1);
+    for(let i=0;i<steps;i++){
+      d.vx+=(vx-d.vx)*blend;
+      d.vz+=(vz-d.vz)*blend;
+      const accel=t2.set(vx-d.vx,0,vz-d.vz).applyQuaternion(qd);
+      const side=clampN(-local.x*drag-.21*accel.x,-1,1);
+      const flow=clampN(-local.z*drag-.25*accel.z,-1,1);
+      const pulse=pressure*(.16+.76*support*support)+.25*Math.min(1,Math.abs(accel.z)*.30);
+      d.side+=h*(475*(side-out.x)-29*d.side);
+      d.flow+=h*(550*(flow-out.y)-28*d.flow);
+      d.short+=h*(1260*(pulse-out.z)-34*d.short);
+      d.long+=h*(520*(out.z-out.w)-21*d.long);
+      out.x+=h*d.side;out.y+=h*d.flow;
+      out.z+=h*d.short;out.w+=h*d.long;
+    }
+  }
   // Model jump air resistance separately from the short head jolts
   // in fringeSway. The ends trail the take-off, float on the descent
   // and settle after the feet touch. Replays store the filtered value.
@@ -2864,7 +2920,7 @@ export class Character {
     }
     this.dtc = dt; this.clearArms();
     const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s * this.headFit, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s * this.headFit, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .08), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
-    const floatHair=this.u.uHairLift.value;
+    const floatHair=this.u.uHairLift.value, draft=this.u.uDraft.value;
     for (const c of this.chains) {
       // In the chest frame a front braid opens to the side, clear
       // of the chin. A tied tail catches the air behind the neck.
@@ -2876,13 +2932,15 @@ export class Character {
       const drift=this.hairDrift||0, trail=this.hairTrail||0;
       const cross=c.front ? .023*drift : loose ? .205*drift : .168*drift;
       const flare=loose ? Math.min(1,.64*floatHair+.82*Math.abs(trail)) : 0;
-      const gust=t6.set(side*(c.front?.083:loose?.061:.023)*floatHair+cross,
-        (c.front?.041:loose?.155:.10)*floatHair,
-        (c.front?.042:loose?-.205:-.114)*floatHair)
+      const gust=t6.set(side*(c.front?.083:loose?.061:.023)*floatHair+cross
+          +draft.x*(c.front?.021:loose?.078:.158),
+        (c.front?.041:loose?.155:.10)*floatHair+draft.z*(c.front?.018:loose?.055:.152),
+        (c.front?.042:loose?-.205:-.114)*floatHair+draft.y*(c.front?0:loose?.075:.154))
         .applyQuaternion(c.front?this.wq[3]:HQ).multiplyScalar(s);
       const wx=gust.x, wy=gust.y, wz=gust.z;
       // The last link follows the hand reversal later than the root.
-      const late=t6.set(trail,.66*Math.abs(trail),-.58*Math.abs(trail))
+      const late=t6.set(trail+.32*draft.x,.66*Math.abs(trail)+.91*draft.w,
+        -.58*Math.abs(trail)+.37*draft.y)
         .applyQuaternion(HQ).multiplyScalar(s);
       const base = this.wp[c.b[0]], F = c.front ? 1 : .30+.15*floatHair; let Dx = base.x - c.b0.x, Dy = base.y - c.b0.y, Dz = base.z - c.b0.z; if (dt>.10 || Dx * Dx + Dy * Dy + Dz * Dz > .30) c.init = false; for (const v of c.p) if (!(v.x * 0 === 0 && v.y * 0 === 0 && v.z * 0 === 0)) c.init = false; if (!c.init) { c.p.forEach((p, k) => { p.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(k ? c.p[k - 1] : base); c.v[k].set(0, 0, 0); }); c.init = true; c.b0.copy(base); Dx = Dy = Dz = 0; }
       if (n) { c.b0.copy(base); if (!c.front) for (const p of c.p) { p.x += Dx * (1 - F); p.y += Dy * (1 - F); p.z += Dz * (1 - F); } } const bx = Dx * F / Math.max(st, 1e-5), by = Dy * F / Math.max(st, 1e-5), bz = Dz * F / Math.max(st, 1e-5), ax = -bx / F * .42, ay = -by / F * .42, az = -bz / F * .42; // what the head does to the tail, and the air on the way
