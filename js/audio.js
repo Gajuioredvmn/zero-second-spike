@@ -17,6 +17,9 @@ export class Sound {
     const G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; const lim = c.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; lim.connect(G(.90, c.destination)); // the compressor adds loudness of its own; this keeps the tips of the hits whole
     this.master = G(this.on ? 1 : 0, lim); this.mix = new MatchMix(c, G, this.master);
     this.sfx = G(1.08, this.mix.effects);
+    // Give the short hand transient priority over the cut, charge and
+    // heartbeat accents. Leave the timing cue, shoes and voices alone.
+    this.accents = G(.70, this.sfx);
     // Only shoe noise falls away at the top of the jump. Calls, timing
     // cues and the arm swing keep their own attack.
     this.shoes = G(1, this.sfx);
@@ -92,7 +95,16 @@ export class Sound {
       this.palm={gain:g.gain,at:t,end:t+e[1]/r};
     }
     const shoes=f==='sfx' && /^(step_|squeak_|land_|jump_)/.test(k);
-    const to = o.to || (shoes && this.shoes) || (pa ? this.mix.pa : speech ? this.vox : f === 'sfx' ? this.sfx : this.stand);
+    const accent=f==='drama' || (f==='sfx' && /^(heart|slowin|slowout|charge|riser|dive)$/.test(k));
+    const to = (accent && this.accents) || o.to || (shoes && this.shoes) || (pa ? this.mix.pa : speech ? this.vox : f === 'sfx' ? this.sfx : this.stand);
+    if(this.accents && f==='sfx' && o.must && /^(palm$|set_|dig_|bump_|spike[012]_|stuff$|block_)/.test(k)){
+      // Schedule on the audio clock so a second, delayed block keeps
+      // the first palm's dip. Covers accents queued before the judge too.
+      const a=this.accents.gain;
+      a.cancelScheduledValues(t);
+      a.setTargetAtTime(.09,t,.002);
+      a.setTargetAtTime(.70,t+.085,.049);
+    }
     if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p).connect(to); } else g.connect(to); let n = s; if (o.lp) { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = o.lp; s.connect(b); n = b; } n.connect(g); s.start(t, Math.max(0, e[0] + (o.take?.delta ?? this.off[f])), e[1]);
     if (speech) this.mix.add(pa ? (k === 'pa_start' ? 'intro' : 'pa') : 'staff', s, t, e[1] / r);
     this.live++; s.onended = () => { this.live--; }; return e[1] / r;

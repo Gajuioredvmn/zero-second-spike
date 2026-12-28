@@ -202,3 +202,46 @@ console.log('PA routing, score calls, voice spacing, release, mute, timeout and 
   assert.equal(bass().length,2,'distinct floor impact missing');
 }
 console.log('Shoe dip, single low tail, block separation and room return OK');
+
+// Either event can be queued first. An accent that starts on a charge
+// or on the end of a freeze must duck without muting the timing ring.
+{
+  const a=new Sound(), starts=[];
+  a.ctx={...ctx,currentTime:6,createBufferSource(){
+    const src=node();
+    starts.push(src);
+    return src;
+  }};
+  a.ix=index(10);
+  a.buf={sfx:{},drama:{},palm1:{}};
+  a.off={sfx:0,drama:0};
+  a.sfx=node();a.accents=node();a.bedG=node();
+  const routed=()=>starts.at(-1).to.to;
+  a.heart();
+  assert.equal(routed(),a.accents);
+  a.tick('g','jump');
+  assert.equal(routed(),a.sfx);
+  assert.equal(a.accents.gain.target(6.04),.09);
+  assert.equal(a.accents.gain.target(6.10),.70);
+  a.ctx.currentTime=7;
+  a.tick('p','set');
+  a.ctx.currentTime+=.11;
+  a.slowEnd();
+  assert.equal(routed(),a.accents);
+  a.setT(0,'p');
+  assert.equal(routed(),a.sfx);
+  assert.equal(a.accents.gain.target(7.08),.70);
+  assert.equal(a.accents.gain.target(7.15),.09);
+  for(const fx of ['slow','charge','dive','zero','wall']){
+    a[fx]();
+    assert.equal(routed(),a.accents,fx);
+  }
+  a.ctx.currentTime=8;
+  a.spike(.9,1);
+  a.block(1,0,.25);
+  a.shiftCue();
+  assert.equal(routed(),a.sfx);
+  for(const t of [8.01,8.26])assert.equal(a.accents.gain.target(t),.09);
+  for(const t of [8.15,8.40])assert.equal(a.accents.gain.target(t),.70);
+}
+console.log('Heartbeat, slow motion, wall and dive accents leave both palm contacts clear');
