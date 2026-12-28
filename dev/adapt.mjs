@@ -108,3 +108,42 @@ for(const away of ['iron','bolt','crown']){
     assert(counts.covered<counts.fresh && counts.fresh<counts.loose && counts.loose<counts.behind);
   }
 }
+
+// A double block needs short cover when the same attacker has twice
+// tipped into one pocket. Check actual targets before the next swing.
+function defend(away,x,level='normal',mix=false,side=1) {
+  const m=awayServe(10,level,away), brain=m.brain[side], f=m.func(side);
+  const attacker=m.func(1-side).LF, s=m.teams[side].s;
+  const pl={i:1-side,q:.83,g:'g',opt:{},mix};
+  const o={k:'L',p:attacker,pc:{x:s*2.85,y:3.04,z:-s*.9},T:1.14,th:m.t+1.14};
+  pl.opt.L=o;
+  m.rng.next=()=>.01;
+  if(side===0)m.human=null;
+  for(const [key,u,d] of [['LF',-2.5,.62],['MF',0,.62],['RF',2.5,.62],...m.backRow(side)]){
+    const p=f[key]; p.x=u*s; p.z=d*s; p.act.k='ready';
+  }
+  const tip=()=>brain.sawBall({x:s*x,z:s*2.3},o.k,attacker.key,true);
+  tip();
+  assert.equal(brain.tipCover('L',attacker.key),undefined);
+  tip();
+  assert.equal(brain.tipCover('R','other'),undefined);
+  if(level!=='easy')assert.equal(brain.tipCover('L',attacker.key).x,x);
+  else assert.equal(brain.tipCover('L',attacker.key),undefined);
+  m.planBlock(side,pl,o);
+  const block=m.blk.list.slice();
+  for(const ev of m.sched.filter(e=>e.tag==='blk'&&e.t<m.t+.3))ev.fn();
+  if(level!=='easy'&&!mix){
+    assert.equal(block.length,2);
+    const cover=m.court(side).filter(p=>!block.includes(p)&&Math.hypot(p.goal.x*s-x,p.goal.z*s-2.3)<1.21);
+    assert.equal(cover.length,1,away+' '+x);
+  }else if(!mix)assert.equal(block.length,3);
+  brain.sawBall({x:0,z:7*s},o.k,attacker.key,false);
+  assert.equal(brain.tipCover(o.k,attacker.key),undefined);
+}
+for(const away of ['iron','bolt','crown']){
+  for(const x of [-2.5,2.5,0])defend(away,x);
+  defend(away,0,'easy');
+  defend(away,0,'normal',true);
+  defend(away,0,'normal',false,0);
+}
+console.log('Short cover after repeated tips OK');

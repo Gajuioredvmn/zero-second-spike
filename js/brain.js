@@ -49,6 +49,25 @@ export class Brain {
   }
   // how much they are waiting for a feather by now
   wary() { const S = this.spots.slice(-6); return S.length < 3 ? 0 : clamp((S.filter(s => s.tip).length / S.length - .28) / .45, 0, 1) * this.adapt; }
+  // Two short shots from this hitter or route into the same pocket.
+  // This is called at the set, before anyone has chosen the next shot.
+  tipCover(k, hitter) {
+    if (this.m.opt.drill || this.m.opt.level === 'easy' || !this.adapt) return;
+    const recent = this.spots.slice(-6);
+    let last;
+    for (let j = recent.length - 1; j >= 0; --j) {
+      const a = recent[j];
+      if (a.k !== k && a.p !== hitter) continue;
+      if (!a.tip || a.z > 4.25 || Math.abs(a.x) > 4.5) break;
+      if (!last) {
+        if (recent.length - j > 3) return;
+        last = a;
+      } else if (hyp(a.x - last.x, a.z - last.z) <= 1.9) {
+        return { x: (this.i ? -1 : 1) * (.65 * last.x + .35 * a.x),
+          z: clamp(.65 * last.z + .35 * a.z, 1.8, 3.8) };
+      }
+    }
+  }
   // the back court does not stand where the book says but where this hitter's balls have been coming down. D: [player, to the right, from the net]
   shift(D, k, p) {
     const s = this.i ? -1 : 1, A = this.spots.filter(q => !q.tip && (q.k === k || q.p === p)).slice(-8), wary = this.wary(); let R = D; if (A.length >= 3) {

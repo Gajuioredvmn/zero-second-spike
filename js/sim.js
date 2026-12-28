@@ -652,8 +652,9 @@ export class Match {
     const disg = pl.g === 'p' ? 1 : 0, tell = !hum && this.isHuman(pl.i) && pl.early > .42; let rd = (hum ? .17 : ai.read) + disg * .13 - (tell ? .22 : 0) + (right ? -.16 : wrong ? .07 : 0); if (hum) { const g = this.stick.x; if (Math.abs(g) > .4 && Math.sign(g) === Math.sign(o.pc.x) && Math.abs(o.pc.x) > 1.5) { rd -= .2; this.emit('read', { ok: true }); } else if (Math.abs(g) > .4 && Math.abs(o.pc.x) > 1.5) rd += .16; } rd = clamp(rd + this.rng.gauss() * .025, .0, .6);
     const mixed = !hum && pl.mix ? this.rng.next() : -1, lv = { easy: .75, normal: 1, hard: 1.12 }[this.opt.level] || 1, gq = pl.g === 'p' ? 0 : pl.g === 'g' ? 1 : 2, fooled = mixed >= 0 || wrong && gs.k === 'Q', pc_ = fooled ? 0 : clamp((ai.wall ?? .2) * lv * [.60, 1.05, 1.7][gq] + (right ? .34 : wrong ? -.22 : 0), .03, .88), r_ = hum ? 0 : this.rng.next(), wall = hum ? '' : mixed >= 0 ? (mixed < .55 - ai.smart * .25 ? 'late' : mixed < .92 - ai.smart * .1 ? 'one' : 'seam') : k === 'Q' && right ? (r_ < .30 + .5 * ai.adapt ? 'seam' : 'one') : o.zero ? 'late' : k === 'Q' || fooled ? 'one' : r_ < pc_ ? 'closed' : r_ < pc_ + [.32, .28, .18][gq] ? 'seam' : 'one';
     const wing = Math.abs(ax) > 1.7, near = ax > 0 ? f.RF : f.LF, farP = ax > 0 ? f.LF : f.RF, sg = ax > 0 ? 1 : -1, high = o.T > 1.2, L = [];
+    const cover = !hum && !pl.mix && B.tipCover(k, o.p.key);
     const seam = .56, inside = p => p && !p.air && !(p.down > this.t + .35); if (!hum && k !== 'Q') { // where the hands will be: shoulder to shoulder, or with a hole in the middle
-        const st = wall === 'closed' ? seam : 1.24, d0 = wing ? sg : ax >= 0 ? -1 : 1, a = wing ? near : f.MF, b = wing ? f.MF : ax >= 0 ? f.RF : f.LF; if (inside(a)) L.push([a, ax - (wing ? sg * .02 : 0), 0, 1]); if (wall !== 'one' && inside(b)) L.push([b, ax - d0 * (wing ? st + .02 : -st), 0, 1]); if (wall === 'closed' && wing && o.T > 1.0 && inside(farP)) L.push([farP, ax - sg * (.02 + seam * 2), .04, 1]); }
+        const st = wall === 'closed' ? seam : 1.24, d0 = wing ? sg : ax >= 0 ? -1 : 1, a = wing ? near : f.MF, b = wing ? f.MF : ax >= 0 ? f.RF : f.LF; if (inside(a)) L.push([a, ax - (wing ? sg * .02 : 0), 0, 1]); if (wall !== 'one' && inside(b)) L.push([b, ax - d0 * (wing ? st + .02 : -st), 0, 1]); if (!cover && wall === 'closed' && wing && o.T > 1.0 && inside(farP)) L.push([farP, ax - sg * (.02 + seam * 2), .04, 1]); }
     else if (wing) { if (inside(near)) L.push([near, ax - sg * .02, 0]); if (inside(f.MF)) L.push([f.MF, ax - sg * (.02 + seam), rd]); if (high && inside(farP)) L.push([farP, ax - sg * (.02 + seam * 2), rd + .1]); } else { const two = !hum && right && k === 'Q'; if (inside(f.MF)) L.push([f.MF, ax + (two && wall === 'seam' ? ax >= 0 ? -.12 : .12 : 0), k === 'Q' ? rd * .6 : rd, two ? 1 : 0]); const h2 = ax >= 0 ? f.RF : f.LF; if (two && wall === 'seam' && inside(h2)) L.push([h2, ax + (ax >= 0 ? 1 : -1) * 1.02, 0, 1]); if (k !== 'Q' && inside(h2)) L.push([h2, ax + (ax >= 0 ? 1 : -1) * seam, rd + .05]); }
     const bitten = !hum && k !== 'Q' && wall === 'one' && wing && pl.opt.Q && pl.q > .62 && (fooled || !right && this.rng.chance(.42 + disg * .3 - ai.smart * .3)); if (bitten && inside(f.MF)) { const j = L.findIndex(e => e[0] === f.MF); if (j >= 0) L.splice(j, 1); if (!hum) { this.at(this.t + .02, () => { if (!f.MF.air) { this.act(f.MF, 'blk', { x: f.MF.x, bit: true, tj: this.t + .20 }); this.go(f.MF, f.MF.x, f.MF.s * .42, 5.4, { face: 'net' }); this.at(this.t + .20, () => { if (!f.MF.air && f.MF.act.bit) this.leap(f.MF, 'o'); }, 'bite'); } }, 'bite'); this.emit('bite', { p: f.MF }); } }
     this.blk = { list: [], o, def, wall }; const th = o.th; if (!hum) { const n = L.filter(e => e[3]).length; if (wall !== 'late' && n < 2) this.blk.wall = 'one'; if (this.blk.wall === 'seam') this.blk.gap = this.W(def, (L[0][1] + L[1][1]) / 2, .36).x; }
@@ -672,6 +673,23 @@ export class Match {
         lane[1]*=.90;
       }
       if (tm.id==='crown' && right) lane[1]=clamp(lane[1]+sg*.26,-3.75,3.75);
+    }
+    if (cover) {
+      // Release one defender into the pocket. The ground she leaves
+      // remains playable. No extra reach or change to the touch odds.
+      let nearest, best = Infinity;
+      for (const lane of D) {
+        const p = lane[0];
+        if (!inside(p) || this.blk.list.includes(p) || p.act.k === 'recv') continue;
+        const travel = hyp(p.lx() - cover.x, p.dd() - cover.z);
+        const cost = travel / p.spd + (p === f.BM ? .35 : p.isFront ? 0 : .10);
+        if (cost < best) { best = cost; nearest = lane; }
+      }
+      if (nearest) {
+        const step = .6 + .35 * B.adapt;
+        nearest[1] = lerp(nearest[1], cover.x, step);
+        nearest[2] = lerp(nearest[2], cover.z, step);
+      }
     }
     for (const [p, x, d] of D) if (p && !p.air && !this.blk.list.includes(p)) { this.at(this.t + .08 + rd * .4, () => { if (p.act.k !== 'recv') { this.goL(p, x, d, p.spd * .9, { face: 'ball' }); this.act(p, 'ready', { low: 1 }); } }, 'blk'); }
   }
