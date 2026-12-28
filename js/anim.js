@@ -3040,6 +3040,18 @@ export class Animator {
       if (dt > 0) prev.d.subVectors(relative, prev.p);
       if (!pair) prev.p.copy(relative);
     }
+    // At full reach the nearer elbow can still open while the far
+    // arm is already straight. Limit the shared correction to the
+    // intersection of both reach spheres before solving either arm.
+    if (pair && pair.lengthSq()>1e-12 && c.joined>.75 && this.S.ik?.k==='dive') {
+      for (const a of [7,14]) {
+        const [S,E,H]=[c.wp[a],c.wp[a+1],c.wp[a+2]];
+        const r=(S.distanceTo(E)+E.distanceTo(H))*.9985;
+        const rel=v1.subVectors(H,S), d=rel.dot(pair), l2=pair.lengthSq();
+        const room=Math.max(0,r*r-rel.lengthSq());
+        if (l2+2*d>room && l2>1e-12) pair.multiplyScalar((Math.sqrt(d*d+room*l2)-d)/l2);
+      }
+    }
     if (pair) for (const a of [7,14]) {
       if (pair.lengthSq()) c.shift(a, pair);
       const prev = history[a], relative = v1.subVectors(c.wp[a+2],c.wp[a]);
