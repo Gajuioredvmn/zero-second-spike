@@ -175,7 +175,29 @@ console.log('PA routing, score calls, voice spacing, release, mute, timeout and 
   a.wall();
   assert(starts.at(-1).t>3.24,'wall should follow the block');
   assert.equal(a.bedG.gain.target(3.4),1,'restore the room after the block');
-  a.ctx.currentTime=3.51;
+  assert.equal(starts.at(-1).offset,a.ix.drama.wall_0[0]);
+  assert.equal(starts.at(-1).to.gain.target(3.45),0);
+  // There is already a spike and a block in the shot. The camera
+  // returning to live play cannot introduce a third impact.
+  a.ctx.currentTime+=2.06;
+  for(const art of ['break','high','line','flash','curve','moon','trick',undefined]){
+    const next=starts.length;
+    a.soul(art);
+    assert.equal(starts.length,next+1);
+    const flight=art==='line'||art==='flash'?'swish_1':'whoosh_1';
+    assert.equal(starts.at(-1).offset,a.ix.sfx[flight][0]);
+    assert(starts.at(-1).to.gain.value<.4);
+  }
+  a.wall(.8);
+  const warning=starts.at(-1);
+  assert.equal(warning.offset,a.ix.drama.wall_1[0]);
+  assert.equal(warning.to.gain.target(warning.t+.2),0);
+  delete a.buf.drama;
+  a.wall();
+  assert.equal(starts.at(-1).offset,a.ix.sfx.whoosh_1[0]);
+  a.soul();
+  assert.equal(bass().length,1,'impact replayed on release');
+  a.ctx.currentTime+=.31;
   a.boom(.54);
   assert.equal(bass().length,2,'distinct floor impact missing');
 }

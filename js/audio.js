@@ -65,6 +65,11 @@ export class Sound {
     const s = c.createBufferSource(), g = c.createGain();
     s.buffer = o.take?.buf || this.buf[f]; s.playbackRate.value = r;
     g.gain.value = f === 'sfx' && /^(step_|squeak_|whoosh|swish)/.test(k) ? v * .78 : v;
+    if (f==='drama' && k.startsWith('wall_')) {
+      // Only the opening swell. Both wall takes have a second, metallic
+      // impact at 400 ms even if nobody touches the ball.
+      g.gain.setTargetAtTime(0,t+.19,.025);
+    }
     if (f==='sfx' && k==='boom') {
       // Charge, tier 2 and the finishing shot can all request the SAME
       // one-second sample during one impact. Keep one low tail at the
@@ -297,14 +302,16 @@ export class Sound {
   // the signature moments: a wall that rises, a brush stamp, the soul spike, somebody faster than the eye
   big(k, v = 1, o = {}) { return this.play('drama', k, v, { to: this.sfx, fix: 1, must: 1, ...o }); }
   wall(v = 1) {
-    // At an actual stuff, let the dry block speak first. A net warning
-    // before the hit has no block underneath it and keeps the full cue.
-    if (this.ok() && this.ctx.currentTime-this.lastBlock<.06) {
-      this.big('wall_' + (v >= 1 ? 0 : 1), .38*v, {at:.048+Math.max(0,this.lastBlock-this.ctx.currentTime)});
-      return;
-    }
-    if (!this.big('wall_' + (v >= 1 ? 0 : 1), .75*v)) this.boom(.5*v);
-    this.duck(.55,.5,.6);
+    if(!this.ok())return;
+    // The hands supply the impact. Keep a softer swell behind the block,
+    // and a distinct warning when the blockers are still rising.
+    const delay=this.lastBlock-this.ctx.currentTime;
+    const blocked=delay>-.06;
+    const k=v>=1?'wall_0':'wall_1', span=this.has('drama',k);
+    const at=blocked ? .048+Math.max(0,delay) : 0;
+    if(span)this.big(k,(blocked ? .20 : .38)*v,{at,take:{buf:this.buf.drama,span:[span[0],Math.min(span[1],.36)]}});
+    else if(!blocked)this.s('whoosh_1',.45*v,{fix:1});
+    if(!blocked)this.duck(.42,.23,.29);
   }
   // The heat meter can advance on the very same input as a save.
   // Keep its ink animation but leave this onset to the ball.
@@ -312,7 +319,13 @@ export class Sound {
     if(!this.ok() || this.ctx.currentTime-this.cleanTap<.16)return;
     if(!this.big('stamp_'+clamp(n,1,4),n===4 ? .42 : .3))this.chain(n);
   }
-  soul() { if (!this.big('soul', 1)) this.boom(1); this.duck(.8, .5, .7); } zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
+  // This is the ball leaving the hand, often two seconds after the
+  // actual contact. Do not fire a second impact or a delayed wall hit.
+  soul(art,pan=0) {
+    const quick=art==='flash'||art==='line';
+    this.s(quick?'swish_1':'whoosh_1',quick ? .50 : .44,{fix:1,pan:pan*.45,rate:quick?1.12:1});
+  }
+  zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
   hush(on) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const [q, v] of [[this.stand.gain, .66], [this.crowd.gain, .50]]) { q.cancelScheduledValues(t); q.setTargetAtTime(on ? .06 : v, t, on ? .10 : .02); } this.quietT = on ? performance.now() + 2600 : 0; } // the hall holds its breath
   // Six isolated 112 ms palm contacts. Rotate within the chosen strength
   // without drawing extra random numbers from the match.
