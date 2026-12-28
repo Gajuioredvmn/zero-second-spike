@@ -2166,6 +2166,7 @@ export class Animator {
       if(form)this.drawForm(form);
     }
     if(this.grip?.turn && !this.grip.action)this.fitDribble();
+    if(this.court && p.on && m && !m.hold)this.braceLanding();
     c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
@@ -2924,6 +2925,132 @@ export class Animator {
       for (let i=0; i<pieces.a.length; i++) min = Math.min(min, Math.min(pieces.a[i].y,pieces.b[i].y) - pieces.r[i]);
       if (min < .004) c.shift(h-2, V(0,.004-min,0));
     }
+  }
+  // At the end of a dive, split the platform into two supports. The
+  // last arm damper can carry a hand through the parquet even after the
+  // ball and IK target have gone. Only the drawing sees this correction.
+  braceLanding() {
+    const c=this.c, w=c.wp, q=c.wq, s=c.scale;
+    // Keep the spine, shoulders and head above the contact plane
+    // during the inverted part of a roll. The airborne feet can follow.
+    if(w[5].y<.29*s || w[3].y<.12*s){
+      const head=V(0,.122*c.headFit,-.002).applyQuaternion(q[5]);
+      const lift=Math.max(.101*s-w[3].y,.065*s-Math.min(w[7].y,w[14].y),
+        (.116-head.y)*s-w[5].y);
+      if(lift>0){
+        this.saveReach();
+        for(let j=0;j<40;j++)w[j].y+=lift;
+      }
+    }
+    if(Math.min(w[9].y,w[16].y)>.21*s && Math.min(w[8].y,w[15].y,w[21].y,w[25].y)>.07*s)return;
+    const K=this.S.ik, joined=c.joined>.38;
+    // When a knee or elbow folds below its support plane, keep both
+    // bone lengths. First swivel about the line between the two ends.
+    const rest=(a,pad)=>{
+      const start=w[a], joint=w[a+1], end=w[a+2];
+      if(joint.y>=pad)return;
+      this.saveReach();
+      const axis=V().subVectors(end,start).normalize();
+      const pole=V().subVectors(joint,start), along=pole.dot(axis);
+      const centre=start.y+axis.y*along;
+      pole.addScaledVector(axis,-along);
+      const tangent=V().crossVectors(axis,pole);
+      const peak=Math.atan2(tangent.y,pole.y);
+      const limit=Math.acos(clamp((pad-centre)/(Math.hypot(pole.y,tangent.y)||1),-1,1));
+      const turn=Q().setFromAxisAngle(axis,peak-Math.sign(peak)*limit);
+      joint.sub(start).applyQuaternion(turn).add(start);
+      q[a].premultiply(turn);
+      q[a+1].premultiply(turn);
+      // A straight limb has no room to swivel. Let the free end rise.
+      if(joint.y<pad-.0001){
+        const v=V().subVectors(joint,start), dy=pad-start.y;
+        const next=v.clone().setY(0).setLength(Math.sqrt(Math.max(0,v.lengthSq()-dy*dy))).setY(dy);
+        turn.setFromUnitVectors(v.normalize(),next.normalize());
+        q[a].premultiply(turn);
+        const delta=v.subVectors(joint,start).applyQuaternion(turn).add(start).sub(joint);
+        for(let i=a+1;i<=a+(a<20?5:3);i++)w[i].add(delta);
+      }
+    };
+    const clearance=k=>{
+      c.curl();
+      feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
+      const pieces=c.handPieces(k);
+      let min=w[k?16:9].y-.024*s;
+      for(let i=0;i<pieces.a.length;i++)min=Math.min(min,Math.min(pieces.a[i].y,pieces.b[i].y)-pieces.r[i]);
+      return Math.max(0,.002-min);
+    };
+    const low=k=>{
+      const h=k?16:9, hand=w[h];
+      if(hand.y>.21*s)return 0;
+      const sd=k?-1:1;
+      const ground=1-ss(.048,.188,hand.y/s);
+      const playing=K?.k==='slide' && K.w>.04 && K.h?.includes(k?'R':'L');
+      if(ground>0 && !joined && !playing){
+        const before=this.saveReach();
+        if(!before.grip){
+          before.grip=true;
+          before.joined=c.joined;
+          before.fg??=c.fg.map(v=>v.clone());
+          c.fg.forEach((v,i)=>before.fg[i].copy(v));
+        }
+        const along=V(Math.sin(this.yaw),0,Math.cos(this.yaw));
+        const lead=V().subVectors(hand,w[h-1]).setY(0);
+        const spread=V(along.z,0,-along.x).multiplyScalar(sd);
+        const seated=(this.p.fell?.style || this.p.act.style)==='sit';
+        const forward=seated?spread:along.clone().addScaledVector(spread,.32);
+        lead.addScaledVector(forward,seated?.031:.072);
+        if(lead.lengthSq()<1e-6)lead.copy(forward);
+        lead.normalize();
+        const mat=(this.m5??=new THREE.Matrix4()).makeBasis(lead.clone().multiplyScalar(sd),Y,
+          V().crossVectors(lead,Y).multiplyScalar(sd));
+        const hold=q[h].clone().invert(), base=Q().setFromRotationMatrix(mat);
+        q[h].slerp(base,ground);
+        const shape=HANDS.flat;
+        for(let b=h+1;b<=h+3;b++){
+          const local=Q().multiplyQuaternions(hold,q[b]);
+          const ft=shape.e;
+          const target=b===h+3?Q().setFromEuler(e1.set(ft[0],sd*ft[1],sd*ft[2])):Q();
+          q[b].copy(q[h]).multiply(local.slerp(target,ground));
+          w[b].copy(c.off[b]).multiplyScalar(s).applyQuaternion(q[c.par[b]]).add(w[c.par[b]]);
+        }
+        for(let i=0;i<5;i++){
+          const v=c.fg[k*5+i],[x,y,z]=shape.g[i];
+          v.set(lerp(v.x,x,ground),lerp(v.y,y,ground),lerp(v.z,z||0,ground),v.w*(1-ground));
+        }
+      }
+      return clearance(k);
+    };
+    const left=low(0), right=low(1);
+    for(const j of [7,14]){
+      const rise=joined?Math.max(left,right):j===7?left:right;
+      const h=j+2, sd=j===7?1:-1;
+      const playing=K?.k==='slide' && K.w>.80 && K.h?.includes(j===7?'L':'R');
+      if(rise>0){
+        this.saveReach();
+        c.shift(j,V(0,rise,0));
+      }
+      rest(j,.037*s);
+      if(joined || playing || w[h].y>.21*s)continue;
+      // Rolling onto a palm changes its low point. Correct the wrist
+      // angle and fingertip height together, without stretching the arm.
+      for(let pass=0;pass<4;pass++){
+        const dir=V(sd,0,0).applyQuaternion(q[h]);
+        const fore=V().subVectors(w[h],w[h-1]).normalize();
+        const angle=dir.angleTo(fore),limit=64*D2R;
+        if(angle<limit+.0001)break;
+        this.saveReach();
+        const rot=Q().slerp(Q().setFromUnitVectors(dir,fore),1-limit/angle);
+        for(let b=h;b<=h+3;b++){
+          q[b].premultiply(rot);
+          if(b>h)w[b].sub(w[h]).applyQuaternion(rot).add(w[h]);
+        }
+        const lift=clearance(j===7?0:1);
+        if(!lift)break;
+        c.shift(j,V(0,lift,0));
+        rest(j,.037*s);
+      }
+    }
+    for(const j of [20,24])rest(j,.070*s);
   }
   // A pancake save finishes on the floor. Slide the prone body the last
   // few centimetres with the reaching hand instead of stretching its bones.

@@ -49,3 +49,51 @@ for (const key of ['lefty','quick','libero']) {
     console.log(key,sd,fps,...[foot,knee,palm,reach,gap].map(x=>x.toFixed(3)));
   }
 }
+
+// Follow the player past the instant of contact. The arms keep travelling
+// while a dig turns into a roll, a slide or a seated landing.
+for(const [key,how] of [['quick','dive'],['lefty','slide'],['libero','roll'],['libero','sit']]){
+  const look=lookOf(key), model=await loadModel(look.style);
+  for(const fps of [20,30,60,120])for(const sd of [1,-1]){
+    const m=new Match({human:0,away:'iron',seed:4,level:'normal',target:3});
+    const p=m.players.find(q=>q.key===key), sit=how==='sit';
+    const target=new THREE.Vector3((sit?.12:.59)*sd,how==='slide'?.165:.40,3.37);
+    const act={k:'recv',t0:.55,tc:1,p:target,style:sit?'plat':'dive',how:sit?'pass':how,sd,gx:0,gz:4};
+    Object.assign(p,{on:true,x:0,y:0,z:4,vx:0,vz:0,yaw:Math.PI,down:0,fell:null,act});
+    Object.assign(m,{state:'set',beat:null,hold:false,ev:[],dig:null});
+    const c=new Character(model,look,kit,{height:p.d.h}), a=new Animator(c,p);
+    a.seed=.31;a.ph=0;a.placeFeet();
+    assert(a.court);
+    let lo=Infinity,knee=Infinity,elbow=Infinity,cap=Infinity,stretch=0;
+    for(let i=-Math.floor(.45*fps);i<=1.6*fps;i++){
+      m.t=1+i/fps;
+      if(!i){
+        if(sit)m.floored(p);else m.fall(p);
+        m.lastTouch=p;m.state='pass';
+      }
+      const ball=i<=0?target:target.clone().add(new THREE.Vector3(0,6*i/fps,-3*i/fps));
+      a.update(m.t,1/fps,1/fps,m,ball);
+      if(i<0)continue;
+      const w=c.wp;
+      for(const k of [0,1]){
+        const h=k?16:9,palm=c.handPieces(k);
+        const y=Math.min(...palm.a.map((v,n)=>Math.min(v.y,palm.b[n].y)-palm.r[n]));
+        lo=Math.min(lo,y);
+        knee=Math.min(knee,w[k?25:21].y/c.scale);
+        elbow=Math.min(elbow,w[h-1].y/c.scale);
+      }
+      // Corrections must not alter bone lengths or the simulation pose.
+      const ref=c.matchPose;
+      if(ref)for(const j of [7,8,14,15,20,21,24,25]){
+        stretch=Math.max(stretch,Math.abs(ref[j].distanceTo(ref[j+1])-w[j].distanceTo(w[j+1])));
+      }
+      const center=new THREE.Vector3(0,.122*c.headFit,-.002).applyQuaternion(c.wq[5]);
+      cap=Math.min(cap,w[5].y/c.scale+center.y-.116,w[3].y/c.scale-.101);
+    }
+    const label=[key,how,sd,fps].join(' ');
+    assert(lo>=0 && lo<.015,label+' hand support '+lo);
+    assert(knee>.069 && elbow>.036 && cap>=-1e-6,label+' floor clearance');
+    assert(stretch<1e-5,label+' bone length '+stretch);
+  }
+}
+console.log('Landings on both sides, including slide, roll and seated recoveries, OK');
