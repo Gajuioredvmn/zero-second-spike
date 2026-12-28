@@ -627,7 +627,7 @@ const charge = new Charge(press, (b, kind, k, pressed = false) => {
     const h = charge.hold;
     if (k === 1 && h && !h.clicked) {
       h.clicked = true;
-      snd.s('tap', brace ? .38 : .58, {fix:1, rate:brace ? .84 : 1.35});
+      // The wind-up and vibration mark the lock. Save the impact for contact.
       navigator.vibrate?.(brace ? 12 : 22);
     }
   }
@@ -639,9 +639,8 @@ function beginPress(id, b) {
   if(m.serviceBeat && m.state==='preServe'){m.serviceBeat.skip=true;return true;}
   const held = charge.down(m, id, b, subFrame(), input);
   if (held && (charge.run || charge.hold?.spike || charge.hold?.serve)) {
-    // The initial touch and the full lock have different accents.
-    snd.s('tap', .20, {fix:1, rate:.88});
-    if (typeof id === 'number') navigator.vibrate?.(8);
+    // A linked jump already got its palm sound and haptic in feel().
+    if (!charge.hold?.link && typeof id === 'number') navigator.vibrate?.(8);
   }
   return held;
 }
@@ -677,8 +676,9 @@ const up = e => { charge.up(activeMatch(), e.pointerId, subFrame(), e.type !== '
 $('opts').addEventListener('pointerdown', e => { const b = e.target.closest('.opt'); if (b && G_) { e.stopPropagation(); snd.start();
     const m = G_.m, n = m.ev.length;
     m.pick(b.dataset.k, subFrame());
-    const early = m.ev.slice(n).find(q => q.type === 'early');
-    if (early) G_.feel(early, b.dataset.k === 'D' ? 'tip' : 'hit'); } });
+    const cue = m.ev.slice(n).find(q => q.type === 'early' || q.type === 'judge');
+    if (cue?.type === 'early') G_.feel(cue, b.dataset.k === 'D' ? 'tip' : 'hit');
+    else if (cue) snd.tick(cue.off ? 'b' : cue.grade, cue.beat); } });
 const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' }; const keyStick = () => { const k = input.keys; let x = (k.r ? 1 : 0) - (k.l ? 1 : 0), y = (k.u ? 1 : 0) - (k.d ? 1 : 0); const l = Math.hypot(x, y) || 1; input.x = x / l; input.y = y / l; setKnob(); };
 addEventListener('keydown', e => { if (KEY[e.code]) { input.keys[KEY[e.code]] = 1; keyStick(); e.preventDefault(); return; } if (e.repeat) return; if (['Space', 'KeyJ', 'Enter'].includes(e.code)) { if (!$('tut').classList.contains('hide')) return closeTut(); beginPress(e.code, 'hit'); if (screen === 'vs' && G_?.lu) G_.lu.skip = true; if (screen === 'play') e.preventDefault(); } if (['ShiftLeft', 'ShiftRight', 'KeyK'].includes(e.code)) beginPress(e.code, 'tip'); if (e.code === 'KeyT') $('toB').click(); if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); }); addEventListener('keyup', e => { charge.up(activeMatch(), e.code, subFrame()); if (KEY[e.code]) { input.keys[KEY[e.code]] = 0; keyStick(); } });
 function closeTut() { if (!G_ || performance.now() - (G_.tutAt || 0) < 450) return; $('tut').classList.add('hide'); G_.stop = false; } $('vs').addEventListener('pointerdown', () => { snd.start(); if (G_?.lu && G_.lu.t > .3) G_.lu.skip = true; }); $('tut').addEventListener('pointerdown', () => { snd.start(); closeTut(); });
