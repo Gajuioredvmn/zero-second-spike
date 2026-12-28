@@ -47,7 +47,6 @@ export class Director {
     c.position.copy(eye);
     c.lookAt(at);
     const rail=ss(.26,.42,k)*(1-ss(.61,.76,k));
-    c.rotateZ(.035*Math.sin(2*Math.PI*k)-.045*rail);
     c.quaternion.slerp(this.q,join);
     c.fov=lerp((tall?77:52)+(tall?8:14)*(1-ss(.08,.30,k))+(tall?6:9)*rail,c.fov,ss(.73,1,k));
     c.userData.aperture=.21+rail*.94+.58*join;
@@ -56,7 +55,7 @@ export class Director {
   // remember this rally's first frame until the earliest possible release.
   netView(c){
     const m=this.m;
-    if(m.serviceBeat || this.handView || this.inbound || this.serviceShot?.start===m.stT || m.serving!==1 || m.human!==0 || m.hasty || this.free || this.only || m.opt?.drill ||
+    if(m.serviceBeat || this.handView || this.inbound || this.serviceShot || m.serving!==1 || m.human!==0 || m.hasty || this.free || this.only || m.opt?.drill ||
        (this.name!=='serveThem' && this.name!=='rally') ||
        (m.state!=='preServe' && m.state!=='serveWait' && m.state!=='toss')){
       this.netStart=null;
@@ -79,7 +78,7 @@ export class Director {
     c.fov=lerp(this.portrait()?84:66,c.fov,k);
     c.userData.aperture=lerp(.68,c.userData.aperture,k);
   }
-  constructor(cam, m, fx, chars) { this.cam = cam; this.m = m; this.fx = fx; this.ch = chars; this.p = V(0, 5, 17); this.pv = V(); this.l = V(0, 1.6, 0); this.lv = V(); this.f = 44; this.fv = 0; this.roll = 0; this.ax = 0; this.ay = 0; this.w = 3; this.q = new THREE.Quaternion(); this.wp = V(); this.wl = V(); this.wf = 44; this.wr = 0; this.wx = 0; this.wy = 0; this.k = 3; this.name = 'rally'; this.t = 0; this.o = {}; this.kick = 0; this.hold = 0; this.queue = []; this.bx = 0; this.bz = 0; this.cuts = 0; this.old = { p: V(), q: new THREE.Quaternion(), f: 44, ok: false }; }
+  constructor(cam, m, fx, chars) { this.cam = cam; this.m = m; this.fx = fx; this.ch = chars; this.p = V(0, 5, 17); this.pv = V(); this.l = V(0, 1.6, 0); this.lv = V(); this.f = 44; this.fv = 0; this.roll = 0; this.ax = 0; this.ay = 0; this.w = 3; this.q = new THREE.Quaternion(); this.wp = V(); this.wl = V(); this.wf = 44; this.wr = 0; this.wx = 0; this.wy = 0; this.k = 3; this.name = 'rally'; this.t = 0; this.o = {}; this.hold = 0; this.queue = []; this.bx = 0; this.bz = 0; this.cuts = 0; this.old = { p: V(), q: new THREE.Quaternion(), f: 44, ok: false }; }
   shot(name, o = {}, cut = false) { if (this.only && LIVE.has(name) && name !== this.only) return; if (this.hold > 0 && !o.force) return; const was = LIVE.has(this.name), is = LIVE.has(name); this.name = name; this.o = o; this.t = 0; this.hold = o.hold || 0; if (!was || !is) this.join = true; }
   // a run of shots after a point; stops when the next rally begins
   play(list) { this.queue = list.slice(); this.next(); } next() { const s = this.queue.shift(); if (s) { this.hold = 0; this.shot(s[0], { ...s[1], dur: s[2] }); } }
@@ -241,7 +240,7 @@ export class Director {
           const lo = ay - b_, D0 = Math.max(.8, Math.hypot(P.x - ax, P.z - az)), sx = Math.cos(a), sz = -Math.sin(a), fx_ = Math.sin(a), fz_ = Math.cos(a), asp = this.cam.aspect; let need = 0; for (const b of [10, 17]) { const q = c.wp[b], w = ss(lo - .02, lo + .10, q.y); if (w <= 0) continue; const dx = q.x - ax, dz = q.z - az, k = D0 / Math.max(.5, D0 - dx * fx_ - dz * fz_); need = Math.max(need, w * (Math.abs(dx * sx + dz * sz) + .075 + Math.abs(x)) * k * 2 / asp, w * ((q.y - lo) * k + .12)); }
           need = Math.min(need, Math.max(1.52 * s, this.fit * 1.12)); const F0 = Math.max(this.fit, need); if (first || o.hf === undefined) o.hf = F0 / this.fit; else o.hf += (F0 / this.fit - o.hf) * (1 - Math.exp(-dt * (F0 / this.fit > o.hf ? 6 : 1.6))); this.fit *= Math.max(1, o.hf); }
         L.set(ax + Math.cos(a) * x, ay - b_ + this.fit / 2, az - Math.sin(a) * x); if (n) { P.x += Math.sin(tt * 2.3) * n + Math.sin(tt * 5.1) * n * .4; P.y += Math.sin(tt * 2.9 + 1) * n; L.x += Math.sin(tt * 3.7 + 2) * n * .8; L.y += Math.sin(tt * 4.3) * n * .7; }
-        this.wr = m_ * G('o', 0); this.k = K.k || 3; if (!K.cut) this.k = lerp(5.6, this.k, ss(.5, 1.5, t)); this.lead(p, P, L); P.x = clamp(P.x, -9.6, 9.6); P.z = clamp(P.z, -15, 15); turn = K.turn || 2; if (first && (K.cut || this.blind(P, L, p))) { this.cutNow = true; this.fade = true; this.cuts++; } if (K.beat) for (const q of K.beat) if (u >= q && !(o.bt > q)) { o.bt = q + 1e-6; this.fx.shake = Math.max(this.fx.shake, .30); this.kick = -1.5; }
+        this.wr = m_ * G('o', 0); this.k = K.k || 3; if (!K.cut) this.k = lerp(5.6, this.k, ss(.5, 1.5, t)); this.lead(p, P, L); P.x = clamp(P.x, -9.6, 9.6); P.z = clamp(P.z, -15, 15); turn = K.turn || 2; if (first && (K.cut || this.blind(P, L, p))) { this.cutNow = true; this.fade = true; this.cuts++; }
       },
       // the whole group: the same idea around a place on the floor (or around someone who runs)
       grp: () => {
@@ -271,41 +270,20 @@ export class Director {
       },
       free: () => { if (o.fn) o.fn(P, L, this, t); },
     }; (S[this.name] || S.rally)(); this.glide(dt,P,L); this.ride(tall);
-    // Stay for the first step so the catch leads into the walk, even
-    // when an opposing server would normally be behind the net insert.
-    const depart=this.serviceShot;
-    const step=depart && !depart.beat.skip && m.state==='preServe' && depart.start===m.stT &&
-      m.server===depart.p && m.t-m.stT<.56;
-    if((m.serviceBeat || step) && !this.free && (this.name==='serveUs' || this.name==='serveThem')){
-      const b=m.serviceBeat || depart.beat, p=b.p, r=3.47-1.05*tall;
-      if(this.serviceShot?.beat!==b) {
-        const angle=this.clear(p,b.yaw+(p.d.lefty?-1:1)*(b.two ? .66 : .47),r,{yaw:b.yaw});
-        this.serviceShot={p,beat:b,angle,start:m.stT};
-        this.cutNow=this.fade=true;
-      }
-      const a=this.serviceShot.angle;
-      const room=b.high ? ss(b.floor-.23,b.floor+.44,b.age)*(1-ss(b.end-.12,b.end+.36,b.age)) : 0;
-      P.set(p.x+r*Math.sin(a),1.20+.24*room,p.z+r*Math.cos(a));
-      const side=b.two ? 0 : (p.d.lefty?-1:1)*.14;
-      L.set(p.x+side*Math.cos(b.yaw),.98+.28*room,p.z-side*Math.sin(b.yaw));
-      this.fit=2.56+.55*tall+.30*room;
-      this.wx=this.wy=this.wr=0;
-      this.k=12;
-      if(!m.serviceBeat)this.lead(p,P,L);
-    }else if(this.serviceShot){
-      this.serviceShot=null;
-      this.join=true;
-    }
+    if(m.serviceBeat && this.serviceShot?.beat!==m.serviceBeat && !this.free &&
+       !this.only && !reduceMotion())this.cutNow=this.fade=true;
     { const F = this.fx.panelUp?.(2); this.pw = (this.pw || 0) + ((F && F.tag && tall > .5 && LIVE.has(this.name) ? 1 : 0) - (this.pw || 0)) * (1 - Math.exp(-dt * 7)); if (this.pw > .01) this.wy = lerp(this.wy, Math.min(this.wy, .17), this.pw); }
     // portrait phones get a taller lens so the width of the court still fits
     const need = clamp(1.42 / this.cam.aspect, 1, 1.9), f0 = 2 * Math.atan(Math.tan(this.wf * Math.PI / 360) * lerp(1, need, .62)) * 180 / Math.PI, fv = this.fit ? 2 * Math.atan(this.fit / 2 / Math.max(.8, P.distanceTo(L))) * 57.2958 : f0;
     if (this.join) { this.join = false; if (!this.cutNow) { v1.copy(L).sub(P).normalize(); v2.set(0, 0, -1).applyQuaternion(this.q); const an = v1.angleTo(v2), d = P.distanceTo(this.p); if (an > 1.05 || d > 17) { this.fade = true; this.cutNow = true; this.cuts++; } } } // too far around: fade over instead of flying there
     if (this.cutNow) { this.fx.cut = true; this.p.copy(P); this.l.copy(L); this.pv.set(0, 0, 0); this.lv.set(0, 0, 0); if (this.slip) { const q = this.slip, n = .55, w = this.k * .9; this.p.addScaledVector(q, -n); this.pv.copy(q).multiplyScalar(n * w * .7); this.l.addScaledVector(q, -n * .75); this.lv.copy(q).multiplyScalar(n * .75 * w * .7); } if (this.run) { const r = this.run, q = 2 / this.k, e = q / 1.35; this.pv.set(r.vx, 0, r.vz); this.lv.copy(this.pv); this.p.x -= r.vx * q; this.p.z -= r.vz * q; this.l.x -= r.vx * e; this.l.z -= r.vz * e; } if (this.slip) { this.pv.addScaledVector(this.slip, 0); this.slip = null; } this.f = fv; this.fv = 0; this.roll = this.wr; this.ax = this.wx; this.ay = this.wy; this.w = this.k; }
     else { this.w += (this.k - this.w) * (1 - Math.exp(-dt * 9)); follow(this.p, this.pv, P, this.w, dt); follow(this.l, this.lv, L, this.w * 1.35, dt); const w = this.w * .9, e = Math.exp(-w * dt), d = this.f - fv, c = this.fv + w * d; this.f = fv + (d + c * dt) * e; this.fv = (this.fv - w * c * dt) * e; const a = 1 - Math.exp(-w * dt); this.roll += (this.wr - this.roll) * a; this.ax += (this.wx - this.ax) * a; this.ay += (this.wy - this.ay) * a; }
-    this.kick *= Math.exp(-dt * 7); this.ks = (this.ks || 0) + (this.kick - (this.ks || 0)) * (1 - Math.exp(-dt * 38)); const s = this.fx.shake * .36, c = this.cam, tt = m.rt * 22, h = m.rt; c.position.set(this.p.x + Math.sin(tt * 1.1) * s * .022 + Math.sin(h * 1.1) * .010, Math.max(.14, this.p.y + Math.sin(tt * 1.7 + 1) * s * .030 + Math.sin(h * 1.5 + 2) * .008), this.p.z); c.fov = clamp(this.f + this.ks*.56, 12, 104);
-    // Looking almost vertically up, even a 1 cm lateral drift rolls
-    // the picture by ten degrees. Keep the deliberate slow arc only.
-    if (this.name === 'grp' && o.K.up) c.position.copy(this.p);
+    // Impact belongs to the ball, the ink and the controls. Project
+    // the actual camera rail, even during a freeze or a landing.
+    const c=this.cam;
+    c.position.copy(this.p);
+    if(this.name!=='grp' || !o.K.up)c.position.y=Math.max(.14,c.position.y);
+    c.fov=clamp(this.f,12,104);
     // look so that the focus sits at its place in the picture, and never turn faster than an eye can follow
     v3_.copy(this.l).sub(c.position); if (v3_.lengthSq() < 1e-6) v3_.set(0, 0, -1); m4.lookAt(c.position, this.l, UP); qA.setFromRotationMatrix(m4); const tv = Math.tan(c.fov * Math.PI / 360), th = tv * c.aspect; qA.multiply(qB.setFromAxisAngle(AY, Math.atan(this.ax * th))).multiply(qB.setFromAxisAngle(AX, -Math.atan(this.ay * tv))).multiply(qB.setFromAxisAngle(AZ, this.roll));
     const cut=this.cutNow;
@@ -324,7 +302,8 @@ export class Director {
     this.receiveServe(tall,displayBall || b);
     this.framePerfect(dt,displayBall || b);
     const court=this.courtView(dt,tall,displayBall || b);
-    if(!court)this.continuity(dt,cut,displayBall || b);
+    if(!court && !this.serviceView(dt,cut,tall,displayBall || b))
+      this.continuity(dt,cut,displayBall || b);
     c.userData.aperture=this.name==='line' || m.state==='point' ? .79 : .48+.62*this.netClose;
     if(this.name==='line' && this.t<0)this.arrivalFrame(c);
     else if(!court)this.netView(c);
@@ -707,7 +686,7 @@ export class Director {
       cam.quaternion.copy(a.q).premultiply(q);
       cam.fov=lerp(a.f,Math.max(a.f,66),1-Math.exp(-step*3.1));
     }
-    if (m.state!=='point' && (special || this.sight || this.mark || this.rise || this.duel || this.chase || this.service ||
+    if (!ball.held && m.state!=='point' && (special || this.sight || this.mark || this.rise || this.duel || this.chase || this.service ||
         this.name==='dig' || this.name==='digLow' || this.name==='fly')) {
       // A newly revealed receiver can be across the width of the court.
       // Ease towards the full composition, keeping the ball in shot.
@@ -716,6 +695,103 @@ export class Director {
     a.eye.copy(cam.position);
     a.q.copy(cam.quaternion);
     a.f=cam.fov;
+  }
+  // A straight blend between opposite baselines can pass through the
+  // server. Keep a positive radius around her instead, including when
+  // a serve interrupts the spin. No vertical tracking before the toss.
+  serviceView(dt,cut,tall,b){
+    const {m,cam}=this, p=m.server, beat=m.serviceBeat, touch=b.serveContact;
+    const held=b.held===p && (m.state==='preServe' || m.state==='serveWait');
+    const tossing=m.state==='toss' && m.hit?.opt==='SV';
+    let a=this.serviceShot;
+    if(!p || this.free || this.only || m.human!==0 || !LIVE.has(this.name) ||
+       m.fast || m.hasty || m.opt?.drill || reduceMotion() || (!held && !tossing)){
+      this.serviceShot=null;
+      return false;
+    }
+    const room=Math.hypot(p.x-p.goal.x,p.z-p.goal.z);
+    const spin=held && touch?.spinPlan;
+    if(a && (a.p!==p || a.rally!==m.rally || a.beat?.skip))a=this.serviceShot=null;
+    if(a?.done || !a && !beat && !spin)return false;
+    const front=p.team ? 0 : Math.PI;
+    if(!a){
+      const hand=p.d.lefty ? -1 : 1;
+      const angle=beat ? this.clear(p,beat.yaw+hand*(beat.two?1.03:.71),
+        3.2,{yaw:beat.yaw}) : front-hand*.19;
+      const start=!cut && this.track?.eye;
+      const side=start ? Math.atan2(start.x-p.x,start.z-p.z) : angle;
+      const h=!beat && room<.6 ? p.d.h*.756 : beat?.high ? 1.08 : .96;
+      a=this.serviceShot={beat,p,rally:m.rally,angle,side,at:V(p.x,h,p.z),
+        radius:start ? Math.hypot(start.x-p.x,start.z-p.z) : beat ? 3.02 : room>.6 ? 3.46 : 2.07,
+        y:start ? start.y : 1.34,f:start ? this.track.f : beat || room>.6 ? 56 : 44};
+      a.face=front+Math.sign(Math.sin(angle-front))*.10;
+    }
+    const step=clamp(dt,0,.07), active=beat && beat.age<beat.end+.04;
+    if(touch?.turn)a.seen=true;
+    const focus=spin && !(a.seen && !touch.turn);
+    const leaving=tossing || (!active && !focus && (!p.team || this.inbound));
+    const enter=active ? 0 : ss(5.6,.6,room);
+    // Frame both shoulders during the turn. The ball travels from
+    // the hip into the hands; only close the lens as they meet.
+    const detail=focus ? enter*(.20+.80*(touch.turn?.grip||0)) : 0;
+    const dest=leaving ? Math.atan2(cam.position.x-p.x,cam.position.z-p.z) :
+      active ? a.angle : a.face;
+    let turn=Math.atan2(Math.sin(dest-a.side),Math.cos(dest-a.side));
+    // Commit to one shoulder on a near half-turn, even if the
+    // run-up crosses the centre of the frame on the next tick.
+    if(leaving && Math.abs(turn)>2.64){
+      a.lane??=Math.sign(turn);
+      if(turn*a.lane<0)turn+=a.lane*Math.PI*2;
+    }
+    const rate=tossing ? 2.53 : 2.18;
+    a.side+=clamp(turn*(1-Math.exp(-9*step)),-rate*step,rate*step);
+    const distance=Math.hypot(cam.position.x-p.x,cam.position.z-p.z);
+    const close=1.98+.25*ss(.55,.42,cam.aspect);
+    const radius=leaving ? Math.max(2,distance) : lerp(3.67-.69*tall,close,detail);
+    const height=leaving ? cam.position.y : lerp(1.29,1.38,detail);
+    // Anticipate the high catch with one stable composition.
+    const brow=touch?.turn?.overhead!=null ? .23*detail : 0;
+    const y=leaving ? p.d.h*.756 : lerp(beat?.high ? 1.08 : .96,p.d.h*.756+brow,enter);
+    const aim=v1.set(p.x,y,p.z);
+    if(leaving){
+      const look=v2.set(0,0,-distance).applyQuaternion(cam.quaternion).add(cam.position);
+      aim.lerp(look,1-ss(.08,1.42,Math.abs(turn)));
+    }
+    const lens=leaving ? cam.fov : lerp(lerp(45,57,tall)+(beat?.high?4:0),lerp(34,42,tall),detail);
+    const k=1-Math.exp(-step*(tossing ? 16 : 10));
+    a.radius+=clamp((radius-a.radius)*k,-6*step,7*step);
+    a.y+=clamp((height-a.y)*k,-4*step,4*step);
+    a.f+=clamp((lens-a.f)*k,-52*step,83*step);
+    a.at.lerp(aim,k);
+    // The incoming serve aims at the same moving torso. Keep travelling
+    // with it until the toss, or the last step lags behind a narrow frame.
+    if(!leaving || (this.inbound && held)){a.at.x=p.x;a.at.z=p.z;}
+    const eye=v3_.set(p.x+Math.sin(a.side)*a.radius,a.y,p.z+Math.cos(a.side)*a.radius);
+    if(leaving && Math.abs(turn)<.07 && Math.abs(a.radius-distance)<.15 && Math.abs(a.y-height)<.13){
+      a.done=true;
+      return false;
+    }
+    this.subject=p;
+    this.sight=a.at;
+    // Add the moving player's stride to the orbit before enforcing
+    // the rail's travel budget. Pitch and lateral turn share one cap.
+    const prev=this.track;
+    if(prev && !cut){
+      eye.sub(prev.eye).clampLength(0,12*step).add(prev.eye);
+    }
+    cam.position.copy(eye);
+    cam.lookAt(a.at);
+    cam.fov=a.f;
+    if(prev && !cut){
+      const angle=prev.q.angleTo(cam.quaternion);
+      if(angle>2.9*step)cam.quaternion.slerp(prev.q,1-2.9*step/angle);
+    }
+    if(tossing)this.fitRally(b,null,step);
+    const track=this.track??={eye:V(),q:new THREE.Quaternion()};
+    track.eye.copy(cam.position);
+    track.q.copy(cam.quaternion);
+    track.f=cam.fov;
+    return true;
   }
   // Track the tossing hand from a three-quarter angle for a short
   // carry. Drift back to the normal rail before the playable toss.
@@ -728,8 +804,7 @@ export class Director {
     }
     const room=Math.hypot(p.x-p.goal.x,p.z-p.goal.z);
     const walking=touch?.lob && room>(p.team ? 3.4 : 1.65);
-    const spin=touch?.seam!=null && !p.team && !m.beat;
-    if(!walking && !spin){this.handView=null;return;}
+    if(!walking){this.handView=null;return;}
     const yaw=p.team ? 0 : Math.PI, side=p.d.lefty ? 1 : -1;
     const a=this.handView??={at:V()};
     // Stand just off the server's lane and let her pass. Both hands
@@ -737,13 +812,13 @@ export class Director {
     // Walk on the ball side. Lead the turn so the camera never has
     // to pass through the player to return to the service view.
     const turn=ss(5.5,1.66,room);
-    const distance=spin ? 2.92 : 3.24+.40*turn;
-    const angle=yaw+side*(spin ? 1.97 : lerp(1.76,p.team ? .55 : 2.97,turn));
-    cam.position.set(p.x+Math.sin(angle)*distance,spin ? 1.69 : 1.44,p.z+Math.cos(angle)*distance);
-    a.at.set(p.x,spin?1.34:1.12,p.z).lerp(b,.28);
+    const distance=3.24+.40*turn;
+    const angle=yaw+side*lerp(1.76,p.team ? .55 : 2.97,turn);
+    cam.position.set(p.x+Math.sin(angle)*distance,1.44,p.z+Math.cos(angle)*distance);
+    a.at.set(p.x,1.18,p.z);
     this.sight=a.at;this.subject=p;
     cam.lookAt(a.at);
-    cam.fov=spin ? lerp(34,47,tall) : lerp(41,53,tall);
+    cam.fov=lerp(41,53,tall);
   }
   // Face the visiting server on the same axis that the receiver sees.
   // Follow the actual flight backwards, not the AI's planned landing.
@@ -772,18 +847,38 @@ export class Director {
       const rise=toss ? ss(1.78,3.60,b.y) : 0;
       const retreat=ss(.36,1,u);
       const turn=ss(0,.68,u);
-      const height=1.26+.52*rise+.58*retreat;
-      const from=this.track?.eye.z ?? cam.position.z;
+      // A high toss needs more vertical space, but the jumper catches
+      // up with it. Let her grow in frame as she leaves the floor.
+      // Start clearing the tape late, without jolting the receiver's view.
+      const running=toss && !h.float;
+      const lift=running ? ss(.51,.90,u) : 0;
+      const power=running ? ss(.12,.60,u) : 0;
+      // Move backwards during the approach, before the ball is in
+      // flight. Narrow the lens by the same ratio so the athlete stays
+      // close through contact. No read of the opponent's intended aim.
+      const runway=running ? ss(h.th-.96,h.th+.06,m.t) : 0;
+      const trackBack=runway*lerp(6.59,6.24,tall);
+      const height=1.26+rise*(.52-.29*power)+.58*retreat+.40*lift;
+      const from=this.track?.eye.z ?? this.old.p.z;
       const cross=ss(-7,-2,from);
-      cam.position.set(p.x+side*lerp(.79,.38,turn),lerp(height,NET+1.21,cross),
-        p.z+3.17+rise*1.45+retreat*1.57);
+      const room=rise*(1.45-.55*power)+retreat*(1.57-.84*power)-.53*lift;
+      const sideStep=lerp(.79,.38,turn)+.61*power-.40*lift-.28*runway;
+      cam.position.set(p.x+side*sideStep,lerp(height,NET+1.21,cross),p.z+3.17+room+trackBack);
       at.set(p.x,head-.37,p.z);
-      if(face)at.x=face.x;
-      at.lerp(b,.23+.23*rise);
-      at.y+=.06+.20*rise;
+      if(toss)at.lerp(b,(.23+.23*rise)*ss(0,.20,u));
+      at.y+=.06+.20*rise-.21*power;
+      cam.fov=lerp(lerp(36,49,tall),lerp(42,61,tall),rise)-lerp(2.8,6.5,tall)*lift;
+      if(trackBack>0){
+        const coverage=(3.17+room)/(3.17+room+trackBack);
+        cam.fov=Math.atan(Math.tan(cam.fov*Math.PI/360)*coverage)*360/Math.PI;
+      }
+      const bounce=!toss && b.serveContact?.bouncePlan;
+      if(bounce){
+        at.y=lerp(at.y,1.02,bounce);
+        cam.fov=lerp(cam.fov,lerp(47,55,tall),bounce);
+      }
       cam.lookAt(at);
-      cam.fov=lerp(lerp(36,49,tall),lerp(42,61,tall),rise);
-      if(b.y>1.9)this.fitRally(b,face);
+      if(toss && b.y>1.9)this.fitRally(b,face);
       return;
     }
     if(!a.launched){
@@ -797,12 +892,29 @@ export class Director {
     // Keep a lead in front of fast jump serves, then ease to the
     // receiver as the ball falls. Reveal both forearms above the HUD.
     const arrive=ss(.27,.82,progress), arc=ss(0,.36,progress);
-    const lead=lerp(a.from.z-a.origin.z,6.05,arc)-2.18*arrive;
-    const open=ss(.02,.76,progress);
+    // Pick the open shoulder once, after release. From behind the
+    // receiver, a clear timing ring can mask a completely hidden ball.
+    // Keep a full view of the platform as she leans in to take the pass.
+    if(!a.catchSide && receiver?.goal && to && !m.dig.out) {
+      const reach=receiver.goal.x-to.x;
+      a.catchSide=Math.abs(reach)>.055 ? -Math.sign(reach) : Math.sign(a.from.x-to.x)||side;
+    }
+    const clear=a.catchSide ? ss(.16,.88,progress) : 0;
+    const lead=lerp(a.from.z-a.origin.z,6.05,ss(.18,.68,progress))-2.18*arrive;
+    const open=ss(.035,.69,progress);
     const z=lerp(b.z+lead,(to?.z ?? 7)+4.27,open);
-    const y=lerp(lerp(a.from.y,NET+1.04,ss(-6,-1,z)),1.55+.34*tall,ss(1.7,8,z));
+    const early=ss(18,21,Math.abs(b.vz))*ss(0,.46,progress)*(1-ss(.69,.95,progress));
+    const y=lerp(lerp(a.from.y,NET+1.04,ss(-6,-1,z)),1.55+.34*tall,ss(1.7,8,z))-.24*early;
     const lane=lerp(b.x,to?.x ?? b.x,.82*open);
     cam.position.set(lerp(a.from.x,lane+side*(.33+.50*arrive),ss(0,.70,progress)),y,z);
+    if(clear && to){
+      const glide=ss(.64,1,progress);
+      const radius=lerp(4.90,4.10,glide);
+      const bank=lerp(.55,.977,glide);
+      cam.position.x=lerp(cam.position.x,to.x+a.catchSide*radius*Math.sin(bank),clear);
+      cam.position.z=lerp(cam.position.z,to.z+radius*Math.cos(bank),clear);
+      cam.position.y=lerp(cam.position.y,1.51+.11*tall,clear);
+    }
     at.copy(b);
     if(receiver && !m.dig.out && arrive>.12){
       this.subject=receiver;
@@ -811,9 +923,16 @@ export class Director {
       if(head)at.lerp(head,arrive*.23);
       else if(to)at.y+=arrive*.20;
     }
-    at.y+=.11*arrive;
+    if(clear && to) {
+      // Blend directions at equal depth so a distant marker cannot
+      // jerk the camera ahead of the ball on a short float.
+      v1.subVectors(to,cam.position);
+      const scale=at.distanceTo(cam.position)/Math.max(.01,v1.length());
+      at.lerp(v1.multiplyScalar(scale).add(cam.position),.45*clear*(1-ss(.8,1,progress)));
+    }
+    at.y+=.11*arrive-.23*early;
     cam.lookAt(at);
-    cam.fov=lerp(a.lens,lerp(53,67,tall),arc)-arrive*4;
+    cam.fov=lerp(a.lens,lerp(53,67,tall),arc)-arrive*4+early*(6-4*tall)+clear*(7+4*tall)*(1-ss(.72,1,progress));
   }
   // A clean press draws the eye to that player, in the live view. The
   // next ball and its public marker always have room in the composition.
@@ -841,7 +960,7 @@ export class Director {
     const distance=head.distanceTo(b);
     const k=ss(0,.12,a.age)*(1-ss(.14,length,a.age))*room*(1-ss(1.22,3.75,distance));
     if(k<.005 || cam.position.z<head.z+.28)return;
-    const side=p.d.lefty?-1:1;
+    const side=(kind==='recv' && this.flight?.reception) || (p.d.lefty?-1:1);
     this.subject=p;
     const face=a.face.copy(head);
     face.y-=kind==='recv'?.18:.085;
@@ -908,9 +1027,14 @@ export class Director {
     if (m.state!=='pass' || !pass || this.free || this.only || m.human!==0 ||
         m.opt?.drill || reduceMotion()) return;
     const home=pass.i===0;
-    if (home ? this.name!=='set' : this.name!=='rally' && this.name!=='fly') return;
+    // The serve camera remains 'dig' or 'digLow' for the contact
+    // hold. Preserve that eye before receiveServe retires the flight.
+    const catchShot=home && (this.name==='dig'||this.name==='digLow') &&
+      (this.inbound?.launched || (this.flight?.pass===pass && this.flight.reception));
+    if (home ? this.name!=='set' && !catchShot : this.name!=='rally' && this.name!=='fly') return;
     if(this.flight?.pass!==pass) {
-      this.flight={pass,t:m.t,from:(this.track?.eye || cam.position).clone(),f:this.track?.f ?? cam.fov};
+      this.flight={pass,t:m.t,from:(this.track?.eye || cam.position).clone(),f:this.track?.f ?? cam.fov,
+        reception:home && this.inbound?.launched && this.inbound.catchSide};
     }
     const shot=this.flight, at=this.gaze ??= V();
     const dt=m.t-shot.t, left=pass.ts-m.t;
@@ -918,13 +1042,22 @@ export class Director {
     const come=ss(.82,.10,left);
     const s=pass.S, face=s && this.ch.get(s)?.wp[5];
     const x=clamp(b.x,-4,4);
+    let eyeWeight=0;
     if(home) {
       // Keep the direction stick's lead on our own set.
       const push=.78*come;
       v1.set(x*.64+.94+(this.sx||0)*.9,2.34,Math.max(b.z+3.35,4.55+.63*tall));
       cam.position.lerp(v1,push);
       cam.fov=lerp(cam.fov,lerp(42,61,tall),push);
-      if (come<.06) return;
+      if(shot.reception){
+        // Let the new setter's rail pick up gradually from the
+        // receiver's shoulder as the ball leaves the platform.
+        const stay=(1-ss(.095,.73,dt))*(1-ss(.62,.22,left));
+        const open=ss(.005,.34,dt);
+        cam.position.lerp(shot.from,stay);
+        cam.fov=lerp(cam.fov,shot.f+open*8,stay);
+        eyeWeight=.23*(1-open);
+      } else if (come<.06) return;
     } else {
       const z=Math.max(2.36+.68*tall,b.z+3.95);
       cam.position.set(x*.66+1.10,NET+1.46,z).lerp(shot.from,1-u);
@@ -937,6 +1070,8 @@ export class Director {
     at.y-=Math.max(0,b.y-1.75)*.42;
     at.y+=.14*(1-u);
     if(face)at.lerp(face,.30*come);
+    const receiver=eyeWeight && pass.passer && this.ch.get(pass.passer)?.wp[5];
+    if(receiver)at.lerp(receiver,eyeWeight);
     this.sight=at;
     cam.lookAt(at);
   }
@@ -1086,7 +1221,8 @@ export class Director {
       }
       if (guardDt && dual) {
         const edge=clamp(0,a-l,a+l);
-        const limit=(court ? (cam.aspect<1 ? .61 : .48) : relay ? .08+(axis && approaching ? .76*cushion : 0) : .84)*guardDt;
+        const passing=this.flight?.reception && this.flight.pass===this.m.setPlan;
+        const limit=(court ? (cam.aspect<1 ? .61 : .48) : relay ? .08+(axis && approaching ? .76*cushion : 0) : passing ? .14 : .84)*guardDt;
         delta=edge+clamp(delta-edge,-limit,limit);
       }
       if (axis) cam.rotateX(delta);
@@ -1201,7 +1337,6 @@ export class Director {
         const up=v2.copy(UP).applyQuaternion(cam.quaternion).lerp(UP,strength);
         m4.lookAt(cam.position,look,up);
         cam.quaternion.setFromRotationMatrix(m4);
-        cam.rotateZ(side*(.018+.072*lift+.028*snap)*strength*rake/.68*(1-chase));
         cam.fov=lerp(cam.fov,lerp(45,60,tall)-lift*4-snap+chase*9+rail*lerp(13,18,tall),strength);
         // Reframe both the ball and contact through the jump-to-hit
         // handoff. Ease the zoom in real time, even during slow motion.

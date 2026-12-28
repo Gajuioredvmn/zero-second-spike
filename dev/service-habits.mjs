@@ -29,6 +29,7 @@ function gap(rig,k,ball){
 }
 import {beginService,rememberPoint,servicePause} from '../js/serve-routines.js';
 import {RushInk} from '../js/rush.js';
+import {Director} from '../js/camera.js';
 const cam=new THREE.PerspectiveCamera(55,.5,.03,80);
 const ink=new RushInk(new THREE.Scene());
 cam.position.set(1.5,1.6,8);
@@ -58,10 +59,16 @@ for(const [key,team,tense,two,high] of [
   beginService(m);
   const beat=m.serviceBeat;
   assert(beat && beat.tense===tense && beat.two===two && beat.high===high,key);
-  const dt=1/24,z=p.z,clock=m.t,events=[];
+  const dt=1/24,z=p.z,clock=m.t,events=[],travel=[];
+  let foot;
   let contact=0,lines=0,hip=0,low=Infinity,peak=0,eyes=0,caught=false;
   a.onPush=()=>events.push('push');
-  a.onBall=()=>events.push('floor');
+  a.onBall=q=>{
+    events.push('floor');
+    foot=q;
+    travel.push(p.s*(p.z-z));
+    assert(Math.hypot(p.vx,p.vz)>1.1,key+' stopped for a bounce');
+  };
   while(servicePause(m,dt)){
     a.update(m.t,dt,dt,m,m.ball);
     const b=a.serveBall,S=a.S;
@@ -74,22 +81,28 @@ for(const [key,team,tense,two,high] of [
       if(S.trackUp!=null) caught=true;
       contact++;
     }
-    if(S.drib===.5)assert(Math.abs(b.y-BALL_R)<.001,key+' floor');
+    if(S.drib===.5){
+      assert(Math.abs(b.y-BALL_R)<.001,key+' floor');
+      if(foot)assert(b.distanceTo(foot)<.006,key+' footprint');
+      foot=null;
+    }
     hip=Math.max(hip,c.wp[0].y);low=Math.min(low,c.wp[0].y);
     peak=Math.max(peak,b.y);
     if(b.y>p.d.h)eyes=Math.max(eyes,new THREE.Vector3(0,0,1).applyQuaternion(c.wq[5]).y);
     assert.equal(m.t,clock);
-    assert.equal(p.z,z);
+    assert.equal(S.drop,0,key+' squat');
   }
   console.log(key,events,contact,lines,hip-low,peak,eyes,caught);
   assert.deepEqual(events,['push','floor','push','floor']);
   assert(contact>=2 && lines>=4);
-  if(two)assert(hip-low>.14);
+  assert(travel[0]>.65 && travel[1]-travel[0]>.55 && p.s*(p.z-z)>travel[1]+.25);
+  assert(hip-low<.14,key+' dropped hips');
   if(high)assert(caught && peak>p.d.h+.22 && eyes>.2);
   assert.equal(m.ball.held,p);
   m.update(dt);
   assert.notEqual(z,p.z);
   m.rally++;beginService(m);assert.equal(m.serviceBeat,null);
+  p.z=z;
   m.rally++;beginService(m);m.serviceBeat.skip=true;
   assert(!servicePause(m,dt));
   c.free();
@@ -105,6 +118,7 @@ for(const [key,team] of [['setter',0],['i_violet',1],['ace',0],['i_cannon',1],['
   p.x=p.goal.x;p.z=2.6*p.s;p.yaw=team?Math.PI:0;
   if(team)m.brain[1].serveStyle=()=> 'jump';
   let toss=0,free=0,rub=0,gapMax=0,lo=9,hi=-9,air=false,catchGap=0,peak=0,last;
+  let coast=0,open=0,stop=0,driveGap=0,velocity=0,prior=0;
   for(let n=0;n<182;n++){
     if(m.state==='serveWait'&&!team&&m.t-m.stT>1.62)m.press('hit');
     if(m.state==='toss' && m.t>=p.act.rel)break;
@@ -119,7 +133,16 @@ for(const [key,team] of [['setter',0],['i_violet',1],['ace',0],['i_cannon',1],['
     }
     if(S.turnBall && S.dribW>.99){
       const angle=a.serveContact.seam;lo=Math.min(lo,angle);hi=Math.max(hi,angle);
-      gapMax=Math.max(gapMax,Math.abs(gap(c,0,b)),Math.abs(gap(c,1,b)));
+      const {speed,phase,release}=S.turnBall;
+      const drive=gap(c,+!a.left,b),support=gap(c,+a.left,b);
+      gapMax=Math.max(gapMax,Math.abs(support));
+      driveGap=Math.max(driveGap,Math.abs(drive-.038*release));
+      assert((a.left?1:-1)*(angle-prior)>=-1e-8,key+' reversed');
+      velocity=Math.max(velocity,Math.abs(angle-prior)/dt);
+      if(release>.98 && drive>.028)open++;
+      if(speed>25)coast++;
+      if(phase===1 && prior===angle)stop++;
+      prior=angle;
       rub++;
     }
   }
@@ -129,9 +152,106 @@ for(const [key,team] of [['setter',0],['i_violet',1],['ace',0],['i_cannon',1],['
     assert(free>.16 && catchGap<.004,key+' toss');
   }
   if(key!=='setter'){
-    assert(rub>=28 && hi-lo>=2.2,key+' seam');
-    assert(gapMax<.008,key+' grip');
+    console.log('drive',key,coast,open,stop,driveGap,velocity);
+    assert(rub>=28 && hi-lo>6*Math.PI && velocity>27,key+' seam');
+    assert(coast>10 && open>6 && stop>5,key+' release and catch');
+    assert(gapMax<.006 && driveGap<.006,key+' grip');
   }
   assert(peak<10,key+' premature launch');
+  c.free();
+}
+
+// Project the displayed ball, including the waist-to-floor travel that
+// doesn't exist in m.ball. Check both baselines and both phone orientations.
+for(const [key,team,tense,round,spins] of [
+  ['i_goggle',1,true,6,true], ['i_wave',1,true,5,false],
+  ['i_cannon',1,true,4,false], ['i_cannon',1,false,5,true],
+  ['ace',0,true,4,true], ['lefty',0,true,4,true]
+]){
+  const m=prepare(key,team,tense),p=m.server,dt=1/30;
+  m.rally=round;
+  p.x=team ? 1.58 : -1.58;
+  p.z=p.s*3.7;
+  p.yaw=Math.atan2(p.goal.x-p.x,p.goal.z-p.z);
+  const a=await make(m);
+  const shots=[.45,.577,1.9,.577].map((aspect,i)=>{
+    const cam=new THREE.PerspectiveCamera(50,aspect,.02,125);
+    const dir=new Director(cam,m,{shake:i===3 ? 1 : 0},new Map([[p,a.c]]));
+    dir.shot(team?'serveThem':'serveUs',{p},true);
+    dir.cutNow=true;
+    return {dir,cam,previous:cam.position.clone(),rotation:cam.quaternion.clone()};
+  });
+  beginService(m);
+  let edge=0,spin=0;
+  for(let i=0;i<330;i++){
+    const t=m.t,walking=servicePause(m,dt);
+    if(!walking)m.update(dt);
+    if(m.state==='toss')break;
+    const step=walking ? dt : m.t-t;
+    a.update(m.t,step,dt,m,m.ball);
+    const q=a.serveBall,contact=a.serveContact;
+    const b={...m.ball,x:q.x,y:q.y,z:q.z,serveContact:contact};
+    if(contact.turn?.speed>25)spin++;
+    for(const {dir,cam,previous,rotation} of shots){
+      dir.kick=dir.fx.shake;
+      dir.update(dt,step,b);
+      dir.keep();
+      const centre=q.clone().project(cam);
+      const r=BALL_R/(cam.position.distanceTo(q)*Math.tan(cam.fov*Math.PI/360));
+      edge=Math.max(edge,Math.abs(centre.x)+r/cam.aspect,Math.abs(centre.y)+r);
+      assert(Math.abs(centre.z)<1,key+' ball behind lens');
+      if(i){
+        assert(cam.position.distanceTo(previous)<12.01*dt,key+' camera jump');
+        assert(cam.quaternion.angleTo(rotation)<2.91*dt,key+' camera snap');
+      }
+      previous.copy(cam.position);
+      rotation.copy(cam.quaternion);
+    }
+    const ref=shots[1].cam,impact=shots[3].cam;
+    assert(ref.position.distanceTo(impact.position)<1e-6,key+' shake');
+    assert(ref.quaternion.angleTo(impact.quaternion)<1e-6,key+' kick');
+    if(!team && m.state==='serveWait' && m.t-m.stT>1.9)m.press('hit');
+  }
+  console.log('serve view',key,round,edge.toFixed(3),spin);
+  assert.equal(m.state,'toss');
+  assert.equal(spin>10,spins,key+' missing spin or wrong habit');
+  assert(edge<.99,key+' cropped ball '+edge);
+  a.c.free();
+}
+
+// Sample the deformed fingers through every opening roll. The support
+// palm must stay on the ball while the other hand releases and catches.
+for(const key of ['i_goggle','lefty','i_violet','b_cannon','c_goggle',
+   'ace','i_cannon','c_queen','han','b_shadow','c_violet']){
+  const team=key.includes('_')?1:0;
+  const m=prepare(key,team), p=m.server, dt=1/60;
+  p.x=p.goal.x;p.z=p.goal.z;p.yaw=team?0:Math.PI;p.act.opening=true;m.rally=0;
+  const a=await make(m),c=a.c,sc=a.s*c.headFit;
+  let error=0, lift=-Infinity, low=0,high=0, spin=0;
+  for(let n=0;n<66;n++){
+    m.update(dt); a.update(m.t,dt,dt,m,m.ball);
+    const turn=a.S.turnBall,b=a.serveBall;
+    if(!turn || !b || a.S.dribW<.99)continue;
+    if(turn.speed>0)spin++;
+    const head=new THREE.Vector3(0,.122*sc,-.002*a.s).applyQuaternion(c.wq[5]).add(c.wp[5]);
+    assert(b.distanceTo(head)>.124*sc+BALL_R+.06,key+' ball too close to face');
+    lift=Math.max(lift,(b.y-head.y)/sc);
+    for(const [sd,h,k] of [[1,9,0],[-1,16,1]]){
+      const arm=new THREE.Vector3().subVectors(c.wp[h],c.wp[h-1]);
+      const tan=new THREE.Vector3(sd,0,0).applyQuaternion(c.wq[h]);
+      assert(arm.angleTo(tan)<1.26,key+' bent wrist');
+      const target=sd===turn.hand?.038*turn.release:0;
+      error=Math.max(error,Math.abs(gap(c,k,b)-target));
+      assert(gap(c,k,head)+BALL_R>.124*sc+.035,key+' hand in face');
+    }
+    const dy=c.wp[9].y-c.wp[16].y;
+    low=Math.min(low,dy);high=Math.max(high,dy);
+  }
+  assert(spin>28 && error<.004,key+' spin contact error '+error);
+  if(key==='b_cannon')assert(lift>.22,'above brow');
+  if(key==='i_goggle')assert(lift>-.275 && lift<-.19,'ball below glasses');
+  if(key==='lefty')assert(high>.21 && low>-.01,'left above right');
+  if(key==='i_violet')assert(high>.055 && low<-.055,'alternating hands');
+  console.log(key,'spin grip error mm',(error*1000).toFixed(2));
   c.free();
 }

@@ -4,6 +4,7 @@ import { PerspectiveCamera, Vector3 } from '../js/vendor/three.module.min.js';
 import { projectLens, receiveCue } from '../js/lens.js';
 import { Replay } from '../js/replay.js';
 import { Director } from '../js/camera.js';
+import { Smash } from '../js/smash.js';
 
 for (const aspect of [.45,9/16,1,16/9]) {
   const cam=new PerspectiveCamera(55,aspect);
@@ -132,3 +133,22 @@ for(const aspect of [.45,.5,9/16,.64])for(const name of ['dig','digLow'])for(con
   }
 }
 console.log('Portrait reception, both sidelines and contact hold OK');
+
+// Impact can compress the ball, never the viewer's horizon. Freeze the
+// rail and sample every impact frame, including the ones after the peak.
+for (const aspect of [.5, 1.8]) {
+  const cam = new PerspectiveCamera(55, aspect, .03, 120);
+  cam.position.set(-1, 2, -2);
+  cam.lookAt(.5, 2.7, .2);
+  cam.updateMatrixWorld();
+  const pose = cam.matrixWorld.clone(), lens = cam.projectionMatrix.clone();
+  const slam = Object.assign(Object.create(Smash.prototype), {
+    g: { onCourt: true, fx: { panels: [] } }, on: true, lap: null, T: .24,
+  });
+  for (let i = 0; i <= 24; i++) {
+    slam.t = i * slam.T / 24;
+    slam.frame(cam);
+    cam.updateMatrixWorld();
+    assert(cam.matrixWorld.equals(pose) && cam.projectionMatrix.equals(lens), 'strike jerked the rail');
+  }
+}

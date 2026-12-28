@@ -111,7 +111,6 @@ export class Smash {
     lap.look.setFromRotationMatrix(lap.mat.lookAt(eye,at,UP));
     cam.position.copy(eye);
     cam.quaternion.slerp(lap.look,mix);
-    cam.rotateZ(-lap.side*.043*Math.sin(phase*Math.PI*2)*mix);
     const tall=clamp((1.15-cam.aspect)/.7,0,1);
     cam.fov=lerp(cam.fov,44+24*tall-3*punch,mix);
     cam.userData.bend=lerp(cam.userData.bend||0,.23+.17*punch,mix);
@@ -295,24 +294,12 @@ export class Smash {
     }
   }
 
-  // Use the original line of sight. Push in quickly on the actual contact,
-  // hold for a few frames and ease back to the wide shot before release.
+  // Hold the live rail through impact. Only a planned orbit moves
+  // here. Compression and ink provide the accent without recoil.
   frame(cam) {
     if(!this.g.onCourt){this.reply();this.frameGlance(cam);}
     if (!this.on) return;
-    if(this.lap) {
-      this.orbit(cam);
-      this.fitStrike(cam);
-      return;
-    }
-    const u=this.t/this.T;
-    const a=(1-Math.pow(1-Math.min(1,u/.31),3))*(1-ss(.48,.99,u));
-    // One recoil in the strike direction, with no random shake on a
-    // frozen pose. The camera returns before the outgoing ball is live.
-    const snap=ss(.07,.24,u)*(1-ss(.24,.51,u))*this.intensity;
-    cam.position.lerp(this.C,a*(this.g.dir?.court ? .052 : .235)*this.intensity).addScaledVector(this.normal,-.061*snap);
-    cam.rotateZ(this.sd*.031*this.rake*snap);
-    cam.updateMatrixWorld();
+    if(this.lap)this.orbit(cam);
     this.fitStrike(cam);
   }
 
