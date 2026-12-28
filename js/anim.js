@@ -2140,7 +2140,7 @@ export class Animator {
     // A frontal reception needs bent knees and a higher platform.
     // A sideways chase also needs a bank into the court.
     const roll=ss(.32,.85,Math.abs(line.dot(aim)));
-    const limit=.57+.54*roll;
+    const limit=.74+.37*roll;
     const arc=Math.acos(clamp(current.dot(aim),-1,1));
     const Q1=Q().setFromUnitVectors(current,aim);
     const turn=Q().slerp(Q1,amount*Math.min(.94,limit/(arc||1)));
@@ -2170,6 +2170,17 @@ export class Animator {
     const away=wrist.sub(w[9]);
     for(let j=0;j<20;j++)w[j].add(away);
     delta.add(away);
+    // A banking shoulder moves the chin away from the old sight line.
+    // Lead the pass with the eyes, tuck the chin toward the contact,
+    // then let the normal ball tracking take over on the way up.
+    const sight=V(0,0,1).applyQuaternion(q[5]);
+    const target=b.clone().sub(w[5]).normalize();
+    const turnHead=Q().setFromUnitVectors(sight,target);
+    const gain=amount*Math.min(.76,.90/(turnHead.angleTo(Q())||1));
+    const nod=Q().slerp(turnHead,.38*gain);
+    w[5].sub(w[4]).applyQuaternion(nod).add(w[4]);
+    q[4].premultiply(nod);
+    q[5].premultiply(Q().slerp(turnHead,gain));
     c.fkFrom(28);
     for(const f of this.feet){
       for(const i of [f.th,f.sh,f.ft,f.toe])w[i].add(delta);

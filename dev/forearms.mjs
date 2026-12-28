@@ -104,6 +104,9 @@ function check(m, p, c, side, { how, x, z, y, speed = 0, next, overshoot = 0, ba
       const impulse = outgoing.clone().sub(incoming).normalize();
       assert(c.passCentre && normal.normalize().dot(impulse) > .74, label+' bank '+normal.dot(impulse));
       assert(normal.z*p.s<0, label+' opening the platform away from the net');
+      const forward = new THREE.Vector3(0,0,1).applyQuaternion(c.wq[5]);
+      const ballDirection = pos.clone().sub(w[5]).normalize();
+      assert(forward.dot(ballDirection) > .87, label+' looking past the ball');
       if (!frame) directed++;
     }
     for (const i of [7,8,14,15,20,21,24,25]) {
