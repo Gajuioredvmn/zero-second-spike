@@ -214,7 +214,7 @@ export class Arena {
       this.stands.fans.frame(cam,true);
     }
     const hall=shared.uInHall, prev=hall.value;
-    hall.value=this.g.visible && this.floorM.visible ? 1 : 0;
+    hall.value=this.g.visible && this.floorM?.visible ? 1 : 0;
     try {
       if(!cam.userData.aperture || !this.bowl.visible || !this.g.visible)return r.render(scene,cam);
       const lens=r.getRenderTarget() ? (this.insertLens??=new GrandstandLens()) : (this.optics??=new GrandstandLens());
