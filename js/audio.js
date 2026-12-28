@@ -9,7 +9,7 @@ const BPM = 172, BAR = 240 / BPM, CLICK = .05;
 export class Sound {
   constructor() { this.calls = new CourtVoice(this); this.on = true; this.music = true; this.ctx = null; this.raw = {}; this.buf = {}; this.off = {}; this.last = {}; this.loops = {}; this.g = {}; this.live = 0; this.pos = 0; this.rate = 1; this.want = {}; this.scene = 'title'; this.busy = {}; this.home = 'gale'; this.away = 'iron'; this.pull = 0; }
   // fetching starts at once, decoding after the first tap
-  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'voice', 'stand', 'm_title', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
+  load() { if (this.idx) return; this.idx = fetch(DIR + 'index10.json').then(r => r.json()).then(j => this.ix = j).catch(() => null); this.queue = ['sfx', 'grip1', 'voice', 'stand', 'm_title', 'drama', 'm_base', 'm_band', 'm_lead']; let p = this.idx; for (const n of this.queue) { p = p.then(() => fetch(DIR + (FILE[n] || n) + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw[n] = b; this.decode(n); }).catch(() => {}); } }
   // the lines of the substitutes, the coach in a time-out and the practice court: fetched only when one of these is about to be used
   more() { if (this.moreP) return this.moreP; return this.moreP = Promise.resolve(this.idx).then(() => fetch(DIR + FILE.bench + '.mp3')).then(r => r.ok ? r.arrayBuffer() : null).then(b => { this.raw.bench = b; this.lc = null; this.decode('bench'); }).catch(() => { this.moreP = null; }); }
   start() { // must be called from a tap
@@ -94,6 +94,45 @@ export class Sound {
   }
   any(f, base, n, v, o) { let i = Math.random() * n | 0; if (n > 1 && i === this.last[base]) i = (i + 1) % n; this.last[base] = i; return this.play(f, base + i, v, o); }
   s(k, v, o) { return this.play('sfx', k, v, o); }
+  // The swipe and the closing palms are different regions of one
+  // foley file. A serve input can interrupt either hand at any time.
+  turnBall(turn,pan=0) {
+    const old=this.rubbing, c=this.ctx, buf=this.buf.grip1;
+    const phase=turn?.phase;
+    if(old && (!turn || phase>=.965 || phase<old.phase)){
+      const t=c.currentTime;
+      old.gain.cancelScheduledValues(t);
+      old.gain.setTargetAtTime(0,t,.005);
+      old.source.stop(t+.026);
+      this.rubbing=null;
+      if(phase>=.965)this.s('grip_stop',.92,{pan,fix:true,take:{buf,span:[1,.217],delta:0}});
+    }
+    if(!buf || !this.ok() || !(phase>0 && phase<.965))return;
+    const t=c.currentTime;
+    if(!this.rubbing){
+      const source=c.createBufferSource(), env=c.createGain();
+      source.buffer=buf;
+      source.connect(env);
+      if(c.createStereoPanner){
+        const p=c.createStereoPanner();
+        p.pan.value=clamp(pan,-1,1);
+        env.connect(p).connect(this.sfx);
+      }else env.connect(this.sfx);
+      // Join an already moving ball at its current place after pause.
+      // Shorter opening spins end sooner at the same surface speed.
+      // Do not raise their pitch or play the stop baked into the tail.
+      const rate=.79/Math.max(.74,turn.duration);
+      const offset=phase*turn.duration*rate;
+      source.playbackRate.value=rate;
+      env.gain.value=0;
+      source.start(t,offset,.91-offset);
+      this.rubbing={source,gain:env.gain};
+    }
+    const swipe=this.rubbing;
+    swipe.phase=phase;
+    const volume=clamp(turn.speed/29,0,1);
+    swipe.gain.setTargetAtTime(.98*volume,t,.009);
+  }
   releaseTail(tail,now) {
     if(!tail || now<tail.at || now>=tail.end) return;
     tail.gain.cancelScheduledValues(now);
