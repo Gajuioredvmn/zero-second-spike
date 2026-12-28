@@ -107,7 +107,7 @@ class Game {
       ]);
     } finally { for (const o of hid) o.visible = false; }
     if (this.demo) this.dir.shot('orbit', {}, true); if (this.dr) this.hall(); else snd.empty = false; return this; }
-  dispose() { this.gone = true; if (!this.demo) { snd.calls.cast([]); snd.onLip = null; } clearScene(this.scene); this.fx.free(); for (const c of [...this.ch.values(), this.ref.c]) c.free(); for (const k in this.hd.made) this.hd.made[k].then(c => c.free()); this.staff.dispose(); this.smash.dispose(); this.focus.dispose(); dropPrints(this.away); }
+  dispose() { this.gone = true; if (!this.demo) { snd.turnBall(null); snd.calls.cast([]); snd.onLip = null; } clearScene(this.scene); this.fx.free(); for (const c of [...this.ch.values(), this.ref.c]) c.free(); for (const k in this.hd.made) this.hd.made[k].then(c => c.free()); this.staff.dispose(); this.smash.dispose(); this.focus.dispose(); dropPrints(this.away); }
 
   // red and blue button: what each would do right now, and which one is asked for ('r', 'b', 'y' = red turned to gold, '*' = free choice, '' = nothing)
   setAct(red, blue, want) {
@@ -383,7 +383,7 @@ class Game {
   lineEnd() {
     // Capture the line before placeForServe changes everyone's positions.
     if (!this.lu.skip) this.softCut();
-    this.lu = null; snd.pa('start', .1); snd.roar(1, { v: .8 }); const m = this.m; $('vs').replaceChildren(); show(''); m.placeForServe(true); m.hold = false; for (const p of m.players) { p.yaw = p.team ? 0 : Math.PI; this.an.get(p).placeFeet(); for (const h of this.ch.get(p).chains) h.init = false; } this.dir.cutNow = true; this.dir.shot('rally', {}, true); }
+    this.lu = null; snd.pa('start', .1); snd.roar(1, { v: .8 }); const m = this.m; $('vs').replaceChildren(); show(''); m.placeForServe(true); m.server.act.opening = true; m.hold = false; for (const p of m.players) { p.yaw = p.team ? 0 : Math.PI; this.an.get(p).placeFeet(); for (const h of this.ch.get(p).chains) h.init = false; } this.dir.cutNow = true; this.dir.shot('rally', {}, true); }
   startRep(mk, kind) { if (this.demo || !this.rep.start(mk.p, mk.t, kind, mk.x > 0 ? -1 : 1)) return false; this.repB = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: this.m.ball.spin, tier: 2 }; $('rep').classList.remove('hide'); $('hud').classList.toggle('ballCam', !!this.rep.chase); $('beats').classList.add('hide'); if (!this.rep.chase) snd.whoosh(.6, true); this.softCut(); this.fx.trail.pts.length = 0; this.fx.trail.set(0); this.fx.words.forEach(w => w.l = Math.min(w.l, .05)); $('cap').classList.add('hide'); }
   endRep() { if (!this.repB) return; this.repB = null; this.rep.on = false; $('hud').classList.remove('ballCam'); $('rep').classList.add('hide'); $('beats').classList.remove('hide'); this.fx.trail.set(0); this.fx.lines.want = 0; this.softCut(); this.dir.cutNow = true; for (const c of this.ch.values()) for (const h of c.chains) h.init = false; this.repDone?.(); }
   softCut() { const d = this.dir.old; if (!d.ok) return; const p = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov; cam.position.copy(d.p); cam.quaternion.copy(d.q); cam.fov = d.f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.fx.keepPicture(this.scene, cam); cam.position.copy(p); cam.quaternion.copy(q); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } // the old picture stays for a moment and melts into the new one
@@ -411,6 +411,10 @@ class Game {
     if (bt && bt.kind === 'hit' && !bt.done && !this.pre && m.realLeft(bt) < .40) { this.pre = true; snd.slowEnd(); }
   }
   draw(dt, sdt) {
+    if(!this.demo){
+      const spin=dt && !this.repB && this.display?.serveContact?.turn;
+      snd.turnBall(spin,spin ? this.pan(this.display)*.4 : 0);
+    }
     const m = this.m, fx = this.fx, b = this.repB || this.display || m.ball; if (dt && !this.repB) { this.dir.free = false; this.dir.update(dt, sdt, b); this.smash.frame(cam); const cut = this.dir.fade || this.fx.cut; if (this.dir.fade) { this.dir.fade = false; this.softCut(); } if (this.smash.fl) this.landT = 1;  this.dir.unblock(dt, cam, this.dir.name === 'line' ? this.lu && this.lu.L[this.lu.i] : this.dir.name === 'team' ? null : this.dir.o.p, this.arena.posts, cut); } else if (dt) { this.dir.free = true; cam.userData.approach=null; if (this.rep.chase) {
       // The scorer is behind this camera. A line of sight back to her
       // would fade out receivers as we fly past the block.
@@ -751,7 +755,7 @@ $('uCam').onclick = () => {
   cameraButton();
 };
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', cameraButton);
-function togglePause() { charge.cancel(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) cameraButton(); show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
+function togglePause() { charge.cancel(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) { snd.turnBall(null); cameraButton(); } show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
 const bar = $('load').querySelector('.bar i');
 async function startMatch(id, o = {}) {
   if (busy) return; busy = true; snd.more();
