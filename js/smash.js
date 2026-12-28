@@ -141,6 +141,14 @@ export class Smash {
     const L = (o.big || o.art) && LOOK[p.key];
     this.tone(L?.ink || (o.big ? 'gold' : p.team ? this.g.away : 'gale'), o.art ? L?.page : 0);
     const fx = this.g.fx;
+    // Keep the physical compression, recoil and orbit on the court.
+    // The matchup screen and the isolated illustration viewer still
+    // own their own layouts.
+    if(this.g.onCourt){
+      this.rake=SIGNATURE[p.key]?.rake ?? .68;
+      this.intensity=this.g.m.matchPoint()===p.team ? 1 : o.big || o.art ? .85 : .58;
+      return;
+    }
     const panel = () => {};
     panel.paint = (r,w,h) => this.render(r,w,h);
     this.panel = panel;
@@ -290,8 +298,7 @@ export class Smash {
   // Use the original line of sight. Push in quickly on the actual contact,
   // hold for a few frames and ease back to the wide shot before release.
   frame(cam) {
-    this.reply();
-    this.frameGlance(cam);
+    if(!this.g.onCourt){this.reply();this.frameGlance(cam);}
     if (!this.on) return;
     if(this.lap) {
       this.orbit(cam);

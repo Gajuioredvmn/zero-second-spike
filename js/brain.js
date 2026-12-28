@@ -6,6 +6,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, hyp = Math.hypot, OPT = ['
 export class Brain {
   constructor(m, i) {
     this.m = m; this.i = i; this.all = { L: 1, Q: 1, R: 1, P: 1 }; this.after = {}; this.when = { good: {}, poor: {}, long: {} }; this.last = null; this.n = 0;
+    this.reads = []; // Recent, visible digs, including the ones returned cleanly
     this.spots = []; // where their attacks came down, or would have
     this.touch = { near: [3, 2.4], far: [3, 1.8], left: [2, 1.5], right: [2, 1.5], short: [2, 1.5], deep: [2, 1.5] }; // how well they play a ball: [how many, how good]
     this.who = {}; this.mine = []; this.srv = []; this.row = [null, 0]; this.won = {}; this.lost = {}; this.said = {}; this.quiet = 3; this.focus = 0; this.fell = 1; this.met = 2.5;
@@ -21,6 +22,8 @@ export class Brain {
   }
   sawBall(w, k, p, tip) { this.spots.push({ x: w.x, z: Math.abs(w.z), k, p, tip: !!tip }); if (this.spots.length > 24) this.spots.shift(); } // where one of their attacks was going
   sawTouch(p, v, far, x, z) { // how they took one of ours (v: 0 lost .. 1 perfect)
+    this.reads.push({x,z,quality:v});
+    if(this.reads.length>5)this.reads.shift();
     const put = k => { const t = this.touch[k]; t[0] = t[0] * .93 + 1; t[1] = t[1] * .93 + v; }; put(far ? 'far' : 'near'); if (Math.abs(x) > .8) put(x * (this.i ? 1 : -1) < 0 ? 'left' : 'right'); put(Math.abs(z) < 4.6 ? 'short' : 'deep');
     const w = this.who[p.key] = this.who[p.key] || [2, 1.5]; w[0] = w[0] * .94 + 1; w[1] = w[1] * .94 + v;
   }
@@ -32,7 +35,7 @@ export class Brain {
   recall(k) { for (const o of OPT) this.all[o] = .6 + (k[o] || 0) * 6; this.n = 4; this.quiet = 1; }
   share() { const S = sum(this.all), o = {}; for (const k of OPT) o[k] = +(this.all[k] / S).toFixed(3); return o; }
   // a break in the match: they have talked about something else, and part of what looked like a habit is gone
-  forget(q = .5) { for (const o in this.all) this.all[o] = 1 + (this.all[o] - 1) * q; for (const S of [this.when, this.after]) for (const k in S) for (const o in S[k]) S[k][o] *= q; for (const o of [this.won, this.lost]) for (const k in o) o[k] *= q; this.n = Math.floor(this.n * q); this.spots.splice(0, Math.ceil(this.spots.length * (1 - q))); this.srv = []; this.row = [null, 0]; this.said = {}; this.quiet = this.m.rally + 2; this.focus = 0; }
+  forget(q = .5) { this.reads.length=0; for (const o in this.all) this.all[o] = 1 + (this.all[o] - 1) * q; for (const S of [this.when, this.after]) for (const k in S) for (const o in S[k]) S[k][o] *= q; for (const o of [this.won, this.lost]) for (const k in o) o[k] *= q; this.n = Math.floor(this.n * q); this.spots.splice(0, Math.ceil(this.spots.length * (1 - q))); this.srv = []; this.row = [null, 0]; this.said = {}; this.quiet = this.m.rally + 2; this.focus = 0; }
 
   // ---- expecting ----
   expect(q, cross, opt) { // how likely each of their hitters is this time
@@ -80,11 +83,27 @@ export class Brain {
   // how often a hard swing turns out to be a feather: more against people who fall for it, or who are bad at throwing themselves down
   feint(k) { const q = this.smart, b = this.good('near') - this.good('far'), f = this.fell / this.met; return clamp(this.ai.tip * (k === 'Q' ? .6 : 1.25) + q * (.32 * Math.max(0, b - .1) + .20 * (f - .35)), .03, .34); }
   // Where to put a ball so that they have the most trouble with it. o: h the hit, spd, serve, short (a feather), again (on her way down already), pre (the lane she had in mind)
+  lane(x,z) {
+    // Go back to a loose pass. If the cover has shifted and the same
+    // lane is dug cleanly, try the opposite depth or split the pair.
+    let score=0, age=1;
+    for(let i=this.reads.length-1;i>=0;i--,age*=.60){
+      const r=this.reads[i], dx=Math.abs(r.x-x), dz=Math.abs(r.z-z);
+      const reach=Math.max(0,1-hyp(dx,dz)/3.1);
+      score+=age*((.70-r.quality)*reach*2.5+
+        Math.max(0,r.quality-.75)*Math.min(1,dz/3.4)*Math.max(0,1-dx/2.8));
+    }
+    return clamp(score,-.9,1.1);
+  }
   aim(pc, o = {}) {
     const m = this.m, def = 1 - this.i, s = m.teams[def].s, q = this.smart, L = m.court(def).filter(p => !(p.act.k === 'blk' && !o.serve) && !p.air), spd = o.spd || 22, G = k => this.good(k), sl = G('right') - G('left'), sd = G('deep') - G('short'), A = this.ai.aim ?? .55; let best = null, bv = -1e9;
+    // Decide from the last completed plays. Do not react to steering,
+    // held buttons or a future animation. A timeout clears this read.
+    const adapt=this.adapt*(m.streak?.[def]>=2 ? 1.21 : .84);
     const Z = o.short ? [1.5, 2.0, 2.6, 3.3] : o.serve ? [3.6, 5, 6.2, 7.2, 8.1] : [3.2, 4.4, 5.6, 6.8, 7.7, 8.4]; for (let x = -4; x <= 4.01; x += .8) for (const d of Z) {
       const w = { x, z: s * d }, T = hyp(x - pc.x, w.z - pc.z) / spd + (o.short ? .45 : 0); let near = 9, two = 9, who = null; for (const p of L) { const g = o.again || o.serve ? p : p.goal, l = hyp(g.x - x, g.z - w.z) - Math.max(0, T - .16) * p.spd * .5 - .62 - p.d.rec * .22; if (l < near) { two = near; near = l; who = p; } else if (l < two) two = l; }
       let v = (clamp(near, -1.4, 1.3) * 1.15 + clamp(.8 - (two - near), 0, .8) * .45) * A; // away from everybody, or right between two of them
+      if(this.reads.length)v+=adapt*this.lane(x,w.z);
       if (!o.serve && !o.short) {
         const id=m.teams[this.i].id;
         if(id==='iron') v+=.16*(d-6); // drive through to the end line
@@ -98,9 +117,18 @@ export class Brain {
     } return best;
   }
   went(w) { this.mine.push(w); if (this.mine.length > 3) this.mine.shift(); } // she does not hit the same corner three times
-  // hard when there is something to win or little to lose, safe when it matters, and something else once they have passed the same serve three times running
+  // hard when there is something to win or little to lose, safe when it matters, and change up if they read two of the same serve
   serveStyle(p) {
-    const m = this.m, me = m.score[this.i], you = m.score[1 - this.i], P = this.srv.slice(-3), fine = P.length === 3 && P.every(q => q.v > .8 && q.st === P[0].st), base = this.ai.srv * p.d.srv + .12 + (you - me > 2 ? .15 : 0) - (you >= m.opt.target - 1 ? .20 : 0), c = fine ? P[0].st === 'jump' ? base - .4 : base + .4 : base; return m.rng.chance(clamp(c, .05, .95)) ? 'jump' : 'float';
+    const m=this.m, me=m.score[this.i], you=m.score[1-this.i];
+    let jump=this.ai.srv*p.d.srv+.12+(you-me>2?.15:0)-(you>=m.opt.target-1?.2:0);
+    const last=this.srv.at(-1);
+    if(last){
+      const pair=this.srv.slice(-2);
+      const read=pair.length===2 && pair.every(s=>s.st===last.st && s.v>.77);
+      const follow=read ? -.59 : last.v<.48 ? .31 : 0;
+      jump+=(last.st==='jump'?1:-1)*this.adapt*follow;
+    }
+    return m.rng.chance(clamp(jump,.05,.95)) ? 'jump' : 'float';
   }
 
   // ---- telling each other ----

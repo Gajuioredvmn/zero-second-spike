@@ -242,7 +242,7 @@ export class Animator {
     const base = this.base(a, t); let up = null; const K = p.shv && t < p.shv.t1 + .10 && !p.air && p.down <= t ? p.shv : null, held = d => K && d > .05 ? .05 + Math.min(d - .05, K.T - .05) * .20 + Math.max(0, d - K.T) : d; // a heavy ball is driving her back: she stays down in it until her shoes grip again
     switch (a.k) {
       case 'hit': if (!a.run && !p.air && a.fl > .30 && v < 2.4 && t < a.start && t - a.t0 > .32) { up = { c: CLIP.excited, t: 3.74 + .16 * Math.sin(t * 8 + this.seed * 6), m }; S.half = .15; this.calls = true; S.look = .85; } else this.calls = false; /* calls for the ball */ if (a.run && t >= a.start - .02) { const nm = this.hitClip(a), C = CLIP[nm], left = a.tj - t; let ct = C.m.tk - left; if (left < .05) ct = C.m.tk - .05 + (.05 - left) * .10; this.ctG = clamp(ct, 0, C.m.tk - .03); this.tG = t; act(nm, this.ctG, { half: .075, yaw: this.runYaw(a, 1, v), tw: 0, look: .7, yr: 16 }); this.exM = left < .3 ? 3 : 0; return; } break;
-      case 'serve': { const jump = a.style === 'jump', C = CLIP[jump ? 'jserve' : 'sserve'], M = C.m, r = a.rel ?? a.t0 + .2; let ct; if (t < r) ct = M.rel - (r - t) * (jump ? 1.6 : 1); else if (jump) { ct = M.rel + (t - r) / Math.max(.2, a.tj - r) * (M.tk - M.rel); if (ct > M.tk - .04) ct = M.tk - .04 + (t - a.tj) * .1; } else ct = this.swingTime(t, a, r, M, a.tc + .5); this.ctG = Math.max(0, ct); this.tG = t; act(jump ? 'jserve' : 'sserve', this.ctG, { half: .10, yaw: p.yaw, tw: 0, look: jump ? .8 : .7 }); if (!jump && a.tc !== undefined) this.sw = { d: t - Math.max(a.tc, (a.swing ?? -9) + .05), sd: this.left ? 1 : -1, skipInk:true }; if (!jump && !a.whiff) S.warp = this.hitWarp('sserve', t, a); this.exM = 3; return; }
+      case 'serve': { const jump = a.style === 'jump', C = CLIP[jump ? 'jserve' : 'sserve'], M = C.m, r = a.rel ?? a.t0 + .2; let ct; if (t < r) ct = M.rel - (r - t) * (jump ? 1.6 : 1); else if (jump) { ct = M.rel + (t - r) / Math.max(.2, a.tj - r) * (M.tk - M.rel); if (ct > M.tk - .04) ct = M.tk - .04 + (t - a.tj) * .1; } else ct = this.swingTime(t, a, r, M, a.tc + .5); this.ctG = Math.max(0, ct); this.tG = t; act(jump ? 'jserve' : 'sserve', this.ctG, { half: .10, yaw: p.yaw, tw: 0, look: jump ? .8 : .7 }); if (!jump && a.tc !== undefined) this.sw = { d: t - Math.max(a.tc, (a.swing ?? -9) + .05), sd: this.left ? 1 : -1, skipInk:!!a.whiff }; if (!jump && !a.whiff) S.warp = this.hitWarp('sserve', t, a); this.exM = 3; return; }
       case 'recv': { const d = t - a.tc - S.gather; if (a.none && a.style !== 'dive' && t - a.none > .07) { this.exM = 3; break; } /* she was not told to play it: the arms come apart, the ball is gone */ if (a.style === 'leave') { if (d > -.45) up = { c: CLIP.blkready, t: this.t, m }; break; }
         if (a.style === 'sit') {
           // A hard dig changes state on contact. Keep the forearm platform
@@ -317,7 +317,7 @@ export class Animator {
       case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
       case 'pose': this.posing(act, t, a); return;
       case 'serveIdle': {
-        this.feetUnder(S,base,v,dt,null);
+        if(this.m?.serviceBeat?.p!==p)this.feetUnder(S,base,v,dt,null);
         if(!S.loco) act('sserve',.10+.08*Math.sin(this.t*1.7),{half:.14,stand:true});
         prepareServe(this,S,dt);
         return;
@@ -491,9 +491,18 @@ export class Animator {
     const choice=(p.d.no+state.turn+Math.floor(5*this.seed))%3;
     const side=p.x>0?-1:1;
     const elapsed=m.t-at;
-    if(kind==='reversal'){
+    const breakRun=kind==='point' && beat.brokenRun>=2;
+    const streak=kind==='point' && m.streak?.[team]>=3;
+    if(kind==='reversal' || breakRun || streak){
       if(m.state!=='point' || (p.act.k!=='joy' && p.act.k!=='sad'))return;
       const t=elapsed-(hero?.1:.14+.18*this.seed);
+      if((streak || breakRun) && !hero && choice===1){
+        const glance=ss(.02,.19,t)*(1-ss(.35,.68,t));
+        const turn=player ? clamp((player.x-p.x)*8,-24,24) : side*13;
+        (S.add??=[]).push([4,(breakRun && own ? -9 : 7)*glance,turn*glance]);
+        if(glance>.4)S.reaction=own ? (lively?'open':'warm') : 'focus';
+        return;
+      }
       const first=ss(.015,.22,t)*(1-ss(.24,.54,t));
       const reply=ss(.26,.43,t)*(1-ss(.46,.75,t));
       if(!first && !reply)return;
@@ -1636,7 +1645,7 @@ export class Animator {
   }
 
   update(t, dt, rdt, m, ball) {
-    this.c.passCentre=null;
+    this.c.passCentre=this.c.slideCentre=null;
     this.restoreReach();
     if(this.fresh || dt>.23) {
       this.readLine=this.platformRead=this.bankHistory=null;
@@ -1904,7 +1913,7 @@ export class Animator {
     this.finishReach(strike,W,t,dt,air);
     // The collision pose keeps its own motion history. Apply the same
     // wrist continuity constraints to the visible bank and its release.
-    if(c.passCentre || this.releaseBank){
+    if(c.passCentre || c.slideCentre || this.releaseBank){
       this.saveReach();
       const previous=this.finalArms, gripGap=c.gripGap;
       this.finalArms=this.bankHistory;
@@ -1912,12 +1921,18 @@ export class Animator {
       c.gripGap=gripGap;
       // Only hand off after both wrist tracks agree on position and
       // velocity, including on a slow-motion exit from a lateral pass.
-      this.releaseBank=!!c.passCentre || this.finalArms.some((h,i)=>
+      this.releaseBank=!!(c.passCentre || c.slideCentre) || this.finalArms.some((h,i)=>
         h.position.distanceToSquared(previous[i].position)>1e-12 ||
         h.velocity.distanceToSquared(previous[i].velocity)>1e-12);
       this.bankHistory=this.finalArms;
       this.finalArms=previous;
-      if(c.passCentre){
+      if(c.slideCentre){
+        const at=c.slideCentre;
+        const edge=touchBall(at,c,{type:'recv',style:'dive',pos:at,p},BALL_R);
+        const pivot=V().subVectors(at,edge).clampLength(0,.085);
+        // Let the dive travel under the ball as the wrist brakes.
+        for(const v of c.wp)v.add(pivot.setY(0));
+      }else if(c.passCentre){
         const shift=touchBall(c.passCentre,c,{type:'recv',style:'plat',pos:c.passCentre,p},BALL_R);
         const pivot=V().subVectors(c.passCentre,shift).clampLength(0,.14);
         for(let i=0;i<40;i++)c.wp[i].add(pivot);
@@ -1926,7 +1941,7 @@ export class Animator {
           this.one(f.toe);
         }
       }
-    }else if(this.court && strike?.k==='plat' && this.finalArms){
+    }else if(this.court && (strike?.k==='plat' || strike?.k==='slide') && this.finalArms){
       const history=this.bankHistory??=this.finalArms.map(()=>({position:V(),velocity:V(),delta:V(),pole:V()}));
       for(let k=0;k<2;k++){
         const src=this.finalArms[k],dst=history[k];
@@ -1939,6 +1954,7 @@ export class Animator {
       const form=rallyForm(this,S);
       if(form)this.drawForm(form);
     }
+    if(this.grip?.turn && !this.grip.action)this.fitDribble();
     c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
@@ -2212,6 +2228,12 @@ export class Animator {
     const point=waiting?a.p:active?K.p:yielding?previous.pos:null;
     if (previous && (!point || previous.pos!==point || t-previous.tc>.24 || dt>.1))
       this.readLine=null;
+    const foot=this.S.kick;
+    if(foot && c.kick && !this.S.missedDig && !a.whiff && a.none==null){
+      const aim=this.passImpulse(foot.point,foot.d);
+      if(aim)this.fitInstep(foot,aim);
+      return;
+    }
     if (!point) return;
     const range=Math.hypot(point.x-p.x,point.z-p.z);
     // Even a short line ball may be played on the last input frame. The
@@ -2238,6 +2260,10 @@ export class Animator {
     if(pass && !judge && active && !this.S.missedDig && !a.whiff && !a.none) {
       this.meetPass(point,W.d);
       return;
+    }
+    if(active && !judge && K.k==='slide' && !this.S.missedDig && !a.whiff && a.none==null) {
+      const aim=this.passImpulse(point,W.d);
+      if(aim){this.fitSlide(K,point,W.d,aim);return;}
     }
     // Even a short two-arm dive can meet a deflection at waist height.
     // The horizontal slide alone cannot put the platform under that ball.
@@ -2271,6 +2297,165 @@ export class Animator {
       correction.y=0;
     }
     for(const q of c.wp) q.add(correction);
+  }
+  // Single-arm saves use a much smaller contact patch than a joined
+  // platform. Find a tangent on the actual knuckles / edge of the hand,
+  // then keep it fixed as the reaching arm banks about its shoulder.
+  fitSlide(K,point,d,aim) {
+    const blend=ss(-.115,-.012,d)*(1-ss(.035,.13,d))*ss(.25,.99,K.w);
+    if(!blend)return;
+    const c=this.c, w=c.wp, k=K.h==='L'?0:1, j=k?14:7;
+    const target=V().copy(point);
+    if(d<0)target.addScaledVector(V(this.p.vx,0,this.p.vz),d);
+    const e={p:this.p,type:'recv',pos:target,style:'dive'};
+    this.saveReach();
+    // Tilt the leading edge into the ball. Opposite the reach direction,
+    // a flat hand would just redirect the ball vertically.
+    const qh=Q().setFromUnitVectors(Y,aim);
+    const roll=Q().slerp(qh,blend*Math.min(.64,.50/(qh.angleTo(ONE)||1)));
+    for(let i=j+2;i<=j+5;i++){
+      if(i>j+2)w[i].sub(w[j+2]).applyQuaternion(roll).add(w[j+2]);
+      c.wq[i].premultiply(roll);
+    }
+    const hand=c.handPieces(k);
+    let surface, best=-Infinity;
+    const axis=V(), separation=V();
+    const low=Math.min(...hand.a.map((a,i)=>Math.min(a.y,hand.b[i].y)-hand.r[i]));
+    function probe(at){
+      if(at.distanceToSquared(target)>.052)return;
+      e.pos=at;
+      const b=touchBall(at,c,e,BALL_R), n=b.normal;
+      if(!n || n.y<.12)return;
+      const dy=target.y-b.y, dist=target.distanceTo(b);
+      if(dist>.22 || dy<Math.max(.004-low,-.048) || dy>.109)return;
+      // Avoid having the sleeve push an apparently closed fist away.
+      const a=w[j+1];
+      axis.subVectors(w[j+2],a);
+      separation.subVectors(b,a);
+      separation.addScaledVector(axis,-clamp(separation.dot(axis)/axis.lengthSq(),0,1));
+      const margin=separation.length()-BALL_R-.034*c.scale;
+      const score=n.dot(aim)-.37*dist-.65*Math.abs(dy)-(K.fist ? 20*Math.max(0,.01-margin) : 0);
+      if(score>best){surface=b;best=score;}
+    }
+    probe(target);
+    function exposed(n){
+      let best=-Infinity, at, radius;
+      for(let i=0;i<hand.a.length;i++)for(const v of [hand.a[i],hand.b[i]]){
+        const a=v.dot(n)+hand.r[i];
+        if(a>best){best=a;at=v;radius=hand.r[i];}
+      }
+      probe(at.clone().addScaledVector(n,radius+BALL_R+.0005));
+    }
+    for(const lift of [aim.y,.96,1.38,2.1]){
+      const n=aim.clone().setY(lift).normalize();
+      exposed(n);
+      for(const i of [0,3,11,14,15,18]){
+        probe(hand.b[i].clone().addScaledVector(n,BALL_R+hand.r[i]+.0005));
+      }
+      if(!K.fist)probe(w[j+2].clone().addScaledVector(n,BALL_R+.034*c.scale+.0005));
+      if(best>.948)break;
+    }
+    if(K.fist && best<.95){
+      const fore=w[j+2].clone().sub(w[j+1]).normalize();
+      const across=aim.clone().addScaledVector(fore,-aim.dot(fore)).normalize();
+      for(const n of [across,across.clone().lerp(aim,.33).normalize()]){
+        exposed(n);
+        for(const i of [0,1,2,3,11,14,15,16,17,18]){
+          probe(hand.b[i].clone().addScaledVector(n,BALL_R+hand.r[i]+.0005));
+        }
+      }
+    }
+    if(!surface){
+      const undo=roll.invert();
+      for(let i=j+2;i<=j+5;i++){
+        if(i>j+2)w[i].sub(w[j+2]).applyQuaternion(undo).add(w[j+2]);
+        c.wq[i].premultiply(undo);
+      }
+      return;
+    }
+    c.slideCentre=V().copy(surface).lerp(target,blend);
+    const delta=V().subVectors(target,surface).multiplyScalar(blend);
+    const from=V().subVectors(w[j+2],w[j]);
+    const y=clamp(from.y+delta.y,-from.length(),from.length());
+    const to=from.clone().setY(0).setLength(Math.sqrt(Math.max(0,from.lengthSq()-y*y))).setY(y);
+    const q=Q().setFromUnitVectors(from.clone().normalize(),to.clone().normalize());
+    // Keep the fingers flat. Only the upper arm and forearm rotate.
+    // Carry the horizontal remainder with the slide, never lift the hips.
+    const change=to.sub(from);
+    for(let i=j;i<j+2;i++){
+      w[i+1].sub(w[j]).applyQuaternion(q).add(w[j]);
+      c.wq[i].premultiply(q);
+    }
+    for(let i=j+3;i<=j+5;i++)w[i].add(change);
+    delta.sub(change).setY(0);
+    for(const v of w)v.add(delta);
+    if(blend>.80){
+      e.pos=target;
+      const face=touchBall(target,c,e,BALL_R);
+      delta.subVectors(target,face).clampLength(0,.10).multiplyScalar(ss(.8,1,blend));
+      if(!K.fist){
+        // Re-evaluate the curled fingertips after banking the wrist.
+        c.curl();
+        feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
+        const h=c.handPieces(k);
+        const bottom=Math.min(...h.a.map((v,i)=>Math.min(v.y,h.b[i].y)-h.r[i]));
+        delta.y=Math.max(delta.y,.0006-bottom);
+      }
+      if(delta.lengthSq()>1e-8){
+        // Keep the elbow below the shoulder as the knuckles lift.
+        for(let i=j;i<=j+5;i++)w[i].y+=delta.y;
+        delta.y=0;
+        for(const v of w)v.add(delta);
+      }
+    }
+  }
+  fitInstep({j,d,point},aim){
+    const blend=ss(-.105,-.012,d)*(1-ss(.03,.105,d));
+    if(!blend)return;
+    const c=this.c, w=c.wp, other=j===22?26:22;
+    this.saveReach();
+    const n=c.shoeNormal.lerp(aim,blend).normalize();
+    const toe=V().subVectors(w[j+1],w[j]);
+    if(toe.dot(n)<0){
+      const across=toe.clone().addScaledVector(n,-toe.dot(n)).normalize();
+      c.wq[j].premultiply(Q().setFromUnitVectors(toe.clone().normalize(),across));
+      toe.copy(across).multiplyScalar(w[j+1].distanceTo(w[j]));
+    }
+    const ankle=V().copy(point).addScaledVector(n,-BALL_R-.045*c.scale-.0005).sub(toe);
+    ankle.y=Math.max(ankle.y,.105*c.scale);
+    ankle.lerp(w[j],1-blend);
+    const pole=V().subVectors(w[j-1],w[j-2]);
+    this.bend(j-2,j-1,j,ankle,pole);
+    this.one(j+1);
+    const offset=ankle.sub(w[j]).clampLength(0,.12);
+    if(offset.lengthSq()>1e-9){
+      const support=w[other].clone(), knee=V().subVectors(w[other-1],w[other-2]);
+      for(const v of w)v.add(offset);
+      this.bend(other-2,other-1,other,support,knee);
+      this.one(other+1);
+    }
+    // With a steep knee angle the shin can still be in the return path.
+    // Open that knee about the hip-to-ankle axis without moving the toe.
+    const line=V().subVectors(w[j],w[j-2]).normalize();
+    const shin=V().subVectors(w[j-1],w[j]), ball=V().subVectors(point,w[j]);
+    const test=V();
+    const space=angle=>{
+      test.copy(shin).applyAxisAngle(line,angle);
+      const u=clamp(test.dot(ball)/test.lengthSq(),0,1);
+      return test.multiplyScalar(u).distanceTo(ball);
+    };
+    const limit=BALL_R+.05*c.scale+.001;
+    let best=space(0), angle=0;
+    for(let i=1;i<=7 && best<limit;i++)for(const sign of [-1,1]){
+      const a=i*.06*sign, distance=space(a);
+      if(distance>best){best=distance;angle=a;}
+    }
+    if(angle){
+      const q=Q().setFromAxisAngle(line,angle*blend);
+      w[j-1].sub(w[j]).applyQuaternion(q).add(w[j]);
+      c.wq[j-2].premultiply(q);
+      c.wq[j-1].premultiply(q);
+    }
   }
   divePlatform(point, d, strength) {
     const c=this.c, w=c.wp, p=this.p;
@@ -2780,7 +2965,14 @@ export class Animator {
   look(dt, ball, S, t) {
     // The server is behind her own team. Watch the opposite lane between
     // glances instead of craning backwards towards a ball by someone's hip.
-    if(S.prep && !S.carry) {
+    if(this.m?.serviceBeat?.p===this.p && S.prep){
+      const eye=this.laneEye??=V(), p=this.p;
+      eye.set(p.x+Math.sin(S.yaw),1.52,p.z+Math.cos(S.yaw));
+      if(this.serveBall)eye.lerp(this.serveBall,(.84+.16*(S.trackUp||0))*(1-S.prep.glance));
+      ball=eye;
+    }else if(S.lob && this.serveBall) {
+      ball=this.serveBall;
+    }else if(S.prep && !S.carry) {
       const p=this.p, eye=this.laneEye??=V();
       eye.set(p.x*.48+S.prep.line*p.s,1.50,-p.s*4);
       if(this.serveBall) eye.lerp(this.serveBall,.84*(S.dribW||0));
@@ -2791,8 +2983,8 @@ export class Animator {
       ball=(this.laneEye??=V()).set(this.p.x*.64,1.52,-this.p.s*3.5);
     }
     const c = this.c, p = this.p, k = p.act.k, cd = S.listen?.coach ?? ((k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined), tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.nod) { hx = S.nod * D2R; w = .8; }
-    const glance=S.exchange||S.rest;
-    if (glance?.mate && glance.glance>0 && (tg || S.exchange)) {
+    const glance=S.exchange||S.rest||S.prep;
+    if (glance?.mate && glance.glance>0 && (tg || S.exchange || S.prep)) {
       const q=glance.mate, amount=glance.glance;
       // Blend directions, so distance to the server cannot drown out a glance.
       const gaze=this.eyeT=this.mateEye??=V();
@@ -2807,7 +2999,7 @@ export class Animator {
     }
     // A ball tucked at the hip is not a gaze target. Look down the
     // running lane, then release the gaze as she stops at the baseline.
-    if (this.m?.state === 'preServe' && this.m.ball?.held === p) {
+    if (this.m?.state === 'preServe' && this.m.ball?.held === p && !S.lob && !this.m.serviceBeat) {
       const run = ss(.65, 2.8, Math.hypot(p.vx, p.vz));
       const up = v1.copy(Y).applyQuaternion(q1.copy(c.wq[3]).invert());
       const level = clamp(Math.atan2(up.z, up.y) + .04, -.41, .16);
@@ -3071,14 +3263,33 @@ export class Animator {
       g.wide+=(prep.wide-g.wide)*settle;
       const lift=g.lift;
       turn=S.dribW||0;
-      const q=2*Math.min(phase,1-phase);
-      fall=q*(.52+.48*q);
+      fall=S.stroke?.fall || 0;
       g.target.copy(c.wp[0]).addScaledVector(side,s*(.342-.046*lift-.016*turn+g.wide))
         .addScaledVector(fore,s*(.252-.091*g.carry+.085*lift+.057*turn+g.reach+.105*turn*g.carry));
       g.target.y+=s*(.166+.29*lift-.018*g.carry);
-      if (phase>=.5 && g.phase<.5) this.onBall?.(g.target.clone().setY(BALL_R));
+      if(turn){
+        const top=S.turnBall ? 1.24 : S.lob ? 1.16+.102*S.lob.hand :
+          S.power>.7 ? (S.double?1.37:1.28) : 1.105;
+        const axis=S.double ? 0 : S.lob ? .37 : .335;
+        const reach=S.turnBall ? .375 : S.double ? .43 : S.lob ? .26 : .33;
+        // A planted dribble stays over the same patch of floor, independent
+        // of the pelvis dropping into the stroke. A walking one travels ahead.
+        const anchor=V(this.p.x,(top+(S.stroke?.lift||0)*.045)*s,this.p.z)
+          .addScaledVector(side,axis*s).addScaledVector(fore,reach*s);
+        g.target.lerp(anchor,turn);
+      }
+      if(S.lob && S.lob.air===0 && g.inAir)this.onPush?.(g.target,.17);
+      g.inAir=S.lob && S.lob.air>0;
+      if (phase>=.5 && g.phase<.5) this.onBall?.(g.target.clone().setY(BALL_R),S.power||.45);
+      if(S.stroke?.hit && !g.pushed){
+        g.pushed=true;
+        this.onPush?.(g.target,S.power||.45);
+      }
+      if(!S.stroke?.hit)g.pushed=false;
       g.phase=phase;
       g.turn=turn;
+      g.gripAngle=this.gripAngle(S);
+      g.twoHanded=S.double;
       g.action=null;
     } else {
       if(g.action!==a){
@@ -3103,10 +3314,18 @@ export class Animator {
       turn=(g.turn||0)*(1-ss(0,.67,lift));
       if(release<0) S.hold=1;
     }
-    const angle=lerp(.23,Math.PI-.09,turn);
+    const angle=lerp(.23,g.gripAngle??.23,turn);
     const palm=side.clone().multiplyScalar(-Math.sin(angle)).setY(Math.cos(angle));
     const wrist=g.target.clone().addScaledVector(fore,-.069*s).addScaledVector(palm,-BALL_R-.012*s);
-    wrist.y-=.105*s*ss(0,.18,fall);
+    wrist.y-=(g.target.y-BALL_R)*(S.stroke?.hand||0);
+    if(g.twoHanded && turn) {
+      const other=sd>0?14:7;
+      const opposite=palm.clone().reflect(side);
+      const at=wrist.clone().addScaledVector(side,-2*wrist.clone().sub(g.target).dot(side));
+      const out=side.clone().multiplyScalar(-.69).addScaledVector(fore,-.68).setY(-.85);
+      this.bend(other,other+1,other+2,at,out,turn,{dir:out});
+      this.setHand(-sd,fore,opposite,turn,'cradle');
+    }
     const pole=side.clone().multiplyScalar(.58).addScaledVector(fore,-.84).setY(-.87);
     const weight=1-ss(.008,.15,release);
     g.release=release;
@@ -3116,7 +3335,7 @@ export class Animator {
     this.hinge(sd,weight);
     c.wq[j+2].copy(c.wq[j+1]).multiply(rel);
     this.setHand(sd,fore,palm,weight,'cradle');
-    if(idle && !S.carry) {
+    if(idle && !S.carry && !S.turnBall) {
       this.fgt[-sd]=[HANDS.soft,.92];
       const h=S.prep.cue;
       if(h) {
@@ -3131,16 +3350,70 @@ export class Animator {
     g.side=sd;
   }
 
+  gripAngle(S) {
+    if(S.turnBall)return 1.39;
+    if(S.lob)return .11;
+    return S.double ? 1.83+.54*(S.stroke?.push||0) : Math.PI-.09;
+  }
+
+  // Final wrist correction after the finger and sleeve guards. Solve each
+  // palm against the same sphere. Keep both arms at their original lengths.
+  fitDribble() {
+    const g=this.grip, c=this.c, s=this.s, S=this.S;
+    const fore=V(Math.sin(this.yaw),0,Math.cos(this.yaw));
+    const center=g.target.clone();
+    center.y-=(center.y-BALL_R)*(S.stroke?.hand||0);
+    for(const sd of S.double ? [1,-1] : [g.side]){
+      const h=sd>0?9:16, side=V(fore.z,0,-fore.x).multiplyScalar(sd);
+      const angle=this.gripAngle(S);
+      const palm=side.clone().multiplyScalar(-Math.sin(angle)).setY(Math.cos(angle));
+      const pole=side.clone().multiplyScalar(.64).addScaledVector(fore,-.75).setY(-.86);
+      const rub=S.turnBall, tangent=fore.clone();
+      if(rub){
+        // Opposite tangential velocities on the two sides of one sphere.
+        // Open the fingertips a little on the return stroke.
+        const a=-rub.rub*.92;
+        palm.applyAxisAngle(Y,a);
+        tangent.applyAxisAngle(Y,a*.86);
+      }
+      const at=center.clone().addScaledVector(tangent,-.069*s).addScaledVector(palm,-BALL_R-.012*s);
+      const w=ss(.50,1,g.turn);
+      if(!w)continue;
+      this.bend(h-2,h-1,h,at,pole,w,{dir:pole});
+      this.setHand(sd,tangent,palm,w,'cradle');
+      c.curl();
+      const k=sd>0?0:1;
+      feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
+      const axis=V(), diff=V(), normal=V();
+      for(let j=0;j<3;j++){
+        const hand=c.handPieces(k);
+        let gap=Infinity;
+        for(let i=0;i<hand.a.length;i++){
+          axis.subVectors(hand.b[i],hand.a[i]);
+          diff.subVectors(hand.a[i],center);
+          diff.addScaledVector(axis,clamp(-diff.dot(axis)/(axis.lengthSq()||1),0,1));
+          const d=diff.length()-hand.r[i]-BALL_R;
+          if(d<gap){gap=d;normal.copy(diff);}
+        }
+        const pad=.0005+(rub ? .003*rub.release : 0);
+        if(Math.abs(gap-pad)<.0002)break;
+        at.copy(c.wp[h]).addScaledVector(normal.normalize(),(pad-gap)*w);
+        this.bend(h-2,h-1,h,at,pole,1,{dir:pole});
+        for(let k=h+1;k<=h+3;k++)this.one(k);
+      }
+    }
+  }
+
   finishServe(ball,t) {
     const g=this.grip;
     if(!g) return;
     const c=this.c, q=c.wq[g.hand], s=this.s, pos=g.center;
     pos.copy(c.wp[g.hand]).add(V(g.side*.067*s,-BALL_R+(.009*g.carry-.004)*s,0).applyQuaternion(q));
-    if(g.fall>0){
-      // The palm follows the initial push only. The ball travels on its
-      // own parabola, returning to that palm for the second bounce.
-      pos.lerp(g.target,ss(0,.2,g.fall));
-      pos.y=BALL_R+(g.target.y-BALL_R)*(1-g.fall);
+    if(g.turn && !g.action){
+      pos.lerp(g.target,ss(.18,1,g.turn));
+      if(g.fall>0)pos.y=BALL_R+(g.target.y-BALL_R)*(1-g.fall);
+      if(this.S.stroke?.air!=null)pos.y=this.S.stroke.air;
+      if(this.S.lob)pos.y+=this.S.lob.air*g.turn;
     }
     if(g.action){
       // Reach down until the rebound reaches the cupped palm. Never
@@ -3159,8 +3432,13 @@ export class Animator {
     // Local -Y points out of the palm. Only a real push compresses the
     // ball; carrying it and turning it over leave the panels round.
     const normal=v1.set(0,-1,0).applyQuaternion(q);
+    if(this.S.double)normal.set(0,-1,0);
     hit.nx=normal.x; hit.ny=normal.y; hit.nz=normal.z;
-    hit.dribbling=g.fall>0;
+    hit.power=this.S.power||.45;
+    hit.dribbling=g.fall>0 || this.S.stroke?.air!=null;
+    hit.seam=this.S.turnBall?.angle;
+    // Start tracking on the pickup, before the first release.
+    hit.lob=!!(this.preparing?.toss && this.S.carry);
     hit.floor=pos.y<=BALL_R+.001 ? (this.S.floorLoad || 1) : 0;
     hit.hand=this.S.press||0;
   }
@@ -3482,6 +3760,7 @@ export class Animator {
     if (k === 'joy') { const u = t - a.t0; if (a.star) return u < .85 ? ['yes', T.star[0]] : ['star', T.star.slice(1).concat(T.joy.slice(0, 2)), 1.25]; return u < .25 ? ['oh', 'oh'] : ['joy', T.joy, 1.15]; }
     if (k === 'five') return ['five', ['grin', 'laugh', 'open'], .8]; if (k === 'comfort') return ['comfort', T.warm || ['warm', 'smile', 'grin'], 1.3];
     if (k === 'sad') { const u = t - a.t0; if (a.err) return u < .55 ? ['no', T.err[0]] : u < 3.4 ? ['err', T.err.slice(1).concat(T.sad[0]), 1.2] : ['shake', ['huff', 'grit', 'focus'], .9]; return u < .45 ? ['ah', this.seed > .5 ? 'oh' : 'shock'] : u < 2.8 ? ['sad', T.sad, 1.25] : ['again', T.ready, 1.2]; }
+    if (k === 'serveIdle' && S.reaction) return ['serve:'+S.reaction,S.reaction];
     if (k === 'serveIdle') return ['serve', ['focus', 'huff', T.ready[0], 'focus'], 1.3];
     if (k === 'bench') { if (m && m.state === 'point') return m.lastWin === p.team ? ['bYes', T.joy, 1.1] : ['bNo', T.sad, 1.3]; return ['bench', ['easy', 'hurry', 'focus', 'bold', 'worry'], 1.6]; }
     if (m && m.state === 'rally') { const long = (m.hits || 0) > 9 || this.tired; return long && this.seed < .7 ? ['tired', ['pant', 'grit', 'hurry', 'burn'], 1.] : ['ready', T.ready, 1.5]; }

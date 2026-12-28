@@ -426,9 +426,16 @@ export class Match {
       // height, before a slide can change both the contact time and place.
       if (provisional) return;
       D.liveAttack = !info.serve && !out;
+      // Read late lateral movement from the actual float path. Lock
+      // the interval once, shared by ring, input, and grading. No
+      // invisible misses, and no narrowing on a save or a leave.
+      const drift=info.serve && info.style==='float' && path.wob && !touched &&
+        !out && !dive && !b.sw && !this.opt.drill && this.opt.level!=='easy'
+        ? clamp(Math.abs(path.at(b.tc).x-path.at(b.tc-.18).x-path.v0.x*.18)/.27,0,1) : 0;
+      const flutter=drift ? (this.opt.level==='hard'?.18:.12)+drift*.22 : 0;
       if (!D.liveAttack && b.m + b.dive < -1.0) this.beat = null;
       else this.setBeat('recv', b.p, b.tc - .012, 1, (g, k) => { D.grade = g; b.p.act.style = b.p.act.style === 'leave' ? 'plat' : b.p.act.style; if (b.sw && k === 'hit' && g !== 'b') { D.sw = true; { const l = this.bond.libero || 0; this.heat = l >= 3 ? .75 : l >= 2 ? .5 : .25; } this.emit('swallow', { p: b.p, P: b.P }); } }, { miss: () => {}, out: judge, hard: spd > 13, tight: info.sq === b.p && !touched ? 1.9 :
-        b.sw ? 1 : 1 + .18 * clamp((spd - 13) / 13, 0, 1) + (dive ? .12 : 0) + (D.special ? .12 : 0), col: b.sw ? 'y' : b.p.act.style === 'dive' ? 'b' : 'r', ...(b.sw ? { both: 1 } : {}) });
+        b.sw ? 1 : 1 + flutter + .18 * clamp((spd - 13) / 13, 0, 1) + (dive ? .12 : 0) + (D.special ? .12 : 0), flutter, col: b.sw ? 'y' : b.p.act.style === 'dive' ? 'b' : 'r', ...(b.sw ? { both: 1 } : {}) });
       this.at(b.tc, () => this.humanDig(D, judge), 'ball');
     } else if (!provisional) { if (judge) this.at(tl, () => this.floor(path, from), 'ball'); else this.at(b.tc, () => this.aiDig(this.dig), 'ball'); }
   }

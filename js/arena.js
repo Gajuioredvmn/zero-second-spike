@@ -1120,7 +1120,7 @@ export class BallView {
       fragmentShader:`precision mediump float; varying vec2 disk; uniform float density,penumbra;
         void main(){ float r=length(disk);
           gl_FragColor=vec4(.049,.141,.243,density*(1.-smoothstep(penumbra,1.,r))); }`
-    })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
+    })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.seamY=new THREE.Vector3(0,1,0);this.seamQ=new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
   }
   // Deform only the render meshes. The centre, radius and spin used for
   // prediction and input never change. The floor is tangent at y=0.
@@ -1163,6 +1163,13 @@ export class BallView {
   update(b, dt, camD, frameDt=dt) {
     this.u.uDn.value.w=0;
     this.u.uGround.value=this.u.uFree.value=0;
+    // Advance painted panels only by the signed stroke travelled since
+    // the previous frame. Pausing a hand, releasing or regripping cannot
+    // reset the orientation or add spin to the simulated serve.
+    const seam=b.serveContact?.seam;
+    if(seam!=null && this.seam!=null && Math.abs(seam-this.seam)<.8)
+      this.q.premultiply(this.seamQ.setFromAxisAngle(this.seamY,seam-this.seam));
+    this.seam=seam;
     const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z);
     // Preserve the vertical height cue. This is a diffuse overhead
     // shadow, so its edge dissolves quickly when the ball lifts off.
@@ -1197,11 +1204,12 @@ export class BallView {
       this.pressAge=this.sq=this.sqv=0;
       this.u.uSq.value.w=0;
       this.u.uFar.value=1;
+      const power=touch.power??.45;
       if(touch.floor>0){
-        this.compress({x:0,y:1,z:0},touch.floor*.79,true,false);
+        this.compress({x:0,y:1,z:0},touch.floor*(.71+.29*power),true,false);
         this.m.position.y=this.l.position.y=Math.max(BALL_R,b.y);
       }else if(touch.hand>0){
-        this.compress({x:touch.nx,y:touch.ny,z:touch.nz},touch.hand*.57,false,false);
+        this.compress({x:touch.nx,y:touch.ny,z:touch.nz},touch.hand*(.57+.43*power),false,false);
       }else if(touch.dribbling) this.release(frameDt);
       else this.rebound.w=0;
     }else if(!b.contact || !b.normal) {
@@ -1216,7 +1224,7 @@ export class BallView {
       // single compression and recovery, including forearm passes and sets.
       const age=this.pressAge || 0;
       const hit=b.impact==='attack'||b.impact==='serve'||b.charge;
-      const strength=hit ? .76+.24*(b.charge||0) : b.impact==='set' ? .29 : b.impact==='tip' ? .21 : .53;
+      const strength=hit ? .76+.24*(b.charge||0) : b.impact==='set' ? .37 : b.impact==='tip' ? .26 : .65;
       this.pressAge=age+frameDt;
       this.sq=this.sqv=0;
       this.compress(b.normal,strength*(1-THREE.MathUtils.smoothstep(age,.026,hit ? .151 : .102)),false,false);

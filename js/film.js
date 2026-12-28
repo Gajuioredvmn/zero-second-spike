@@ -43,6 +43,7 @@ export class Film {
   // ---------- head portraits: the hitter on our side of the page, the blocker on hers ----------
   slot(p, right) { const T = this.tall; return T ? (right ? [[.540, .800], [.985, .786], [.985, .628], [.492, .628]] : [[.015, .786], [.508, .800], [.460, .628], [.015, .628]]) : (right ? [[.798, .800], [.988, .800], [.988, .455], [.772, .455]] : [[.012, .800], [.202, .800], [.228, .455], [.012, .455]]); }
   face(p, right, o = {}) {
+    if(this.g.onCourt)return;
     if (this.g.dr) return;
     const g = this.g, fx = g.fx, c = g.ch.get(p), T = this.tall, i = right ? 1 : 0, hot = HOT[this.id(p)], x = T ? (right ? .855 : .145) : (right ? .895 : .105), y = T ? .652 : .505, up = fx.panelUp(i); if (up && up.tag === p.key) return; if (up) fx.dropPanel(i, 0);
     const W = [[p.d.name, x, y, { h: T ? .140 : .125, c: hot, rot: right ? .05 : -.06 }]];
@@ -51,6 +52,10 @@ export class Film {
   // One face at a time, for as long as the moment lasts. It slides in at the top of a tall page, or on the side of a wide one where the ring is not,
   // and it is alive: the same girl at the same moment, seen from the front. The camera on the court never has to cut for it.
   close(p, o = {}) {
+    if(this.g.onCourt){
+      if(o.mood)this.g.an.get(p)?.mi.set(o.mood,.65,8);
+      return;
+    }
     if (this.g.dr) return;
     const g = this.g, fx = g.fx, c = g.ch.get(p), T = this.tall, up = fx.panelUp(2); this.shutT = 0; if (up && up.tag === p.key && !!up.gold === !!o.gold) { up.l = Math.max(up.l, 8); if (o.mood) g.an.get(p).mi.set(o.mood, 1.0, 8); return; }
     if (up) fx.dropPanel(2, 0); const us = !p.team, right = T ? p.x > 0 : p.x <= .3, col = o.gold ? '#ffb21f' : this.col(p), hot = HOT[this.id(p)], f = q => right ? q : q.map(a => [1 - a[0], a[1]]).reverse(), h = o.gold ? .035 : 0;
@@ -61,6 +66,7 @@ export class Film {
   shut(sec = .12) { this.shutT = 0; this.g.fx.dropPanel(2, sec); $_('beats').classList.remove('low'); }
   // After a dead ball only. A comic already on screen has priority.
   reaction(){
+    if(this.g.onCourt)return;
     const {m,fx,ref,arena,demo,dr,repB}=this.g;
     if(demo || dr)return;
     if(repB || m.state!=='point' || m.skip){
@@ -160,10 +166,12 @@ export class Film {
   leap(p) { const m = this.g.m, h = m.hit, x = h?.pc?.x ?? m.blk?.o?.pc?.x; if (x !== undefined && Math.abs(p.x - x) > 1.5) return; const us = !p.team; const q = this.g.fx.panels[2]; this.face(p, !us, { t: '攔網', life: 1.6, delay: this.tall && q && q.l > 0 ? q.l - .06 : 0, cam: { a: .36, up: -.10, fov: 22 } }); }
   // a spectacular save
   save(p, dive) {
+    if(this.g.onCourt)return;
     if (dive) { const T = this.tall; this.g.quiet(); this.g.fx.word('救球', { sx: T ? .5 : .70, sy: T ? .70 : .74 }, { h: T ? .20 : .18, c: HOT[this.id(p)], rot: -.06, life: .62, dx: 0, dy: 0 }); this.g.fx.word(p.d.name, { sx: T ? .24 : .52, sy: T ? .775 : .86 }, { h: .12, c: '#fffaf0', rot: -.06, life: .60, dx: 0, dy: 0, late: .05 }); return; } // the camera itself is on her
     this.face(p, !!p.team, { t: dive ? '撈起來！' : '接住！', life: .72, cam: { a: .30, up: .0, fov: 21 }, mute: 1 }); }
   // the wall says no: one broad strip across the page
   stuff(p, victim) {
+    if(this.g.onCourt)return;
     if (p.team) { this.g.fx.dropPanel(1, 0); this.face(p, true, { t: '封殺！！', life: .95, cam: { a: .3, up: -.1, fov: 22 } }); return; } // the ball is falling on our side: keep the court in view
     const g = this.g, fx = g.fx, T = this.tall, us = !p.team, hot = HOT[this.id(p)]; fx.dropPanel(0, 0); fx.dropPanel(1, 0); const f = q => us ? q : q.map(a => [1 - a[0], a[1]]).reverse();
     fx.panel(0, f(T ? [[-.02, .815], [1.02, .860], [1.02, .640], [-.02, .575]] : [[-.01, .93], [.60, .96], [.50, .40], [-.01, .36]]), 1.6, PANEL.bust(g.ch.get(p), us ? -1 : 1, this.col(p), { a: .30, fov: T ? 19 : 23, up: -.10, y: .0 }), { from: us ? 'left' : 'right', drift: [us ? .03 : -.03, 0], quick: .13, words: [['攔網得分', T ? .5 : us ? .30 : .70, T ? .600 : .44, { h: T ? .24 : .24, c: hot, rot: us ? .05 : -.05 }], [p.d.name, T ? (us ? .17 : .83) : (us ? .085 : .915), T ? .780 : .60, { h: T ? .15 : .13, c: '#fffaf0' }]] });
@@ -180,7 +188,7 @@ export class Film {
   loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L[0]; }
   when(sec, fn) { const g = this.g, m = g.m, r = m.rally; g.later(sec, () => { if (m.state === 'point' && m.rally === r && !m.skip && !g.gone) fn(); }); }
   // ---- the decks: every celebration, every camera move, every page and every team scene comes up once in a match, whoever scores ----
-  deal() { this.solo = {}; this.photos = new Set(); this.mates = {}; this.sads = {}; this.shots = new Deck(SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
+  deal() { this.solo = {}; this.photos = new Set(); this.mates = {}; this.sads = {}; this.shots = new Deck(this.g.onCourt ? SHOTS.filter(k=>!PAGES[k]) : SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
   // what the last match has shown comes later in this one
   fresh(k) { return this.old.has(k) ? .22 : 1; } note(k) { this.memo.joy.push(k); return k; }
   // The results screen can loop indefinitely. Continue from the player's
@@ -333,7 +341,7 @@ export class Film {
     const scored=p?.team===e.win;
     const {score,opt}=this.g.m;
     const tight=Math.abs(score[0]-score[1])<=1 && Math.max(...score)>=opt.target-2;
-    if(!e.over && !e.special && !tight && (e.rally??0)<5)
+    if(!e.over && !e.special && !tight && (e.rally??0)<5 && !(e.brokenRun>=3))
       return this.acknowledge(scored?p:setter,at,e,scored);
     if (scored) {
       const solo = this.star(p, at, e);

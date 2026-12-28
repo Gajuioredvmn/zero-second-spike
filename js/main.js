@@ -1,3 +1,4 @@
+import { beginService, rememberPoint, servicePause } from './serve-routines.js';
 import { Charge } from './charge.js';
 import { finishPat, finishTeams } from './team.js';
 import { touchBall } from './ink7.js';
@@ -69,8 +70,8 @@ const TINT = { gale: ['#ff5436', '#fff'], iron: ['#f0ab00', '#fff'], bolt: ['#74
 const PM_ = new THREE.Matrix4(), FR_ = new THREE.Frustum(), SP_ = new THREE.Sphere();
 class Game {
   constructor(away, o = {}) {
-    this.away = away; this.demo = !!o.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, seed: o.seed, cal: save.d.cal ?? .04, bond: bond.levels, ...(this.demo ? {} : { six: squad.six, turn: squad.turn, form: squad.form }) }); this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (!this.demo) this.m.grid = () => snd.toBeat(); if (this.demo) this.m.pauseLen = 2.2;
-    this.arena = new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, PLAN)); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
+    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, seed: o.seed, cal: save.d.cal ?? .04, bond: bond.levels, ...(this.demo ? {} : { six: squad.six, turn: squad.turn, form: squad.form }) }); this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (!this.demo) this.m.grid = () => snd.toBeat(); if (this.demo) this.m.pauseLen = 2.2;
+    this.arena = new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, PLAN)); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
     const mk = this.mark = new THREE.Group(); const rm = (r0, r1, c, seg = 40) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, seg), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; return m; };
     this.mFoot = rm(.34, .43, 0xffd36b); this.mAim = new THREE.Group(); this.aimO = rm(.40, .52, 0xffffff); this.aimI = rm(0, .10, 0xffffff, 16); this.aimC = [0, 1, 2, 3].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.09, .26), this.aimO.material); m.rotation.x = -Math.PI / 2; m.rotation.z = i * Math.PI / 2; const a = i * Math.PI / 2; m.position.set(Math.sin(a) * .60, 0, Math.cos(a) * .60); return m; }); this.mAim.add(this.aimO, this.aimI, ...this.aimC); this.mLand = rm(.20, .28, 0xff3b1f); this.mLandIn = rm(0, .07, 0xff3b1f, 12); mk.add(this.mFoot, this.mAim, this.mLand, this.mLandIn); this.film = new Film(this, snd, save.d); this.scene.add(mk); this.swingInk = new RushInk(this.scene); this.ghosts = new Ghosts(this.scene); this.speed = new Streaks(this.scene); this.skids = new Skids(this.scene); { const c = q => { const k = new THREE.Color(q); return [k.r, k.g, k.b]; }, W_ = c('#ffffff'); this.pal = [[W_, W_, W_, c('#ffd23e'), c('#ff5436'), c('#1b2547')], [W_, W_, c(TEAMS[away].col.acc), c(TEAMS[away].col.acc), c(TEAMS[away].col.dark)]]; } this.arts = new Arts(this); for (const x of [this.mFoot, this.mAim, this.mLand, this.mLandIn]) x.visible = false;
     const dl = new THREE.BufferGeometry(); dl.setAttribute('position', new THREE.BufferAttribute(new Float32Array(22 * 18), 3)); this.path = new THREE.Mesh(dl, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide })); this.path.frustumCulled = false; this.path.visible = false; this.path.renderOrder = 6; this.scene.add(this.path);
@@ -88,7 +89,8 @@ class Game {
   quiet() { $('say').classList.add('hide'); this.sayT = 0; }
   pan(p) { const v = V(p.x, p.y || 1, p.z).project(cam); return Math.abs(v.z) > 1 ? 0 : clamp(v.x * .8, -1, 1); }
   // a player and her figure belong together from here on
-  join(p, c) { c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = q => { if (!this.demo) snd.bounce(.42, this.pan(q)); }; a.onStep = (sp, pos) => {
+  join(p, c) { c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
+    a.onPush = (q,power) => { if (!this.demo) snd.s('bump_1',.12+.48*power,{pan:this.pan(q)*.6,rate:1.22-.19*power}); }; a.onStep = (sp, pos) => {
       if (!this.demo && a.runup && !p.air && p===this.m.server && p.act.k==='serve') {
         snd.approach(a.runup.u,this.pan(pos));
         return;
@@ -154,6 +156,12 @@ class Game {
         snd.inhale(.78,true);
       if(e.type==='serve' || (e.type==='attack' && !e.tip && e.charge>.25))
         snd.exhale(.56+.44*(e.charge||0),active?.effort?.duration);
+    }
+    if(!demo && !this.dr){
+      if(e.type==='judge' && e.grade==='p' && !e.off && e.who?.team===0)
+        d.followPerfect(e.who,e.beat);
+      if(e.type==='point') rememberPoint(m,e);
+      if(e.type==='newRally') beginService(m);
     }
     this.staff.on(e, m); A.stands.react(e, m);
     if (!demo && (e.type==='recv' || e.type==='set' || e.type==='newRally')) this.film.trackTouch(e);
@@ -269,9 +277,30 @@ class Game {
     else if (e.type === 'serve') this.dir.shot(m.beat?.kind === 'recv' && m.beat.col === 'b' ? 'digLow' : 'dig', { p: m.dig?.b?.p || m.players[0] });
   }
   // small signs that show what somebody feels
-  moods(e, us, by) {
-    const m = this.m, fx = this.fx, C = p => this.ch.get(p), err = m.players.find(p => p.on && p.err_), joy = m.players.filter(p => p.on && p.team === e.win && p !== by), pick = L => L[Math.random() * L.length | 0]; if (err) { fx.mark(C(err), 'sweat', 1.5, { late: .55, up: .03, side: .155, s: .13 }); if (Math.random() < .5) fx.mark(C(err), 'sweat', 1.2, { late: 2.3, sd: -1, up: .03, side: .155, s: .13 }); } if (e.why === 'stuff' && e.info?.p) fx.mark(C(e.info.p), 'anger', 1.3, { late: .7, sd: -1, s: .20 });
-    if (by) { fx.mark(C(by), 'spark', 1.4, { late: .75, s: .20 }); fx.mark(C(by), 'spark', 1.2, { late: 1.0, sd: -1, s: .13, up: .28 }); } for (const [t, k] of [[.7, 'note'], [1.6, 'note'], [2.6, 'spark'], [3.7, 'note'], [4.9, 'note']]) fx.mark(C(pick(joy)), k, 1.2, { late: t, sd: Math.random() < .5 ? 1 : -1 });
+  moods(e, by) {
+    const m=this.m, run=m.streak[e.win], pivot=e.brokenRun>=2;
+    const tight=Math.abs(e.score[0]-e.score[1])<=1 && Math.max(...e.score)>=m.opt.target-3;
+    const effort=e.rally>=5 || e.why==='stuff';
+    const link=this.film.link, rally=m.rally;
+    const hero=[by,link?.passer,link?.setter].find(p=>p?.team===e.win);
+    // Follow the actual chain. The setter and cover react first, the
+    // back row pick it up later. Never pose before the point is decided.
+    for(const p of m.players)if(p.on) {
+      const own=p.team===e.win, lead=p===hero, culprit=p.err_ || p===e.by && !own;
+      const near=hero ? Math.min(7,Math.hypot(hero.x-p.x,hero.z-p.z)) : 3;
+      const t=.065+.047*near+.038*((p.d.no+m.rally)%4);
+      const a=this.an.get(p), calm=['setter','i_goggle','b_shadow','c_shadow'].includes(p.key);
+      const reply=p===this.film.link?.setter || p===this.film.link?.passer;
+      const face=own ? pivot || effort ? (lead?'open':calm?'warm':'smile') :
+        run>=3 || tight ? (lead?'burn':calm?'focus':'grin') :
+        lead?'grin':reply?'smile':'warm' :
+        culprit ? (tight || effort ? 'shock':'bitter') :
+        run>=2 ? (calm?'focus':'worry') : 'think';
+      this.later(t,()=>{
+        if(m.state!=='point'||m.rally!==rally||!p.on)return;
+        a.mi.set(face,lead || culprit ? .75 : .48,7);
+      });
+    }
   }
   mate(not) { const L = this.m.teams[0].all.filter(p => p.on && p !== not); return L[Math.random() * L.length | 0]; }
   // joy, relief, regret, comfort: who says what once the ball is down
@@ -281,7 +310,7 @@ class Game {
     else { const err = m.players.find(p => p.team === 0 && p.err_) || this.mate(); at(.30, () => snd.speak('good', foe.find(p => p !== by) || f, { must: 1 })); at(.75, () => snd.speak('bitter', err, { must: 1 })); at(by ? 3.4 : 2.1, () => snd.speak('ok', this.mate(err), { must: 1, any: 1 })); }
   }
   pointFilm(e) {
-    const m = this.m, us = e.win === 0, demo = this.demo, by = e.by, d = this.dir, fx = this.fx, A = this.arena, info = e.info || {}; A.setScore(e.score, m.pendingRot ?? (e.win !== m.serving ? e.win : m.serving)); if (demo) { m.slap(1.1, .2); return; } this.setScore(e.score, e.win); if (e.over) $('mp').classList.add('hide'); this.streak = us ? Math.max(1, (this.streak || 0) + 1) : Math.min(-1, (this.streak || 0) - 1); snd.whistle(e.over); this.ref.signal('whistle'); this.later(.55, () => this.ref.signal('point', e.win)); snd.point(us); snd.pointCrowd(A.stands.support); this.cheerUp(e, us, by); this.moods(e, us, by); if (e.over) this.later(1.4, () => snd.whistleEnd()); fx.lines.want = 0; fx.dimWant = 0; this.grades = this.grades || [0, 0, 0, 0];
+    const m = this.m, us = e.win === 0, demo = this.demo, by = e.by, d = this.dir, fx = this.fx, A = this.arena, info = e.info || {}; A.setScore(e.score, m.pendingRot ?? (e.win !== m.serving ? e.win : m.serving)); if (demo) { m.slap(1.1, .2); return; } this.setScore(e.score, e.win); if (e.over) $('mp').classList.add('hide'); this.streak = us ? Math.max(1, (this.streak || 0) + 1) : Math.min(-1, (this.streak || 0) - 1); snd.whistle(e.over); this.ref.signal('whistle'); this.later(.55, () => this.ref.signal('point', e.win)); snd.point(us); snd.pointCrowd(A.stands.support); this.cheerUp(e, us, by); this.moods(e, by); if (e.over) this.later(1.4, () => snd.whistleEnd()); fx.lines.want = 0; fx.dimWant = 0; this.grades = this.grades || [0, 0, 0, 0];
     const kmh = Math.round((this.lastSpd || 0) * 3.6 * 1.15), n = by ? by.d.name : '', w = { kill: info.opt === 'Q' ? '快攻得分' : info.opt === 'P' ? '後排攻擊' : info.kind === 'tip' ? '吊球得分' : info.zero ? '快攻得分' : '扣球得分', ace: '發球直接得分', stuff: '攔網封殺', tool: '打手出界', out: us ? '對手出界' : '打出界了', net: us ? '對手觸網' : '掛網了', in: '落地得分' }[e.why] || '得分'; const h = info.kind === 'drop' ? '沒按到，球掉了' : n && (e.why === 'kill' || e.why === 'ace' || e.why === 'stuff' || e.why === 'tool') ? w + '！' : w; const sub = n ? `${n}${(e.why === 'kill' || e.why === 'ace') && info.kind !== 'tip' && info.kind !== 'roll' ? `　時速 <b>${kmh}</b> 公里` : ''}${e.rally >= 4 ? `　來回 <b>${e.rally}</b> 次` : ''}` : e.rally >= 4 ? `來回 <b>${e.rally}</b> 次的拉鋸戰` : ''; this.later((380) / 1000, () => { if (G_ === this && m.state === 'point') this.caption(h, sub, 5.2); });
     // the film after a point. Ours: the camera lets the ball bounce, flies back over the net and finds the scorer, then opens up to the whole team; one move, no cut.
     // Theirs: one soft change to whoever has a face worth seeing, and that is all.
@@ -364,12 +393,12 @@ class Game {
   // ---------------- every frame ----------------
   frame(dt) {
     const m = this.m, fx = this.fx, demo = this.demo; if (this.stop) { this.draw(0, 0); return; } for (let i = this.lips.length - 1; i >= 0; i--) if ((this.lips[i].t -= dt) <= 0) { const q = this.lips.splice(i, 1)[0]; q.a.mi.talk(q.lip); } if (m.over && !this.ended && !demo && m.state === 'point' && (m.skip && m.rt - m.stR > 1 || m.rt - m.stR > 13)) endMatch(this); for (let i = this.tm.length - 1; i >= 0; i--) if (!(this.tm[i].afterReplay && this.repB && this.rep.chase) && (this.tm[i].t -= dt) <= 0) { const q = this.tm.splice(i, 1)[0]; q.fn(); } if (this.sm) { this.sm.l -= dt; m.tsWant = this.sm.v; if (m.state === 'point') m.ts = Math.min(m.ts, lerp(m.ts, this.sm.v, .5)); if (this.sm.l <= 0) { this.sm = null; m.tsWant = 1; } }
-    if (this.dr) this.drFrame(); if (this.hd.on) this.hd.tick(dt); this.film.tick(dt); m.stick.x = input.x; m.stick.y = input.y; if (this.lu) { this.lineTick(dt); m.t += dt; m.rt += dt; } else if (screen !== 'vs') { if (this === G_) charge.tick(activeMatch(), dt); m.update(dt); } else { m.t += dt; m.rt += dt; } for (const e of m.ev.splice(0)) this.on(e); const sdt = Math.max(0, m.t - this.lastT); this.lastT = m.t; const b = m.ball; if (this.repB) { const R_ = this.rep; if (m.skip || !R_.update(dt, cam, this.repB)) { if (R_.chase && !m.skip) snd.replayImpact('land'); this.endRep(); } else { if (!R_.chase && R_.t > R_.tc - .02) fx.trail.set(1, 2, .15, .5, SP_COL[R_.sp.key]); if (R_.justHit) { snd.replayImpact(R_.chase ? 'chase' : 'hit'); if (!R_.chase) { snd.roar(.6, { v: .5, at: .1 }); fx.shake = .5; fx.lines.want = .6; const q = this.repB; fx.ring(q.x, q.y, q.z, 2.2, .5, '#fffaf0', { n: V(0, 0, 1), jag: 1 }); } this.ballV.hit(0, .3, -R_.sp.s, .6); } if (R_.t > R_.tc + .10) fx.lines.want = 0; } }
+    if (this.dr) this.drFrame(); if (this.hd.on) this.hd.tick(dt); this.film.tick(dt); m.stick.x = input.x; m.stick.y = input.y; if (this.lu) { this.lineTick(dt); m.t += dt; m.rt += dt; } else if (screen !== 'vs') { if (this === G_) charge.tick(activeMatch(), dt); if(!servicePause(m,dt)) m.update(dt); } else { m.t += dt; m.rt += dt; } for (const e of m.ev.splice(0)) this.on(e); const sdt = m.serviceBeat ? dt : Math.max(0, m.t - this.lastT); this.lastT = m.t; const b = m.ball; if (this.repB) { const R_ = this.rep; if (m.skip || !R_.update(dt, cam, this.repB)) { if (R_.chase && !m.skip) snd.replayImpact('land'); this.endRep(); } else { if (!R_.chase && R_.t > R_.tc - .02) fx.trail.set(1, 2, .15, .5, SP_COL[R_.sp.key]); if (R_.justHit) { snd.replayImpact(R_.chase ? 'chase' : 'hit'); if (!R_.chase) { snd.roar(.6, { v: .5, at: .1 }); fx.shake = .5; fx.lines.want = .6; const q = this.repB; fx.ring(q.x, q.y, q.z, 2.2, .5, '#fffaf0', { n: V(0, 0, 1), jag: 1 }); } this.ballV.hit(0, .3, -R_.sp.s, .6); } if (R_.t > R_.tc + .10) fx.lines.want = 0; } }
     if (!this.repB) for (const p of m.players) { const q = this.an.get(p), k = fx.panels.find(o => o && o.l > .1 && o.camFn.only === q.c && o.camFn.look); q.camP = k ? k.cam.position : cam.position; const far = cam.position.distanceTo(q.c.wp[5]) * Math.tan(cam.fov * .008727); q.near = k || far < 1.7 ? 1 : far < 3.4 ? .6 : .3; } if (!this.repB) { this.beside(); for (const p of m.players) this.an.get(p).update(m.t, sdt, dt, m, b);
       for (const a of this.an.values()) if (a.S?.cp?.pat) finishPat(a, a.S.cp.pat);
       finishTeams(this,sdt);
     } if (!this.repB) this.ref.update(m.t, sdt, b); if (!this.repB) this.display = this.inHands(m,b) || displayBall(this.inkMeet?.time===m.t ? touchBall(b,this.ch.get(this.inkMeet.p),this.inkMeet,BALL_R) : b, this.ch.values());
-    if (m.state !== 'point' && !demo) this.rep.record(m.t, this.display || b, b); this.arena.update(sdt || dt * .3); if (this.sayT > 0 && (this.sayT -= dt) <= 0) $('say').classList.add('hide'); if (this.capT > 0 && (this.capT -= dt) <= 0) $('cap').classList.add('hide'); if (this.bondT > 0 && ((this.bondT -= dt) <= 0 || m.state !== 'point')) { this.bondT = 0; $('bond').className = 'hide'; }
+    if (m.state !== 'point' && !demo && !m.serviceBeat) this.rep.record(m.t, this.display || b, b); this.arena.update(sdt || dt * .3); if (this.sayT > 0 && (this.sayT -= dt) <= 0) $('say').classList.add('hide'); if (this.capT > 0 && (this.capT -= dt) <= 0) $('cap').classList.add('hide'); if (this.bondT > 0 && ((this.bondT -= dt) <= 0 || m.state !== 'point')) { this.bondT = 0; $('bond').className = 'hide'; }
     const sections=demo || this.dr ? null : this.arena.stands.support.frame(dt,m,snd.chantBeat(),cam);
     this.draw(dt, sdt); if (!demo) this.hud(dt);
     const bt = m.beat, slow = m.ts < .55 && m.state !== 'point'; if (!demo) this.listen(m, bt);
@@ -393,10 +422,11 @@ class Game {
       this.ghosts.clear();
       if (!this.demo && !this.repB) for (const p of m.players) {
         if (!p.on) continue;
-        const c=this.ch.get(p), sw=this.an.get(p).sw;
+        const c=this.ch.get(p), a=this.an.get(p), sw=a.sw;
         this.ghosts.swing(c,sw?.skipInk ? sw : null,sdt);
         const run=cam.userData.approach;
-        if(run && p===m.server) this.swingInk.approach(c,run.z,sdt,cam);
+        if(a.S?.stroke && p===m.server) this.swingInk.dribble(c,a.S,a.left?-1:1,sdt,cam);
+        else if(run && p===m.server && (!sw || sw.d<-.18)) this.swingInk.approach(c,run.z,sdt,cam);
         else if(p.air && p.act.k==='blk' && this.dir.netClose>.1 && !sw)
           this.swingInk.block(c,m.t-p.air.t0,this.dir.netClose,sdt,cam);
         else this.swingInk.swing(c,sw,sdt,cam);
@@ -449,12 +479,19 @@ class Game {
   proj(x, y, z) { const v = this.fx.project(V(x, y, z).project(cam),cam); return [v.x * .5 + .5, v.y * .5 + .5, v.z]; }
   hud(dt) {
     if (this.tutT > 0) this.tutT -= dt; // right after an explanation the button itself shows the ring too
-    const m = this.m, bt = m.beat, R = this.ring, us = bt && !bt.done && this.smash.mode !== 'hold', col = us ? m.colour(bt) : ''; this.beatUI(); $('beats').classList.toggle('off', m.state === 'point'); $('beats').style.visibility=this.smash.on?'hidden':'';
+    const m=this.m, bt=m.beat, R=this.ring;
+    // End the visual cue at the actual last valid instant. Preserve the
+    // simulation's follow-through and its normal late-input handling.
+    const expired=bt?.flutter>0 && m.realLeft(bt)<-m.windowFor(bt);
+    const us=bt && !bt.done && !expired && this.smash.mode!=='hold';
+    const col=us ? m.colour(bt) : '';
+    $('hit').classList.toggle('floating',!!us && bt.flutter>0 && col==='r' && m.dig?.spd<16 && !m.dig.special);
+    this.beatUI(); $('beats').classList.toggle('off', m.state === 'point'); $('beats').style.visibility=this.smash.on?'hidden':'';
     // one rule: the ring has the colour of the button
-    const sv = bt?.kind === 'hit' && m.hit?.opt === 'SV', mine = m.state === 'serveWait' && m.serving === 0, mix = us && bt.kind === 'set' && m.setPlan && this.way() && m.canMix(m.setPlan, this.way()); if (us) this.setAct(col === 'y' ? '魂' : sv ? '發' : { recv: '接', set: '托', jump: '跳', hit: '扣', block: '攔' }[bt.kind], sv ? (m.hit.float ? '飄' : '') : bt.kind === 'set' ? (mix ? '合' : bt.alt ? '襲' : bt.dump ? '騙' : '') : { recv: '撲', hit: '吊', block: '退' }[bt.kind] || '', bt.kind === 'set' ? (mix ? 'rb' : bt.alt ? 'ry' : col) : bt.both ? 'y*' : col); else if (mine) this.setAct('發', '飄', '*'); else if (this === G_ && charge.waiting(activeMatch())) this.setAct('扣', '', 'r'); else if (m.state === 'point') this.setAct('快轉', '', ''); else this.setAct('', '', '');
-    if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。按鈕亮起時按對就能救起，搖桿往球的方向推，一傳更穩。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。咚、咚，第三拍按下去，球就會乖乖飛到舉球員頭上。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '搖桿往左、往右給兩邊，往下給後排。<br>什麼都不推，直接按，就是<b>快攻</b>：連按兩下，啪啪！'); if (bt.kind === 'jump' && m.hit?.opt !== 'SV') this.tut('jump2', '起跳，然後扣下去！', '看見「跳」或「扣」，按住紅鈕到擊球。滿格鎖方向，轉藍圈就改點「吊」。想拚完美就對圈放開，或分開點跳、點扣。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>救起，但一傳沒那麼準。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
-    if (this === G_) charge.show(!this.repB && this.smash.mode !== 'hold' ? activeMatch() : null);
-    // the ring sits on the spot where the ball will be met; it closes at an even speed, whatever time does
+    const sv = bt?.kind === 'hit' && m.hit?.opt === 'SV', mine = m.state === 'serveWait' && m.serving === 0, mix = us && bt.kind === 'set' && m.setPlan && this.way() && m.canMix(m.setPlan, this.way()); if (us) this.setAct(col === 'y' ? '魂' : sv ? '發' : { recv: '接', set: '托', jump: '跳', hit: '扣', block: '攔' }[bt.kind], sv ? (m.hit.float ? '飄' : '') : bt.kind === 'set' ? (mix ? '合' : bt.alt ? '襲' : bt.dump ? '騙' : '') : { recv: '撲', hit: '吊', block: '退' }[bt.kind] || '', bt.kind === 'set' ? (mix ? 'rb' : bt.alt ? 'ry' : col) : bt.both ? 'y*' : col); else if (mine) this.setAct('發', '飄', '*'); else if (this === G_ && charge.waiting(activeMatch())) this.setAct('扣', '', 'r'); else if (m.state === 'point' || m.serviceBeat) this.setAct('快轉', '', ''); else this.setAct('', '', '');
+    if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。按鈕亮起時按對就能救起，搖桿往球的方向推，一傳更穩。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。等外圈碰到白圈、按鈕亮起再按。飄球可能晚一點才收圈，太早點會揮空。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '搖桿往左、往右給兩邊，往下給後排。<br>什麼都不推，直接按，就是<b>快攻</b>：連按兩下，啪啪！'); if (bt.kind === 'jump' && m.hit?.opt !== 'SV') this.tut('jump2', '起跳，然後扣下去！', '看見「跳」或「扣」，按住紅鈕到擊球。滿格鎖方向，轉藍圈就改點「吊」。想拚完美就對圈放開，或分開點跳、點扣。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>救起，但一傳沒那麼準。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
+    if (this === G_) charge.show(!this.repB && !expired && this.smash.mode !== 'hold' ? activeMatch() : null);
+    // the ring sits on the spot where the ball will be met
     if (us && col !== this.colL) { this.colL = col; R.material.uniforms.uC.value.set({ r: '#ff4a2b', b: '#1f6dff', y: '#ffb800' }[col]); $('cue').className = col; if (bt.kind === 'hit' && col !== 'y' && m.hit?.wall && bt.sw && m.t >= bt.sw.t) snd.tap(); if (bt.kind === 'block' && bt.sw && m.t >= bt.sw.t) { snd.tap(); navigator.vibrate?.(18); if (bt.sw.p) fx_mark(this, bt.sw.p); } } if (!us) this.colL = '';
     // Ease the set overlay in as the ball leaves the platform. Urgent
     // sets get the full cue immediately, including during hit stop.
@@ -465,15 +502,26 @@ class Game {
     const wait = setting && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
       let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = { x: bt.who.x, y: 1.22, z: bt.who.z }; else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
       let [sx, sy] = bt.kind==='recv' ? receiveCue(q,cam,W,H) : this.proj(q.x, q.y, q.z);
+      // A live serve is seen from the far half first. The receiver
+      // is still behind the lens. Keep the ring below the flight until
+      // the landing area comes into view, then attach it to the arms.
+      if(bt.kind==='recv' && this.dir.inbound?.launched && m.attackInfo?.serve){
+        const visible=THREE.MathUtils.smoothstep(cam.position.z-q.z,.35,3.5);
+        sx=lerp(.50,sx,visible);
+        sy=lerp(.39,sy,visible);
+      }
       if (this.smash.on) { this.gx = lerp(this.gx, .5, 1 - Math.exp(-dt * 22)); this.gy = lerp(this.gy, .585, 1 - Math.exp(-dt * 22)); sx = this.gx; sy = this.gy; } else { this.gx = sx; this.gy = sy; } sx = clamp(sx, .14, .86);
       sy = clamp(sy, .18, .86); this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
-      // it closes at the same speed for every touch: two and a half beats, drawn a little early because a screen, an eye and a thumb all take a moment
+      // the cue runs on the input clock, including the player’s calibration
       const lv_ = m.opt.level, real = m.realLeft(bt), left = real - (bt.kind === 'recv' ? 0 : m.cal), gold = col === 'y', lead = BEAT * (gold ? 3.6 : lv_ === 'easy' ? 3 : lv_ === 'hard' ? 1.75 : 2.5), px = Math.min(W, H) * (gold ? .112 : .088), un = R.material.uniforms, on_ = real <= m.ringStart(bt) && (bt.kind === 'recv' ? real >= -m.windowFor(bt) : left > -m.win.g);
       // The coloured band touches the white target at radius 1.20.
       // Keep the same lead and centre, including on a tight defensive read.
       const edge = m.ringStart(bt) - (real - left);
+      const closing=Math.min(1,Math.max(0,(left-edge)/(lead-edge)));
+      // On a float serve the outer ring hangs briefly and then closes
+      // faster. Its last tenth and the entire active band stay linear.
       const u = left <= edge ? Math.max(-.4, left * (left > 0 ? .10 / edge : 1 / lead))
-        : .10 + .90 * Math.min(1, (left - edge) / (lead - edge));
+        : .10+.90*closing*(1+(bt.flutter||0)*1.6*(1-closing));
       // Holding the serve button already schedules the jump. Keep
       // its cue readable without masking the backswing and the plant.
       const gathered=bt.kind==='jump' && m.hit?.opt==='SV' ? m.hit.gather || 0 : 0;
@@ -582,6 +630,7 @@ function beginPress(id, b) {
   const m = activeMatch();
   if (!m) return press(b);
   snd.start();
+  if(m.serviceBeat && m.state==='preServe'){m.serviceBeat.skip=true;return true;}
   const held = charge.down(m, id, b, subFrame(), input);
   if (held && (charge.run || charge.hold?.spike || charge.hold?.serve)) {
     // The initial touch and the full lock have different accents.

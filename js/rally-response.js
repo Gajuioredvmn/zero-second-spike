@@ -54,6 +54,9 @@ export function observe(e,m) {
       // point or regaining a lead after an equaliser as a reversal.
       const flip=lead===e.win && state.leader>=0 && lead!==state.leader;
       state.beat=cue(flip?'reversal':'point',e.by,e.win);
+      // A whistle or a round of high fives can arrive a frame later.
+      // Keep the context of this point for the entire response.
+      state.beat.brokenRun=e.brokenRun || 0;
       if(lead>=0)state.leader=lead;
       state.turn=a+b;
       break;

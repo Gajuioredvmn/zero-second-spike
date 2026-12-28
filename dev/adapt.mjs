@@ -1,0 +1,110 @@
+// Check choices before contact, and the input-to-receive path afterwards.
+import assert from 'node:assert/strict';
+import { Match } from '../js/sim.js';
+
+function awayServe(seed,level='normal',away='iron'){
+  const m=new Match({human:0,away,seed,turn:1,target:11,level});
+  m.serving=1;
+  m.placeForServe(true);
+  return m;
+}
+for(const away of ['iron','bolt','crown']){
+  const m=awayServe(2,'normal',away), b=m.brain[1], p=m.court(0)[0];
+  assert.equal(b.lane(-2,7),0);
+  b.sawTouch(p,0,false,-2,7);
+  assert(b.lane(-2,7)>b.lane(-2,3));
+  for(let i=0;i<2;i++)b.sawTouch(p,1,false,-2,7);
+  assert(b.lane(-2,7)<b.lane(-2,3));
+  for(let i=0;i<5;i++)b.sawTouch(p,1,false,3,3);
+  assert.equal(b.lane(-2,7),0);
+  assert.equal(b.reads.length,5);
+  // The probability should move, without forcing a particular serve.
+  let probability;
+  m.rng.chance=p=>{probability=p;return true};
+  const jump=()=>{b.serveStyle(m.server);return probability};
+  const base=jump();
+  b.sawServe('float',.32);
+  assert(jump()<base);
+  b.sawServe('float',.95);
+  b.sawServe('float',.94);
+  assert(jump()>base);
+  b.sawServe('jump',.90);
+  b.sawServe('jump',.86);
+  assert(jump()<base);
+  b.forget();
+  assert.equal(jump(),base);
+  assert.equal(b.reads.length,0);
+}
+function incoming(seed,style='float',level='normal'){
+  const m=awayServe(seed,level);
+  m.brain[1].serveStyle=()=>style;
+  for(let i=0;i<500;i++){
+    m.update(1/60);
+    if(m.beat?.kind==='recv')return m;
+  }
+  throw Error('No receive '+[seed,style,level]);
+}
+const widths=[];
+for(const seed of [1,4,6,8]){
+  // Same trajectory, different press. No random second chance on either side.
+  for(const choice of ['early','inside','perfect','wrong']){
+    const m=incoming(seed), b=m.beat, D=m.dig;
+    const edge=m.ringStart(b);
+    assert(b.flutter>0 && edge<m.win.dig);
+    assert.equal(edge,m.windowFor(b));
+    assert.equal(m.judge(edge+.002,b),'b');
+    if(choice==='inside')widths.push(edge);
+    const when=choice==='early'?edge+.010:choice==='inside'?edge-.010:0;
+    while(m.realLeft(b)>when+1/60)m.update(1/60);
+    assert.equal(m.beat,b);
+    assert.equal(m.ringStart(b),edge);
+    const blue=m.colour(b)==='b';
+    m.press(blue!==(choice==='wrong')?'tip':'hit',m.realLeft(b)-when);
+    if(choice==='early'){
+      assert(b.done && b.who.act.whiff && !D.grade);
+      assert(m.ev.some(e=>e.type==='early'));
+    }else if(choice==='wrong')assert.equal(D.grade,'b');
+    else assert.equal(D.grade,choice==='inside'?'o':'p');
+    for(let i=0;i<55 && m.dig===D;i++)m.update(1/60);
+    assert.notEqual(m.dig,D);
+    assert.equal(m.ev.some(e=>e.type==='recv'),choice==='inside'||choice==='perfect');
+  }
+}
+assert(Math.max(...widths)-Math.min(...widths)>.01);
+assert.equal(incoming(1,'jump').beat.flutter,0);
+assert.equal(incoming(1,'float','easy').beat.flutter,0);
+assert(incoming(1,'float','hard').beat.flutter>incoming(1).beat.flutter);
+console.log('AI and float timing OK, openings (ms)',widths.map(x=>Math.round(x*1000)));
+
+// Feed the same defence and random stream to the shot selector. Vary
+// only the last few contacts and the scoreboard. Test all three depths.
+for(const away of ['iron','bolt','crown']){
+  for(const kind of ['serve','short','spike']){
+    const m=awayServe(22,'normal',away), brain=m.brain[1];
+    const pc={x:0,y:2.7,z:kind==='serve'?-11:-1};
+    const option=kind==='serve'?{serve:true,spd:14}:
+      kind==='short'?{short:true,spd:7}:{h:{p:m.server,pc},spd:21};
+    const counts={fresh:0,loose:0,behind:0,covered:0,total:0};
+    for(const x of [-3.2,0,3.2])for(const z of (kind==='short'?[2.6]:[3.6,7.2])){
+      const loose=[{x,z,quality:.14}];
+      const cover=loose.concat([{x,z,quality:1},{x,z,quality:1}]);
+      for(let i=0;i<40;i++){
+        const seed=m.rng.s;
+        function targets(reads,streak=0){
+          m.rng.s=seed;
+          m.streak[0]=streak;
+          brain.reads=reads;
+          const w=brain.aim(pc,option);
+          return Number(Math.hypot(w.x-x,w.z-z)<1.72);
+        }
+        counts.fresh+=targets([]);
+        counts.loose+=targets(loose);
+        counts.behind+=targets(loose,2);
+        counts.covered+=targets(cover);
+        counts.total++;
+      }
+    }
+    console.log(away,kind,counts);
+    assert(counts.covered<counts.fresh && counts.fresh<counts.loose && counts.loose<counts.behind);
+  }
+}

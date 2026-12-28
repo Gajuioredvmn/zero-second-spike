@@ -19,6 +19,10 @@ function patches(arm) {
   ];
 }
 const LEFT=patches(7), RIGHT=patches(14);
+const PALM_L=[9,10,.051,4,1],PALM_R=[16,17,.051,4,1];
+LEFT.push(PALM_L);
+RIGHT.push(PALM_R);
+const PUSH=[[8,9,.042,3,.85],PALM_L,[15,16,.042,3,.85],PALM_R];
 // Up to three blockers can frame one full-power swing. Reserve a fixed
 // budget for each pair of forearms, independent of player iteration order.
 const MAX=640+3*32;
@@ -80,15 +84,20 @@ export class RushInk {
     // trailing edge of a fast-rising forearm gets a few broken strokes.
     this.swing(c,{sd:1,d:0,wall:close,age},dt,cam);
   }
+  dribble(c,S,sd,dt,cam) {
+    // Measure from the moving shoulder so the walk itself leaves no
+    // ink. Do not decorate the recovery, the catch or the toss.
+    this.swing(c,{sd,d:0,push:S.stroke?.hit ? S.power || .45 : 0,two:S.double},dt,cam);
+  }
   swing(c,sw,dt,cam) {
     if(!sw || sw.tip || sw.skipInk || sw.d<-.34 || sw.d>.205 || dt>.085 || c.gone){
       this.samples.delete(c);
       return;
     }
-    const {wp}=c, {sd,d}=sw, wall=sw.wall!==undefined;
+    const {wp}=c, {sd,d}=sw, wall=sw.wall!==undefined, push=sw.push!==undefined;
     let s=this.samples.get(c);
-    if(!s || s.sd!==sd || wall!==s.wall || d<s.time-.05 || (wall && sw.age<s.age)) {
-      this.samples.set(c,{sd,time:d,wall,age:sw.age,prev:wp.slice(0,28).map(p=>p.clone()),
+    if(!s || s.sd!==sd || push!==s.push || wall!==s.wall || d<s.time-.05 || (wall && sw.age<s.age)) {
+      this.samples.set(c,{sd,time:d,wall,push,age:sw.age,prev:wp.slice(0,28).map(p=>p.clone()),
         v:Array.from({length:28},V)});
       return;
     }
@@ -105,11 +114,12 @@ export class RushInk {
     }
     const charge=sat(sw.charge||0);
     const running=sw.run!==undefined;
-    const gain=wall ? sw.wall*.94 : running ? sw.run*.84 : blend(-.34,-.10,d)*(1-blend(.055,.205,d))*(.73+.27*charge);
+    const gain=push ? sw.push : wall ? sw.wall*.94 : running ? sw.run*.84 : blend(-.34,-.10,d)*(1-blend(.055,.205,d))*(.73+.27*charge);
     if(gain<.02)return;
     const {eye,axis,dir,edge,across,p}=this, scale=c.scale||1;
-    const parts=wall ? WALL : sd>0?LEFT:RIGHT;
+    const parts=push ? PUSH : wall ? WALL : sd>0?LEFT:RIGHT;
     for(let i=0;i<parts.length;i++) {
+      if(push && !sw.two && (i<2)!==(sd>0))continue;
       if(running && i<6 && i!==1 && i!==3)continue;
       const [a,b,r,tufts,pressure]=parts[i], radius=r*scale;
       axis.subVectors(wp[b],wp[a]);
@@ -119,7 +129,9 @@ export class RushInk {
         p.lerpVectors(wp[a],wp[b],u);
         eye.subVectors(cam.position,p).normalize();
         dir.lerpVectors(s.v[a],s.v[b],u);
-        const upward=wall ? blend(.52,2.7,dir.y) : 1;
+        const palm=a===9 || a===16;
+        if(push)dir.sub(s.v[i<2?7:14]);
+        const upward=push ? blend(.21,1.34,-dir.y) : wall ? blend(.52,2.7,dir.y) : 1;
         if(upward<.03)continue;
         dir.addScaledVector(eye,-dir.dot(eye));
         const speed=dir.length();
@@ -131,16 +143,19 @@ export class RushInk {
         // Depth testing still lets the net, ball and nearer arm occlude it.
         const offset=jersey ? .24+.28*rand(seed+1) : .48+.40*rand(seed+1);
         p.addScaledVector(edge,side*offset*radius).addScaledVector(eye,radius*(jersey?1.32:1.08));
-        const k=upward*gain*pressure*(.21+.79*blend(.2,4.8,speed))*(i>=6?.74:1);
+        if(push || palm) {
+          p.addScaledVector(across,side*radius*(.76+.39*rand(seed+53))).addScaledVector(eye,-radius*1.54);
+        }
+        const k=push ? upward*(.59+.40*gain) : upward*gain*pressure*(.21+.79*blend(.2,4.8,speed))*(palm?1:i>=6?.74:1);
         // Broad root with a few longer, drier strands at the trailing edge.
-        const span=wall ? .15 : jersey?.14:i<2?.185:i<4?.132:.115;
-        const len=(.079+Math.min(span*1.22,speed*.035))*(.74+.26*charge)*(.74+.47*rand(seed+2));
-        for(let h=0;h<(wall ? 4 : 7) && this.n<MAX;h++) {
+        const span=palm ? .28 : wall ? .15 : jersey?.14:i<2?.185:i<4?.132:.115;
+        const len=(push ? .10+Math.min(.24,speed*.074) : .079+Math.min(span*1.22,speed*.035))*(.74+.26*charge)*(.74+.47*rand(seed+2));
+        for(let h=0;h<(push ? 3 : wall ? 4 : 7) && this.n<MAX;h++) {
           const w=rand(seed+3+h), offset=(h-(wall ? 2 : 3)+w)*.137*radius;
           const dry=!wall && h===3;
           const length=len*(dry?.66:.43+.68*w), lead=len*(.03+.093*rand(seed+30+h));
-          const width=scale*(dry?.010:.0019+.0025*rand(seed+45+h));
-          const alpha=wall ? k*(h===0 ? -.87 : .61) : running ? k*(h%3===0 ? .62 : -.91)
+          const width=scale*(push ? .0044+.0038*w : dry?.010:.0019+.0025*rand(seed+45+h));
+          const alpha=push ? k*(h===1 ? -.97 : .91) : wall ? k*(h===0 ? -.87 : .61) : running ? k*(h%3===0 ? .62 : -.91)
             : dry ? 1+k*.46 : k*(h===6?-.57:.53+.23*w);
           const shear=(rand(seed+67+h)-.5)*.15*length;
           const n=this.n++*4;
