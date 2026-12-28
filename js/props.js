@@ -10,7 +10,7 @@ vec3 focus(vec3 c,float k){ float l=dot(c,vec3(.3,.55,.15)); return mix(c,mix(ve
 // Flat, clean cartoon material for props: vertex colours, one soft shade tone, no texture noise
 export function propMat(o = {}) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared, uMap: { value: o.map || null }, uTint: { value: col(o.color || '#ffffff') }, uEmit: { value: o.emit || 0 }, uOp: { value: o.opacity ?? 1 }, uRep: { value: new THREE.Vector2(1, 1) } }, transparent: !!o.transparent, side: o.side || THREE.FrontSide, depthWrite: o.depthWrite ?? true, vertexColors: !!o.vc, defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.vc ? { VC: 1 } : {}), ...(o.flat ? { FLAT: 1 } : {}) },
+    uniforms: { ...shared, uMap: { value: o.map || null }, uTint: { value: col(o.color || '#ffffff') }, uEmit: { value: o.emit || 0 }, uOp: { value: o.opacity ?? 1 }, uRep: { value: new THREE.Vector2(1, 1) } }, transparent: !!o.transparent, side: o.side || THREE.FrontSide, depthWrite: o.depthWrite ?? true, vertexColors: !!o.vc, defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.vc ? { VC: 1 } : {}), ...(o.flat ? { FLAT: 1 } : {}), ...(o.structure ? { STRUCTURE: 1 } : {}) },
     vertexShader: `varying vec3 vN,vW,vC; varying vec2 vU; uniform vec2 uRep; void main(){ vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vU=uv*uRep;
       #ifdef VC
       vC=color;
@@ -27,7 +27,21 @@ export function propMat(o = {}) {
       #ifndef FLAT
       vec3 n=normalize(vN); float nl=dot(n,uLight); c=a*mix(vec3(.80,.86,.94),vec3(1.),smoothstep(-.12,.62,nl)); c+=max(n.y,0.)*.03;
       #endif
-      c=mix(c,a,uEmit); c=air(c,vW); c=focus(c,uDim*(1.-uEmit*.3)); float l=dot(a,vec3(.3,.55,.15)); c=mix(c,vec3(smoothstep(.42,.46,l)),uInk); gl_FragColor=vec4(c,al); }`,
+      c=mix(c,a,uEmit);
+      #ifdef STRUCTURE
+        // Cool reflected light on the underside, a silver top edge.
+        float top=smoothstep(-.06,.50,vN.y), bottom=smoothstep(.03,.85,-vN.y);
+        float high=smoothstep(4.3,6.4,vW.y);
+        float key=smoothstep(-.3,.86,dot(normalize(vN),uLight));
+        c=a*mix(vec3(.58,.66,.79),vec3(1.16,1.10,1.04),key);
+        c=mix(c,c*vec3(.42,.51,.68),bottom);
+        c+=vec3(.064,.088,.113)*top;
+        c+=vec3(.074,.10,.119)*high*key;
+        c=mix(c,vec3(.37,.51,.68),smoothstep(12.,48.,length(cameraPosition-vW))*.32);
+      #else
+        c=air(c,vW);
+      #endif
+      c=focus(c,uDim*(1.-uEmit*.3)); float l=dot(a,vec3(.3,.55,.15)); c=mix(c,vec3(smoothstep(.42,.46,l)),uInk); gl_FragColor=vec4(c,al); }`,
   });
 }
 

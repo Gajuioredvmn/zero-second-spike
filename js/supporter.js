@@ -382,7 +382,15 @@ const vertexShader=`
       float nose=1.-smoothstep(0.,.06,abs(uv.x-.5));
       w+=c*.011*nose*(1.-smoothstep(.01,.112,abs(uv.y-.337)));
     }
-    shade*=1.-.115*smoothstep(5.,13.,w.y);
+    // Fixed pools of light over the front rows, cooling into the
+    // shade of the upper deck. Keep neighbouring silhouettes distinct.
+    float bay=max(abs(w.x)-11.4,abs(w.z)-17.2);
+    float back=smoothstep(.32,4.24,bay);
+    float along=abs(w.x)-11.4>abs(w.z)-17.2?w.z:w.x;
+    float pool=.5+.5*cos(1.61*along+.21*w.y);
+    float upper=smoothstep(5.8,7.,w.y);
+    shade*=mix(1.07-.29*back,.79,upper)*(.88+.16*pool);
+    shade+=.09*upper*smoothstep(.2,.8,N.y*inversesqrt(max(.001,dot(N,N))));
     #ifdef RIM
       // World-space ink for the close pages only. Only the back faces
       // of the expanded silhouette are drawn, behind the coloured body.

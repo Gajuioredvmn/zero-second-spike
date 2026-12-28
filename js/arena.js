@@ -1,6 +1,6 @@
 // The arena: a bright daytime hall. Court, net, referee stand, benches, stands with a living crowd, tall windows, big screen.
 import * as THREE from './vendor/three.module.min.js';
-import { shared } from './figure.js';
+import { shared, roofLight } from './figure.js';
 import { col, GL, propMat, canvas, Builder, courtProps } from './props.js';
 import { NET, BALL_R } from './config.js';
 import { Stands, DECKS, deckHeight, crowdNow, ROWS, X0, Z0, DX, DY, Y0, rowY, FAR, FARZ, AISLE, AISLEZ, TOP } from './stands.js';
@@ -123,7 +123,11 @@ class GrandstandLens {
           // Keep the crowd in the shade behind the bright court.
           float edge=smoothstep(.13,.56,dot(uv0-.5,uv0-.5));
           float lit=smoothstep(.76,.97,min(c.r,min(c.g,c.b)));
-          c*=mix(vec3(1.),vec3(.71,.80,.92),(farSeat*.82+edge*.43)*(1.-lit));
+          // Respect the real distance as well as the focus plane. Keep
+          // near railings crisp and avoid bleaching a distant girder.
+          float haze=smoothstep(16.,45.,d)*(1.-lit);
+          c*=mix(vec3(1.),vec3(.65,.76,.92),(farSeat*.85+edge*.43)*(1.-lit));
+          c=mix(c,vec3(.50,.66,.82),.16*haze);
           gl_FragColor=vec4(c,1.);
         }`
     }));
@@ -209,15 +213,19 @@ export class Arena {
       cam.updateMatrixWorld();
       this.stands.fans.frame(cam,true);
     }
-    if(!cam.userData.aperture || !this.bowl.visible || !this.g.visible)return r.render(scene,cam);
-    const lens=r.getRenderTarget() ? (this.insertLens??=new GrandstandLens()) : (this.optics??=new GrandstandLens());
-    lens.render(r,scene,cam,this.bowl);
+    const hall=shared.uInHall, prev=hall.value;
+    hall.value=this.g.visible && this.floorM.visible ? 1 : 0;
+    try {
+      if(!cam.userData.aperture || !this.bowl.visible || !this.g.visible)return r.render(scene,cam);
+      const lens=r.getRenderTarget() ? (this.insertLens??=new GrandstandLens()) : (this.optics??=new GrandstandLens());
+      lens.render(r,scene,cam,this.bowl);
+    } finally { hall.value=prev; }
   }
   floor() { // everything on the floor is computed, not painted, so lines never blur
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2*(FAR+2.25), 2*(FARZ+.15)), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
         uWear:{value:courtWear()}, uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)}, uApproach:{value:new THREE.Vector3()} },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `precision highp float; varying vec3 vW; uniform sampler2D uWear; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim,uApproach; uniform float uInk,uDim; ${GL}
+      fragmentShader: `precision highp float; varying vec3 vW; uniform sampler2D uWear; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim,uApproach; uniform float uInk,uDim; ${GL} ${roofLight}
         float h(float n){ return fract(sin(n*12.9898)*43758.5453); }
         void main(){ vec2 p=vW.xz; float ax=abs(p.x), az=abs(p.y); vec3 V=normalize(cameraPosition-vW);
           float f=max(fwidth(p.x),fwidth(p.y));
@@ -274,16 +282,31 @@ export class Arena {
           float lipLight=1.-smoothstep(.025,.09+soft,abs(bar-.35));
           float window=(.089*broad+.039*lipLight)*smoothstep(.05,.67,1.-V.y)
                        *(1.-smoothstep(.12,.68,soft))*(.43+.57*fd);
-          float sheen=(.094+.095*fr)*lamp+.17*wash*fr+.038*fr+window;
+          float sheen=(.155+.11*fr)*lamp+.21*wash*fr+.042*fr+window;
+          // Diffuse skylight stays on the court as the observer moves.
+          // Project the actual 7 x 5 m bays down the player shadow axis.
+          float skyTile=panes(vW,f);
+          float pool=1.-smoothstep(.32,1.17,length(p*vec2(.134,.083)));
+          float key=(.120*skyTile-.069)+.094*pool;
+          c*=1.+vec3(1.0,.85,.62)*key*(1.-.93*L);
           float polish=clamp(.93+wear.b*.50-.46*wear.r+.72*wear.g,.4,1.5);
           c+=vec3(.86,.946,1.)*sheen*polish*(1.-.86*L);
           // Pool of light over the playing area, cooler falloff at the
           // advertising boards. The net tape casts a soft line across it.
           float rim=smoothstep(4.,10.7,ax)+smoothstep(9.,16.,az);
-          c*=1.-vec3(.104,.085,.046)*rim;
-          float shade=(1.-smoothstep(.015,.135,abs(p.y-.36)))*(1.-smoothstep(4.76,4.96,ax));
+          c*=1.-vec3(.183,.141,.083)*min(1.65,rim);
+          // Contact at the LED apron, with an oblique landing shadow
+          // under the cantilever. This band never crosses the end line.
+          float deck=min(10.61-ax,16.02-az);
+          c*=1.-vec3(.36,.29,.21)*(1.-smoothstep(-.18,1.34,deck));
+          vec2 top=p+vec2(.22,.26)*${NET.toFixed(3)};
+          float shade=(1.-smoothstep(.019,.149+f,abs(top.y)))*(1.-smoothstep(4.76,4.98,abs(top.x)));
+          float wire=smoothstep(-.77,-.58,p.y)*(1.-smoothstep(-.31,-.19,p.y))*(1.-smoothstep(4.69,5.08,abs(top.x)));
+          vec2 foot=vec2(ax-5.35,p.y);
+          vec2 post=foot-vec2(-.22*sign(p.x),-.26)*clamp(dot(foot,vec2(-.22*sign(p.x),-.26))/.116,0.,1.91);
+          float pad=1.-smoothstep(.09,.21+f,length(post));
           float base=1.-smoothstep(.16,.51,length(vec2(ax-5.35,az)));
-          c*=1.-(.077*shade+.22*base)*(1.-.7*L);
+          c*=1.-(.137*shade+.056*wire+.22*base+.225*pad)*(1.-.74*L);
           // Split highlights follow the grain of the service apron.
           // Keep the shoes, baseline and painted court unobscured.
           if(uApproach.z>0. && p.y>9.08){
@@ -357,10 +380,13 @@ export class Arena {
           vec2 bay=abs(mod(vW.xz+vec2(3.5,2.5),vec2(7.,5.))-vec2(3.5,2.5));
           float rib=cov(mod(vW.x+.35,.7)-.35,.038);
           float shade=smoothstep(.1,1.2,min(bay.x,bay.y));
-          vec3 panel=mix(vec3(.21,.31,.44),vec3(.42,.56,.68),shade)-rib*.085;
+          vec3 panel=mix(vec3(.054,.097,.17),vec3(.34,.46,.61),shade)-rib*.042;
+          panel+=vec3(.14,.16,.18)*smoothstep(.83,1.3,bay.x);
+          panel*=.62+.38*smoothstep(.20,.81,bay.y);
           float glass=1.-smoothstep(.96,1.04,abs(bay.x-2.34));
           glass*=smoothstep(.25,.38,bay.y)*(1.-.47*cov(mod(vW.z+.625,1.25)-.625,.048));
-          vec3 c=mix(panel,mix(uSky,uRoof,.87),glass);
+          float reveal=smoothstep(.30,1.19,bay.y)*smoothstep(.91,1.64,bay.x);
+          vec3 c=mix(panel,mix(uSky,uRoof,.48+.45*reveal),glass);
           gl_FragColor=vec4(mix(focus(air(c,vW),uDim),vec3(1.),uInk),1.);
         }`});
     const c=new THREE.Mesh(new THREE.PlaneGeometry(40,48),lid);
@@ -512,6 +538,23 @@ export class Arena {
       box(0,base-.14,-.17,width,.40,.035,paint);
       box(0,base-.45,-.17,width,.064,.05,light);
       box(0,base-.62,.17,width,.16,.58,'#475973');
+      // Projecting soffit, drip edge and recessed bays. Fans sit behind
+      // the rail, so these surfaces cross the rows at different speeds.
+      box(0,base-.48,-.37,width,.115,.55,'#14243e');
+      box(0,base-.53,-.63,width,.046,.058,light);
+      box(0,base-.79,.82,width,.11,2.64,'#15283e');
+      box(0,base+.16,-.19,width,.065,.27,'#c7dfec');
+      box(0,base+.22,-.27,width,.047,.06,trim);
+      const bays=Math.ceil(width/3.9), pitch=width/bays;
+      for(let i=0;i<bays;i++){
+        const along=(i+.5)*pitch-width*.5;
+        box(along-pitch*.46,base-.81,.92,.175,.44,2.90,'#3e5677');
+        box(along-pitch*.46,base-1.02,.92,.24,.063,2.92,'#96b1be');
+        box(along,base-.87,.17,pitch*.64,.081,.37,'#708ba5');
+        box(along,base-.92,.17,pitch*.56,.039,.235,'#fff7d9');
+        box(along,base-.14,-.201,pitch*.84,.26,.032,trim);
+        box(along,base-.14,-.222,pitch*.79,.19,.025,paint);
+      }
       for(let i=-width*.5+1.12;i<width*.5;i+=2.30)
         box(i,base-.64,-.14,1.10,.047,.10,'#ffffed');
     }
@@ -534,7 +577,14 @@ export class Arena {
     };
     for(let z=-20;z<=20;z+=5){
       b.box(0,17.88,z,39,.32,.45,steel);
-      b.box(0,15.26,z,39,.32,.46,dark);
+      b.box(0,15.26,z,39,.42,.51,dark);
+      // Lower flanges and deep cross ties catch different key light.
+      b.box(0,15.04,z,39,.12,.91,edge);
+      b.box(0,14.965,z,39,.047,.72,'#142139');
+      for(const x of [-14,-7,0,7,14]){
+        b.box(x,15.19,z,.86,.56,.86,steel);
+        b.box(x,14.92,z,1.03,.12,.99,'#0e1d31');
+      }
       b.box(0,15.46,z,39,.095,.6,edge);
       for(let x=-18;x<18;x+=4){
         beam(x,15.42,z,x+2,17.83,z,.21,.26,steel);
@@ -565,6 +615,32 @@ export class Arena {
       for(let z=-20;z<20;z+=5){
         beam(x,14.8,z,x,17.54,z+2.5,.16,.16,steel);
         beam(x,17.54,z+2.5,x,14.8,z+5,.16,.16,steel);
+      }
+    }
+    // Two suspended maintenance walks, with daylight visible through
+    // the hand rails. Reuse the roof batch and the existing light pass.
+    for(const side of [-1,1]){
+      const x=side*11.98;
+      b.box(x,13.12,0,1.52,.28,34,dark);
+      for(const dir of [-1,1]){
+        const rail=x+dir*.72;
+        b.box(rail,13.26,0,.105,.19,34,edge);
+        b.box(rail,13.03,0,.09,.08,34,light);
+        for(const y of [13.78,14.28]) b.box(rail,y,0,.072,.073,34,edge);
+        for(let z=-16;z<=16;z+=2)
+          b.box(rail,13.80,z,.067,1.1,.067,steel);
+      }
+      for(let z=-15;z<=15;z+=5){
+        for(const dir of [-1,1])beam(x+dir*.71,13.04,z,x+dir*1.19,15.32,z,.109,.13,steel);
+        b.box(x,12.925,z,1.71,.125,.28,edge);
+      }
+      // Return bracing above each endline and a second chord behind it.
+      b.box(0,13.19,side*16.69,25.5,.34,.55,dark);
+      b.box(0,13.01,side*16.69,25.5,.066,.72,edge);
+      for(let i=-12;i<12;i+=3) {
+        beam(i,13.15,side*16.69,i+1.5,14.36,side*18,.18,.16,steel);
+        beam(i+1.5,14.36,side*18,i+3,13.15,side*16.69,.18,.16,steel);
+        L.box(i+1.5,12.921,side*16.65,1.92,.119,.33,lamp);
       }
     }
     // A suspended service ring against the light from the high windows.
@@ -639,7 +715,7 @@ export class Arena {
     // the last row has a walkway behind it with a rail that the banners hang from
     for (const s of [-1, 1]) { b.box(s * (FAR - .02), rowY(ROWS - 1) + 1.02, 0, .05, .05, W2, R); b.box(0, rowY(ROWS - 1) + 1.02, s * (FARZ - .02), 2 * FAR, .05, .05, R); }
     for(const side of [-1,1]){
-      for(const z of [-7.5,7.5])b.box(side*15.29,deckHeight(0)+.70,z,.065,.068,7.74,R);
+      for(const z of [-7.5,7.5])b.box(side*15.112,deckHeight(0)+.70,z,.065,.068,7.74,R);
       b.box(0,6.28,side*(FARZ-.02),8.74,.068,.065,R);
     }
     this.balcony(b);
@@ -666,7 +742,7 @@ export class Arena {
       box(-.35,3.22,0,.04,.30,1.30,'#5de7b1');
     }
     this.roof(b);
-    this.g.add(b.mesh());
+    this.g.add(b.mesh({structure:true}));
     // cases behind the light boards, padded on top
     const bb = new Builder(); for (const s of [-1, 1]) { bb.box(s * 10.75, .445, 0, .26, .89, 31.9, '#e9f0f5'); bb.box(0, .445, s * 16.15, 21.5, .89, .26, '#e9f0f5'); bb.box(s * 10.75, .915, 0, .32, .07, 32.0, this.venue.paint); bb.box(0, .915, s * 16.15, 21.6, .07, .32, this.venue.paint); } this.g.add(bb.mesh());
   }
@@ -894,10 +970,10 @@ export class Arena {
       this.bowl.add(flag);
     };
     const A=this.away, ab=A.id==='iron'?'#ffffff':A.col.main, af=A.id==='iron'?'#2b2d34':A.col.acc;
-    ban('颶風過境 一球不留', 15.22,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
-    ban('全力以赴 飛到最後',-15.22,7.5,7.6,Math.PI/2,'#ffffff','#ff5a3c');
-    ban(A.id==='iron'?'鐵壁當前 寸步不讓':A.id==='bolt'?'快過閃電 使命必達':'王座只有一個', 15.22,-7.5,7.6,-Math.PI/2,ab,af);
-    ban(A.name,-15.22,-7.5,7.6,Math.PI/2,ab,af);
+    ban('颶風過境 一球不留', 15.075,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
+    ban('全力以赴 飛到最後',-15.075,7.5,7.6,Math.PI/2,'#ffffff','#ff5a3c');
+    ban(A.id==='iron'?'鐵壁當前 寸步不讓':A.id==='bolt'?'快過閃電 使命必達':'王座只有一個', 15.075,-7.5,7.6,-Math.PI/2,ab,af);
+    ban(A.name,-15.075,-7.5,7.6,Math.PI/2,ab,af);
     this.insignia();
     const {paint,trim}=this.venue;
     for(const side of [-1,1]){
@@ -1036,7 +1112,15 @@ export class BallView {
     this.rebound=new THREE.Vector4(0,1,0,0);
     this.stamp=palmPrint();
     this.m.add(this.stamp);
-    this.sh = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x1d4a66, transparent: true, opacity: .4, depthWrite: false })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
+    this.sh = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.ShaderMaterial({
+      uniforms:{density:{value:.4},penumbra:{value:.65}},
+      transparent:true,depthWrite:false,
+      vertexShader:`varying vec2 disk; void main(){ disk=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`precision mediump float; varying vec2 disk; uniform float density,penumbra;
+        void main(){ float r=length(disk);
+          gl_FragColor=vec4(.049,.141,.243,density*(1.-smoothstep(penumbra,1.,r))); }`
+    })); this.sh.rotation.x = -Math.PI / 2; this.sh.renderOrder = 1; scene.add(this.sh); this.q = new THREE.Quaternion(); this.sq = 0; this.sqv = 0; this.ax = new THREE.Vector3(0, 1, 0); this.m3 = new THREE.Matrix4();
   }
   // Deform only the render meshes. The centre, radius and spin used for
   // prediction and input never change. The floor is tangent at y=0.
@@ -1058,7 +1142,8 @@ export class BallView {
     if(ground){
       this.m.position.y=this.l.position.y=BALL_R;
       this.sh.scale.setScalar(BALL_R*(1+.24*k));
-      this.sh.material.opacity=.48+.28*k;
+      this.sh.material.uniforms.density.value=.58+.24*k;
+      this.sh.material.uniforms.penumbra.value=.76;
     }
   }
   release(dt) {
@@ -1078,7 +1163,15 @@ export class BallView {
   update(b, dt, camD, frameDt=dt) {
     this.u.uDn.value.w=0;
     this.u.uGround.value=this.u.uFree.value=0;
-    const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z); const s = BALL_R * (1 + b.y * .16); this.sh.position.set(b.x + b.y * .02, .012, b.z + b.y * .02); this.sh.scale.set(s, s, 1); this.sh.material.opacity = .42 / (1 + b.y * .35);
+    const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z);
+    // Preserve the vertical height cue. This is a diffuse overhead
+    // shadow, so its edge dissolves quickly when the ball lifts off.
+    const h=Math.max(0,b.y-BALL_R), s=BALL_R*(1.08+h*.25);
+    this.sh.position.set(b.x,.012,b.z);
+    this.sh.scale.set(s,s,1);
+    const shade=this.sh.material.uniforms;
+    shade.density.value=.58/(1+h*.58);
+    shade.penumbra.value=.12+.65/(1+h*3.8);
     // Carry, dribble and toss share the same contact frame as the hand rig.
     // A soft push and a floor rebound must not inherit the last rally's squash.
     // One stroke per confirmed hand contact, even across multiple

@@ -23,7 +23,25 @@ const armScale = (i, fit) => i === 7 || i === 14 ? fit?.upper ?? 1.065 :
 const HALF = [[3, 7], [3, 14], [7, 8], [14, 15], [0, 20], [0, 24], [20, 21], [24, 25]]; // joints that bend over a bone in between, so shoulders, elbows, hips and knees keep their shape
 
 // Uniforms shared by everything drawn in the world
+// The floor and the kit sample the same ceiling bays in world space.
+// Restrict this wash to the hall. Portraits, scoring panels and the
+// illustrated cut-ins keep their own art direction.
+export const roofLight = `float panes(vec3 world,float blur){
+  vec2 ray=world.xz+vec2(.22,.26)*(18.45-world.y);
+  vec2 pane=abs(mod(ray+vec2(3.5,2.5),vec2(7.,5.))-vec2(3.5,2.5));
+  return (1.-smoothstep(.39,1.85+blur,abs(pane.x-2.34)))*smoothstep(.04,1.18+blur,pane.y);
+}`;
+const kitLight = `${roofLight}
+uniform float uInHall;
+vec3 hallTint(vec3 c,vec3 world) {
+  if(uInHall<.5)return c;
+  float beam=panes(world,.14);
+  float ceiling=smoothstep(.24,2.1,world.y);
+  float strength=.14*beam+.054*ceiling-.098;
+  return c*(vec3(1.)+vec3(1.,.83,.51)*strength);
+}`;
 export const shared = {
+  uInHall:{value:0},
   uTime: { value: 0 }, uInk: { value: 0 }, uInkCol: { value: new THREE.Color(1, .23, .12) }, uRes: { value: new THREE.Vector2(1280, 720) }, uDpr: { value: 1 },
   uLight: { value: new THREE.Vector3(.42, .80, .43).normalize() }, uRim: { value: new THREE.Vector3(-.5, .35, -.78).normalize() }, uDim: { value: 0 }, uFace: { value: null }, uWarm: { value: new THREE.Color(1, .97, .92) },
 };
@@ -550,6 +568,7 @@ export const HAIR_INK = /* glsl */`
 
 const FRAG = /* glsl */`
 precision highp float;
+${kitLight}
 ${PROFILE}
 // Distance to the V and the armhole in pattern space. Shared by the
 // binding and the soft contact shadow on either side of the cut.
@@ -1062,6 +1081,7 @@ void main(){
     c=mix(c,tint,peek*side);
 
   }
+  c=hallTint(c,vW);
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
   if(uInk>.001){ float l=dot(alb,vec3(.3,.55,.15)), k=smoothstep(.40,.44,l*(.72+.28*smoothstep(.40,.60,lit))); vec3 ic=vec3(k); if(!hair&&sat>.55&&alb.r>.5) ic=uInkCol; c=mix(c,ic,uInk); }
   if(vSm.x>.02&&!hair){ // ink strokes along the way she came
@@ -1112,6 +1132,7 @@ attribute vec3 aB; uniform float uLift; varying vec3 vN, vW, vBind; varying vec2
 void main(){ vec3 p=skinP(position); vN=skinN(aN.xyz/127.); vW=p; vBind=aB; vUv=uv; vPart=aX.x; vDeep=position.z; float b=aX.x>9.5&&aX.x<10.5?-.010:aX.x>6.5&&aX.x<9.5?-.0012:aX.x>10.5||abs(aX.x-4.)<.5?.0045:aX.x>2.5&&aX.x<3.5?.030*smoothstep(1.480,1.440,position.y):0.; gl_Position=put(p,b-uLift); }`;
 export const FFRAG = /* glsl */`
 precision highp float;
+${kitLight}
 uniform float uDraw; uniform sampler2D uInkT, uHS; uniform vec3 uLight, uRim, uInkCol, uGlowCol, uLash, uBrow, uI0, uI1, uI2; uniform float uInk, uDim, uGlow, uFlash, uLit, uFade, uTime, uOver; uniform vec4 uFx, uEP, uHSr, uEy; uniform vec2 uLook; uniform float uXe;
 #ifdef IN_STANDS
 varying vec3 uSkin, uFwd, uUp, vStripe;
@@ -1351,6 +1372,7 @@ void main(){
     }
     #endif
     if(uOver>0.) al*=part<8.5?.38:.62; if(al<.01) discard; }
+  c=hallTint(c,vW);
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,1.-max(dot(N,V),0.))*.85*step(part,3.5));
   if(uInk>.001){ float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(smoothstep(.40,.44,l)),uInk); }
   #ifdef IN_STANDS
@@ -1461,7 +1483,7 @@ void main(){
   float aa=clamp(fwidth(sep),.001,.022);
   float core=1.-smoothstep(foot*.91-aa,foot*1.23+aa+.033*height,sep);
   float soft=1.-smoothstep(0.,r*2.94+.33*height,sep);
-  float density=.48*core*gap+soft*mix(.34,.46,gap)*(1.-smoothstep(.0,mix(.35,.68,shoe),height));
+  float density=.54*core*gap+soft*mix(.36,.53,gap)*(1.-smoothstep(.0,mix(.35,.68,shoe),height));
   // A short brush of reflected shoe colour on the observer's side.
   // Keep it soft and let the varnish break the reflection into strokes.
   vec2 q=vFloor-vLightFoot.xy*.105;
@@ -1476,7 +1498,7 @@ void main(){
 const SVERT = /* glsl */`
 ${SKIN}
 uniform vec3 uSun; varying float vH; void main(){ vec3 p=skinP(position); float h=max(p.y,0.); p.xz-=uSun.xz/uSun.y*h; vH=h; p.y=.006; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
-const SFRAG = /* glsl */`precision mediump float; uniform float uInk; varying float vH; void main(){ float a=.30*(1.-smoothstep(.1,2.8,vH)*.60); gl_FragColor=vec4(mix(vec3(.07,.25,.40),vec3(0.),uInk),mix(a,.9,uInk)); }`;
+const SFRAG = /* glsl */`precision mediump float; uniform float uInk; varying float vH; void main(){ float a=.39*(1.-smoothstep(.10,2.72,vH)*.66); gl_FragColor=vec4(mix(vec3(.07,.25,.40),vec3(0.),uInk),mix(a,.9,uInk)); }`;
 const clampN = (v, a, b) => v < a ? a : v > b ? b : v;
 // pushes a point of the ponytail out of a rounded, slightly flat body part that runs from a to b
 function keepOut(p, a, b, R, X, flat) {
