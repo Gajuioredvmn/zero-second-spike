@@ -137,6 +137,25 @@ for (const hz of [24000,32000,44100,48000]) {
     assert.equal(log.length,n+1);
     assert.equal(log.at(-1).buf,s.buf.sfx);
   }
+  // A block can be detected during the attack step. Only the second
+  // pair of palms uses the small interval reserved by the renderer.
+  s.live=0;
+  s.rate=1;
+  s.ctx.createGain=()=>({gain:{cancelScheduledValues(){},setTargetAtTime(){}},connect(){}});
+  for(const wait of [0,.029,.048,.062,.25]){
+    s.ctx.currentTime+=1;
+    const count=log.length;
+    s.tick('p','hit');
+    s.s('spike2_1',1);
+    s.block(1,0,wait);
+    assert.equal(log.length,count+2);
+    assert.equal(log.at(-2).t,s.ctx.currentTime);
+    assert.equal(log.at(-1).offset,ix.sfx.stuff[0]);
+    assert.equal(log.at(-1).t,s.ctx.currentTime+wait);
+    assert.equal(s.palm.end,s.ctx.currentTime+wait);
+    s.block(.7,0,wait);
+    assert.equal(log.at(-1).t,s.ctx.currentTime+wait);
+  }
   s.ctx.state='suspended';
   const n=log.length;
   s.tick('p');

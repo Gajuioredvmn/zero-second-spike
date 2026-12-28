@@ -236,21 +236,21 @@ export class Sound {
   }
   floor(p = .8, pan = 0, level = 1) { this.any('sfx', 'floor_', 3, level * (.35 + .75 * p), { pan: pan * .6, rate: rnd(.96, 1.03), must: 1 }); if (p > .5) this.duck(.92, .16, .20); }
   bounce(p, pan = 0) { this.any('sfx', 'bounce_', 3, .9 * p, { pan: pan * .6, rate: rnd(.95, 1.08) }); }
-  block(p = 1, pan = 0) {
+  block(p = 1, pan = 0, at = 0) {
     // Let the second pair of hands be audible even on very short hits.
     // Keep this out of the voice and quiet-section gain envelopes.
     if(this.ok()) {
-      const now=this.ctx.currentTime;
+      const now=this.ctx.currentTime+at;
       this.releaseTail(this.palm,now);
       this.releaseTail(this.thump,now);
       this.lastBlock=now;
     }
     if (p >= 1) {
-      this.s('stuff', .95, { pan: pan * .5, must: 1 });
-      this.duck(.90, .13, .16);
+      this.s('stuff', at ? .80 : .95, { pan: pan * .5, must: 1, at });
+      this.duck(.90, .13+at, .16);
     } else {
-      this.any('sfx', 'block_', 3, .9, { pan: pan * .5, must: 1 });
-      this.duck(.72, .10, .16);
+      this.any('sfx', 'block_', 3, .9, { pan: pan * .5, must: 1, at });
+      this.duck(.72, .10+at, .16);
     }
   }
   net(pan = 0) { this.any('sfx', 'net_', 2, .9, { pan: pan * .6 }); }
@@ -300,7 +300,7 @@ export class Sound {
     // At an actual stuff, let the dry block speak first. A net warning
     // before the hit has no block underneath it and keeps the full cue.
     if (this.ok() && this.ctx.currentTime-this.lastBlock<.06) {
-      this.big('wall_' + (v >= 1 ? 0 : 1), .38*v, {at:.048});
+      this.big('wall_' + (v >= 1 ? 0 : 1), .38*v, {at:.048+Math.max(0,this.lastBlock-this.ctx.currentTime)});
       return;
     }
     if (!this.big('wall_' + (v >= 1 ? 0 : 1), .75*v)) this.boom(.5*v);
