@@ -723,8 +723,22 @@ export class Director {
       const limit=step*Math.min(1.53,12/Math.max(.1,offset.length()));
       const turn=clamp(want*(1-Math.exp(-5.75*step)),-limit,limit);
       const q=qB.setFromAxisAngle(AY,turn);
+      // A long reach can put the hitter's head directly in the return
+      // sightline. Rise above her shoulder while the lens circles the net.
+      let tilt=0;
+      if(this.orbitAttack===m.attackInfo){
+        const head=this.ch.get(m.attackInfo.p)?.wp[5];
+        if(head){
+          const reach=ss(.52,.86,Math.hypot(head.x-ball.x,head.z-ball.z));
+          const radius=Math.hypot(offset.x,offset.z);
+          const lift=ss(1.8,1.3,m.freeze)*reach*clamp(.16-offset.y,0,1.4)*(1-Math.exp(-4.2*step));
+          tilt=Math.atan2(offset.y,radius)-Math.atan2(offset.y+lift,radius);
+          offset.y+=lift;
+        }
+      }
       cam.position.copy(offset.applyQuaternion(q)).add(ball);
       cam.quaternion.copy(a.q).premultiply(q);
+      if(tilt)cam.rotateX(tilt);
       cam.fov=lerp(a.f,Math.max(a.f,66),1-Math.exp(-step*3.1));
     }
     if (!ball.held && m.state!=='point' && (special || this.sight || this.mark || this.rise || this.duel || this.chase || this.service ||

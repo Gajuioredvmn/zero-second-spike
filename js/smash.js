@@ -101,7 +101,9 @@ export class Smash {
     const punch=ss(.16,.41,u)*(1-ss(.56,.79,u));
     const reach=Math.hypot(body.x-ball.x,body.z-ball.z);
     const radius=lerp(Math.hypot(x,z),2.44-.46*punch+Math.max(0,reach-.48),mix);
-    const y=lerp(cam.position.y,ball.y-1.13+1.75*high,mix);
+    // Keep the far shoulder below the ball on the way back from a long reach.
+    const clear=ss(.52,.86,reach)*ss(.5,.68,u);
+    const y=lerp(cam.position.y,ball.y-1.13+1.75*high+1.27*clear*(1-high),mix);
     const eye=lap.eye.set(body.x+sx*radius,y,body.z+sz*radius);
     const at=lap.at.lerpVectors(body,ball,.49+.095*punch);
     // Rotate the unmodified lens by the same azimuth before blending
