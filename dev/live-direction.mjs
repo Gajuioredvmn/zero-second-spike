@@ -196,3 +196,74 @@ for(const sign of [-1,1]){
   assert((-pos.z*t-Math.abs(pos.x))/Math.hypot(1,t)>.105,'cropped ball');
 }
 console.log('Net fault, low dig, shank tracking and close-ball framing OK');
+
+// A touch outside the antenna is still live. A ball the player is
+// letting go must not turn into a close-up of an imaginary save.
+for(const hand of [-1,1])for(const touched of [false,true])for(const leave of [false,true]){
+  const c=new PerspectiveCamera(58,412/915,.03,128);
+  const b=v(hand*5.26,.46,5.62);
+  const player={team:0,x:hand*4.69,z:6.19,act:{k:'recv',tc:4.01,style:leave?'leave':'dive'}};
+  const m={human:0,state:'set',rally:2,serving:1,t:4,
+    dig:{def:0,out:true,touched,b:{p:player,P:b}},lastTouch:{team:1}};
+  const d=new Director(c,m,{},new Map());
+  d.name='dig';
+  d.rallyFrame(1/60,1,b);
+  if(touched && !leave){
+    assert.equal(d.subject,player);
+    assert(d.sideOfPlay.close && c.fov>=70,'lost save outside the line');
+    assert(Math.abs(c.position.x)<Math.abs(b.x) && c.position.z>b.z,'saw the wrong side');
+  }else assert(!d.sideOfPlay.close,'tracked a ball left alone');
+}
+// Watch the receiver make the platform. A jump straight to the
+// setter, or a change in the goal after we commit, loses this contact.
+for(const sign of [-1,1])for(const near of [false,true]){
+  const c=new PerspectiveCamera(66,.45,.03,128);
+  const b=v(sign*2.43,.95,5.2);
+  const passer={team:0,act:{k:'recv',tc:5,style:'plat'},goal:{x:sign*2.24,z:5.53}};
+  const m={human:0,state:'set',rally:3,serving:1,t:4.99,dig:{def:0,b:{p:passer,P:b}}};
+  const d=new Director(c,m,{},new Map());
+  d.name='dig';
+  d.track={eye:v(sign*(near?1.98:.1),1.7,9.31),f:66,q:new Quaternion()};
+  d.rallyFrame(1/30,1,b);
+  const shoulder=d.sideOfPlay.shoulder;
+  assert.equal(shoulder,near ? sign : -sign);
+  assert.equal(d.sideOfPlay.narrowPass,!near);
+  passer.goal.x=sign*2.76;
+  d.rallyFrame(1/30,1,b);
+  assert.equal(d.sideOfPlay.shoulder,shoulder);
+  d.track.eye.copy(c.position);
+  d.track.f=c.fov;
+  const from=d.track.eye.clone();
+  m.dig=null;
+  m.state='pass';
+  m.setPlan={i:0,passer,S:{team:0},ts:6.14,tgt:v(.49,1.9,1.66)};
+  d.name='set';
+  m.t=5;
+  for(let i=0;i<3;i++){
+    c.position.set(0,6,10);
+    c.fov=83;
+    d.rallyFrame(1/30,1,b);
+    assert(c.position.distanceTo(from)<1e-6 && c.fov===d.track.f,'abandoned the first touch');
+    assert.equal(d.subject,passer);
+  }
+  m.t=5.48;
+  c.position.set(0,6,10);
+  d.rallyFrame(1/30,1,b);
+  assert(c.position.distanceTo(from)>1 && d.subject===m.setPlan.S);
+}
+// Open onto the served diagonal only after the strike. Direction
+// cannot be disclosed until contact, or while the input ring is live.
+for(const sign of [-1,1])for(const state of ['prompt','held','launch']){
+  const c=new PerspectiveCamera(60,.4,.03,128);
+  const p={team:0}, b=v(1,3.2,8.8);
+  const m={human:0,state:'toss',ball:{vx:sign*9.71},t:3,
+    freeze:state==='held'?.055:.005,attackInfo:{serve:true,t:3,p},dig:{def:1}};
+  const d=new Director(c,m,{},new Map());
+  d.service={hit:{p}};
+  d.name='fly';
+  if(state==='prompt')d.mark=b;
+  d.followPlay(1,b);
+  if(state==='launch')assert(c.fov>62 && sign*(d.sight.x-b.x)>.04);
+  else assert(!d.sight && c.fov===60);
+}
+console.log('Sideline saves, shoulder continuity, pass hand-off and diagonal serves OK');
