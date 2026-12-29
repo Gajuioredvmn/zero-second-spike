@@ -74,8 +74,11 @@ export class Smash {
 
   // The existing comic insert is already after the contact judgement. A
   // longer presentation is safe only when there is no live return prompt.
-  canOrbit(e) {
+  canOrbit(e, down) {
     const {m,demo,dr}=this.g;
+    // BigHit already checks the released ball. Reserve the full lap for
+    // a clean finish, never while the other side could still play it.
+    if(this.g.onCourt && (!down || m.rally-(this.lastLap??-10)<6))return false;
     if(demo || dr || m.human!==0 || e.p.team || e.tip || e.kind!=='spike' ||
        m.beat && !m.beat.done || m.over || m.attackInfo?.kind==='stuff' ||
        m.rally-(this.lastLap??-10)<3 || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)

@@ -14,6 +14,15 @@ const g={m,dir:{},ch:new Map(),fx:{W:396,H:800,panels:[],panel(){}},
 const s=new Smash(g);
 const event={p,kind:'spike'};
 assert(s.canOrbit(event));
+g.onCourt=true;
+assert(!s.canOrbit(event,false),'a playable return must stay on the live camera');
+assert(s.canOrbit(event,true));
+s.lastLap=m.rally-5;
+assert(!s.canOrbit(event,true),'too soon for another lap');
+s.lastLap=m.rally-6;
+assert(s.canOrbit(event,true));
+delete s.lastLap;
+g.onCourt=false;
 for(const patch of [{p:{team:1}},{tip:true},{kind:'roll'},{kind:'serve'}])
   assert(!s.canOrbit({...event,...patch}));
 m.beat={done:false};
@@ -35,7 +44,7 @@ for(const hand of [1,-1])for(const aspect of [.45,.5625,1,16/9])for(const fps of
   cam.lookAt(centre.clone().lerp(ball,.5));
   cam.userData.bend=.32;
   const base=cam.clone(), prev=cam.clone();
-  s.hit(p,ball,v(11,-5,-17),{orbit:true,T:BEAT*6});
+  s.hit(p,ball,v(11,-5,-17),{orbit:true,T:BEAT*9});
   assert.equal(g.dir.orbitAttack,m.attackInfo);
   const n=Math.ceil(fps*s.T);
   let last=Math.atan2(cam.position.x-centre.x,cam.position.z-centre.z), sweep=0;
