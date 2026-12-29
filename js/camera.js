@@ -541,6 +541,62 @@ export class Director {
       rail.y=lerp(rail.y,towards?1.45:1.52+2.17*follow,win);
       rail.x=lerp(rail.x,aimX,.68*win);
     }
+    // On a portrait screen the wing can be several metres outside
+    // the setter's frame. Share the shot as soon as our flag is up.
+    // Never read an opponent's choice or call a setter decision here.
+    const pl=setting && !view.team && m.setPlan;
+    const call=pl && (pl.choice || pl.pre || pl.steering || pl.suggested);
+    const route=call && (m.setRoute ? m.setRoute(pl,call) : call);
+    const option=route && pl.opt?.[route];
+    const jumping=home && read && cue.kind==='jump' && h.opt!=='SV';
+    const partner=jumping ? h.p : option?.ok && !pl.none && !pl.mix && option.p;
+    const runner=partner && this.ch.get(partner)?.wp?.[0];
+    const passTo=pl?.tgt || b;
+    const spread=runner ? Math.abs(passTo.x-runner.x) : 0;
+    const lead=runner ? (jumping ? 1 : ss(1.43,.64,pl.ts-m.t)) : 0;
+    const narrowShot=ss(1.56,.44,cam.aspect);
+    const cross=lead*ss(1.1,5.3,spread);
+    if(cross) {
+      // Hold room for the first strides. As the ball moves across,
+      // return the extra space to the jump without a second camera move.
+      rail.z+=(1.26+.82*narrowShot)*cross;
+      rail.x=lerp(rail.x,.43*runner.x+.57*passTo.x,.64*cross);
+    }
+    // The stick can still switch pins at release. Measure the two
+    // available wings from their actual positions, not the end of the
+    // set. Only back up when the width will not fit a portrait frame.
+    const pins=pl && !pl.none && !pl.mix && pl.opt;
+    const left=pins?.L?.ok && this.ch.get(pins.L.p)?.wp?.[0];
+    const right=pins?.R?.ok && this.ch.get(pins.R.p)?.wp?.[0];
+    const openFrame=left && right ? ss(1.44,.62,pl.ts-m.t) : 0;
+    let width=0;
+    const reserve=Math.max(openFrame,cross*ss(4.1,6.4,spread));
+    if(reserve){
+      const l=openFrame ? left : runner, r=openFrame ? right : passTo;
+      const span=Math.abs(l.x-r.x);
+      const space=cam.aspect*Math.tan((43+29*tall+narrowShot*6)*Math.PI/360);
+      const pull=(l.z+r.z)*.5+.555*span/space+.36;
+      rail.z=lerp(rail.z,clamp(pull,rail.z,17.9),reserve);
+      rail.x=lerp(rail.x,.5*(l.x+r.x),.79*reserve);
+      width=reserve*ss(3.5,6.85,span);
+    }
+    // In landscape a back-row runner can approach from just under the
+    // lens. Leave depth for the plant while the setter still has the ball.
+    const fullStep=lead ? lead*Math.max(ss(.46,1.08,cam.aspect),
+      ss(6.02,6.65,runner.z)*.5) : 0;
+    if(lead && pins){
+      // When the last touch can redirect from the middle to the back
+      // row, leave room for the trailing foot. Ease back only where the
+      // planned frame is too shallow. The pan stays on the current call.
+      const pipe=pins.P?.ok && this.ch.get(pins.P.p)?.wp?.[0];
+      const back=Math.max(left?.z || 0,right?.z || 0,pipe?.z || 0);
+      const space=6.96-2.28*ss(.98,.42,cam.aspect);
+      rail.z+=ss(1.33,.57,pl.ts-m.t)*Math.max(0,back+space-rail.z);
+    }
+    if(fullStep){
+      const gap=runner.z+6.24;
+      rail.z+=fullStep*Math.max(0,gap-rail.z);
+    }
     const t1=step*(chase ? 12.7 : h ? 8.3 : 6.3);
     const limit=chase?17.4:8.8;
     const desired=w.axis.copy(rail).sub(a.eye).multiplyScalar(chase?4.94:3.45);
@@ -570,6 +626,46 @@ export class Director {
       const yaw=lerp(left,right,.49);
       look.x=lerp(look.x,cam.position.x+Math.tan(yaw)*(cam.position.z-look.z),.73);
     }
+    if(lead && cam.position.z>Math.max(b.z,runner.z)+.6){
+      const eye=cam.position;
+      const actor=Math.atan2(runner.x-eye.x,eye.z-runner.z);
+      const ball=Math.atan2(b.x-eye.x,eye.z-b.z);
+      const split=lerp(ball,actor,.49);
+      // A small change of mind should not sweep to the opposite pin.
+      // Keep a short or middle runner in the wider view until release.
+      const weight=lead*(jumping ? .64 : .94*ss(.82,2.63,spread))*
+        ss(.21-.14*narrowShot,.52-.19*narrowShot,Math.abs(actor-ball));
+      look.x=lerp(look.x,eye.x+Math.tan(split)*(eye.z-look.z),weight);
+    }
+    let need=0;
+    if(reserve){
+      const eye=cam.position;
+      const l=openFrame ? left : runner, r=openFrame ? right : passTo;
+      const angle=p=>Math.atan2(p.x-eye.x,eye.z-p.z);
+      const x=angle(l), y=angle(r), u=angle(b), v=angle(passTo);
+      const lo=Math.min(x,y,u,v), hi=Math.max(x,y,u,v);
+      const mid=(hi+lo)*.5;
+      look.x=lerp(look.x,eye.x+Math.tan(mid)*(eye.z-look.z),reserve);
+      need=Math.atan(Math.tan((hi-lo)*.5)/(.835*cam.aspect))*360/Math.PI;
+    }
+    // Fit the near foot and ball vertically, accounting for the yaw of
+    // the long lens. Use the existing damped tilt and zoom below.
+    let floorLens=0;
+    if(fullStep){
+      const eye=cam.position;
+      const x=look.x-eye.x,z=look.z-eye.z,d=Math.hypot(x,z)||1;
+      const near=((runner.x-eye.x)*x+(runner.z-eye.z)*z)/d;
+      const depthB=((b.x-eye.x)*x+(b.z-eye.z)*z)/d;
+      if(near>.5 && depthB>.5){
+        const floor=Math.atan2(-eye.y,near-.24);
+        const top=Math.atan2(b.y+.22-eye.y,depthB);
+        const tilt=Math.atan2(look.y-eye.y,d);
+        const center=.5*(floor+top);
+        const angle=lerp(tilt,Math.min(tilt,Math.max(center,floor+.31)),fullStep);
+        look.y=eye.y+Math.tan(angle)*d;
+        floorLens=clamp(Math.max(angle-floor,top-angle)*360/(.83*Math.PI),0,80);
+      }
+    }
     m4.lookAt(cam.position,look,UP);
     w.heading.setFromRotationMatrix(m4);
     const spin=a.q.angleTo(w.heading);
@@ -578,7 +674,10 @@ export class Director {
     const narrow=ss(.53,.375,cam.aspect);
     const squeeze=h ? 1 : guard ? .64 : .4+.57*driveIn;
     const takeoff=read ? ss(1.1,3.8,Math.abs(target.x-b.x)) : 0;
-    const lens=lerp(41,63,tall)+narrow*8+headroom*7+7*tall*takeoff-zoom*(10+6*tall)*squeeze-w.bump*1.8;
+    const room=Math.max(7*tall*takeoff,5.7*(1+narrowShot)*cross);
+    const nominal=lerp(41,63,tall)+narrow*8+headroom*7+Math.max(room,10.4*width)-zoom*(10+6*tall)*squeeze-w.bump*1.8;
+    const horizontal=lerp(nominal,Math.max(nominal,Math.min(need,86)),reserve);
+    const lens=lerp(horizontal,Math.max(horizontal,floorLens),fullStep);
     cam.fov=a.f+clamp((lens-a.f)*(1-Math.exp(-4*step)),-21*step,29*step);
     w.bend+=(zoom*.11-w.bend)*(1-Math.exp(-step*6));
     cam.userData.bend=w.bend;
@@ -1318,8 +1417,10 @@ export class Director {
   jumpTarget(p){
     // Same runner for the safe frame and the UI. Leave the face and
     // tossing hand clear even as the lens passes the sideline.
-    const z=p.z+(this.ch.get(p)?.runwayZ||0);
-    return (this.jumpMark??=V()).set(p.x,this.m.hit?.opt==='SV' ? .80 : 1.22,z);
+    const rig=this.ch.get(p);
+    const hip=p.act?.k==='hit' && p.act.run && !p.air && this.m.hit?.opt!=='SV' && rig?.wp?.[0];
+    const z=p.z+(rig?.runwayZ||0);
+    return (this.jumpMark??=V()).set(hip ? hip.x : p.x,this.m.hit?.opt==='SV' ? .80 : 1.22,hip ? hip.z : z);
   }
   level(){
     const c=this.cam;
