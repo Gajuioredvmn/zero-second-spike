@@ -169,32 +169,56 @@ export function approachPose(r,t,dt) {
     run.time=t;
     run.weight=smooth(0,Math.min(.207,.151/run.dt),run.u);
     stride(r,run,run.u);
-  }else {
-    run.out??=run.time;
+  }else if(run.out==null) {
+    run.out=run.time;
+    if(a.k==='ready' && a.cover && !p.air){
+      // The other wing got the set. Land the free foot and bring the
+      // planted one through into cover instead of sliding both soles
+      // back to the ready pose as the approach blends away.
+      run.cover=.238+.117*smooth(.08,.70,run.shift.length());
+      const [left,right]=run.steps;
+      const loose=left.goal.y>right.goal.y ? left : right;
+      loose.first=true;
+    }
+    // An early tap moves tj to *now*. Advance one frame along the
+    // existing path and carry the remaining stride into the jump.
     if(p.air && a.k==='hit' && run.u>.91 && run.u<1) {
-      run.u=1;
-      stride(r,run,1);
+      run.u=Math.min(1,run.u+Math.max(0,t-run.time)/run.dt);
+      stride(r,run,run.u);
     }
   }
-  const w=run.weight*(1-smooth(0,p.air ? .126 : .18,t-run.time));
+  const w=run.weight*(1-smooth(0,p.air ? .126 : run.cover||.18,t-run.time));
   if(w<=0 || (p.air && t>=a.tc-.10)) {
     if(!moving || p.air)r.attackRun=null;
     return;
   }
   arms(r,run,w);
+  run.release=run.cover ? clamp((t-run.out)/run.cover) : 0;
   return {run,w};
 }
 
 export function attackSteps(r,{run,w}) {
+  const release=run.release;
   const {c,p}=r;
   r.saveReach();
   for(let i=0;i<40;i++)c.wp[i].addScaledVector(run.shift,w);
-  for(const {f,goal,q,pole} of run.steps) {
+  for(const {f,goal,q,pole,first} of run.steps) {
     const ankle=goal.clone();
     if(p.air)ankle.y+=p.y;
     const axis=c.wp[f.sh].clone().sub(c.wp[f.th]).normalize().lerp(pole,w);
-    r.bend(f.th,f.sh,f.ft,ankle,null,w,{dir:axis});
-    c.wq[f.ft].slerp(q,w);
+    let weight=w;
+    if(release && !p.air){
+      const phase=first ? clamp(release/.69) : clamp((release-.094)/.82);
+      const u=smooth(.07,.975,phase);
+      weight=run.weight*(1-u);
+      const swing=Math.sin(Math.PI*phase);
+      // The animated ankle already inherits hip travel. Let the
+      // trailing toe clear the floor as it passes the support leg.
+      ankle.lerp(c.wp[f.ft],1-weight);
+      ankle.y+=swing*swing*r.s*(first?.087:.18);
+      r.bend(f.th,f.sh,f.ft,ankle,null,1,{dir:axis});
+    }else r.bend(f.th,f.sh,f.ft,ankle,null,w,{dir:axis});
+    c.wq[f.ft].slerp(q,weight);
     r.one(f.toe);
   }
 }

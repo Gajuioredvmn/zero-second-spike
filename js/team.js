@@ -350,7 +350,190 @@ function makeRoom(g,side,dt) {
   }
 }
 
+// The approach follows a curve between plants. The match has already
+// routed the players around one another, but interpolating the footwork
+// can put an attacker back on a straight line through her teammate.
+// Keep the same side of the crossing until their paths separate.
+const links=[...limbs,[22,23,.048],[26,27,.048]];
+function laneWeight(a,m) {
+  const p=a.p, k=p.act.k;
+  if(p.air || p.down>m.t || k==='set' || k==='blk' || k==='serve')return 0;
+  if(k==='recv')return m.state==='set' || m.t-p.act.tc>.42 ? .42 : 0;
+  if(a.attackRun || k==='hit'){
+    if(m.hit?.p===p)return .81*ss(.032,.39,p.act.tj-m.t);
+    return 1;
+  }
+  return k==='ready' ? .48 : 0;
+}
+
+// A stable lateral step, with the fast player yielding most of the
+// space. Resolve the side early enough to take a step, not a last-frame
+// shove. For a crowded pipe use the runner's approach to break a tie.
+function crossing(A,B,sides,time) {
+  if(A.p.team!==B.p.team || !A.moving&&!B.moving || !A.free&&!B.free)return;
+  const u=A.c.wp[0], v=B.c.wp[0], x=u.x-v.x, z=u.z-v.z;
+  const d=Math.hypot(x,z);
+  if(d>2.15)return;
+  const dx=A.p.x-B.p.x, dz=A.p.z-B.p.z, raw=Math.hypot(dx,dz)||1;
+  const vx=A.p.vx-B.p.vx, vz=A.p.vz-B.p.vz;
+  const runner=A.moving===B.moving ? null : A.moving ? A : B;
+  const run=runner?.a.attackRun;
+  const alongX=Math.abs(run ? run.dir.x : vx)>Math.abs(run ? run.dir.z : vz);
+  const lateral=alongX ? dz : dx;
+  const visible=alongX ? z : x;
+  const setter=A.p.act.k==='set' || B.p.act.k==='set';
+  const lean=run ? (runner===A?1:-1)*run.dir.x : 0;
+  let aim=run && !alongX && Math.abs(lateral)<.23 && Math.abs(lean)>.05 ? lean : .62*lateral+.38*visible;
+  if(!run && runner && setter && (!alongX || Math.abs(vz)>1.4)){
+    const axis=alongX?'z':'x';
+    const gap=A.p.goal[axis]-B.p.goal[axis];
+    if(Math.abs(gap)>=.45)aim=gap;
+  }
+  let tx=alongX ? 0 : aim<0 ? -1 : 1;
+  let tz=alongX ? aim<0 ? -1 : 1 : 0;
+  if(!sides.has(A.a))sides.set(A.a,new Map());
+  const mates=sides.get(A.a), prev=mates.get(B.a);
+  const hold=prev?.live && time>=prev.time && time-prev.time<=.12 && d<1.70 && (!run || prev.run);
+  if(hold && !(setter && dx*prev.x+dz*prev.z<-.34)){ tx=prev.x; tz=prev.z; }
+  const forward=x*tx+z*tz;
+  const speed2=vx*vx+vz*vz;
+  const closing=-(x*vx+z*vz)>.012*(speed2+.001);
+  const live=hold || (run || speed2>1.96 && closing) && d<1.52 && forward>=-.46 && Math.abs(lateral)<1.04;
+  mates.set(B.a,{time,x:tx,z:tz,live:!!live,run:!!run});
+  const follow=live && !(setter && !run && Math.abs(Math.abs(dx)-raw)<.15) ?
+    ss(1.77,.42,Math.abs(x*tz-z*tx))*ss(1.78,.80,d) : 0;
+  const step=follow*clamp((runner?.p.act.opt==='P' ? 1 : .88)-forward,0,1);
+  const gap=Math.max(0,(setter && !run ? 1.04 : .84)-(x*dx+z*dz)/raw);
+  const fx=step*tx+(1-follow)*gap*dx/raw, fz=step*tz+(1-follow)*gap*dz/raw;
+  const r=A.free/(A.free+B.free);
+  A.target.x+=r*fx; A.target.z+=r*fz;
+  B.target.x-=(1-r)*fx; B.target.z-=(1-r)*fz;
+  return {A,B,r,tx,tz};
+}
+
+// Save the original skeleton for ball contacts and inverse kinematics.
+// Each character is uploaded only once after all the pairs are solved.
+function shiftLane(o,x,z) {
+  if(!x&&!z)return;
+  if(!o.saved){o.a.saveReach();o.saved=true;}
+  moveRig(o.c,x,z);
+  o.head.x+=x; o.head.z+=z;
+  o.offset.x+=x; o.offset.z+=z;
+}
+
+function clearLane({A,B,r,tx,tz}) {
+  const a=A.c.wp,b=B.c.wp;
+  const x=a[0].x-b[0].x, z=a[0].z-b[0].z, h=Math.hypot(x,z);
+  if(h>1.5)return false;
+  let d=.56-h;
+  for(const [i,j,s] of links)for(const [k,l,t] of links){
+    const u=i===5?A.head:a[i], v=k===5?B.head:b[k];
+    const gap=segseg(u,i===5?u:a[j],v,k===5?v:b[l],ca,cb);
+    d=Math.max(d,s*A.c.scale+t*B.c.scale+.028-gap);
+  }
+  if(d<.001)return false;
+  const step=Math.min(.13,d);
+  const dx=step*(h ? x/h : tx), dz=step*(h ? z/h : tz);
+  shiftLane(A,r*dx,r*dz);
+  shiftLane(B,-(1-r)*dx,-(1-r)*dz);
+  return true;
+}
+
+// When a runner changes lane, her planted shoe stays on the same mark
+// until her heel lifts. Re-bend the knee instead of moving the entire
+// foot sideways with her hips. Work only on the drawing layer.
+function supportFoot(o) {
+  const {a,p,c,offset}=o, run=a.attackRun;
+  if(!run || p.air || !a.bend || !run.steps)return;
+  for(const step of run.steps){
+    const {f,goal,pole}=step, leg=run.legs[f.i];
+    const sole=c.wp[f.ft];
+    const lift=(sole.y-a.ank)/c.scale;
+    if(lift>.082 || run.weight<.56 || run.out!=null && !run.cover){
+      leg.support=null;
+      continue;
+    }
+    if(run.cover && !leg.support)continue;
+    const old=leg.support??=offset.clone();
+    const stop=run.cover ? 1-ss(.056,.37,run.release) : 1;
+    const w=ss(.082,.012,lift)*ss(.57,.94,run.weight)*stop;
+    const delta=old.clone().sub(offset).clampLength(0,.237*c.scale).multiplyScalar(w);
+    if(delta.lengthSq()<1e-8)continue;
+    if(!o.saved){ a.saveReach(); o.saved=true; }
+    const target=sole.clone().add(delta);
+    const hip=c.wp[f.th], gap=target.distanceTo(hip);
+    // A planted leg can lower the heel only as far as its reach allows.
+    // Preserve the height of the sole if another step is necessary.
+    const limit=a.leg*.998;
+    if(gap>limit){
+      const height=hip.y-target.y;
+      const reach=Math.sqrt(Math.max(0,limit*limit-height*height));
+      delta.subVectors(target,hip).setY(0).clampLength(0,reach);
+      target.x=hip.x+delta.x; target.z=hip.z+delta.z;
+    }
+    a.bend(f.th,f.sh,f.ft,target,null,1,{dir:pole});
+    a.one(f.toe);
+  }
+}
+
+function approachRoom(g,dt) {
+  const m=g.m;
+  const court=m.state==='pass'||m.state==='set';
+  if(!court && !g.crossSides)return;
+  const sides=g.crossSides??=new Map();
+  const group=[],pairs=[];
+  let busy=false;
+  const reset=dt>.23 || m.state==='point' || m.state==='idle';
+  for(const a of g.an.values()){
+    const {p,c}=a, k=p.act.k;
+    const free=laneWeight(a,m);
+    // Never slide the serving, passing or setting hands off the ball.
+    if(!p.on || reset || k==='set' || k==='blk' || k==='serve' ||
+       k==='recv' && !free)a.stepRoom=null;
+    if(!p.on || !court && !a.stepRoom)continue;
+    const moving=court && (!!a.attackRun || k==='hit');
+    busy||=moving || !!a.stepRoom;
+    const o=a.approachLane??={a,offset:V(),target:V(),head:V()};
+    o.p=p; o.c=c;
+    o.moving=moving;
+    o.free=free;
+    o.saved=false;
+    o.head.copy(c.wp[5]); o.head.y+=.105*c.scale;
+    o.target.set(0,0,0);
+    o.offset.set(0,0,0);
+    group.push(o);
+  }
+  if(!busy){g.crossSides=null;return;}
+  if(court && dt>0 && !reset)for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+    const pair=crossing(group[i],group[j],sides,m.t);
+    if(pair)pairs.push(pair);
+  }
+  for(const o of group){
+    if(!o.free&&!o.a.stepRoom)continue;
+    const v=o.target, old=o.a.stepRoom||o.offset;
+    const k=1-Math.exp(-dt*(v.lengthSq()>.01?18:11));
+    v.sub(old).multiplyScalar(k).clampLength(0,dt*4.05).add(old).clampLength(0,.94);
+    if(m.hit?.p===o.p && o.p.air && o.p.act.tc!=null)
+      v.clampLength(0,.94*ss(.12,.30,o.p.act.tc-m.t));
+    if(v.lengthSq()>.000001)shiftLane(o,v.x,v.z);
+  }
+  for(let pass=0;pass<6;pass++){
+    let changed=false;
+    for(const pair of pairs)if(clearLane(pair))changed=true;
+    if(!changed)break;
+  }
+  for(const o of group){
+    supportFoot(o);
+    const a=o.a;
+    if(o.offset.lengthSq()>1e-8)(a.stepRoom??=V()).copy(o.offset);
+    else a.stepRoom=null;
+    if(o.saved)o.c.upload();
+  }
+}
+
+
 export function finishTeams(g,dt) {
+  approachRoom(g,dt);
   let groups;
   for(const a of g.an.values()){
     const q=a.card;
