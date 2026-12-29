@@ -1,3 +1,4 @@
+import {approachPose,attackSteps} from './approach.js';
 import {drawPose,driveSwing,finishFlight,instep,touchBall} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
 // lines its key moments (plant, take-off, contact, landing) up with the match clock, keeps the feet nailed to the
@@ -156,7 +157,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.c.runwayZ=0; this.setRead=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.attackRun=null; this.c.runwayZ=0; this.setRead=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -2012,6 +2013,7 @@ export class Animator {
     if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1 && !stride.float)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); if(S.pump)this.pumpArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.setHem(t,S); this.fingers(dt, t);
     // Read the posed feet so the hair catches each change of support, even
     // on a jump serve where the approach is animated inside the player's rig.
+    const drive=this.court && m && approachPose(this,t,dt);
     const pace=up_ ? 0 : approach ? ss(.05,.73,approach.u) : ss(.85,4.7,Math.hypot(p.vx||0,p.vz||0));
     const support=clamp((c.wp[22].y-c.wp[26].y)/(.115*c.scale),-1,1);
     const hairSwing=this.sw;
@@ -2032,6 +2034,12 @@ export class Animator {
       const velocity=(.48+1.42*ss(.19,.76,approach.u))*(1-ss(.81,1,approach.u))/span;
       vx=approach.dx*velocity;
       vz=approach.dz*velocity;
+    }
+    if(drive && dash && drive.run.out==null) {
+      const {dir,d,dt:span,u,travel}=drive.run;
+      const speed=d*(travel(u+.005)-travel(u-.005))/(.01*span);
+      vx=lerp(vx,dir.x*speed,drive.w);
+      vz=lerp(vz,dir.z*speed,drive.w);
     }
     c.runWind(dt,vx,vz,support,windReset);
     c.liftHair(dt,p.y||0,p.air ? p.air.v-G*(t-p.air.t0) : 0,pace,support,whip);
@@ -2179,6 +2187,7 @@ export class Animator {
       const support=p.act.k==='recv' && !S.ik && Math.min(c.wp[9].y,c.wp[16].y)<.27*c.scale;
       if(S.ik?.k==='dive' || S.ik?.k==='slide' || support || this.floorArms)this.landArms(dt,S.ik,support);
     }
+    if(drive)attackSteps(this,drive);
     c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
