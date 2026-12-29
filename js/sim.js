@@ -65,7 +65,7 @@ const SOLID = [[5, 5, .11, .10], [2, 4, .12, 0], [0, 2, .125, 0], [20, 21, .075,
 export const BEAT = 60 / 172; // the pulse of the music
 export class Match {
   constructor(o) {
-    this.opt = { home: 'gale', away: 'iron', human: 0, level: 'normal', target: 11, cap: 17, seed: (Math.random() * 1e9) | 0, ...o };
+    this.opt = { home: 'gale', away: 'iron', human: 0, level: 'normal', target: 11, cap: 17, ...o, seed: o?.seed ?? ((Math.random() * 0x100000000) >>> 0 || 1) };
     this.rng = new RNG(this.opt.seed); this.fun = new RNG((this.opt.seed ^ 0x9e3779b9) >>> 0); /* only for looks, never for results */ this.human = this.opt.human; this.win = WINDOWS[this.opt.level];
     this.t = 0; this.rt = 0; this.ts = 1; this.tsWant = 1; this.freeze = 0; this.ev = []; this.sched = []; this.stick = { x: 0, y: 0 }; this.cal = clamp(this.opt.cal || 0, -.02, .11); this.beat = null;
     this.score = [0, 0]; this.serving = this.rng.chance(.5) ? 0 : 1; this.over = false; this.rally = 0; this.touches = 0; this.cross = 0; this.fast = false;
