@@ -48,6 +48,51 @@ export function propMat(o = {}) {
 export const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; return t; };
 // gives back everything a scene has drawn for itself
 export function clearScene(scene) { scene.traverse(o => { if (!o.isMesh) return; if (!o.geometry.attributes.aN) o.geometry.dispose(); const u = o.material.uniforms; if (u) for (const k of ['uMap', 'uEv']) if (u[k]?.value?.isCanvasTexture) u[k].value.dispose(); if (o.material.map?.isCanvasTexture) o.material.map.dispose(); o.material.dispose?.(); }); }
+// Static opaque scenery stays in one draw per material. Index runs are
+// bounded in the mesh's local space, including all three corners of each
+// triangle. Only copy the visible runs when the camera crosses a bound.
+// Keep their original order so coplanar trim never changes depth order.
+function screenRuns(m) {
+  const g=m.geometry, p=g.attributes.position, idx=g.index;
+  const src=idx.array.slice(), block=3*96;
+  const runs=[], point=new THREE.Vector3();
+  for(let start=0;start<src.length;start+=block){
+    const box=new THREE.Box3(), end=Math.min(src.length,start+block);
+    for(let i=start;i<end;i++)box.expandByPoint(point.fromBufferAttribute(p,src[i]));
+    runs.push({box:box.expandByScalar(.08),start,end,seen:true});
+  }
+  g.computeBoundingSphere();
+  idx.setUsage(THREE.DynamicDrawUsage);
+  const view=new THREE.Matrix4(), frustum=new THREE.Frustum();
+  m.onBeforeRender=(_r,_scene,camera)=>{
+    view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(m.matrixWorld);
+    frustum.setFromProjectionMatrix(view);
+    let dirty=false;
+    for(const r of runs){
+      const seen=frustum.intersectsBox(r.box);
+      if(seen!==r.seen){r.seen=seen;dirty=true;}
+    }
+    if(!dirty)return;
+    let n=0,start=-1;
+    for(let i=0;i<=runs.length;i++){
+      if(runs[i]?.seen){
+        if(start<0)start=runs[i].start;
+      }else if(start>=0){
+        const end=runs[i-1].end;
+        idx.array.set(src.subarray(start,end),n);
+        n+=end-start;
+        start=-1;
+      }
+    }
+    g.setDrawRange(0,n);
+    if(n){
+      idx.clearUpdateRanges();
+      idx.addUpdateRange(0,n);
+      idx.needsUpdate=true;
+    }
+  };
+  return m;
+}
 // merge many coloured boxes / cylinders into one mesh
 export class Builder {
   constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; }
@@ -59,6 +104,7 @@ export class Builder {
   // a box with soft edges
   rbox(x, y, z, w, h, d, r, c, rot) { const g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), P = g.attributes.position, N = g.attributes.normal, H = [w / 2, h / 2, d / 2], q = [0, 0, 0], R = Math.min(r, H[0], H[1], H[2]); const f = (v, e) => { const s = Math.sign(v), a = Math.round(Math.abs(v) * 4); return a === 0 ? 0 : a === 1 ? s * (e - R) : s * e; }; for (let i = 0; i < P.count; i++) { q[0] = f(P.getX(i), H[0]); q[1] = f(P.getY(i), H[1]); q[2] = f(P.getZ(i), H[2]); const k = q.map((v, j) => Math.max(-(H[j] - R), Math.min(H[j] - R, v))), n = q.map((v, j) => v - k[j]), l = Math.hypot(...n) || 1; P.setXYZ(i, k[0] + n[0] / l * R, k[1] + n[1] / l * R, k[2] + n[2] / l * R); N.setXYZ(i, n[0] / l, n[1] / l, n[2] / l); } const m = new THREE.Matrix4(); if (rot) m.makeRotationFromEuler(rot); m.setPosition(x, y, z); return this.add(g, m, c); }
   ball(x, y, z, r, c, sx = 1, sy = 1, sz = 1, rot, seg = 14) { const m = new THREE.Matrix4(); if (rot) m.makeRotationFromEuler(rot); m.multiply(new THREE.Matrix4().makeScale(sx, sy, sz)); m.setPosition(x, y, z); return this.add(new THREE.SphereGeometry(r, seg, Math.ceil(seg * .7)), m, c); }
+  scenery(o) { return screenRuns(this.mesh(o)); }
   mesh(o) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setIndex(this.i); const m = new THREE.Mesh(g, propMat({ vc: 1, ...o })); m.matrixAutoUpdate = false; return m; }
 }
 
@@ -70,10 +116,16 @@ export function groundShade(list) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 4)); g.setIndex(ix); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute vec4 k; varying vec2 vU; varying vec4 vK; void main(){ vU=uv; vK=k; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }', fragmentShader: 'precision mediump float; varying vec2 vU; varying vec4 vK; uniform float uInk; void main(){ vec2 q=abs(vU)-vK.xy+vK.z; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-vK.z; float a=1.-smoothstep(-vK.z,vK.z,d); gl_FragColor=vec4(.07,.25,.40,a*vK.w*(1.-uInk)); }' })); m.renderOrder = 1; m.frustumCulled = false; return m;
 }
 // spare match balls, one draw call for all of them: [x, y, z]
-export function spareBalls(list, R) {
-  const g = new THREE.InstancedBufferGeometry(), b = new THREE.SphereGeometry(R, 22, 16); g.index = b.index; g.setAttribute('position', b.attributes.position); const n = list.length, a = new Float32Array(n * 3), q = new Float32Array(n * 4), t = new THREE.Quaternion(); list.forEach((v, i) => { a.set(v.slice(0, 3), i * 3); t.setFromEuler(E(i * 1.7, i * 2.9, i * .8)); q.set([t.x, t.y, t.z, t.w], i * 4); }); g.setAttribute('iP', new THREE.InstancedBufferAttribute(a, 3)); g.setAttribute('iQ', new THREE.InstancedBufferAttribute(q, 4)); g.instanceCount = n;
+export function spareBalls(list, R, first=0) {
+  const g = new THREE.InstancedBufferGeometry(), b = new THREE.SphereGeometry(R, 22, 16); g.index = b.index; g.setAttribute('position', b.attributes.position); const n = list.length, a = new Float32Array(n * 3), q = new Float32Array(n * 4), t = new THREE.Quaternion(); list.forEach((v, i) => { a.set(v.slice(0, 3), i * 3); t.setFromEuler(E((i+first) * 1.7, (i+first) * 2.9, (i+first) * .8)); q.set([t.x, t.y, t.z, t.w], i * 4); }); g.setAttribute('iP', new THREE.InstancedBufferAttribute(a, 3)); g.setAttribute('iQ', new THREE.InstancedBufferAttribute(q, 4)); g.instanceCount = n;
   const V = o => `attribute vec3 iP; attribute vec4 iQ; varying vec3 vL,vN,vW; vec3 rot(vec3 v){ return v+2.*cross(iQ.xyz,cross(iQ.xyz,v)+iQ.w*v); } void main(){ vL=normalize(position); mat3 M=mat3(modelMatrix); vec3 n=M*rot(vL); vN=n; vec3 c0=(modelMatrix*vec4(iP,1.)).xyz, w=M*rot(position)+c0; ${o} vW=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`, G = new THREE.Group();
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, vertexShader: V(''), fragmentShader: `precision highp float; varying vec3 vL,vN,vW; uniform vec3 uLight; uniform float uInk,uDim; ${GL} void main(){ ${BALLC} vec3 V=normalize(cameraPosition-vW); c=mix(c,vec3(1.),smoothstep(.955,.975,dot(normalize(vN),normalize(uLight+V)))*.6); c=air(c,vW); c=focus(c,uDim); c=mix(c,vec3(1.),uInk); gl_FragColor=vec4(c,1.); }` })), l = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, side: THREE.BackSide, vertexShader: V('w+=n*clamp(length(cameraPosition-c0)*.0012,.003,.012);'), fragmentShader: 'void main(){ gl_FragColor=vec4(.20,.13,.22,1.); }' })); m.frustumCulled = l.frustumCulled = false; G.add(m, l); return G;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, vertexShader: V(''), fragmentShader: `precision highp float; varying vec3 vL,vN,vW; uniform vec3 uLight; uniform float uInk,uDim; ${GL} void main(){ ${BALLC} vec3 V=normalize(cameraPosition-vW); c=mix(c,vec3(1.),smoothstep(.955,.975,dot(normalize(vN),normalize(uLight+V)))*.6); c=air(c,vW); c=focus(c,uDim); c=mix(c,vec3(1.),uInk); gl_FragColor=vec4(c,1.); }` })), l = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared }, side: THREE.BackSide, vertexShader: V('w+=n*clamp(length(cameraPosition-c0)*.0012,.003,.012);'), fragmentShader: 'void main(){ gl_FragColor=vec4(.20,.13,.22,1.); }' })); // Ball carts, the scorer's table and individual reserve balls are
+  // separate clusters. Include the expanded ink silhouette in each bound.
+  const bound=new THREE.Sphere().setFromPoints(list.map(v=>new THREE.Vector3(...v)));
+  bound.radius+=R+.018;
+  m.boundingSphere=l.boundingSphere=bound;
+  G.add(m,l);
+  return G;
 }
 export const BALLC = `vec3 p=normalize(vL), a=abs(p); int ax=a.x>a.y?(a.x>a.z?0:2):(a.y>a.z?1:2); float u,v; if(ax==0){u=p.y/a.x;v=p.z/a.x;} else if(ax==1){u=p.z/a.y;v=p.x/a.y;} else {u=p.x/a.z;v=p.y/a.z;} float b=u+.18*sin(v*2.2); float st=(b+1.)*1.5; float k=floor(st); float ln=min(abs(st-1.),abs(st-2.)); float ed=1.-max(abs(u),abs(v)); vec3 A=vec3(1.,.985,.93),B=vec3(1.,.36,.22),D=vec3(.16,.33,.78); vec3 c=k<.5?A:k<1.5?B:D; if(ax==1) c=k<.5?D:k<1.5?A:B; float f=fwidth(st)*.7; float seam=max(1.-smoothstep(.035-f*.5,.035+f,ln),1.-smoothstep(.030-f*.5,.030+f,ed)); float nl=dot(normalize(vN),uLight), lit=smoothstep(-.16,-.08,nl); c=mix(c,c*vec3(.55,.50,.60),seam*.65); c=mix(c*vec3(.80,.80,.92),c,lit);`;
 
@@ -100,7 +152,19 @@ export function courtProps(home, away, R) {
   for (const z of [2.7, -2.7]) { b.rbox(10.28, .03, z, .13, .05, .92, .02, '#3f7fc4'); b.rod([10.28, .05, z], [10.50, 1.30, z + .05], .013, '#e9eef2'); S.push([10.28, z, .04, .42, .06, .3]); } for (const i of [-1, 1]) for (const j of [-1, 1]) { const x = i * 9.95, z = j * 15.35; b.rod([x, 0, z], [x, 1.75, z], .022, '#5b6b7d'); for (const a of [0, 2.1, 4.2]) b.rod([x, .42, z], [x + Math.sin(a) * .36, .01, z + Math.cos(a) * .36], .013, '#5b6b7d'); const ry = Math.atan2(-i, -j); b.rbox(x, 2.08, z, .40, .68, .36, .03, '#39465a', E(0, ry, 0)); const n = [Math.sin(ry), Math.cos(ry)]; b.cyl(x + n[0] * .182, 1.95, z + n[1] * .182, .140, .012, '#6f8196', .140, 20, E(Math.PI / 2, 0, -ry, 'YXZ')); b.cyl(x + n[0] * .182, 2.27, z + n[1] * .182, .060, .012, '#6f8196', .060, 16, E(Math.PI / 2, 0, -ry, 'YXZ')); S.push([x, z, .16, .16, .2, .22]); }
   // tripod of the television camera; the camera itself turns with the ball
   const [cx, cz] = TVCAM; for (const a of [.5, 2.6, 4.7]) b.rod([cx, 1.18, cz], [cx + Math.sin(a) * .52, .01, cz + Math.cos(a) * .52], .018, '#4a5666'); b.cyl(cx, 1.20, cz, .05, .12, '#39465a', .05, 14); S.push([cx, cz, .22, .22, .26, .20]);
-  G.add(b.mesh(), groundShade(S)); const B = [[tx + .16, .757 + R, -.72]]; for (const [x, z] of CART) for (let i = 0; i < 14; i++) { const l = i < 8 ? 0 : 1; B.push(l ? [x + (i % 2 ? .13 : -.13), .915 + (i % 3) * .008, z + (Math.floor((i - 8) / 2) - 1) * .23] : [x + (i % 2 ? .165 : -.165), .775, z + (Math.floor(i / 2) - 1.5) * .215]); } B.push([-7.55, R, 13.1], [-7.95, R, -13.3], [-7.62, R, -13.62]); G.add(spareBalls(B, R));
+  G.add(b.scenery(), groundShade(S));
+  let first=0;
+  const tray=list=>{ G.add(spareBalls(list,R,first)); first+=list.length; };
+  tray([[tx+.16,.757+R,-.72]]);
+  for(const [x,z] of CART){
+    const balls=[];
+    for(let i=0;i<14;i++)balls.push(i<8
+      ? [x+(i%2?.165:-.165),.775,z+(Math.floor(i/2)-1.5)*.215]
+      : [x+(i%2?.13:-.13),.915+(i%3)*.008,z+(Math.floor((i-8)/2)-1)*.23]);
+    tray(balls);
+  }
+  tray([[-7.55,R,13.1]]);
+  tray([[-7.95,R,-13.3],[-7.62,R,-13.62]]);
   const c = new Builder(), D = '#39465a'; c.rbox(0, .13, .02, .17, .20, .46, .03, D); c.rbox(0, .13, .34, .13, .15, .20, .02, '#5b6b7d'); c.cyl(0, .13, .50, .075, .16, '#2b3444', .085, 20, E(Math.PI / 2, 0, 0)); c.cyl(0, .13, .583, .066, .008, '#7fb8e6', .066, 20, E(Math.PI / 2, 0, 0)); c.rbox(.02, .27, -.02, .07, .07, .26, .02, '#5b6b7d'); c.rbox(-.13, .17, -.12, .09, .10, .16, .02, '#5b6b7d'); c.rod([.05, .02, -.15], [.13, -.06, -.52], .012, D); c.rod([-.05, .02, -.15], [-.13, -.06, -.52], .012, D); c.ball(0, .262, .22, .014, '#ff3b30'); const cam = new THREE.Group(), cm = c.mesh(); cam.add(cm); cam.position.set(cx, 1.26, cz); G.add(cam);
   // printed front of the table with a small flip score on top
   const t = canvas(2048, 320, (g, w, h) => { g.fillStyle = '#22407f'; g.fillRect(0, 0, w, h); g.fillStyle = '#2f57a6'; for (let i = -2; i < 14; i++) { g.beginPath(); g.moveTo(i * 180, h); g.lineTo(i * 180 + 110, 0); g.lineTo(i * 180 + 170, 0); g.lineTo(i * 180 + 60, h); g.fill(); } g.fillStyle = '#fff'; g.font = `158px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('企業女子排球聯賽', w / 2, h / 2 + 10); g.fillStyle = '#ffc93d'; g.fillRect(0, h - 22, w, 22); }), f = new THREE.Mesh(new THREE.PlaneGeometry(4.24, .66), propMat({ map: t, flat: 1 })); f.position.set(tx + .372, .385, 0); f.rotation.y = Math.PI / 2; G.add(f); const back = new THREE.Mesh(new THREE.PlaneGeometry(4.24, .66), propMat({ color: '#1b3468' })); back.position.set(tx + .366, .385, 0); back.rotation.y = -Math.PI / 2; G.add(back);

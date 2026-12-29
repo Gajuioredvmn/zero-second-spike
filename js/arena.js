@@ -748,7 +748,7 @@ export class Arena {
       box(-.35,3.22,0,.04,.30,1.30,'#5de7b1');
     }
     this.roof(b);
-    this.g.add(b.mesh({structure:true}));
+    this.g.add(b.scenery({structure:true}));
     // cases behind the light boards, padded on top
     const bb = new Builder(); for (const s of [-1, 1]) { bb.box(s * 10.75, .445, 0, .26, .89, 31.9, '#e9f0f5'); bb.box(0, .445, s * 16.15, 21.5, .89, .26, '#e9f0f5'); bb.box(s * 10.75, .915, 0, .32, .07, 32.0, this.venue.paint); bb.box(0, .915, s * 16.15, 21.6, .07, .32, this.venue.paint); } this.g.add(bb.mesh());
   }
