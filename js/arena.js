@@ -94,7 +94,7 @@ class GrandstandLens {
     this.rt=new THREE.WebGLRenderTarget(1,1,{depthTexture:depth});
     this.size=new THREE.Vector2();
     this.u={box:{value:this.rt.texture},zMap:{value:depth},stepUV:{value:new THREE.Vector2()},
-      range:{value:new THREE.Vector2()},stop:{value:0},plane:{value:0}};
+      range:{value:new THREE.Vector2()},stop:{value:0},plane:{value:0},taps:{value:12}};
     this.screen=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
       uniforms:this.u,depthFunc:THREE.AlwaysDepth,toneMapped:false,
       vertexShader:`varying vec2 uv0;
@@ -102,7 +102,7 @@ class GrandstandLens {
       fragmentShader:`varying vec2 uv0;
         uniform sampler2D box,zMap;
         uniform vec2 stepUV,range;
-        uniform float stop,plane;
+        uniform float stop,plane,taps;
         void main(){
           float z=texture2D(zMap,uv0).r;
           gl_FragDepth=z;
@@ -114,11 +114,12 @@ class GrandstandLens {
             vec3 col=c;
             vec2 ray=vec2(1.,0.);
             for(int i=0;i<12;i++){
+              if(float(i)>=taps)break;
               ray=mat2(-.7374,.6755,-.6755,-.7374)*ray;
-              vec2 shift=ray*sqrt((float(i)+.5)/12.)*radius*stepUV;
+              vec2 shift=ray*sqrt((float(i)+.5)/taps)*radius*stepUV;
               col+=texture2D(box,uv0+shift).rgb;
             }
-            c=mix(c,col/13.,smoothstep(.08,.48,radius));
+            c=mix(c,col/(1.+taps),smoothstep(.08,.48,radius));
           }
           // Keep the crowd in the shade behind the bright court.
           float edge=smoothstep(.13,.56,dot(uv0-.5,uv0-.5));
@@ -138,7 +139,12 @@ class GrandstandLens {
     const size=target?this.size.set(target.width,target.height):r.getDrawingBufferSize(this.size);
     // A small live crowd panel resolves fine hair and railings into just
     // a few pixels. Resolve from 2x there, within the same 1100px ceiling.
-    const scl=Math.min(target && cam.userData.inStands?2:1,1100/Math.max(size.x,size.y));
+    // Lower only the isolated seating pass first. Keep fan close-ups,
+    // the court, the tape and the ball at the main camera resolution.
+    const tier=target || cam.userData.inStands ? 0 : cam.userData.frameTier || 0;
+    this.u.taps.value=tier===0?12:tier===1?8:6;
+    const limit=tier===0?1100:tier===1?938:tier===2?832:752;
+    const scl=Math.min(target && cam.userData.inStands?2:1,limit/Math.max(size.x,size.y));
     const w=Math.max(1,Math.round(size.x*scl)),h=Math.max(1,Math.round(size.y*scl));
     this.rt.setSize(w,h);
     this.u.stepUV.value.set(1/w,1/h);

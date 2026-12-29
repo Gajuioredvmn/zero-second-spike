@@ -592,7 +592,9 @@ export class FanRows {
     // The playing camera often sees dozens of faces only a few pixels
     // high. Spend the full budget on inserts and readable close rows.
     if(detail.length>24)detail.sort((a,b)=>b.projected-a.projected);
-    const limit=playing && !cam.userData.inStands && !(detail[24]?.projected>.12) ? 24 : 56;
+    const tier=cam.userData.frameTier || 0;
+    const limit=playing && !cam.userData.inStands && !(detail[24]?.projected>.12)
+      ? (tier>1 ? 12 : tier ? 18 : 24) : 56;
     for(let i=0;i<detail.length;i++)this.levels[i<limit?2:1].visible.push(detail[i]);
     for(const {geo,joints,heads,visible} of this.levels){
       const count=geo.instanceCount=visible.length;

@@ -105,3 +105,71 @@ export class CourtLens {
     this.quad.material.dispose();
   }
 }
+
+// Count completed game-frame intervals before the simulation's dt cap.
+// Use elapsed time, not an assumed refresh rate or a count of physics ticks.
+export class FramePace {
+  constructor() {
+    this.samples=new Float64Array(768);
+    this.tier=0;
+    this.reset(null);
+  }
+  reset(view) {
+    this.view=view;
+    this.n=this.end=this.elapsed=this.long=this.report=0;
+    this.pending=this.strain=this.stable=0;
+    this.window();
+  }
+  window() {
+    this.frames=this.total=this.late=0;
+  }
+  get fps() {
+    return this.elapsed>=500 && this.n>=2 ? Math.round(this.n*1000/this.elapsed) : 0;
+  }
+  sample(ms,view,safe,between) {
+    if(!view || view!==this.view || !(ms>0 && Number.isFinite(ms))) {
+      this.reset(view);
+      return false;
+    }
+    const ring=this.samples, cap=ring.length;
+    while(this.n && (this.n===cap || this.elapsed+ms>3000.01)) {
+      const drop=ring[(this.end-this.n+cap)%cap];
+      this.elapsed-=drop;
+      this.long-=+(drop>25);
+      this.n--;
+    }
+    ring[this.end]=ms;
+    this.end=(this.end+1)%cap;
+    this.n++;
+    this.long+=+(ms>25);
+    this.elapsed+=ms;
+    this.report+=ms;
+
+    // A one-off loader/GC stall belongs in the readout, but must not
+    // trigger a reduction on its own. Allow 60/90/120 Hz displays.
+    this.frames++;
+    this.total+=Math.min(ms,67);
+    this.late+=+(ms>22);
+    if(this.frames>=24 || (this.frames>=12 && this.total>=520)) {
+      const avg=this.total/this.frames, fraction=this.late/this.frames;
+      const slow=avg>18.1 || fraction>.18;
+      this.strain=slow ? this.strain+(fraction>.45?2:1) : 0;
+      this.stable=avg<17.1 && fraction<.045 ? this.stable+this.total : 0;
+      if(this.strain>=2 && this.tier<3)this.pending=1;
+      if(this.stable>1400 && this.pending>0)this.pending=0;
+      if(this.stable>=9000 && this.tier>0)this.pending=-1;
+      if(slow && this.pending<0)this.pending=0;
+      this.window();
+    }
+    // Wait for the next gap between cues. Restore detail only between
+    // rallies. A resolution change must precede, never erase, a draw.
+    if(!this.pending || !safe || (this.pending<0 && !between))return false;
+    this.tier+=this.pending;
+    this.pending=this.strain=this.stable=0;
+    this.window();
+    return true;
+  }
+  resolution(top) {
+    return Math.min(top,[top,top,1.72,1.32][this.tier]);
+  }
+}
