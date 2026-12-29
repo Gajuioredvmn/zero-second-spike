@@ -743,6 +743,18 @@ export class Director {
       if(tilt)cam.rotateX(tilt);
       cam.fov=lerp(a.f,Math.max(a.f,66),1-Math.exp(-step*3.1));
     }
+    // On a narrow phone let the first instant after contact lead
+    // a cross-court ball. Keep the same pan and zoom speed limits.
+    if(this.name==='fly' && cam.aspect<.41 && m.attackInfo && !m.attackInfo.serve &&
+        m.attackInfo.p?.team===0 && m.t-m.attackInfo.t<.055) {
+      const lead=0.34*ss(.41,.375,cam.aspect);
+      const at=v1.copy(ball);
+      at.x+=m.ball.vx*.031;
+      at.y+=m.ball.vy*.031;
+      at.z+=m.ball.vz*.031;
+      m4.lookAt(cam.position,at,UP);
+      cam.quaternion.slerp(qA.setFromRotationMatrix(m4),lead*(1-Math.exp(-4*step)));
+    }
     // On an extra narrow screen, leave room for a server who carries
     // the ball at arm's length before the toss.
     if(ball.held && this.inbound && cam.aspect<.42)this.fitRally(ball,null,step);
@@ -1275,7 +1287,17 @@ export class Director {
     // On a high set connect the takeoff to that rail in one push.
     const high=jump && (a.high??=this.name==='soul' || (this.track?.f??cam.fov)>82 ||
       (this.name==='hitter' && cam.aspect<.425 && !this.rise?.fast && b.y-head.y>2 && Math.abs(b.x-head.x)>1.25));
-    if(jump && this.rise && !high)return;
+    if(jump && this.rise && !high){
+      // A back-row attacker is closer than her set. Follow the
+      // take-off first so the hands have room at the top of the arc.
+      const narrow=ss(.47,.36,cam.aspect)*ss(.6,1.25,head.z-b.z);
+      const press=narrow*ss(.08,.25,a.age)*fall*w;
+      if(press>0){
+        cam.position.lerp(head,.06*press);
+        cam.fov-=4*press;
+      }
+      return;
+    }
     const tall=ss(1.46,.51,cam.aspect);
     if(!a.offset){
       a.offset=(this.track?.eye||cam.position).clone().sub(head);
@@ -1287,7 +1309,13 @@ export class Director {
     // A high outside set can start two metres inside the antenna.
     // See the approach along that lane and keep space for both hands.
     const gap=Math.abs(b.x-head.x);
+    // For an outside hitter far from the set, commit to her side at
+    // take-off. Do not reverse as the ball crosses her striking arm.
+    const pin=high && this.name==='hitter' ? (a.pin??=ss(1.65,2.45,gap)*ss(.83,.5,cam.aspect)) : 0;
+    if(pin)a.lane??=Math.sign(head.x-b.x);
     const wideJump=high && this.name==='soul' ? ss(1.05,1.64,gap)*ss(.83,.42,cam.aspect) : 0;
+    // A deep take-off can hide the head behind the set on a narrow phone.
+    const deep=high && this.name==='soul' ? ss(.72,1.42,head.z-b.z)*ss(.53,.385,cam.aspect) : 0;
     const edgeJump=high && this.name==='hitter' ? ss(.55,1.12,gap)*ss(.45,.415,cam.aspect)*ss(102,90,a.from) : 0;
     const angleIn=wideJump*ss(.455,.386,cam.aspect)*ss(.108,.23,a.age);
     // Aim towards the open side *after* contact. Long crosses can
@@ -1297,7 +1325,7 @@ export class Director {
     const angle=impact ? ss(15,21,Math.abs(m.ball.vx))*ss(.84,.46,cam.aspect) : 0;
     const open=impact ? ss(.038,.151-.046*angle,a.age) : 0;
     const drift=impact ? (open*(.31+.38*angle)+.52*ss(.015,.12,m.t-m.attackInfo.t))*clamp(m.ball.vx*.052,-.9,.9) : 0;
-    const k=w*(.69+.31*enter)*(high ? 1-ss(.31,.52,a.age) : 1);
+    const k=w*(.69+.31*enter)*(high ? 1-ss(.31+.11*pin,.52+.11*pin,a.age) : 1);
     const face=a.face.copy(head);
     face.y-=block?.05:kind==='recv'?.10:.073;
     // The blockers are closer to the lens than the ball. Frame the
@@ -1306,7 +1334,7 @@ export class Director {
     const origin=this.track?.eye || cam.position;
     const split=block ? origin.distanceTo(b)/Math.max(.01,origin.distanceTo(b)+origin.distanceTo(face)) : swing ? .41 : high ? .60 : .54;
     const peek=swing && this.name==='smash' ? ss(.48,.375,cam.aspect)*ss(2.9,3.7,Math.abs(head.x)) : 0;
-    const focus=a.at.copy(b).lerp(face,split-.05*wideJump+.14*peek+.11*angleIn);
+    const focus=a.at.copy(b).lerp(face,split+.04*deep+.07*pin-.05*wideJump+.14*peek+.11*angleIn);
     const inside=this.name==='smash' ? ss(2.85,3.72,Math.abs(head.x))*tall : 0;
     focus.x+=drift*(1-.7*inside);
     focus.y-=.21*cross*open;
@@ -1327,8 +1355,18 @@ export class Director {
       eye.y+=(.45-.7*slim-(.5-.14*slim)*wideJump)*enter-.49*angleIn;
       eye.x+=clamp(.37*(b.x-head.x),-.54,.54)*enter;
       eye.z+=ss(.82,1.42,gap)*.24*enter;
+      if(deep){
+        eye.x+=clamp((head.x-b.x)*1.5,-1,1)*.36*deep*enter;
+        eye.y-=.14*deep*enter;
+        eye.z+=.05*deep*enter;
+      }
+      if(pin){
+        eye.x+=a.lane*pin*enter*(1.2+.34*slim);
+        eye.y-=pin*.44*slim*enter;
+        eye.z+=pin*enter*.43;
+      }
       eye.x+=Math.sign(head.x-b.x)*((.4+.17*slim)*wideJump+.48*angleIn+.13*edgeJump)*enter;
-      eye.z+=((.65+.06*slim)*wideJump-.30*angleIn+.38*edgeJump)*enter;
+      eye.z+=((.65+.06*slim)*wideJump-.30*angleIn+.38*edgeJump*(1-pin))*enter;
     }
     if(impact && this.rise?.fast){
       eye.y=NET+.96;
@@ -1353,14 +1391,14 @@ export class Director {
     cam.position.lerp(eye,block ? Math.max(k,.92*enter*fall*room) : k);
     const lens=impact ? lerp(54+5*cross,66+6*cross+6*ss(.015,.12,m.t-m.attackInfo.t),tall) :
       block ? lerp(52,62,tall)+14*width : Math.min(a.from,lerp(37,55,tall));
-    cam.fov=lerp(cam.fov,lens+4*angle+14*edgeJump+(14+3*ss(.45,.37,cam.aspect))*wideJump,k);
+    cam.fov=lerp(cam.fov,lens+7*deep+4*angle+14*edgeJump*(1-pin)+(14+3*ss(.45,.37,cam.aspect))*wideJump,k);
     shot.close=true;
   }
   // Ride behind the displayed ball. Only the last part of the flight
   // brings the receiving player into focus. Keep the impact hold intact.
   followPlay(tall,b) {
     const {m,cam,name}=this, d=m.dig, pass=m.setPlan;
-    if (!LIVE.has(name) || m.human!==0 || m.opt?.drill || this.free || this.only ||
+    if (!LIVE.has(name) || m.human!==0 || m.opt?.drill || this.free || (this.only && this.only!=='square') ||
         m.state==='point' || m.state==='timeout' || m.over || this.court || reduceMotion()) {
       this.flight=null;
       return;
@@ -1434,7 +1472,10 @@ export class Director {
     }
     // Fly over the tape, then drop into the receiver's half. At a
     // shallow reception stay high enough to see both arms over the net.
-    const z=Math.max(-4.6,b.z+lerp(ride.start.z-ride.origin.z,3.48+.35*tall,ss(0,.83,u)));
+    // Close the gap while the jump serve is high. Ease back before the
+    // receiver takes the ball so the platform stays in the shot.
+    const close=info.style==='jump' ? .84*ss(.04,.56,u)*(1-ss(.76,1,u)) : 0;
+    const z=Math.max(-4.6,b.z+lerp(ride.start.z-ride.origin.z,3.48+.35*tall,ss(0,.83,u))-close);
     const top=lerp(ride.start.y,NET+1.05,ss(0,.55,u));
     const y=lerp(top,1.62,ss(-.60,-3.15,z));
     cam.position.set(lerp(ride.start.x,b.x+side*(.32+.55*arrive),ss(0,.68,u)),y,z);
@@ -1453,18 +1494,21 @@ export class Director {
   // rises we pull out along its arc, clearing the tape on the way back.
   passFrame(tall,b) {
     const {m,cam}=this, pass=m.setPlan;
-    if (m.state!=='pass' || !pass || this.free || this.only || m.human!==0 ||
+    if (m.state!=='pass' || !pass || this.free || (this.only && this.only!=='square') || m.human!==0 ||
         m.opt?.drill || reduceMotion()) return;
     const home=pass.i===0;
     // A save or serve reception can stay in the low view for the
     // entire contact hold. Catch that pose before handing off to the
     // next setter, who can still be several metres behind the ball.
     const incoming=this.inbound?.launched || (this.flight?.pass===pass && this.flight.reception);
-    const catchShot=home && (this.name==='digLow' || this.name==='dig' && incoming);
+    // The rally may still be framed over the blocker on a quick
+    // counter. Start following the rising pass on that same frame.
+    const catchShot=home && (this.name==='square' || this.name==='digLow' || this.name==='dig' && incoming);
     if (home ? this.name!=='set' && !catchShot : this.name!=='rally' && this.name!=='fly') return;
     if(this.flight?.pass!==pass) {
       this.flight={pass,t:m.t,from:(this.track?.eye || cam.position).clone(),f:this.track?.f ?? cam.fov,
-        reception:home && this.inbound?.launched && this.inbound.catchSide};
+        reception:home && this.inbound?.launched && this.inbound.catchSide,
+        counter:home && this.name==='square'};
     }
     const shot=this.flight, at=this.gaze ??= V();
     const dt=m.t-shot.t, left=pass.ts-m.t;
@@ -1479,12 +1523,19 @@ export class Director {
       v1.set(x*.64+.94+(this.sx||0)*.9,2.34,Math.max(b.z+3.35,4.55+.63*tall));
       cam.position.lerp(v1,push);
       cam.fov=lerp(cam.fov,lerp(42,61,tall),push);
-      if(shot.reception || dt<.73){
+      if(shot.counter || shot.reception || dt<.73){
         // Let the new setter's rail pick up gradually from the
         // receiver's shoulder as the ball leaves the platform.
-        const stay=(1-ss(.095,.73,dt))*(1-ss(.62,.22,left));
+        // Do not chase a locked blocker's old rail to the sideline as
+        // the dig already travels infield. Pan before moving to the set.
+        const leave=shot.counter ? ss(.28,.86,dt) : ss(.095,.73,dt);
+        const stay=(1-leave)*(1-ss(.62,.22,left));
         const open=ss(.005,.34,dt);
         cam.position.lerp(shot.from,stay);
+        if(shot.counter){
+          const end=(pass.tgt?.x ?? x)+(s?.d?.lefty?-1:1)*1.5;
+          cam.position.x=lerp(shot.from.x,end,ss(.21,Math.max(.62,pass.ts-shot.t-.25),dt));
+        }
         cam.fov=lerp(cam.fov,shot.f+open*8,stay);
         eyeWeight=.23*(1-open);
       }

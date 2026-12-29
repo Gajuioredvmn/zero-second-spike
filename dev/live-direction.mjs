@@ -90,6 +90,43 @@ for(const k of ['recv','set','jump','hit','block'])assert(counts.get(k)>0,k);
 assert(crossings>30);
 console.log(frames,'live frames,',crossings,'half-court transitions. Perfect shots',Object.fromEntries(counts));
 
+// A hard diagonal to the back left was still on the blocker's locked
+// view when the return started. The pass must pick up the optical axis
+// immediately, without waiting for the next 'set' camera request.
+for(const aspect of [.375,.45,9/16])for(const hz of [20,30,60]){
+  const c=new PerspectiveCamera(61,aspect,.03,128);
+  const passer={team:0}, S={team:0,d:{}};
+  const m={human:0,state:'pass',serving:0,t:0,rally:10,
+    setPlan:{i:0,ts:1.35,passer,S,tgt:v(.69,2.08,2.07)}};
+  const d=new Director(c,m,{},new Map());
+  c.position.set(-.85,1.03,8.25);
+  c.lookAt(-3.01,.86,6.07);
+  d.track={eye:c.position.clone(),q:c.quaternion.clone(),f:c.fov};
+  d.name=d.only='square';
+  let edge=0;
+  for(let i=0;i<=hz*.58;i++){
+    m.t=Math.max(0,i/hz-.1);
+    const t=m.t, ball=m.ball=v(-3.01+t*2.74,.72+7.85*t-4.905*t*t,6.07-t*2.96);
+    const prev=c.quaternion.clone();
+    if(t>.27){d.only='';d.name='set';}
+    if(d.only)c.position.set(-3.9,1.8,9.5);
+    else c.position.set(.9,3.1,6.8);
+    c.fov=d.only?73:61;
+    c.lookAt(ball);
+    d.sight=null;
+    d.followPlay(1,ball);
+    d.rallyFrame(1/hz,1,ball);
+    d.continuity(1/hz,false,ball);
+    c.updateProjectionMatrix();c.updateMatrixWorld();
+    const p=ball.clone().project(c);
+    const radius=.105/(c.position.distanceTo(ball)*Math.tan(c.fov*Math.PI/360));
+    edge=Math.max(edge,Math.abs(p.x)+radius/aspect,Math.abs(p.y)+radius);
+    assert(prev.angleTo(c.quaternion)*hz<2.44,'return whipped past receiver');
+    assert(Math.abs(c.matrixWorld.elements[1])<1e-6,'return camera roll');
+  }
+  assert(edge<.86,'return cropped on '+aspect+' at '+hz+' Hz, edge '+edge);
+}
+
 // The serve marker tracks the athlete on the visible runway.
 const p={x:1,z:11},rig={runwayZ:2.34};
 const dir=new Director(new PerspectiveCamera(),{hit:{opt:'SV'}},{},new Map([[p,rig]]));
