@@ -1328,8 +1328,11 @@ export class Animator {
     const jump=this.kitJump;
     if(!jump) return;
     const u=t-p.landT-jump.delay;
-    // Let go before the next play. A fall or partner contact takes priority.
-    if(p.landT<jump.flight.t0 || u>=.66 || p.down>t || S.hold ||
+    // A new approach can start before the next hand target is live.
+    // Also discard a stale reach if the rig skipped the landing.
+    const next=(p.act.k==='hit' || p.act.k==='blk') && p.act.tc>t;
+    const landed=jump.flight.t0+2*jump.flight.v/G;
+    if(next || p.landT<jump.flight.t0 || p.landT>landed+.12 || u>=.66 || p.down>t || S.hold ||
        S.ik?.w>.05 || S.cp?.paired || this.card?.J?.paired ||
        /^(recv|set|serve|five|talk)$/.test(p.act.k)) {
       this.kitJump=null;

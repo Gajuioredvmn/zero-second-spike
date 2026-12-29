@@ -45,6 +45,26 @@ for(const k of ['hit','blk']){
   assert.deepEqual(h.toArray(),[0,0,0,0]);
 }
 
+// A new assignment can arrive while the previous hem reach is still
+// active, before the approach needs its own IK target. A second landing
+// without another eligible jump must never reactivate the old reach.
+for(const act of [{k:'hit',tc:1.52},{k:'blk',tc:1.56},idle]){
+  track.p.act={k:'blk'};
+  track.p.air={t0:0,v:G*.38};
+  track.setHem(.38,{});
+  track.p.air=null;
+  track.p.landT=.76;
+  track.p.act={k:'ready'};
+  track.setHem(.99,{});
+  assert(track.hemReach>0);
+  track.p.act=act;
+  if(act===idle)track.p.landT+=1;
+  track.setHem(track.p.landT+.29,{});
+  assert.equal(track.hemReach,0);
+  assert.equal(track.kitJump,null);
+  assert.deepEqual(h.toArray(),[0,0,0,0]);
+}
+
 // Play the first rally, keep the real pose, hand, and mesh for both jumpers.
 const dt=1/60, m=new Match({human:0,away:'iron',seed:1464,level:'normal',target:3});
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
