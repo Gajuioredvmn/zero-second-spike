@@ -95,7 +95,7 @@ export class Smash {
     const reach=lap.reach??Math.hypot(body.x-ball.x,body.z-ball.z);
     const slim=clamp((.5-cam.aspect)/.125,0,1);
     const spread=ss(.38,.86,reach)*ss(.82,.48,cam.aspect);
-    const mix=ss(0,.265-.058*spread,u)*(1-ss(.714,1,u));
+    const mix=ss(0,.265-.058*spread-.029*slim,u)*(1-ss(.714,1,u));
     const x=cam.position.x-body.x,z=cam.position.z-body.z;
     const a=Math.atan2(x,z);
     if(lap.start==null)lap.start=a;
@@ -108,7 +108,7 @@ export class Smash {
     const reachWide=ss(.74,1.08,reach);
     const room=(.6+.4*slim)*spread;
     const space=.40*room+(.11+.13*slim)*spread*reachWide;
-    const radius=lerp(Math.hypot(x,z),2.44-.46*punch+Math.max(0,reach-.48)+space,mix);
+    const radius=lerp(Math.hypot(x,z),2.44+.12*slim-.46*punch+Math.max(0,reach-.48)+space,mix);
     // Keep the far shoulder below the ball on the way back from a long reach.
     const clear=ss(.52,.86,reach)*ss(.5,.68,u);
     const y=lerp(cam.position.y,ball.y-1.13+1.75*high+1.27*clear*(1-high),mix);

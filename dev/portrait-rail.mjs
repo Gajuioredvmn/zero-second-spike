@@ -108,3 +108,27 @@ for(const aspect of [.375,.4,412/915,.5,9/16])for(const hand of [-1,1]){
   assert.equal(cam.fov,base.fov);
 }
 console.log('Continuous two-contact orbit on both wings OK');
+
+// Coming back from the far side on a quick set. In tall view the
+// ball still fits even when the hitter's face is beyond the left edge.
+for(const aspect of [.375,.45,.5,9/16])for(const sd of [1,-1]){
+  const p={team:0}, head=v(-1.165*sd,2.399,.903), ball=v(-.979*sd,2.868,.604);
+  const m={human:0,state:'set',attackInfo:{p},ball};
+  const cam=new PerspectiveCamera(74.27,aspect,.03,150);
+  const d=new Director(cam,m,{},new Map([[p,{wp:{5:head}}]]));
+  d.name='hitter';
+  d.orbitAttack=m.attackInfo;
+  d.sideOfPlay={team:0};
+  d.rise={p};
+  cam.userData.bend=.34;
+  cam.position.set(.018*sd,3.27,3.688);
+  cam.quaternion.set(-.141,.069*sd,.010*sd,.988).normalize();
+  if(aspect<.4)cam.rotateY(.04*sd);
+  for(let i=0;i<8;i++){
+    const q=cam.quaternion.clone();
+    d.fitRally(ball,null,1/60);
+    assert(q.angleTo(cam.quaternion)<.028,'snapped out of orbit');
+    assert(rim(cam,ball)<.99,'ball outside return');
+  }
+  assert(rim(cam,head)<.93,'hitter outside return at '+aspect);
+}

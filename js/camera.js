@@ -741,6 +741,9 @@ export class Director {
       if(tilt)cam.rotateX(tilt);
       cam.fov=lerp(a.f,Math.max(a.f,66),1-Math.exp(-step*3.1));
     }
+    // On an extra narrow screen, leave room for a server who carries
+    // the ball at arm's length before the toss.
+    if(ball.held && this.inbound && cam.aspect<.42)this.fitRally(ball,null,step);
     if (!ball.held && m.state!=='point' && (special || this.sight || this.mark || this.rise || this.duel || this.chase || this.service ||
         this.name==='dig' || this.name==='digLow' || this.name==='fly')) {
       // A newly revealed receiver can be across the width of the court.
@@ -1677,15 +1680,17 @@ export class Director {
       }
       // Keep the hitting shoulder and face on the inside of a portrait
       // frame. Only use the slack left by the ball and the input ring.
-      if(!axis && guardDt && !court && this.name==='soul' && this.sideOfPlay &&
-         this.rise?.face && cam.aspect<.63 && lo<=hi){
+      const orbit=this.orbitAttack && this.orbitAttack===this.m.attackInfo;
+      if(!axis && guardDt && !court && this.sideOfPlay && lo<=hi && cam.aspect<.63 &&
+         this.rise && ((this.name==='soul' && this.rise.face) || orbit)){
         const head=this.ch.get(this.rise.p)?.wp[5];
         if(head){
           const face=v2.copy(head).sub(cam.position).applyQuaternion(inv);
-          const width=Math.atan(.68*safe*t);
+          const width=Math.atan((this.name==='soul'?.68:.54)*safe*t);
           const yaw=Math.atan2(face.x,-face.z);
           const off=clamp(delta,yaw-width,yaw+width);
-          if(face.z<-.4)delta=clamp(delta+clamp(off-delta,-guardDt,guardDt),lo,hi);
+          const pace=guardDt*(this.name==='soul'?1:1.55);
+          if(face.z<-.4)delta=clamp(delta+clamp(off-delta,-pace,pace),lo,hi);
         }
       }
       if (axis) cam.rotateX(delta);
