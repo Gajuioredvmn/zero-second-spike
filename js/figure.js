@@ -2126,12 +2126,21 @@ export async function loadModel(style,wear='body') {
 
 // points of an arm that must stay outside of the head: bone counted from the upper arm, along it, across it, how thick she is there
 const HAND = [[0, .20, 0, .042], [1, .02, 0, .040], [1, .09, 0, .034], [1, .16, 0, .030], [1, .22, 0, .026], [2, .045, .026, .0135], [2, .045, -.024, .0135], [2, .063, .021, .0100], [2, .056, -.024, .0095]]; // fingers and thumb: see feel() in hand.js
+const UPPER = [[1, .036], [.72, .038]];
 const ARM_ = [[.42, .035], [.80, .028], [1.1, .024]], TIPS = [3, 1, 7, 10, 8, 9, 2, 6, 5]; // the same for trunk and thighs: forearm, wrist, palm; tips of middle, index and little finger and of the thumb, both joints of the thumb, and the joints that stick out of a fist
 const PALM = [[2, .02, 0, .015], [2, .055, .016, .0115], [2, .055, -.018, .0115]];
 // The fitted jersey of a player from the hips up: height, half width, half depth, how far forward its middle is, how square the outline is (2: an ellipse). Fitted to cuts through the
 // real cloth of the broadest build (dev/extra/fittrunk.py): below the collarbones the table lies 2 mm inside to 5 mm outside of it, around the collar 4 mm inside to 13 mm outside.
 const TRUNK = [[.80, .176, .134, -.005, 2], [.862, .1745, .1330, -.005, 2.2], [.89, .175, .1336, -.0044, 2.3], [.92, .165, .1280, -.004, 2.3], [.95, .160, .1198, -.0033, 2.2], [.98, .1505, .1122, -.0023, 2.2], [1.01, .140, .1058, -.0012, 2.2], [1.04, .135, .1008, 0, 2.1], [1.085, .130, .0973, .0021, 2.1], [1.13, .1325, .0998, .0041, 2.1], [1.19, .140, .1067, .0091, 2.2], [1.26, .1480, .1138, .0132, 2.3], [1.32, .1505, .1086, .0069, 2.3], [1.34, .166, .1072, .0018, 2], [1.36, .179, .1026, -.0017, 1.9], [1.38, .1925, .0940, -.0035, 1.8], [1.395, .186, .0885, -.0063, 1.8], [1.41, .179, .0840, -.0095, 1.8], [1.425, .131, .0765, -.0116, 2], [1.455, .080, .055, -.012, 2]];
-const trunkAt = (y, k) => { let i = 1; while (i < TRUNK.length - 1 && y > TRUNK[i][0]) i++; const a = TRUNK[i - 1], b = TRUNK[i], u = clampN((y - a[0]) / (b[0] - a[0]), 0, 1); return a[k] + (b[k] - a[k]) * u; };
+// Interpolate the four entries from a single height lookup per probe.
+const trunkSample = new Float64Array(5);
+function trunkSection(y) {
+  let i=1;
+  while(i<TRUNK.length-1 && y>TRUNK[i][0])i++;
+  const a=TRUNK[i-1], b=TRUNK[i], u=clampN((y-a[0])/(b[0]-a[0]),0,1);
+  for(let k=1;k<=4;k++)trunkSample[k]=a[k]+(b[k]-a[k])*u;
+  return trunkSample;
+}
 const NEAR = [[1, .02, .040], [1, .11, .034], [1, .20, .028], [2, .05, .020], [4, .03, .014]]; // elbow, forearm, wrist, palm, fingers
 export const detail = { hi: 355, lo: 310 }; // from this height on the screen every single lock is drawn; a slow phone starts later
 // Extra projection and compliance share one grade. Keep the base seam
@@ -2279,6 +2288,7 @@ export class Character {
     const s = this.scale; o.set(0, 0, 0); let b = 2; for (let i = 0; i < 2; i++) { t4.copy(p).sub(this.wp[b]).applyQuaternion(qc.copy(this.wq[b]).invert()).divideScalar(s).add(this.bind[b]); const n = t4.y > 1.33 ? 3 : t4.y > 1.19 ? 2 : t4.y > 1.02 ? 1 : 0; if (n === b) break; b = n; }
     if (chestOnly && (t4.y < 1.09 || t4.y > 1.36 || t4.z < .005)) return false;
     const y = t4.y; if (y > .80 && y < 1.455) { // Enclose the outer fold of the moving jersey as well as the fitted trunk.
+      const sectionAtY=trunkSection(y);
       // Allow for the front panel spanning the fitted contours between ribs and waist.
       if (this.uniform && t4.z > 0) r += .007 * clampN(1 - Math.abs(y - 1.22) / .14, 0, 1);
       // The turned hem projects past the waist profile as a hand rises from the hip.
@@ -2287,10 +2297,10 @@ export class Character {
         // The flared hem and shaped shorts overlap. Use the outermost
         // surface rather than adding their thickness twice.
         r+=Math.max(.010*clampN(1-Math.abs(y-.89)/.13,0,1),
-          trunkAt(y,1)*(section.x-1),trunkAt(y,2)*(section.y-1));
+          sectionAtY[1]*(section.x-1),sectionAtY[2]*(section.y-1));
       }
       if (this.uniform && y > .855 && y < 1.205) r += .032 * this.cloth.z * Math.sin(Math.PI * (y - .855) / .35);
-      const w = this.wide || 0, A = trunkAt(y, 1) * this.jerseyStretch(y,t4.z) + Math.abs(this.u.uDrift.value) + (w ? .015 : .002) + r, B = trunkAt(y, 2) + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = trunkAt(y, 4), x = t4.x, z = t4.z - trunkAt(y, 3), u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
+      const w = this.wide || 0, A = sectionAtY[1] * this.jerseyStretch(y,t4.z) + Math.abs(this.u.uDrift.value) + (w ? .015 : .002) + r, B = sectionAtY[2] + (t4.z > 0 ? this.jerseyDepth(y) : 0) + (w ? .014 : .002) + r, pw = sectionAtY[4], x = t4.x, z = t4.z - sectionAtY[3], u = Math.abs(x) / A, v = Math.abs(z) / B, q = u >= 1 || v >= 1 ? 1 : (u ** pw + v ** pw) ** (1 / pw);
       if (q < 1) { let gx = Math.sign(x) * u ** (pw - 1) / A, gz = Math.sign(z) * v ** (pw - 1) / B; const g = Math.hypot(gx, gz), far = .10 - .065 * clampN((y - 1.38) / .05, 0, 1), d = q > .05 ? Math.min((1 - q) * q ** (pw - 1) / g, far) : far; /* near the neck nobody is pushed far */ if (q > .05) { gx /= g; gz /= g; } else { gx = x < 0 ? -1 : 1; gz = 0; } const f = d * s * (1 - clampN((y - 1.425) / .03, 0, 1)) * clampN((y - .80) / .06, 0, 1); o.set(gx * f, 0, gz * f).applyQuaternion(this.wq[b]); } }
     // The rib-cage ellipse can clear the wrist while the thumb still
     // clips the outer curve. Check the nearer moving support as well.
@@ -2314,11 +2324,11 @@ export class Character {
       }
     }
     if (chestOnly) return o.lengthSq() > 1e-8;
-    for (const a of [20, 24]) { const P = this.wp[a], E = this.wp[a + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = (.090 - .036 * u + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
+    for (const a of [20, 24]) { const P = this.wp[a], E = this.wp[a + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, R = (.090 - .036 * u + (this.wide || 0) + r) * s; if (dx*dx+dy*dy+dz*dz > R*R+1e-12) continue; const l = Math.hypot(dx, dy, dz); if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
     return o.lengthSq() > 1e-8;
   }
   outOfLeg(p, r, o) { // the same for a finger and her own legs: thigh and shin, the knee included (a hand on a knee lies on it)
-    const s = this.scale; o.set(0, 0, 0); for (const a of [20, 24]) for (let w = 0; w < 2; w++) { const P = this.wp[a + w], E = this.wp[a + w + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), w ? 0 : .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, l = Math.hypot(dx, dy, dz), R = ((w ? .054 - .014 * u : .090 - .036 * u) + (this.wide || 0) + r) * s; if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
+    const s = this.scale; o.set(0, 0, 0); for (const a of [20, 24]) for (let w = 0; w < 2; w++) { const P = this.wp[a + w], E = this.wp[a + w + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), w ? 0 : .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, R = ((w ? .054 - .014 * u : .090 - .036 * u) + (this.wide || 0) + r) * s; if (dx*dx+dy*dy+dz*dz > R*R+1e-12) continue; const l = Math.hypot(dx, dy, dz); if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
     return o.lengthSq() > 1e-8;
   }
   swing(j, n, p, d) { // turns the bones j..n around joint j so that point p moves by d
@@ -2530,9 +2540,16 @@ export class Character {
     this.curl(); for (const k of [0, 1]) feel(this.u.uFg.value, k * 5, this.bind[9], this.pts[k]);
     if (this.near) for (const c of this.near) this.clearOther(c);
     const p = t3, o = tG; this.clearHead(7); this.clearHead(14); for (const a of [7, 14]) { const S = this.wp[a], E = this.wp[a + 1], H = this.wp[a + 2], F = this.wp[a + 3], n = a + 5;
-      for (let i = 0; i < 2; i++) { for (const [u, r] of [[1, .036], [.72, .038]]) { p.copy(S).lerp(E, u); if (this.outOf(p, r, o)) this.swing(a, n, p, o); }
-        for (const [u, r] of ARM_) { if (u > 1) p.copy(H).lerp(F, .8); else p.copy(E).lerp(H, u); if (this.outOf(p, r, o)) this.swing(a + 1, n, p, o); }
-        for (const k of TIPS) { const f = this.pts[a === 7 ? 0 : 1][k]; p.set(f[0] * (a === 7 ? 1 : -1) * this.scale, f[1] * this.scale, f[2] * this.scale).applyQuaternion(this.wq[a + 2]).add(this.wp[a + 2]); if (this.outOf(p, f[3], o)) this.swing(a + 1, n, p, o); } } }
+      for (let i = 0; i < 2; i++) {
+        // Repeat only if the first pass moved the pose. Without a
+        // correction all shoulder, elbow, wrist and tip probes match.
+        let adjusted=false;
+        for (const [u, r] of UPPER) { p.copy(S).lerp(E, u); if (this.outOf(p, r, o)) { this.swing(a, n, p, o); adjusted=true; } }
+        for (const [u, r] of ARM_) { if (u > 1) p.copy(H).lerp(F, .8); else p.copy(E).lerp(H, u); if (this.outOf(p, r, o)) { this.swing(a + 1, n, p, o); adjusted=true; } }
+        for (const k of TIPS) { const f = this.pts[a === 7 ? 0 : 1][k]; p.set(f[0] * (a === 7 ? 1 : -1) * this.scale, f[1] * this.scale, f[2] * this.scale).applyQuaternion(this.wq[a + 2]).add(this.wp[a + 2]); if (this.outOf(p, f[3], o)) { this.swing(a + 1, n, p, o); adjusted=true; } }
+        if(!adjusted)break;
+      }
+    }
     // Hands against the other arm and against each other. What each hand has to give comes quickly and goes slowly, so that a pose which needs a little more in one frame
     // and a little less in the next does not tremble, and a hand that is let go does not snap back.
     const O = this.ho = this.ho || [V(), V()], SM = this.hsm = this.hsm || [V(), V()], HB = this.hbp = this.hbp || [V().copy(this.wp[9]), V().copy(this.wp[16])], dtc = Math.max(this.dtc || 0, 1e-4), aDn = 1 - Math.exp(-dtc / .12); this.handsApart(O);
