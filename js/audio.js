@@ -337,7 +337,16 @@ export class Sound {
     const quick=art==='flash'||art==='line';
     this.s(quick?'swish_1':'whoosh_1',quick ? .50 : .44,{fix:1,pan:pan*.45,rate:quick?1.12:1});
   }
-  zero() { if (!this.big('zero', .9)) this.whoosh(1, true); } shatter() { this.big('shatter', .7); }
+  // The former quick-attack cue ends in a knock right after the
+  // setter's contact. Only the two actual touches should sound solid.
+  zero() {
+    this.s('swish_1',.31,{fix:1,rate:1.14,to:this.accents});
+  }
+  // A swing before the ring has no ball to hit.
+  whiff() {
+    this.s('whoosh_1',.29,{fix:1,rate:1.28,must:1});
+  }
+  shatter() { this.big('shatter', .7); }
   hush(on) { if (!this.ok()) return; const t = this.ctx.currentTime; for (const [q, v] of [[this.stand.gain, .66], [this.crowd.gain, .50]]) { q.cancelScheduledValues(t); q.setTargetAtTime(on ? .06 : v, t, on ? .10 : .02); } this.quietT = on ? performance.now() + 2600 : 0; } // the hall holds its breath
   // Six isolated 112 ms palm contacts. Rotate within the chosen strength
   // without drawing extra random numbers from the match.

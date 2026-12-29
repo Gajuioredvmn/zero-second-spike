@@ -236,6 +236,16 @@ console.log('Shoe dip, single low tail, block separation and room return OK');
     a[fx]();
     assert.equal(routed(),a.accents,fx);
   }
+  a.ctx.currentTime=7.8;
+  const before=starts.length;
+  a.zero();
+  assert.equal(starts.at(-1).offset,a.ix.sfx.swish_1[0]);
+  assert.equal(routed(),a.accents);
+  assert(starts.at(-1).to.gain.value<.25);
+  a.whiff();
+  assert.equal(starts.at(-1).offset,a.ix.sfx.whoosh_1[0]);
+  assert(starts.at(-1).to.gain.value<.25);
+  assert.equal(starts.length,before+2);
   a.ctx.currentTime=8;
   a.spike(.9,1);
   a.block(1,0,.25);
