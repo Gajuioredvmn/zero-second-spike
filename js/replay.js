@@ -57,6 +57,11 @@ function showFace(c,a,b,t) {
 
 const STEP = 1 / 75, SPAN = 2.2;
 
+function playbackRate(after) {
+  const near=Math.abs(after);
+  return after<0 ? lerp(.16,.55,ss(.02,.30,near)) : lerp(.16,.85,ss(.02,.16,near));
+}
+
 export class Replay {
   constructor(chars) { this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.rigs = []; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
   record(t, ball, path = ball) {
@@ -121,6 +126,15 @@ export class Replay {
     this.chase = kind === 'chase' && this.ballCam ? this.flight() : null;
     this.t = Math.max(this.f[0].t + .01, tc - (this.chase ? .05 : .40));
     this.end = Math.min(this.f[this.f.length - 1].t, tc + (this.chase ? .65 : kind === 'stuff' ? .42 : .46));
+    // Start partway around the shoulder if the buffer only contains
+    // the end of the approach. Do not speed up a shortened replay.
+    this.steady = Replay.reduced;
+    this.lead = 0;
+    if (!this.chase && kind !== 'stuff') {
+      const start=this.t-tc;
+      for (let a=-.40; a<start-1e-6; a+=.01)
+        this.lead+=Math.min(.01,start-a)/playbackRate(a+.005);
+    }
     return true;
   }
   // Keep the strike aligned with the hitting hand. After release only
@@ -189,7 +203,8 @@ export class Replay {
       const theta=i*Math.PI/18,x=Math.sin(theta),z=s*Math.cos(theta);
       const ex=p.x+2.88*x, ez=p.z+2.88*z;
       if (Math.abs(ex)>8 || Math.abs(ez)>14) continue;
-      let cost=2.4*Math.abs(Math.cos(theta)+.82)+.16*hand*x-.09*this.dir*x;
+      const arc=Math.atan2(Math.sin(exit-theta),Math.cos(exit-theta));
+      let cost=2.4*Math.abs(Math.cos(theta)+.82)+.16*hand*x-.09*this.dir*x+.54*Math.abs(arc);
       for (const q of a.p) {
         if (q===p) continue;
         const dx=q.x-p.x,dz=q.z-p.z,along=dx*x+dz*z;
@@ -198,7 +213,9 @@ export class Replay {
       if (cost<best) {
         best=cost;
         this.entry=theta;
-        this.arc=clamp(Math.atan2(Math.sin(exit-theta),Math.cos(exit-theta)),-2.62,2.62);
+        // Finish beside the actual lane. Flying down the centre of the
+        // ball path could carry the camera through the attacker's head.
+        this.arc=clamp(arc-Math.sign(arc)*.39,-2.36,2.36);
       }
     }
   }
@@ -209,8 +226,7 @@ export class Replay {
       const u = (this.rt-.30)/this.chase.duration;
       this.t = u < 0 ? this.tc-.05*ss(.30,0,this.rt) : lerp(this.tc,this.end,ss(0,1,u));
     } else {
-      const near = Math.abs(this.t - this.tc), sp = this.t < this.tc ? lerp(.16, .55, ss(.02, .30, near)) : lerp(.16, .85, ss(.02, .16, near));
-      this.t += dt * sp;
+      this.t += dt * playbackRate(this.t-this.tc);
     }
     if (this.t >= this.end) { this.on = false; return false; }
     const [a, b, u] = this.sample(this.t);
@@ -272,22 +288,70 @@ export class Replay {
     if (this.justHit) this.hit = true;
     return true;
   }
+  stillView(cam) {
+    this.steadyAspect=cam.aspect;
+    this.cut=false;
+    const [a]=this.sample(this.tc);
+    const hit=V().copy(a), end=V().copy(this.sample(this.end)[1]);
+    const d=V().subVectors(end,hit);
+    d.y=0;
+    if(d.lengthSq()<1) d.set(0,0,-this.sp.s);
+    d.normalize();
+    const tall=ss(1.1,.50,cam.aspect);
+    const skew=lerp(1.29,.38,tall)*this.dir;
+    d.applyAxisAngle(V(0,1,0),skew);
+    const target=hit.clone().lerp(end,.43);
+    target.y=1.72;
+    const eye=cam.position.copy(target).addScaledVector(d,-7);
+    eye.y+=3;
+    cam.up.set(0,1,0);
+    cam.lookAt(target);
+    cam.fov=lerp(49,72,tall);
+    cam.userData.bend=0;
+    const inv=cam.quaternion.clone().invert();
+    const half=Math.tan(cam.fov*Math.PI/360);
+    let extra=0;
+    const margin=(point,size)=>{
+      const p=V().subVectors(point,eye).applyQuaternion(inv);
+      extra=Math.max(extra,p.z+Math.max((Math.abs(p.x)+size)/cam.aspect,
+        Math.abs(p.y)+size)/(half*.84));
+    };
+    for(const f of this.f) {
+      if(f.t<this.t-.08 || f.t>this.end+.05)continue;
+      margin(f,.15);
+      if(f.t<=this.tc+.055)margin(f.p[this.star],.61);
+    }
+    eye.addScaledVector(cam.getWorldDirection(V()),-extra);
+  }
   orbitView(dt,cam,ballOut,a,b,u) {
     const p = V().lerpVectors(a.p[this.star], b.p[this.star], u), s = this.sp.s, D = this.dir; let P = V(), L = V(), fov = 40; const after = this.t - this.tc;
     cam.userData.bend=0;
+    if (this.steady) {
+      // Hold a single court angle through the entire replay. Include
+      // the hands, the run-up and all recorded deflections in the fit.
+      if (this.cut || this.steadyAspect!==cam.aspect) this.stillView(cam);
+      return;
+    }
     if (this.kind === 'stuff') { const q = this.rt; P.set(p.x + D * 3.0, 2.95 - q * .12, -s * 1.5); L.set(p.x, 2.35, 0); fov = 38; }
     else {
       // Carry the orbit through impact and pick up the outgoing ball
       // without switching cameras. Stay above the tape on the far side.
       if (this.cut) this.scout();
-      const turn=ss(-.39,.105,after), chase=ss(-.025,.23,after);
-      const angle=this.entry+this.arc*turn, distance=2.88-.48*Math.sin(turn*Math.PI);
-      P.set(p.x+distance*Math.sin(angle),Math.max(2.86,p.y+.40),p.z+s*distance*Math.cos(angle));
+      // Move around the shoulder in viewing time. The ball slows to 0.16x
+      // at the palm, then accelerates fivefold. Driving the orbit and zoom
+      // from that clock made the camera whip across a diagonal kill.
+      const clock=this.rt+this.lead;
+      const turn=ss(0,1.7,clock), chase=ss(1.01,1.73,clock);
+      const angle=this.entry+this.arc*turn;
+      const ball=V().copy(ballOut), toss=1-ss(-.38,-.075,after);
+      const distance=2.81+1.55*toss+.85*chase;
       L.copy(p); L.y+=.19;
-      const ball=V().copy(ballOut);
-      L.lerp(ball,.34*turn+.66*chase);
-      P.lerp(ball.add(V(D*1.05,.38,s*3.1)),chase);
-      fov=lerp(46,60,chase);
+      L.lerp(ball,.405+.095*toss+.595*chase);
+      // Clear the tape and open the frame above the landing zone.
+      const high=L.y+.37+.47*ss(1.13,1.82,clock);
+      const height=(high+2.90+Math.hypot(high-2.90,.50))*.5;
+      P.set(L.x+distance*Math.sin(angle),height,L.z+s*distance*Math.cos(angle));
+      fov=46+11*toss+14*chase;
       cam.userData.bend=.32*ss(-.28,-.045,after)*(1-ss(0,.16,after));
     }
     if (this.cut) { this.P = P.clone(); this.L = L.clone(); this.cut = false; } else { const k = 1 - Math.exp(-dt * 13); this.P.lerp(P, k); this.L.lerp(L, k); } cam.position.copy(this.P); cam.up.set(0,1,0); cam.lookAt(this.L); cam.fov = cam.aspect < 1 ? fov * 1.35 : fov;
