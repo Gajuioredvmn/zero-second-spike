@@ -66,9 +66,11 @@ await p.evaluate(async()=>{
   window.readFlag=()=>{
     const opts=Array.from(document.querySelectorAll('#opts .opt')),p=m.setPlan;
     const selected=opts.filter(e=>e.classList.contains('sel'));
+    const cue=document.getElementById('cue').getBoundingClientRect();
     const bad=opts.filter(e=>{
       const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-      return !e.contains(document.elementFromPoint(x,y)) || r.left<-.5 || r.right>innerWidth+.5 || r.top<0 || r.bottom>innerHeight;
+      const cover=cue.width && cue.right>r.left && r.right>cue.left && cue.bottom>r.top && r.bottom>cue.top;
+      return cover || !e.contains(document.elementFromPoint(x,y)) || r.left<-.5 || r.right>innerWidth+.5 || r.top<0 || r.bottom>innerHeight;
     });
     return {dir:[m.stick.x,m.stick.y],first:p?.suggested,sel:selected.map(e=>e.dataset.k).join(''),bad:bad.map(e=>e.dataset.k),
       ok:opts.filter(e=> !e.classList.contains('no')).map(e=>e.dataset.k),left:m.beat?m.realLeft(m.beat):null};
@@ -129,7 +131,7 @@ for(const mode of ['centre','choose','stick','early']){
   const target=(mode==='choose'||mode==='stick')&&other||first.first;
   if(mode!=='early'){
     const r=await p.evaluate(()=>waitRing());
-    check(r.sel===(mode==='stick'?target:first.first)&&r.left>-.08,'aim before contact '+JSON.stringify(r));
+    check(!r.bad.length&&r.sel===(mode==='stick'?target:first.first)&&r.left>-.08,'aim before contact '+JSON.stringify(r));
   }
   if(mode==='stick'){
     const xy=await p.evaluate(()=>{const r=document.getElementById('hit').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]});
