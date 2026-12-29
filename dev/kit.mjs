@@ -22,6 +22,17 @@ for (const px of [1000, 110, 900]) {
   const [body, shirt] = [c.body.geometry, c.uniform.geometry];
   const original = c.hi ? model.geo : model.low;
   const hair=c.hair.geometry;
+  if(c.farBody){
+    assert.equal(c.farBody.material,c.uniform.material);
+    assert.equal(c.farBody.visible,!c.hi);
+    assert.equal(c.body.visible,c.hi);
+    assert.equal(c.uniform.visible,c.hi);
+    if(!c.hi){
+      const a=c.farBody.geometry.index.array;
+      assert.deepEqual(a.subarray(0,body.index.count),body.index.array);
+      assert.deepEqual(a.subarray(body.index.count),shirt.index.array);
+    }
+  }
   assert(c.hair.visible && c.lineHair.visible);
   assert.equal(body.index.count + shirt.index.count + hair.index.count, original.index.count);
   for (const g of [body,shirt,hair,c.lineB.geometry,c.lineHair.geometry]) {
@@ -93,7 +104,7 @@ for (const px of [1000, 110, 900]) {
   assert.deepEqual(zones, new Set([0, 1, 2, 3]));
   }
   c.view(px, false);
-  assert(!c.body.visible && !c.uniform.visible);
+  assert(!c.body.visible && !c.uniform.visible && !c.farBody?.visible);
 }
 c.hip.copy(c.bind[0]).multiplyScalar(c.scale);
 c.fk();
@@ -269,7 +280,7 @@ function checkProjection(rig,key) {
   assert(rig.shadow.frustumCulled && rig.contactShade.frustumCulled);
   assert.equal(rig.contactShade.boundingSphere,bound);
   assert(g.index.count<rig.gL.index.count);
-  const {position:p,aW,aJ}=g.attributes;
+  const p=g.attributes.position;
   assert.equal(p,rig.gL.attributes.position);
   const verts=new Set(g.index.array);
   const sun=rig.shadow.material.uniforms.uSun.value;
@@ -284,17 +295,27 @@ function checkProjection(rig,key) {
     rig.fk();
     rig.sway(1/60);
     rig.upload();
-    for(const v of verts) {
-      assert(v<p.count);
-      const x=p.getX(v), y=p.getY(v), z=p.getZ(v);
+    const attrs=rig.skin.geometry.attributes, face=rig.skin.boundingSphere;
+    assert.equal(face,rig.lineF.boundingSphere);
+    assert.equal(face,rig.over.boundingSphere);
+    function skin(attrs,i) {
+      const {x,y,z}=q.fromBufferAttribute(attrs.position,i);
       q.set(0,0,0);
-      for(let k=4*v;k<4*v+4;k++){
-        const w=aW.array[k]/255,b=aJ.array[k]*12;
+      for(let k=4*i;k<4*i+4;k++){
+        const w=attrs.aW.array[k]/255,b=attrs.aJ.array[k]*12;
         if(!w)continue;
         q.x+=w*(x*B[b]+y*B[b+1]+z*B[b+2]+B[b+3]);
         q.y+=w*(x*B[b+4]+y*B[b+5]+z*B[b+6]+B[b+7]);
         q.z+=w*(x*B[b+8]+y*B[b+9]+z*B[b+10]+B[b+11]);
       }
+    }
+    for(let i=0;i<attrs.position.count;i++){
+      skin(attrs,i);
+      if(!face.containsPoint(q))assert.fail(key+' face '+i+' outside '+face.center.toArray());
+    }
+    for(const v of verts) {
+      assert(v<p.count);
+      skin(g.attributes,v);
       q.addScaledVector(sun,-Math.max(0,q.y)/sun.y);
       q.y=.006;
       if(!bound.containsPoint(q))assert.fail(key+' shadow '+v+' at '+q.toArray()+' outside '+bound.center.toArray());

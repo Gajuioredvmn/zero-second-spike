@@ -1653,6 +1653,11 @@ const fused = {}; function fuse(name, list) {
       return [mk(new indices.constructor(base)), mk(new indices.constructor(kit))];
     }
     out.layers = [split(lowTorso), split(torso)];
+    // The far jersey and body share the shader, depth state and vertex
+    // attributes. Keep the original skin-first order in one index list.
+    const [base,shirt]=out.layers[0];
+    lowTorso.set(base.index.array);
+    lowTorso.set(shirt.index.array,base.index.count);
     return out;
   })();
 }
@@ -2250,12 +2255,22 @@ export class Character {
       // so a replay never uses the live location of an athlete.
       const floor=new THREE.Sphere(V(),1.67*Math.max(1,this.scale));
       this.shadow.boundingSphere=this.contactShade.boundingSphere=floor;
+      // Faces move in the skin palette, not via an Object3D transform.
+      const face=new THREE.Sphere(V(),.39*Math.max(1,this.scale));
+      for(const layer of [this.lineF,this.skin,this.over]) {
+        layer.boundingSphere=face;
+        layer.frustumCulled=true;
+      }
       this.shadow.frustumCulled=this.contactShade.frustumCulled=true;
     }
     this.mesh = new THREE.Group(); this.mesh.add(this.body, this.hair, this.skin, this.over);
     if (this.layers) {
       this.uniform = mesh(this.layers[1][1], this.body.material, 3);
       this.mesh.add(this.uniform);
+      // Keep the separate layers available for hand/hem fitting.
+      this.farBody=mesh(this.lowTorso,this.body.material,3);
+      this.farBody.visible=false;
+      this.mesh.add(this.farBody);
     }
     this.line = new THREE.Group(); this.line.add(this.lineB, this.lineHair, this.lineF); this.group = new THREE.Group(); this.group.add(this.mesh, this.line, this.shadow); this.blink = 1 + Math.random() * 3; this.expr = { m: 0, e: 0 }; this.fd = 1; this.gH = model.geo; this.gL = model.low; this.gT = model.torso; this.px = 9999; this.seen = true;
   }
@@ -2265,12 +2280,22 @@ export class Character {
     this.shadow.boundingSphere.center.set(
       b[12]*p.x+b[13]*p.y+b[14]*p.z+b[15]-sun.x*h, .006,
       b[20]*p.x+b[21]*p.y+b[22]*p.z+b[23]-sun.z*h);
+    const head=this.bind[5];
+    this.skin.boundingSphere.center.set(
+      b[60]*head.x+b[61]*head.y+b[62]*head.z+b[63],
+      b[64]*head.x+b[65]*head.y+b[66]*head.z+b[67],
+      b[68]*head.x+b[69]*head.y+b[70]*head.z+b[71]);
   }
   // px: how tall she is on the screen; far away a lighter mesh does the same job, and nobody outside the picture is drawn
   view(px, seen) { const hi = px > (this.hi === false ? detail.hi : detail.lo); if (hi !== this.hi) { this.hi = hi; [this.lineB.geometry,this.lineHair.geometry] = this.contours[+hi];
       this.hair.geometry = this.hairGeo[+hi] || this.lowTorso;
       if (this.uniform) [this.body.geometry, this.uniform.geometry] = this.layers[+hi];
-      else this.body.geometry = hi ? this.gT : this.lowTorso; } if (this.uniform) this.uniform.visible = seen; this.px = px; this.seen = seen; this.body.visible = this.skin.visible = this.lineB.visible = seen; this.lineHair.visible = this.hair.visible = seen && !!this.hairGeo[1]; this.lineF.visible = seen && px > 200; this.over.visible = seen && hi && px > 400; }
+      else this.body.geometry = hi ? this.gT : this.lowTorso; } if (this.uniform) this.uniform.visible = seen; this.px = px; this.seen = seen; this.body.visible = this.skin.visible = this.lineB.visible = seen; this.lineHair.visible = this.hair.visible = seen && !!this.hairGeo[1]; this.lineF.visible = seen && px > 200; this.over.visible = seen && hi && px > 400;
+    if(this.farBody) {
+      this.farBody.visible=seen && !hi;
+      this.body.visible=this.uniform.visible=seen && hi;
+    }
+  }
   // gives back what belongs to this figure alone
   free() { this.contactShade?.material.dispose(); for (const k in this.face.F.at) this.face.geo.deleteAttribute(k); this.face.geo.setIndex(null); this.face.geo.dispose(); for (const o of [this.body, this.hair, this.skin, this.over, this.lineB, this.lineHair, this.lineF, this.shadow]) o.material.dispose(); }
   // someone standing right in front of the lens melts away instead of filling the picture
