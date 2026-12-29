@@ -1348,6 +1348,10 @@ export class Animator {
   // index/thumb grip to the moving binding in the player's own hip frame.
   pullHem() {
     const c=this.c, sd=this.kitJump.side, w=this.hemReach, k=sd>0?0:1, h=k?16:9;
+    // The first recovery sample can still be the last braking frame
+    // of the swing. Let that hand settle before reaching for the hem.
+    if(w<.22 && !this.kitJump.pulling && this.finalArms?.[k].velocity.lengthSq()<1e-8)return;
+    this.kitJump.pulling=true;
     const q=c.wq[0], forward=V(0,0,1).applyQuaternion(q);
     // Drop the raised blocking shoulder into the reach. Keep the
     // clavicle and both arm segments at their original lengths.
@@ -3108,7 +3112,14 @@ export class Animator {
       const playing=K?.k==='slide' && K.w>.80 && K.h?.includes(j===7?'L':'R');
       if(rise>0){
         this.saveReach();
-        c.shift(j,V(0,rise,0));
+        // On a seated dig the supporting wrist can already be still
+        // relative to the shoulder. Let a small floor reaction pass
+        // through the straight brace instead of snapping the hand back.
+        const brace=!K && this.p.act.style==='sit' && !joined && rise<.013 &&
+          this.finalArms?.[j===7?0:1].velocity.lengthSq()<1e-8;
+        if(brace){
+          for(let i=j;i<=j+5;i++)w[i].y+=rise;
+        }else c.shift(j,V(0,rise,0));
       }
       rest(j,.037*s);
       if(joined || playing || w[h].y>.21*s)continue;
