@@ -79,7 +79,20 @@ export class Director {
     c.userData.aperture=lerp(.68,c.userData.aperture,k);
   }
   constructor(cam, m, fx, chars) { this.cam = cam; this.m = m; this.fx = fx; this.ch = chars; this.p = V(0, 5, 17); this.pv = V(); this.l = V(0, 1.6, 0); this.lv = V(); this.f = 44; this.fv = 0; this.roll = 0; this.ax = 0; this.ay = 0; this.w = 3; this.q = new THREE.Quaternion(); this.wp = V(); this.wl = V(); this.wf = 44; this.wr = 0; this.wx = 0; this.wy = 0; this.k = 3; this.name = 'rally'; this.t = 0; this.o = {}; this.hold = 0; this.queue = []; this.bx = 0; this.bz = 0; this.cuts = 0; this.old = { p: V(), q: new THREE.Quaternion(), f: 44, ok: false }; }
-  shot(name, o = {}, cut = false) { if (this.only && LIVE.has(name) && name !== this.only) return; if (this.hold > 0 && !o.force) return; const was = LIVE.has(this.name), is = LIVE.has(name); this.name = name; this.o = o; this.t = 0; this.hold = o.hold || 0; if (!was || !is) this.join = true; }
+  shot(name, o = {}, cut = false) { if (this.only && LIVE.has(name) && name !== this.only) return; if (this.hold > 0 && !o.force) return; if (name==='serveUs' || name==='serveThem') this.turnover();
+    const was = LIVE.has(this.name), is = LIVE.has(name); this.name = name; this.o = o; this.t = 0; this.hold = o.hold || 0; if (!was || !is) this.join = true; }
+  // The teams move into their next rotation in one simulation step.
+  // Capture the last real pose now, before the rigs take their new
+  // positions. A short dissolve clears before the first hand contact.
+  turnover(){
+    const {m,fx,old}=this;
+    if(!old.ok || !fx.keepPicture || !fx.onCourt || m.human!==0 || m.opt?.drill ||
+       this.free || this.only || m.state!=='preServe' ||
+       (old.state!=='point' && old.state!=='timeout') || this.change===m.rally)return;
+    this.change=m.rally;
+    fx.keepPicture(fx.scene,this.cam,.28);
+    this.heldPicture=true;
+  }
   // a run of shots after a point; stops when the next rally begins
   play(list) { this.queue = list.slice(); this.next(); } next() { const s = this.queue.shift(); if (s) { this.hold = 0; this.shot(s[0], { ...s[1], dur: s[2] }); } }
   // pick the angle nearest to the wanted one with nobody standing in the way
@@ -378,6 +391,11 @@ export class Director {
       this.level();
       if(this.track)this.track.q.copy(c.quaternion);
     }
+    // The old camera no longer sees the same players once teams reset.
+    if(this.heldPicture){
+      this.fade=false;
+      this.heldPicture=false;
+    }
     c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
 
@@ -555,7 +573,7 @@ export class Director {
     m4.lookAt(cam.position,look,UP);
     w.heading.setFromRotationMatrix(m4);
     const spin=a.q.angleTo(w.heading);
-    const max=step*((read?.87:.68)+.32*zoom+1.12*headroom+(chase ? .5 : 0));
+    const max=step*((read ? .87 : .68)+.32*zoom+1.12*headroom+(chase ? .5 : 0));
     cam.quaternion.copy(a.q).slerp(w.heading,Math.min(1-Math.exp(-8*step),max/Math.max(1e-6,spin)));
     const narrow=ss(.53,.375,cam.aspect);
     const squeeze=h ? 1 : guard ? .64 : .4+.57*driveIn;
@@ -2287,7 +2305,7 @@ export class Director {
   }
   landing() { const m = this.m, q = m.ball.path; if (!q) return { x: m.ball.x, y: 0, z: m.ball.z }; const T = q.tDown(.105), L = isFinite(T) ? q.at(T) : m.ball; return { x: clamp(L.x, -6, 6), y: 0, z: clamp(L.z, -11, 11) }; }
   // what the picture showed a moment ago, for the soft change
-  keep() { const c = this.cam, k = this.old; k.p.copy(c.position); k.q.copy(c.quaternion); k.f = c.fov; k.ok = true; }
+  keep() { const c = this.cam, k = this.old; k.p.copy(c.position); k.q.copy(c.quaternion); k.f = c.fov; k.state=this.m.state; k.ok = true; }
 }
 
 // cameras for the comic panels
