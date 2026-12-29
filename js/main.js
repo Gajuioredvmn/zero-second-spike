@@ -17,7 +17,7 @@ import { loadCrowd } from './stands.js';
 import { clearScene } from './props.js';
 import { Staff, loadStaff, shared_ as staffView } from './staff.js';
 import { FX } from './fx.js';
-import { receiveCue, setFrame } from './lens.js';
+import { receiveCue, setFrame, FramePace } from './lens.js';
 import { Director, PANEL } from './camera.js';
 import { Sound } from './audio.js';
 import { Replay } from './replay.js';
@@ -776,7 +776,7 @@ $('uCam').onclick = () => {
   cameraButton();
 };
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', cameraButton);
-function togglePause() { charge.cancel(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) { snd.turnBall(null); cameraButton(); } show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
+function togglePause() { charge.cancel(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) { snd.turnBall(null); cameraButton(); reportPace(); } pace.reset(null); show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
 const bar = $('load').querySelector('.bar i');
 async function startMatch(id, o = {}) {
   if (busy) return; busy = true; snd.more();
@@ -805,17 +805,36 @@ function endMatch(g) {
 async function toTitle() { show('title'); $('hud').classList.add('hide'); if (G_) { G_.dispose(); G_ = null; } await titleOn(); }
 
 // ---------------- main loop ----------------
-const TOP = pr, LOW = Math.min(TOP, 1.5); let last = performance.now(); const pace = { n: 0, sum: 0, base: 0, try: 0, wait: 0 };
-function adapt(ms) { // try a lower resolution when frames are slow; keep it only if frames really got faster
-  if (ms > 120) return; pace.n++; pace.sum += ms; if (pace.n < 75) return; const a = pace.sum / pace.n; pace.n = pace.sum = 0; if (pace.skip) { pace.skip = 0; return; }
-  if (pace.try) { if (a > pace.base * .90) { pr = pace.try; resize(); if (detail.hi < 700) { detail.hi = 780; detail.lo = 700; pace.wait = 1; } else { staffView.lite = 1; pace.wait = 12; } } pace.try = 0; pace.skip = 1; return; } if (pace.wait > 0) { pace.wait--; return; }
-  if (a > 21 && pr <= LOW + .01 && !staffView.lite) { staffView.lite = 1; return; } // still too slow: the people at the side get simpler
-  if (a > 21 && pr <= LOW + .01 && detail.hi < 700) { detail.hi = 780; detail.lo = 700; return; } // and the finest hair only appears in close-ups
-  if (a > 21 && pr > LOW + .01) { pace.base = a; pace.try = pr; pr = Math.max(LOW, pr - .3); pace.skip = 1; resize(); }
+const TOP=pr, pace=new FramePace(), live=Q.get('fps')==='1';
+let last=performance.now();
+function reportPace() {
+  const fps=pace.view==='play' && pace.fps;
+  $('uPace').textContent=fps ? `近 ${(pace.elapsed/1000).toFixed(1)} 秒　${fps} FPS｜超過 25 ms　${pace.long} 格` : '幀率取樣中';
+}
+function adapt(ms,view) {
+  if(document.hidden || G_?.stop || (view!=='title' && view!=='play' && view!=='vs'))view=null;
+  const m=G_?.m, between=view!=='play' || !m || m.dead || m.state==='preServe';
+  const safe=between || !m.beat || m.beat.done;
+  const changed=pace.sample(ms,view,safe,between);
+  if(live && (pace.report>=400 || !pace.n)) {
+    pace.report=0;
+    const text=view==='play' && pace.fps ? String(pace.fps) : '';
+    if($('rate').textContent!==text)$('rate').textContent=text;
+  }
+  if(!changed)return;
+  const tier=cam.userData.frameTier=pace.tier;
+  detail.hi=[355,410,460,510][tier];
+  detail.lo=[310,350,395,440][tier];
+  const next=pace.resolution(TOP);
+  if(pr===next)return;
+  pr=next;
+  renderer.setDrawingBufferSize(W,H,pr);
+  shared.uRes.value.set(W*pr,H*pr);
+  shared.uDpr.value=pr;
 }
 function loop(now) {
-  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (V_ && screen === 'card') V_.frame(dt, W, H); else if (T_?.ready && !G_ && (screen === 'title' || screen === 'how')) { T_.frame(dt); adapt(ms); } return; }
-  if (input.id === null && input.mx !== undefined && !input.keys.l && !input.keys.r && !input.keys.u && !input.keys.d) { input.x = input.mx; input.y = input.my; setKnob(); } G_.tF = performance.now(); G_.frame(dt); adapt(ms);
+  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (V_ && screen === 'card') V_.frame(dt, W, H); else if (T_?.ready && !G_ && (screen === 'title' || screen === 'how')) { adapt(ms,'title'); T_.frame(dt); } else if(pace.view)pace.reset(null); return; }
+  if (input.id === null && input.mx !== undefined && !input.keys.l && !input.keys.r && !input.keys.u && !input.keys.d) { input.x = input.mx; input.y = input.my; setKnob(); } adapt(ms,screen); G_.tF = performance.now(); G_.frame(dt);
 }
 async function boot() {
   resize(); try { await Promise.all([document.fonts.load('40px Vb', '零秒扣殺'), document.fonts.load('40px Vn', '0123'), document.fonts.load('40px Vk', '一球入魂')]); } catch (e) {} BOOT.set(.38); await preload(['gale'], p => BOOT.set(.38 + p * .57)); snd.load(); await titleOn(); show('title'); BOOT.done(); requestAnimationFrame(loop); if (DEV) { window.dev = { album, book, photos, startDrill, openPrac, league, lgp, startMatch, comic, squad, figure, get g() { return G_; }, get title() { return T_; }, snd, input, press, renderer, cam, shared, THREE, save, resize, show, step(dt) { G_.frame(dt); } }; }
