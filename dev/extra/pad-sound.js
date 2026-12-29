@@ -10,7 +10,7 @@ await p.evaluate(async()=>{
   S.setMusic(false);
   S.start();
   await dev.startDrill('serve');
-  const log=window.padLog={events:[],judged:[],palm:[],shots:[],old:[],full:0,braced:0};
+  const log=window.padLog={events:[],judged:[],palm:[],shots:[],old:[],air:[],full:0,braced:0};
   // Only count a judge with a beat, not the coach scoring the target.
   // Dribbling en route to serve shares the bump sample at a lower priority.
   for(const k of ['play','tick','windUp']) {
@@ -21,6 +21,7 @@ await p.evaluate(async()=>{
       const duration=fn.apply(this,a);
       if(k==='play' && a[0]==='drama' && a[1].startsWith('stamp_'))log.old.push(a[1]);
       if(k==='play' && a[0]==='sfx' && duration>0) {
+        if(a[1]==='whoosh_1' && a[3]?.must && a[3]?.rate===1.28)log.air.push(a[1]);
         if(a[3]?.must && /^(spike[0-2]_|bump_|dig_|set_)/.test(a[1]))log.shots.push(a[1]);
         if(a[3]?.take?.buf && a[3].take.buf===S.buf.palm1)log.palm.push(a[1]);
         if(/^(tap|perfect|good|okay|stamp_\d)$/.test(a[1]))log.old.push(a[1]);
@@ -43,6 +44,10 @@ async function advance(goal,count=1) {
     const {g:{m},input:I}=dev;
     for(let i=0;i<900;i++) {
       const b=m.beat;
+      if(goal==='earlySet' && b?.kind==='set' && !b.done && m.realLeft(b)>m.ringStart(b)+.085){
+        const el=document.querySelector('#opts .opt[data-k="'+dev.g.dr.want+'"]');
+        if(el?.getBoundingClientRect().width>1)return;
+      }
       if(goal==='wait' && m.state==='serveWait' && m.t-m.stT>.5) return;
       if(['jump','hit','set'].includes(goal) && b?.kind===goal && !b.done && m.realLeft(b)<=.012)return;
       if(goal==='brace' && b?.kind==='recv' && !b.done && m.dig?.spd>=16 && m.realLeft(b)>.2)
@@ -108,3 +113,18 @@ if(!dig.braced || dig.judged.length!==1 || dig.judged[0][0]==='b' || dig.judged[
    dig.events.includes('early') ||
    dig.shots.filter(k=>k.startsWith('dig_')).length!==1 || dig.old.length)
   throw Error('touch reception');
+
+// Before the ring, a setter swings through air. There must be no palm,
+// metallic tick or soft successful touch attached to this tap.
+await p.evaluate(async()=>{
+  await dev.startDrill('set');
+  followPad();
+  padLog.shots=[];padLog.events=[];padLog.judged=[];padLog.palm=[];padLog.air=[];
+});
+await advance('earlySet');
+await tap('pick');
+await advance('early');
+const miss=await p.evaluate(()=>padLog);
+console.log(JSON.stringify(miss));
+if(miss.air.length!==1 || miss.old.length || miss.palm.length || miss.shots.length ||
+   miss.judged.length || miss.events.join()!=='early')throw Error('early set feedback');
