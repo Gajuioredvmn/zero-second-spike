@@ -507,6 +507,10 @@ class Game {
     if (us && col !== this.colL) { this.colL = col; R.material.uniforms.uC.value.set({ r: '#ff4a2b', b: '#1f6dff', y: '#ffb800' }[col]); $('cue').className = col; if (bt.kind === 'hit' && col !== 'y' && m.hit?.wall && bt.sw && m.t >= bt.sw.t) snd.shiftCue(); if (bt.kind === 'block' && bt.sw && m.t >= bt.sw.t) { snd.shiftCue(bt.sw.p ? this.pan(bt.sw.p) : 0); navigator.vibrate?.(18); if (bt.sw.p) fx_mark(this, bt.sw.p); } } if (!us) this.colL = '';
     // Ease the set overlay in as the ball leaves the platform. Urgent
     // sets get the full cue immediately, including during hit stop.
+    // Track the drawn approach. Keep the ring above her head without
+    // changing the input clock, the size of its target or the flight.
+    const run = us && bt.kind==='jump' && m.hit?.opt!=='SV' && this.an.get(bt.who)?.attackRun;
+    const center = run && this.ch.get(bt.who).wp[0];
     const setting = us && bt.kind === 'set';
     let setUI;
     const reveal = setting ? Math.max(THREE.MathUtils.smoothstep(m.t-bt.t0,0,.18),
@@ -514,7 +518,9 @@ class Game {
     $('beats').classList.toggle('low', !!setting || this.fx.panels[2]?.l > 0);
     const wait = setting && !!this.fx.panelUp(2) && m.realLeft(bt) > .62; R.visible = !!us && !wait; $('cue').classList.toggle('hide', !us || wait); if (us) {
       let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = this.dir.jumpTarget(bt.who); else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
+      if(center) q=V(center.x,1.75*run.scale,center.z);
       let [sx, sy] = bt.kind==='recv' ? receiveCue(q,cam,W,H) : this.proj(q.x, q.y, q.z);
+      if(center) sy+=Math.min(W,H)*(col==='y' ? .222 : .182)/H;
       // A live serve is seen from the far half first. The receiver
       // is still behind the lens. Keep the ring below the flight until
       // the landing area comes into view, then attach it to the arms.
@@ -569,7 +575,7 @@ class Game {
       if (dt) this.count(bt, real, gold, B);
     } else { $('ringB').style.opacity = $('ringT').style.opacity = 0; if (this.nowB) { this.nowB.classList.remove('now'); this.nowB = null; } R.material.uniforms.uN.value = 0; }
     // who you are steering
-    const who = us ? bt.who : null; this.mFoot.visible = !!who; if (who) { this.mFoot.position.set(who.x, .02, who.z); this.mFoot.scale.setScalar(1 + Math.sin(m.rt * 9) * .05); }
+    const who = us ? center || bt.who : null; this.mFoot.visible = !!who; if (who) { this.mFoot.position.set(who.x, .02, who.z); this.mFoot.scale.setScalar(1 + Math.sin(m.rt * 9) * .05); }
     // where the ball will land on our side
     const D = m.dig; const dl = D && D.def === 0 && D.b; this.mLand.visible = this.mLandIn.visible = !!dl && !this.aimed; /* a ball that will hit her has no landing spot */ if (dl) { const q = D.path.at(D.tl); this.mLand.position.set(q.x, .021, q.z); this.mLandIn.position.copy(this.mLand.position); this.mLand.scale.setScalar(1 + (m.rt * 2.2 % 1) * .6); const c = D.out ? 0xffd36b : 0xff3b1f; this.mLand.material.color.set(c); this.mLandIn.material.color.set(c); if (D.out && !this.outSaid) { this.say('這球會出界，別碰！', 1.0); this.outSaid = true; } } else this.outSaid = false;
     // aim marker and dotted path while attacking or serving
