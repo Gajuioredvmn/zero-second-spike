@@ -64,6 +64,27 @@ export function setFrame(w,h,sx,sy,side,r) {
   return {flags,sx:x/w,sy:1-y/h,cx,cy};
 }
 
+// Only the jump label moves. Preserve the projected ring, its radius
+// and its clock. At the sideline, fold the offset up around the ring.
+export function jumpBadge(w,h,sx,sy,side,r) {
+  const x=sx*w, y=(1-sy)*h, clamp=THREE.MathUtils.clamp;
+  const cx=clamp(x+side*1.7*r,26,w-26);
+  const up=Math.sqrt(Math.max(0,5.78*r*r-(cx-x)**2));
+  const cy=Math.max(26,y-up);
+  return {cx,cy};
+}
+
+// The landscape momentum strip is centred over high sets. Give it the
+// length of its fade before contact and some extra room on the way back.
+// 1 starts the fade, 2 clears even a fast ball on a dropped frame.
+export function stripCover(w,h,[x,y,z],clearing) {
+  if (w<=h || z>1 || z< -1) return 0;
+  const dx=Math.abs(x-.5)*w, top=(1-y)*h;
+  if (dx<119 && top<88) return 2;
+  const pad=clearing ? 26 : 0;
+  return dx<150+pad && top<116+pad ? 1 : 0;
+}
+
 // The resolved court and its depth effects share a lens. Panels and controls
 // are drawn afterwards in their own coordinate systems.
 export class CourtLens {
