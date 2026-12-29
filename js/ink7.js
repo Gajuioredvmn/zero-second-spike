@@ -159,6 +159,31 @@ const GUIDE = {
   c_violet: [-.193,-10, 19,  .94, .71],
   c_goggle: [-.162, 25, 67,  .66,1.12],
 };
+// A short set needs a compact elbow. A wide pin keeps the lead arm
+// open and a crossing approach scissors in flight. These are corrections
+// to the player's swing, not a new wrist target. X is local to the team.
+//                      coil   bank  guide  reach  elbow  stride  heel
+const RUN = {
+  check:             [-6,    3,   16,  -.12,   14,     -8,   -7],
+  pin:               [ 6,   -5,  -18,   .48,   -9,      8,   10],
+  cut:               [ 9,    5,    8,  -.06,    9,     19,   -5],
+  high:              [ 1,   -3,   23,  -.14,    4,      2,   17],
+  quick:             [-5,   -4,   13,  -.11,   12,      3,  -11],
+  slide:             [ 5,    6,  -14,   .34,   -4,     21,   -6],
+  pipe:              [ 7,   -2,   -9,   .17,   -7,     14,    9],
+  none:              [ 0,    0,    0,    0,    0,      0,    0]
+};
+export function swingLine(a) {
+  const lane=a?.lane;
+  if (a?.k!=='hit' || !lane || a.none || a.whiff || a.tip || a.decoy) return 'none';
+  if (a.how==='slide') return 'slide';
+  if (lane.rush) return 'check';
+  if (lane.back) return lane.z>2.52 ? 'high' : 'pipe';
+  if (a.opt==='Q') return Math.abs(lane.angle)>.4 ? 'cut' : 'quick';
+  if (Math.abs(lane.x)<3.19) return 'cut';
+  if (lane.z>.9) return 'high';
+  return Math.abs(lane.x)>3.55 ? 'pin' : 'check';
+}
 export function drawPose(anim, t, S) {
   const { p, c } = anim;
   if (!anim.court || S.kick || S.missedDig) return;
@@ -242,6 +267,11 @@ export function drawPose(anim, t, S) {
     set = k === 'set';
   const toss=set && cue?.play==='set' ? motion : null;
   const save=(dive || k==='plat') && cue?.play==='recv' ? motion : null;
+  const [load,tilt,guideLift,spreadArm,elbowLift,splitLeg,fold]=RUN[hit ? swingLine(a) : 'none'];
+  // The torso and hitting arm have unwound when IK takes the contact.
+  // The off arm and legs continue the same drawing across the hit stop.
+  const gatherArm=hit && p.air ? smooth((d+.32)/.15)*smooth((-.016-d)/.064) : 0;
+  const trail=hit && p.air ? smooth((d+.33)/.19)*smooth((.238-d)/.19) : 0;
   const whip=hit && cue?.play==='hit' ? motion : null;
   // Take up the ball with the legs. At release the setter extends
   // knee, hip and finally elbow. Stay off the planted dive arm.
@@ -268,12 +298,12 @@ export function drawPose(anim, t, S) {
     // A fast middle closes the hips first. Keep the reaching shoulder
     // back for one more drawing, then uncoil into the solved contact.
     const wind=smooth((d+.27)/.105)*smooth((-d-.012)/.066);
-    const coil=(whip?.[0] || 0)*wind;
+    const coil=((whip?.[0] || 0)+load)*wind;
     // Lead with the hips, then drive the elbow while the forearm
     // still trails. Hand the last 30 ms back to the contact solver.
     const drive=smooth((d+.196)/.11)*smooth((-.030-d)/.050);
     const turn=(at(2)*(1.16+elbow)-coil+((whip?.[3] || 0)+4)*exit)*mirror;
-    const bank=(at(3)+(whip?.[2] || 0)*(wind-.8*exit))*mirror;
+    const bank=(at(3)+((whip?.[2] || 0)+tilt)*(wind-.8*exit))*mirror;
     const hipLead=8*drive*mirror+(10+(whip?.[4] || 0)*wind)*mirror*smooth((d+.15)/.10)*smooth((.125-d)/.11);
     const prev = new Quaternion(), next = new Quaternion();
     for (let j=0; j<=3; j++) {
@@ -308,11 +338,13 @@ export function drawPose(anim, t, S) {
     // past the forehead before the individual cut / cross-body motion.
     const guideReach=hit && !draw ? extension*(1-arc) : 0;
     const leadElbow=draw && p.air ? smooth((d+.15)/.069)*smooth((-.03-d)/.05) : 0;
-    steer(c,j,along(at(off)+lift,1)+7*guideReach-16*pull+10*leadElbow,side*along(spread+guide,3),
+    const liftLine=draw ? elbowLift*gatherArm : guideLift*trail;
+    const open=draw ? -spreadArm*.19*gatherArm : spreadArm*trail;
+    steer(c,j,along(at(off)+lift,1)+7*guideReach-16*pull+10*leadElbow+liftLine,side*(along(spread+guide,3)+open),
       along(1-2.65*pull+.39*leadElbow,4)+.28*guideReach,weight);
     const lateral=set ? -.29 : draw ? -.16 : -.12+guide*.75;
-    steer(c,j+1,along(at(off+1)+lift*(draw?.35:.86),2),
-      side*(lateral*(1-arc)+(arc ? (path[3]-.25)*arc : 0)),along(1-1.5*pull-.32*leadElbow,4),weight);
+    steer(c,j+1,along(at(off+1)+lift*(draw?.35:.86),2)+liftLine*(draw?.28:.82),
+      side*(lateral*(1-arc)+(arc ? (path[3]-.25)*arc : 0)+.68*open),along(1-1.5*pull-.32*leadElbow,4),weight);
   }
   if (plant!=null && plant>-.29 && plant<.115 && d<-.12) {
     const wind=commit*smooth((plant+.29)/.135)*smooth((.115-plant)/.105)*smooth((-.12-d)/.10);
@@ -329,9 +361,10 @@ export function drawPose(anim, t, S) {
     const kick = smooth((d + .015) / .145);
     for (const j of [20, 24]) {
       const left = (j === 20)!==anim.left;
-      const thigh = line[left?2:3]*bow + (left ? -110 : -103) - (left ? 14 : 1)*bow + (left ? 24 : 38)*kick;
-      const shin = thigh - line[left?4:5]*bow - (left ? 16 : 12) - (left ? 41 : 56)*bow - heel*bow - 13*kick;
-      steer(c, j, thigh, j===20 ? .048 : -.048, 1, w);
+      const stride=splitLeg*trail*(left ? -.76 : 1);
+      const thigh = stride + line[left?2:3]*bow + (left ? -110 : -103) - (left ? 14 : 1)*bow + (left ? 24 : 38)*kick;
+      const shin = thigh - line[left?4:5]*bow - (left ? 16 : 12) - (left ? 41 : 56)*bow - heel*bow - 13*kick - fold*trail;
+      steer(c, j, thigh, (j===20 ? 1 : -1)*(.048+Math.abs(stride)*.006), 1, w);
       steer(c, j+1, shin, j===20 ? .025 : -.025, 1, w);
     }
   }
@@ -374,14 +407,15 @@ export function driveSwing(anim) {
   const drive=load*smooth((d+.117)/.068)*smooth((-d-.010)/.045);
   const snap=scale*sw.charge*smooth((d-.014)/.074)*smooth((.329*finish-d)/.169);
   if (bow+pull+snap<.001) return;
-  const coil=(serve?31:25)*bow;
+  const [loadTurn,leanSide,guideLift,spreadArm,elbowLift,splitLeg,fold]=RUN[swingLine(act)];
+  const coil=(serve?31:25+loadTurn*.61)*bow;
   const open=31*drive+(serve?24:29)*snap;
   const lean=(serve?36:27)*bow-(serve?30:26)*snap;
   const add=(j,x,y,z)=>c.q[j].premultiply(rotation.setFromEuler(
     angles.set(x*rad,y*rad*side,z*rad*side,'YXZ')));
   add(0,5*drive-4*bow,-open*.72,-6*drive+3*bow);
   add(1,-lean*.36,coil*.33-open*.22,1.6*bow);
-  add(2,-lean*.4,coil*.42+open*.13,2.3*bow-3*snap);
+  add(2,-lean*.4,coil*.42+open*.13,(2.3+leanSide*.55)*bow-3*snap);
   add(3,-lean*.24,coil*.25+open*.18,1.8*bow-3*snap);
   add(4,lean*.64,-coil*.51,-3*bow);
   add(5,lean*(serve ? .35 : .16),-coil*.14,0);
@@ -389,16 +423,16 @@ export function driveSwing(anim) {
   const j=side===1?7:14, free=21-j;
   // Upper arm opens away from the ear, wrist lags behind a rising
   // elbow. Move toward distinct targets without erasing each signature.
-  steer(c,free,69+arch*.36,-side*.33,1,.98*guide);
+  steer(c,free,69+arch*.36+guideLift*.78,-side*(.33+spreadArm),1,.98*guide);
   steer(c,free+1,74,-side*.06,1,.97*guide);
-  steer(c,j,-3+elbow*54+drive*51,side*.86,-1.36+drive*1.16,.99*pull);
+  steer(c,j,-3+elbow*54+drive*51+elbowLift,side*.86,-1.36+drive*1.16,.99*pull);
   steer(c,j+1,74+arch*.52-drive*28,side*.12,-1.05,.98*pull);
   if (p.air && !standing) {
     const leg=side===1?20:24;
-    steer(c,leg,-132-heel*.36,side*.22,1,.83*bow);
-    steer(c,leg+1,-218-heel*.38,side*.15,1,.87*bow);
-    steer(c,44-leg,-47,-side*.20,1,.83*bow);
-    steer(c,45-leg,-121,-side*.16,1,.74*bow);
+    steer(c,leg,-132-heel*.36-splitLeg*.68,side*.22,1,.83*bow);
+    steer(c,leg+1,-218-heel*.38-splitLeg*.47-fold*.7,side*.15,1,.87*bow);
+    steer(c,44-leg,-47+splitLeg*.76,-side*.20,1,.83*bow);
+    steer(c,45-leg,-121+splitLeg*.56-fold*.64,-side*.16,1,.74*bow);
   }
   if (snap>0) {
     // Across the front of the body, then down and out of the way.
