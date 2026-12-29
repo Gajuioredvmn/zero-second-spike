@@ -2990,7 +2990,17 @@ export class Animator {
         c.clearGrip(dt,true,true);
         c.gripGap=grip;
       }
-      if(!this.armsClear())c.clearPlatform();
+      if(!this.armsClear()){
+        c.clearPlatform();
+        // The forearms can be on opposite sides of the shirt in
+        // a one-handed slide. Let the free elbow swivel separately
+        // if pushing both arms together could not clear the fabric.
+        if(c.joined<.02 && !this.armsClear()){
+          c.clearChest();
+          this.braceLanding();
+          if(!this.armsClear())c.clearPlatform();
+        }
+      }
     }
     for(const k of [0,1]){
       const j=k?14:7,h=history[k];
