@@ -17,7 +17,7 @@ import { loadCrowd } from './stands.js';
 import { clearScene } from './props.js';
 import { Staff, loadStaff, shared_ as staffView } from './staff.js';
 import { FX } from './fx.js';
-import { receiveCue } from './lens.js';
+import { receiveCue, setFrame } from './lens.js';
 import { Director, PANEL } from './camera.js';
 import { Sound } from './audio.js';
 import { Replay } from './replay.js';
@@ -508,6 +508,7 @@ class Game {
     // Ease the set overlay in as the ball leaves the platform. Urgent
     // sets get the full cue immediately, including during hit stop.
     const setting = us && bt.kind === 'set';
+    let setUI;
     const reveal = setting ? Math.max(THREE.MathUtils.smoothstep(m.t-bt.t0,0,.18),
       1-THREE.MathUtils.smoothstep(m.realLeft(bt),.62,.80)) : 1;
     $('beats').classList.toggle('low', !!setting || this.fx.panels[2]?.l > 0);
@@ -523,7 +524,18 @@ class Game {
         sy=lerp(.39,sy,visible);
       }
       if (this.smash.on) { this.gx = lerp(this.gx, .5, 1 - Math.exp(-dt * 22)); this.gy = lerp(this.gy, .585, 1 - Math.exp(-dt * 22)); sx = this.gx; sy = this.gy; } else { this.gx = sx; this.gy = sy; } sx = clamp(sx, .14, .86);
-      sy = clamp(sy, .18, .86); this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
+      sy = clamp(sy, .18, .86);
+      if (setting) {
+        // Read the incoming side only once. The ball can cross the ring.
+        if (this.setBeat !== bt) {
+          this.setBeat = bt;
+          const incoming = this.proj(m.ball.x, m.ball.y, m.ball.z)[0];
+          this.setSide = sx < incoming ? -1 : 1;
+        }
+        setUI = setFrame(W,H,sx,sy,this.setSide,Math.min(W,H)*(col==='y' ? .112 : .088));
+        sx = setUI.sx; sy = setUI.sy;
+      }
+      this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
       // the cue runs on the input clock, including the player’s calibration
       const lv_ = m.opt.level, real = m.realLeft(bt), left = real - (bt.kind === 'recv' ? 0 : m.cal), gold = col === 'y', lead = BEAT * (gold ? 3.6 : lv_ === 'easy' ? 3 : lv_ === 'hard' ? 1.75 : 2.5), px = Math.min(W, H) * (gold ? .112 : .088), un = R.material.uniforms, on_ = real <= m.ringStart(bt) && (bt.kind === 'recv' ? real >= -m.windowFor(bt) : left > -m.win.g);
       // The coloured band touches the white target at radius 1.20.
@@ -539,7 +551,7 @@ class Game {
       const gathered=bt.kind==='jump' && m.hit?.opt==='SV' ? m.hit.gather || 0 : 0;
       R.position.set(sx * W, sy * H, 3); const dial=px*7*(1-.23*gathered);
       R.scale.set(dial,dial,1);
-      un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = (bt.load && on_ ? .58 : left > lead ? .7 : 1)*(1-.45*gathered)*reveal; un.uN.value = on_ ? 1 : 0; un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.opacity = reveal; cue.style.transform = `translate(${Math.min(W - 26, sx * W + px * 1.7)}px,${(1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
+      un.uR.value = u > 0 ? 1 + u * 2 : 1 + u * .8; un.uA.value = (bt.load && on_ ? .58 : left > lead ? .7 : 1)*(1-.45*gathered)*reveal; un.uN.value = on_ ? 1 : 0; un.uP.value *= Math.exp(-dt * 11); const cue = $('cue'), B = $(col === 'b' ? 'tip' : 'hit'), ch = B.querySelector('span').textContent; if (cue.textContent !== ch) cue.textContent = ch; cue.style.opacity = reveal; cue.style.transform = `translate(${setUI?.cx ?? Math.min(W - 26, sx * W + px * 1.7)}px,${setUI?.cy ?? (1 - sy) * H - px * 1.7}px) translate(-50%,-50%)`;
       if (!meter.hidden) {
         const edge = sx * W + px * 1.7;
         // The tossed ball comes down through the top of the serve ring.
@@ -562,7 +574,7 @@ class Game {
     const D = m.dig; const dl = D && D.def === 0 && D.b; this.mLand.visible = this.mLandIn.visible = !!dl && !this.aimed; /* a ball that will hit her has no landing spot */ if (dl) { const q = D.path.at(D.tl); this.mLand.position.set(q.x, .021, q.z); this.mLandIn.position.copy(this.mLand.position); this.mLand.scale.setScalar(1 + (m.rt * 2.2 % 1) * .6); const c = D.out ? 0xffd36b : 0xff3b1f; this.mLand.material.color.set(c); this.mLandIn.material.color.set(c); if (D.out && !this.outSaid) { this.say('這球會出界，別碰！', 1.0); this.outSaid = true; } } else this.outSaid = false;
     // aim marker and dotted path while attacking or serving
     const pv = bt && (bt.kind === 'hit' || (bt.kind === 'jump')) ? m.preview() : null; this.mAim.visible = !!pv; this.path.visible = !!pv && bt.kind === 'hit' && m.hit?.opt !== 'SV'; if (pv) { const k = charge.hold?.locked ? 1 : 1 - Math.exp(-dt * 24); this.ax = lerp(this.ax ?? pv.x, pv.x, k); this.az = lerp(this.az ?? pv.z, pv.z, k); this.mAim.position.set(this.ax, .022, this.az); const bad = pv.block > .8, mid = pv.block > .3, c = bad ? 0xff4730 : mid ? 0xffd36b : 0xffffff; this.aimO.material.color.set(c); this.aimI.material.color.set(c); this.mAim.rotation.y = m.rt * 1.6; this.mAim.scale.setScalar(1.05 + Math.sin(m.rt * 10) * .06); if (this.path.visible) this.dash(m.hit.pc, this.ax, this.az, c); } else this.ax = this.az = undefined;
-    this.tags(setting && !wait ? m.setPlan : null, reveal); if (this.foe) this.foeAt(dt);
+    this.tags(setting && !wait ? m.setPlan : null, reveal, setUI?.flags); if (this.foe) this.foeAt(dt);
     { const n = m.dead && !this.repB && m.wantT === undefined ? m.tmo[0] : 0; if (n !== this.toN) { this.toN = n; const b = $('toB'); b.classList.toggle('off', !n); b.dataset.n = m.tmo[0]; } if (n && m.streak[1] >= 3 && m.state !== 'point') this.tut('tmo', '對手連得三分！', '按右上角的<b>喊暫停</b>，把大家叫到場邊。<br>教練會說對手在等什麼，她們記住的習慣會忘掉一半，也可以<b>換人上場</b>。<br>每場可以喊兩次。'); }
   }
   way() { return this.m.setDirection(); }
@@ -581,12 +593,12 @@ class Game {
     snd.tick(e.off ? 'b' : e.grade, e.beat); navigator.vibrate?.(gold ? [90, 30, 160] : e.off || e.grade === 'b' ? 8 : { p: 36, g: 24, o: 14 }[e.grade]); if (gold) { Brush.uncount(); this.fx.lu.uFc.value.set('#ffe9a8'); this.fx.flash = 1; } save.d.cal = +this.m.cal.toFixed(3);
   }
   dash(a, x, z, c) { const P = this.path.geometry.attributes.position, n = 22; let k = 0; for (let i = 0; i < n; i++) { const u0 = (i + .15 + (this.m.rt * 3 % 1) * .0) / n, u1 = (i + .62) / n; const pt = u => [lerp(a.x, x, u), lerp(a.y, .03, u) + Math.sin(u * Math.PI) * .22, lerp(a.z, z, u)]; const p = pt(u0), q = pt(u1), w = .022 + u0 * .026; for (const v of [[p, -w], [p, w], [q, -w], [q, -w], [p, w], [q, w]]) P.setXYZ(k++, v[0][0] + v[1], v[0][1], v[0][2]); } P.needsUpdate = true; this.path.material.color.set(c); }
-  tags(pl, reveal) {
+  tags(pl, reveal, at) {
     if (pl) $('opts').style.opacity = .22 + .78 * reveal;
     const box = $('opts'); if (!pl) { if (box.childElementCount) box.replaceChildren(); this.tg = null; return; } const ar = { L: 'M11 3 4 9l7 6V3', R: 'M7 3l7 6-7 6V3', Q: 'M3 12l6-8 6 8H3', P: 'M3 6l6 8 6-8H3' }; const full = this.m.ready(), who = p => p.d.name + ' ' + HEART(bond.lv(p.key)); if (this.tg !== pl) { this.tg = pl; box.replaceChildren(...['L', 'Q', 'R', 'P'].filter(k => pl.opt[k]).map(k => { const b = document.createElement('button'); b.className = 'opt' + (this.dr && k === 'Q' ? ' q' : '') + (full ? ' full' : ''); b.dataset.k = k; b.innerHTML = `<svg viewBox="0 0 18 18"><path d="${ar[k]}z" fill="currentColor"/></svg><span>${OPTION_NAME[k]}<small>${who(pl.opt[k].p)}</small></span><svg class="eye" viewBox="0 0 40 29"><path d="M2 15C9 2 31 2 38 15 31 28 9 28 2 15Z" fill="#fff" stroke="#1b2a5c" stroke-width="3"/><circle cx="20" cy="15" r="8.5" fill="${TEAMS[this.away].col.acc}"/><circle cx="20" cy="15" r="4.2" fill="#1b2a5c"/><circle cx="23" cy="11.6" r="1.8" fill="#fff"/></svg>`; const E = this.eye; if (E && E.k === k && this.m.guess?.k === k && this.m.opt.level !== 'hard') { b.classList.add('seen'); this.later(.05, () => this.tut('eye', '她被看穿了！', '旗子上有<b>眼睛</b>的人，對手已經料到球會托給她，攔網的人正往那邊靠。<br>托給<b>別人</b>，攔網就會慢半拍；硬要托給她，就得打得更準。')); } return b; })); }
     // The coral flag and the next ordinary set follow the same call.
     // Centring the stick restores the setter’s original read.
-    const sel = this.m.setRoute(pl, this.way()), T = H > W, at = { L: [T ? 62 : W * .20, H * .40], R: [T ? W - 62 : W * .80, H * .40], Q: [W / 2, H * (T ? Math.max(.168,109/H) : Math.max(.15,88/H))], P: [W / 2, T ? H - Math.min(218,H*.33) : H*.88] }; for (const e of [...box.children]) { const k = e.dataset.k, o = pl.opt[k], [px, py] = at[k]; e.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%)`; e.classList.toggle('sel', sel === k && o.ok); e.classList.toggle('no', !o.ok); if (this.dr) { e.classList.toggle('want', k === pl.want); e.classList.toggle('dimm', k !== pl.want); } }
+    const sel = this.m.setRoute(pl, this.way()); for (const e of [...box.children]) { const k = e.dataset.k, o = pl.opt[k], [px, py] = at[k]; e.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%)`; e.classList.toggle('sel', sel === k && o.ok); e.classList.toggle('no', !o.ok); if (this.dr) { e.classList.toggle('want', k === pl.want); e.classList.toggle('dimm', k !== pl.want); } }
   }
 }
 
