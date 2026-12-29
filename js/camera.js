@@ -170,6 +170,7 @@ export class Director {
             if(this.orbitAttack && this.orbitAttack===m.attackInfo && this.track){
               const {eye,q:aim,f}=this.track;
               o.entry=eye.clone();
+              o.guide=this.subject?.team===1 ? this.subject : null;
               o.exit=this.landingView(eye,q,o.defender);
               this.p.copy(eye);
               this.l.set(0,0,-eye.distanceTo(v1.set(q.x,.25,q.z))).applyQuaternion(aim).add(eye);
@@ -301,6 +302,7 @@ export class Director {
     { const Z = this.zo || 0, on = LIVE.has(this.name) && m.beat && !m.beat.done; v1.copy(this.wl).sub(c.position).applyQuaternion(qB.copy(this.q).invert()); let need = 0; if (on && v1.z < -.5) { const x = Math.abs(v1.x / v1.z) / c.aspect / .82, y = Math.abs(v1.y / v1.z) / .86; need = clamp(Math.atan(Math.max(x, y)) * 114.6 - c.fov, 0, 30); } this.zo = need > Z ? Z + Math.min((need - Z) * (1 - Math.exp(-dt * 13)), 130 * dt) : need + (Z - need) * Math.exp(-4.5 * dt); if (this.zo > .05) c.fov = clamp(c.fov + this.zo, 12, 104); } // whoever has lost sight of the ball opens the lens until it is found
     this.netClose=0;
     this.sight=this.subject=null;
+    if(this.name==='impact' && o.entry)this.subject=o.defender || o.guide;
     this.attackFrame(dt,tall,displayBall);
     this.mark=null;
     this.readNet(dt,tall,displayBall || b);
@@ -1158,6 +1160,12 @@ export class Director {
             eye.y=lerp(eye.y,NET+1.03,tape);
             eye.z+=tape*.75;
           }
+          // Come over the tape for a standing pass. Stay closer to
+          // the shoulder for a dive so the roll stays in frame.
+          if(side && name==='free' && this.o.flight){
+            eye.x-=shot.shoulder*(reach?2.5:6.5);
+            eye.y+=reach?.8:2.62;
+          }
           cam.position.lerp(eye,w);
           cam.fov=lerp(cam.fov,deflected ? lerp(50,72,tall) : lerp(41,61,tall),w);
           const focus=shot.aim.copy(b);
@@ -1174,6 +1182,17 @@ export class Director {
       // way down instead of staying on the last successful pose.
       this.sight=shot.aim.copy(b);
       this.sight.y+=clamp(.35*(1.45-b.y),-.44,.50);
+      // The dig can expire a few frames before the ball hits the floor.
+      // Coast across the tape on that same line, keeping the defender
+      // in focus until the bounce, even though the attacker touched last.
+      if(!d && side && m.lastTouch.team===0 && m.attackInfo?.p===m.lastTouch &&
+          name==='free' && this.o.flight && this.track){
+        const a=this.track, guard=shot.receiver?.b?.p;
+        cam.position.copy(a.eye);
+        if(a.motion?.z<0)cam.position.addScaledVector(a.motion,.88*clamp(dt,0,.07));
+        cam.fov=a.f;
+        if(guard?.team===1 && guard.on)this.subject=guard;
+      }
       // A mishandled first pass can send the ball deep. Follow it to
       // the floor with no pullback. Only continue past the tape when
       // the flight has carried the eye into the receiving half already.
@@ -1187,6 +1206,14 @@ export class Director {
         cam.position.x+=.58*drift*(b.x-loose.x);
         cam.position.z+=.65*drift*Math.min(0,b.z-loose.z);
         cam.fov=loose.lens;
+        const dive=m.lastTouch.act;
+        if(name==='free' && this.o.flight && dive?.style==='dive' &&
+            Number.isFinite(dive.tc) && shot.shoulder){
+          const t=ss(0,.25,m.t-dive.tc);
+          cam.position.x-=shot.shoulder*1.45*t;
+          cam.position.y+=.62*t;
+          cam.position.z-=.8*t;
+        }
       }
     }
     // Look over the back row at a ball dropping beside the setter.

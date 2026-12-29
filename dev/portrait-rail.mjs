@@ -132,3 +132,22 @@ for(const aspect of [.375,.45,.5,9/16])for(const sd of [1,-1]){
   }
   assert(rim(cam,head)<.93,'hitter outside return at '+aspect);
 }
+
+// A missed dig is cleared just before the ball falls. Do not reverse
+// into the near attacker or let her reappear in front of the bounce.
+for(const fps of [20,30,60,90,120]){
+  const hitter={team:0}, guard={team:1,on:true}, ball=v(.1,.42,-6.9);
+  const m={human:0,t:1,state:'set',rally:1,lastTouch:hitter,attackInfo:{p:hitter},ball};
+  const cam=new PerspectiveCamera(44,.5,.03,150);
+  const d=new Director(cam,m,{},new Map());
+  d.name='free'; d.o={flight:true,p:hitter};
+  const eye=v(-.328,2.18,1.334);
+  d.track={eye,motion:v(-.6,-.1,-3.2),f:47};
+  d.sideOfPlay={rally:1,team:1,eye:v(),aim:v(),receiver:{b:{p:guard}}};
+  cam.position.set(0,2.1,3.7);
+  d.rallyFrame(1/fps,1,ball);
+  assert.equal(d.subject,guard);
+  assert.equal(cam.fov,47);
+  assert(cam.position.z<=eye.z && eye.z-cam.position.z<=3.2/fps,'pullback at '+fps);
+}
+console.log('Missed dig and follow-through OK');
