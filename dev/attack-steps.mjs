@@ -39,7 +39,10 @@ for(let i=0;i<(all?8:3);i++){
       if(a.tj-m.t<.025)continue;
       assert(a.run && a.start<=m.t, p.key+' fell back to walk on '+a.opt);
       assert.equal(p.goal.arr,a.tj,'take-off deadline changed');
-      if(waiting.has(p))late++;
+      if(waiting.has(p)){
+        assert(a.lateRun,'a pending approach took priority over a team-mate');
+        late++;
+      }
       sides.add(p.team);
       lanes.add(a.opt);
       hits++;
@@ -51,6 +54,37 @@ for(let i=0;i<(all?8:3);i++){
 assert.equal(sides.size,2);
 assert(late>0 && lanes.has('L') && lanes.has('R'));
 console.log(hits,'live sets,',late,'with a pending run-up at release');
+
+// A delayed high set may send the wing past the setter in the last
+// 220 ms. A newly visible stride must not change the hand-off or feet
+// in the simulation. An approach already started keeps its priority.
+{
+  const m=new Match({seed:56115,human:0,level:'hard',away:'bolt'});
+  const [p,q]=m.court(0);
+  m.players=[p,q];
+  m.state='set';
+  m.t=2;
+  const yieldAtNet=(run,lateRun)=>{
+    for(const [i,r] of [p,q].entries()){
+      Object.assign(r,{x:i*.61,z:1,y:0,air:null,ox:0,oz:0,fx:0,fz:0,
+        vx:0,vz:0,bvx:0,bvz:0,down:0,tight:0});
+      r.act=i?{k:'set',tc:m.t-.1}:{k:'hit',tj:m.t+.21,run,lateRun};
+    }
+    m.separate(.01);
+    // The next lunge uses the match heading, not the pose of the shoulders.
+    p.yaw=Math.PI;
+    p.goal.face='ball';
+    p.vx=2;
+    m.ball.x=-2; m.ball.z=0;
+    m.turn(p,.01);
+    return [p.x,p.z,q.x,q.z,p.yaw];
+  };
+  const pending=yieldAtNet(false,false);
+  assert.deepEqual(yieldAtNet(true,true),pending);
+  const active=yieldAtNet(true,false);
+  assert.notDeepEqual(active.slice(0,4),pending.slice(0,4));
+  assert.notEqual(active[4],pending[4]);
+}
 
 const tests=[
   // fps, distance, time before jump, angle, style, lane
