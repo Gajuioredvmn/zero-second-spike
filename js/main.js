@@ -17,7 +17,7 @@ import { loadCrowd } from './stands.js';
 import { clearScene } from './props.js';
 import { Staff, loadStaff, shared_ as staffView } from './staff.js';
 import { FX } from './fx.js';
-import { receiveCue, setFrame, FramePace } from './lens.js';
+import { receiveCue, setFrame, jumpBadge, stripCover, FramePace } from './lens.js';
 import { Director, PANEL } from './camera.js';
 import { Sound } from './audio.js';
 import { Replay } from './replay.js';
@@ -498,7 +498,11 @@ class Game {
     const us=bt && !bt.done && !expired && this.smash.mode!=='hold';
     const col=us ? m.colour(bt) : '';
     $('hit').classList.toggle('floating',!!us && bt.flutter>0 && col==='r' && m.dig?.spd<16 && !m.dig.special);
-    this.beatUI(); $('beats').classList.toggle('off', m.state === 'point'); $('beats').style.visibility=this.smash.on?'hidden':'';
+    this.beatUI();
+    const shown=this.repB || this.display || m.ball;
+    this.stripCover=W>H ? stripCover(W,H,this.proj(shown.x,shown.y,shown.z),this.stripCover) : 0;
+    $('beats').classList.toggle('off', m.state==='point' || !!this.stripCover);
+    $('beats').style.visibility=this.smash.on || this.stripCover===2 ? 'hidden' : '';
     // one rule: the ring has the colour of the button
     const sv = bt?.kind === 'hit' && m.hit?.opt === 'SV', mine = m.state === 'serveWait' && m.serving === 0, mix = us && bt.kind === 'set' && m.setPlan && this.way() && m.canMix(m.setPlan, this.way()); if (us) this.setAct(col === 'y' ? '魂' : sv ? '發' : { recv: '接', set: '托', jump: '跳', hit: '扣', block: '攔' }[bt.kind], sv ? (m.hit.float ? '飄' : '') : bt.kind === 'set' ? (mix ? '合' : bt.alt ? '襲' : bt.dump ? '騙' : '') : { recv: '撲', hit: '吊', block: '退' }[bt.kind] || '', bt.kind === 'set' ? (mix ? 'rb' : bt.alt ? 'ry' : col) : bt.both ? 'y*' : col); else if (mine) this.setAct('發', '飄', '*'); else if (this === G_ && charge.waiting(activeMatch())) this.setAct('扣', '', 'r'); else if (m.state === 'point' || m.serviceBeat) this.setAct('快轉', '', ''); else this.setAct('', '', '');
     if (us) { if (bt.kind === 'recv' && col === 'y') ; else if (bt.kind === 'recv' && col === 'b' && !bt.cover) this.tut('dive', '球太遠，飛撲！', '圈圈是<i class="b">藍色</i>，按<i class="b">藍色鈕</i>整個人撲出去救球。按鈕亮起時按對就能救起，搖桿往球的方向推，一傳更穩。'); else if (bt.kind === 'recv' && !bt.cover) this.tut('recv2', '接球', '圈圈是<i class="r">紅色</i>就按<i class="r">紅色鈕</i>。等外圈碰到白圈、按鈕亮起再按。飄球可能晚一點才收圈，太早點會揮空。'); if (bt.kind === 'set' && bt.alt) this.tut('ydump', '二次強襲！', '四個字都亮著，而且舉球員就在網前：<br>按<i class="y">金色的左鈕</i>，她會假裝托球，自己直接扣過去。<br>要托給別人，就照常按<i class="r">紅色鈕</i>，換她用必殺球。'); if (bt.kind === 'set') this.tut('set2', '托給誰？', '<b>紅旗</b>標出舉球員選的攻手。<br>放開搖桿，對圈按紅鈕就托給她。<br>左右選兩翼、上快攻、下後排，也能對圈點旗子換人。'); if (bt.kind === 'jump' && m.hit?.opt !== 'SV') this.tut('jump2', '起跳，然後扣下去！', '看見「跳」或「扣」，按住紅鈕到擊球。滿格鎖方向，轉藍圈就改點「吊」。想拚完美就對圈放開，或分開點跳、點扣。'); if (bt.both && bt.kind === 'recv') this.tut('ysave', '貼地飛燕！', '球已經沒人接得到了，但四個字都亮著：<br>按<i class="y">金色鈕</i>，丁鈴一定救得到。想把必殺留著，就按<i class="b">藍色鈕</i>救起，但一傳沒那麼準。'); else if (bt.both && bt.kind === 'block') this.tut('ywall', '銀色高牆！', '高凝就在網前，四個字都亮著：<br>按<i class="y">金色鈕</i>，她會把球整個封死。想把必殺留著，就按<i class="b">藍色鈕</i>退後。'); else if (bt.kind === 'block') this.tut(col === 'b' ? 'fake2' : 'block2', col === 'b' ? '她在騙你！' : '攔網', col === 'b' ? '圈圈是<i class="b">藍色</i>，對手只是要輕輕吊球。按<i class="b">藍色鈕</i>，她會看穿對手，搶先衝到球要掉下來的地方。' : '圈圈縮到最小時按<i class="r">紅色鈕</i>跳起來，把她的扣球攔下來。'); }
@@ -520,7 +524,9 @@ class Game {
       let q; if (bt.kind === 'recv') q = bt.who.act.p; else if (bt.kind === 'set') q = m.setPlan?.tgt; else if (bt.kind === 'jump') q = this.dir.jumpTarget(bt.who); else if (bt.kind === 'hit') q = m.hit?.pc; else q = m.blk?.o?.pc; q = q || m.ball;
       if(center) q=V(center.x,1.75*run.scale,center.z);
       let [sx, sy] = bt.kind==='recv' ? receiveCue(q,cam,W,H) : this.proj(q.x, q.y, q.z);
-      if(center) sy+=Math.min(W,H)*(col==='y' ? .222 : .182)/H;
+      // The outer ring opens at three times the target radius.
+      // Leave space for the hair and the white outline above the runner.
+      if(center) sy+=Math.min(W,H)*(3*(col==='y' ? .112 : .088)+.032)/H;
       // A live serve is seen from the far half first. The receiver
       // is still behind the lens. Keep the ring below the flight until
       // the landing area comes into view, then attach it to the arms.
@@ -540,6 +546,14 @@ class Game {
         }
         setUI = setFrame(W,H,sx,sy,this.setSide,Math.min(W,H)*(col==='y' ? .112 : .088));
         sx = setUI.sx; sy = setUI.sy;
+      } else if(center) {
+        // Hold the same side through the jump. The label must not
+        // cross the ball when the setter feeds the left pin.
+        if(this.jumpBeat!==bt) {
+          this.jumpBeat=bt;
+          this.jumpSide=sx<this.proj(m.ball.x,m.ball.y,m.ball.z)[0] ? -1 : 1;
+        }
+        setUI=jumpBadge(W,H,sx,sy,this.jumpSide,Math.min(W,H)*(col==='y' ? .112 : .088));
       }
       this.rx = sx; this.ry = sy; this.fx.lu.uNc.value.set(sx, sy);
       // the cue runs on the input clock, including the player’s calibration
