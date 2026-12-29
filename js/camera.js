@@ -1027,9 +1027,11 @@ export class Director {
       m4.lookAt(cam.position,at,UP);
       cam.quaternion.slerp(qA.setFromRotationMatrix(m4),lead*(1-Math.exp(-4*step)));
     }
-    // On an extra narrow screen, leave room for a server who carries
-    // the ball at arm's length before the toss.
-    if(ball.held && this.inbound && cam.aspect<.42)this.fitRally(ball,null,step);
+    // Reserve the outside edge of the ball for either team, even if
+    // a long stride closes the distance to a narrow lens at the line.
+    const handoff=this.serviceShot;
+    if(ball.held && cam.aspect<.52 && (this.inbound || (this.handView && cam.aspect<.42) ||
+       (handoff?.done && handoff.beat && handoff.p===ball.held)))this.fitRally(ball,null,step);
     if (!ball.held && m.state!=='point' && (special || this.sight || this.mark || this.rise || this.duel || this.chase || this.service ||
         this.name==='dig' || this.name==='digLow' || this.name==='fly')) {
       // A newly revealed receiver can be across the width of the court.
@@ -1109,9 +1111,12 @@ export class Director {
     const height=leaving ? cam.position.y : lerp(1.29,1.38,detail);
     // Anticipate the high catch with one stable composition.
     const brow=touch?.turn?.overhead!=null ? .23*detail : 0;
-    const y=leaving ? p.d.h*.756 : lerp(beat?.high ? 1.08 : .96,p.d.h*.756+brow,enter);
+    // A hard bounce can hand the shot back in mid-stride. Match the
+    // shoulder target of the walking shot instead of looking downcourt.
+    const walking=held && a.beat && !p.team;
+    const y=leaving ? (walking ? 1.35 : p.d.h*.756) : lerp(beat?.high ? 1.08 : .96,p.d.h*.756+brow,enter);
     const aim=v1.set(p.x,y,z);
-    if(leaving){
+    if(leaving && !walking){
       const look=v2.set(0,0,-distance).applyQuaternion(cam.quaternion).add(cam.position);
       aim.lerp(look,1-ss(.08,1.42,Math.abs(turn)));
     }
@@ -1123,7 +1128,7 @@ export class Director {
     a.at.lerp(aim,k);
     // The incoming serve aims at the same moving torso. Keep travelling
     // with it until the toss, or the last step lags behind a narrow frame.
-    if(!leaving || (this.inbound && held)){a.at.x=p.x;a.at.z=z;}
+    if(!leaving || walking || (this.inbound && held)){a.at.x=p.x;a.at.z=z;}
     const eye=v3_.set(p.x+Math.sin(a.side)*a.radius,a.y,z+Math.cos(a.side)*a.radius);
     if(leaving && Math.abs(turn)<.07 && Math.abs(a.radius-distance)<.15 && Math.abs(a.y-height)<.13){
       a.done=true;
@@ -1529,7 +1534,8 @@ export class Director {
       // The longer run-up can start beyond the old back rail. Follow
       // the moving server until her own ball routine takes the lens.
       const p=m.server, z=p.z+(this.ch.get(p)?.runwayZ||0);
-      const w=ss(11.5,13.5,z);
+      const carry=this.serviceShot;
+      const w=carry?.p===p && carry.beat ? 1 : ss(11.5,13.5,z);
       if(w>0){
         this.sight=shot.aim.set(0,0,-3.7).applyQuaternion(cam.quaternion)
           .add(cam.position).lerp(shot.eye.set(p.x,1.35,z),w);
