@@ -1151,33 +1151,38 @@ export class Director {
     track.f=cam.fov;
     return true;
   }
-  // Track the tossing hand from a three-quarter angle for a short
-  // carry. Drift back to the normal rail before the playable toss.
+  // Move with the dribbling hand, then meet the service camera on the
+  // correct shoulder. Use the actual walk, including the apron, as pivot.
   walkWithBall(tall,b){
     const {m,cam}=this, p=m.server, touch=b.serveContact;
-    if(!p || !b.held || this.free || this.only || m.serviceBeat || reduceMotion() ||
-       m.opt?.drill || m.human!==0 || !LIVE.has(this.name)){
+    if(!p || b.held!==p || this.free || this.only || m.serviceBeat || reduceMotion() ||
+       m.opt?.drill || m.human!==0 || !LIVE.has(this.name) || m.hasty || m.fast ||
+       touch?.spinPlan || m.state!=='preServe' || this.serviceShot?.p===p){
       this.handView=null;
       return;
     }
     const room=Math.hypot(p.x-p.goal.x,p.z-p.goal.z);
-    const walking=touch?.lob && room>(p.team ? 3.4 : 1.65);
-    if(!walking){this.handView=null;return;}
+    const away=p.team, end=away ? 3.4 : .22;
+    if(room<=end){this.handView=null;return;}
     const z=p.z+(this.ch.get(p)?.runwayZ||0);
-    const yaw=p.team ? 0 : Math.PI, side=p.d.lefty ? 1 : -1;
-    const a=this.handView??={at:V()};
-    // Stand just off the server's lane and let her pass. Both hands
-    // should stay clear of the back of the jersey.
-    // Walk on the ball side. Lead the turn so the camera never has
-    // to pass through the player to return to the service view.
-    const turn=ss(5.5,1.66,room);
-    const distance=3.24+.40*turn;
-    const angle=yaw+side*lerp(1.76,p.team ? .55 : 2.97,turn);
-    cam.position.set(p.x+Math.sin(angle)*distance,1.44,z+Math.cos(angle)*distance);
-    a.at.set(p.x,1.18,z);
+    const side=p.d.lefty ? 1 : -1, a=this.handView??={at:V()};
+    const turn=ss(away ? 10.4 : 9.4,end,room);
+    const angle=side*lerp(away ? 1.13 : -1.28,away ? -.244 : .83,turn);
+    const distance=lerp(3.77,away ? 3.27 : 3.75,turn);
+    const height=lerp(1.43,away ? 1.26 : 1.98,turn);
+    cam.position.set(p.x+Math.sin(angle)*distance,height,z+Math.cos(angle)*distance);
+    a.at.set(p.x,lerp(1.07,away ? p.d.h*.91-.31 : 1.33,turn),z);
+    // Leave breathing room on the side of the tossing hand. Follow the
+    // shoulder during the bounce so the horizon never bobs with the ball.
+    const carry=away ? .31 : .18*(1-ss(.7,1,turn));
+    a.at.x+=(b.x-p.x)*carry;
+    a.at.z+=(b.z-z)*carry;
     this.sight=a.at;this.subject=p;
     cam.lookAt(a.at);
-    cam.fov=lerp(41,53,tall);
+    cam.fov=lerp(lerp(44,57,tall),away ? lerp(36,49,tall) : lerp(54,73,tall),turn);
+    // Frame the floor throughout the visitor’s walk. The wide lens has
+    // less vertical room and should not hunt for each downward stroke.
+    if(away && !touch?.lob)cam.fov=Math.max(cam.fov,lerp(48,0,tall));
   }
   // Face the visiting server on the same axis that the receiver sees.
   // Follow the actual flight backwards, not the AI's planned landing.
@@ -1229,13 +1234,21 @@ export class Director {
       cam.position.set(p.x+side*sideStep,lerp(height,NET+1.21,cross),z+3.17+room+trackBack);
       at.set(p.x,head-.37,z);
       if(toss)at.lerp(b,(.23+.23*rise)*ss(0,.20,u));
+      else if(m.state==='preServe'){
+        const carry=.31*ss(.22,3.4,Math.hypot(p.x-p.goal.x,p.z-p.goal.z));
+        at.x+=(b.x-p.x)*carry;
+        at.z+=(b.z-z)*carry;
+      }
       at.y+=.06+.20*rise-.21*power;
       cam.fov=lerp(lerp(36,49,tall),lerp(42,61,tall),rise)-lerp(2.8,6.5,tall)*lift;
       if(trackBack>0){
         const coverage=(3.17+room)/(3.17+room+trackBack);
         cam.fov=Math.atan(Math.tan(cam.fov*Math.PI/360)*coverage)*360/Math.PI;
       }
-      const bounce=!toss && (b.serveContact?.bouncePlan || b.held && ss(.91,.43,b.y));
+      const walking=m.state==='preServe' && b.held===p && !b.serveContact?.lob &&
+        !b.serveContact?.spinPlan && !m.fast && !m.hasty && !this.serviceShot;
+      const floor=walking ? (1-ss(0,.68,tall))*ss(.18,1.15,Math.hypot(p.x-p.goal.x,p.z-p.goal.z)) : 0;
+      const bounce=!toss && Math.max(floor,b.serveContact?.bouncePlan || (b.held ? ss(.91,.43,b.y) : 0));
       if(bounce){
         at.y=lerp(at.y,1.02,bounce);
         cam.fov=lerp(cam.fov,lerp(47,55,tall),bounce);
