@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Charge } from '../js/charge.js';
 import { Match } from '../js/sim.js';
 
-// In this opening rally against Crown, #18 beats #9 and #7. The first
-// estimate puts #4 a metre outside her dive range, but she slides in time.
+// In this opening rally against Crown, #18 finds the gap in the block.
+// The first estimate puts #7 a metre outside her dive range, but she slides in time.
 function rally(fps, input, seed = 55) {
   const m = new Match({ away: 'crown', seed, level: 'normal' });
   const c = new Charge((button, sub, power) => m.press(button, sub, power), () => {});
@@ -25,7 +25,7 @@ function rally(fps, input, seed = 55) {
       assert.ok(!info.serve && spd > 25);
       if (seed === 55) {
         assert.equal(info.p.key, 'c_queen');
-        assert.equal(b.p.key, 'ace');
+        assert.equal(b.p.key, 'quick');
         assert.ok(b.m + b.dive < -1);
       }
       assert.equal(bt.col, seed === 24 ? 'r' : 'b');
@@ -64,6 +64,7 @@ assert.equal(rally(60, 'hit', 24).stats.digs[0], 1); // ordinary red receive
 for(const seed of [384,79]){
   const m=rally(60,'tip',seed);
   assert.equal(m.stats.digs[0],1);
+  if(seed===384)assert(m.ev.some(e=>e.type==='recv' && e.human && e.p.key==='ace' && e.dive));
   assert.equal(m.beat.kind,'set');
   assert(!m.ev.some(e=>e.type==='shank'));
 }
