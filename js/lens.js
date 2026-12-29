@@ -30,6 +30,40 @@ export function receiveCue(point,cam,w,h) {
   return [sx,THREE.MathUtils.clamp(v.y*.5+.5,low,high)];
 }
 
+// Keep the four names still under the player's fingers. After a floor
+// save the projection of the next touch can start above the scoreboard.
+// Keep its ring in the free strip until the camera catches the setter.
+export function setFrame(w,h,sx,sy,side,r) {
+  const short=h<=420, tiny=w<390;
+  const tall=h>w && h>=545;
+  const columns=!tall && w<(short ? 535 : 560);
+  const mid=w*.5, clamp=THREE.MathUtils.clamp;
+  const edge=tall ? (tiny ? 54 : 66) : columns ? 54 : clamp(.10*w,66,144);
+  const top=tall ? Math.max(.148*h,109) : Math.max(32,.058*h);
+  const wing=tall ? Math.max(top+(tiny ? 42 : 54),h*.266) : Math.max(111,h*.285);
+  const back=tall ? h-clamp(h*.29,169,218) : h*.89;
+  // Leave a clear lane for high passes. The pipe sits between the two
+  // thumbs on a wide phone. If the gap closes, reserve the sides for the wing passes.
+  const quick=tall ? mid : Math.min(w-135,mid+Math.min(211,h*.53));
+  const pipe=tall ? mid : Math.min(mid,w-(short ? 316 : 341));
+  const flags=columns ? {Q:[w-113,45],P:[w-edge,165],L:[edge,108],R:[w-edge,108]} :
+    {L:[edge,wing],R:[w-edge,wing],Q:[quick,top],P:[pipe,back]};
+  // Keep the label on the outer side chosen when the pass left the arms.
+  const dx=tall ? Math.max(46,1.7*r) : Math.max(66,2.08*r);
+  const pad=tall || columns ? 26 : edge+86;
+  const limit=Math.min(mid,columns ? edge+52+r : pad+r+21);
+  const x=tall ? sx*w : clamp(sx*w,limit,w-limit);
+  const cx=clamp(x+side*dx,pad,w-pad);
+  // Near a sideline the badge cannot move any farther out. Leave it
+  // room below the ring while keeping the pipe clear of both.
+  const drop=Math.sqrt(Math.max(0,(r+20)**2-(x-cx)**2));
+  const bottom=tall ? Math.min(back-28-r,back-48-drop) : Math.min(back-28,h-(short ? 115 : 132))-r;
+  const y=clamp((1-sy)*h,(tall ? wing : columns ? 45 : top)+28+r,bottom);
+  const cy=tall ? Math.min(y+Math.max(47,1.7*r),back-48) :
+    Math.min(Math.max(columns ? 214 : 0,y+.95*r),back-48,h-(short ? (columns ? 158 : 152) : 182));
+  return {flags,sx:x/w,sy:1-y/h,cx,cy};
+}
+
 // The resolved court and its depth effects share a lens. Panels and controls
 // are drawn afterwards in their own coordinate systems.
 export class CourtLens {
