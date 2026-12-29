@@ -265,6 +265,7 @@ export class Replay {
       c.fit.lerpVectors(a.fit[i], b.fit[i], u);
       const A = a.B[i], B = b.B[i], o = c.B;
       for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u;
+      if (c.court) c.floorBounds();
     });
     const touch = a.contact ? a : b;
     ballOut.normal = touch.normal;

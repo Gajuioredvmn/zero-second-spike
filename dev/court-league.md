@@ -31,3 +31,15 @@ blender -b /tmp/League.blend -t 2 -P dev/league.py -- /tmp/roster.json /tmp/Leag
 本版調整了上臂、腋下及領側的網格，須使用新版基礎網格生成的工作檔。球衣和腋下按距離逐漸跟隨同側肩關節，領口中央仍跟著胸廓。球場模型的第 40、41 號矩陣保留胸廓方向，只跟隨肩關節位移。不要把袖窿權重直接綁在上臂上，否則扣球時布料會跟著上臂扭轉。抬肩修正只在繪製時套用，到手肘處減為零。
 
 執行 `node dev/athlete.mjs` 檢查 31 人抬臂時的肩、肘、腕接點與 7 號短髮的擺幅。`node dev/kit.mjs` 另檢查高低細節模型的衣片、綁定和回放。
+
+## 球場遠景與落地陰影
+
+`assets/court-kit.json` 的索引分成近景、遠景和投影三組。三組使用相同的頂點、印花和蒙皮權重。替換基礎拓撲後，在專案根目錄執行 `python3 dev/court-lod.py /path/to/libmeshoptimizer.so` 重建後兩組索引。只修改球員的裁片或體型差值時可以沿用。工具讀取近景索引，不會重複簡化已經烘焙的遠景。
+
+工具使用 Python 3、NumPy 與 meshoptimizer 0.22 的 C API，遊戲執行時不需要它們。在 meshoptimizer 的原始碼目錄，可用以下指令建置 Linux 的共用函式庫。
+
+```sh
+c++ -O2 -std=c++14 -fPIC -shared src/allocator.cpp src/simplifier.cpp src/vcacheoptimizer.cpp src/indexgenerator.cpp -o libmeshoptimizer.so
+```
+
+`node dev/kit.mjs` 會檢查全部球員的遠近景和陰影，確認跳躍、轉身和抬臂時的投影仍位於剔除範圍內。

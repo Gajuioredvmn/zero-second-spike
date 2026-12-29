@@ -261,6 +261,46 @@ function checkShorts(rig,key) {
     assert(cuff>Math.abs(top.x)*rig.cutAt(top.y).x,key+' cuff '+side+' at '+top.y);
   }
 }
+// Replay and live shadows must follow the current pose even at the
+// edge of the screen. Check every used vertex against the actual
+// projected world sphere, including hair, fingertips and toes.
+function checkProjection(rig,key) {
+  const {geometry:g,boundingSphere:bound}=rig.shadow;
+  assert(rig.shadow.frustumCulled && rig.contactShade.frustumCulled);
+  assert.equal(rig.contactShade.boundingSphere,bound);
+  assert(g.index.count<rig.gL.index.count);
+  const {position:p,aW,aJ}=g.attributes;
+  assert.equal(p,rig.gL.attributes.position);
+  const verts=new Set(g.index.array);
+  const sun=rig.shadow.material.uniforms.uSun.value;
+  const q=new THREE.Vector3(), B=rig.B, axis=new THREE.Vector3(0,1,0);
+  for(const angle of [0,1.9,-2.7]){
+    rig.hip.copy(rig.bind[0]).multiplyScalar(rig.scale);
+    rig.root.set(3.7-2*angle,angle>0?.78:0,angle-5);
+    rig.rootQ.setFromAxisAngle(axis,angle);
+    rig.q[7].setFromAxisAngle(q.set(0,0,1),angle>0?1.38:-.87);
+    rig.q[14].setFromAxisAngle(q,angle<0? -1.47:.96);
+    rig.q[2].setFromAxisAngle(q.set(1,0,0),angle>0?-.21:.87);
+    rig.fk();
+    rig.sway(1/60);
+    rig.upload();
+    for(const v of verts) {
+      assert(v<p.count);
+      const x=p.getX(v), y=p.getY(v), z=p.getZ(v);
+      q.set(0,0,0);
+      for(let k=4*v;k<4*v+4;k++){
+        const w=aW.array[k]/255,b=aJ.array[k]*12;
+        if(!w)continue;
+        q.x+=w*(x*B[b]+y*B[b+1]+z*B[b+2]+B[b+3]);
+        q.y+=w*(x*B[b+4]+y*B[b+5]+z*B[b+6]+B[b+7]);
+        q.z+=w*(x*B[b+8]+y*B[b+9]+z*B[b+10]+B[b+11]);
+      }
+      q.addScaledVector(sun,-Math.max(0,q.y)/sun.y);
+      q.y=.006;
+      if(!bound.containsPoint(q))assert.fail(key+' shadow '+v+' at '+q.toArray()+' outside '+bound.center.toArray());
+    }
+  }
+}
 for(const key of Object.keys(PLAYERS)){
   const player=lookOf(key);
   const rig=new Character(await loadModel(player.style),player,kit);
@@ -317,6 +357,7 @@ for(const key of Object.keys(PLAYERS)){
   assert(rig.panelDepth(.5,0)>.48*rig.fit.x);
   assert(Math.min(near,far)>.012, key+' front panel lost its two crests');
   assert(Math.abs(near-far)<.002, key+' front panel popped across LOD');
+  if(rig.court)checkProjection(rig,key);
   rig.free();
 }
 // A single-shoulder load should separate the panels without displacing

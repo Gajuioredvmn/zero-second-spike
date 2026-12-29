@@ -1600,6 +1600,17 @@ const fused = {}; function fuse(name, list) {
       hair:hiHair.length ? mk(hiHair) : null, lowHair:mk(loHair),
       contours:[[outline(lowTorso),outline(loHair)],[outline(torso),outline(hiHair)]] };
     if (!name.startsWith('body|')) return out;
+    // Use the authored bind indices for the floor. The hand and hair
+    // silhouettes keep all their far-view joints, including fingertips.
+    // The contact pass still follows the live soles and forearms.
+    const kit=list[0];
+    if (kit.h.shadow) {
+      const floor=kit.floor;
+      const cast=new low.constructor(floor.length + low.length - kit.lo.length);
+      cast.set(floor);
+      cast.set(low.subarray(kit.lo.length),floor.length);
+      out.shadow=mk(cast);
+    }
     const part = at.aX, pos = at.position, drape = at.aDrape;
     // Both sides of a folded cuff move together. Keep the shoulder seams pinned.
     for (let i = 0; i < list[0].p.length / 3; i++) {
@@ -1936,7 +1947,8 @@ function closePanel(kit) {
     w[upper]=Math.round(w[upper]*(1-pin)+total*ratio*pin);
     w[chest]=total-w[upper];
   }
-  const mesh={...kit, h:{...kit.h,nv:count,nt:tris.length/3}, ix:new Uint16Array(tris),
+  const mesh={...kit, floor:kit.h.shadow && new Uint16Array(bytes(kit.h.shadow).buffer),
+    h:{...kit.h,nv:count,nt:tris.length/3}, ix:new Uint16Array(tris),
     x:extend(x,4), uv:extend(kit.uv,2), t:extend(kit.t,4), j,w,j2:j,w2:w};
   const fair=sideRows(kit), line=armholeLining(mesh,surface);
   return (positions,n)=>{
@@ -2214,7 +2226,7 @@ export class Character {
     this.over = mesh(this.face.geo, mat(FVERT, FFRAG, { ...this.fu, uLift: { value: .055 }, uOver: { value: 1 } }, { transparent: false, depthWrite: false, stencilWrite: true, stencilRef: 64, stencilFunc: THREE.EqualStencilFunc, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 3.4); // brows and lashes shimmer through the fringe, as in every cartoon
     this.lineHair = mesh(this.contours[1][1],mat(OVERT,OFRAG,this.u,{defines:{ HAIR_PASS:1 },side:THREE.BackSide}),4);
     this.lineB = mesh(this.contours[1][0], mat(OVERT, OFRAG, this.u, { side: THREE.BackSide }), 4); this.lineF = mesh(this.face.geo, mat(FOVERT, FOFRAG, this.fu, { side: THREE.BackSide }), 4);
-    this.shadow = mesh(model.low, mat(SVERT, SFRAG, { ...shared, uB: this.u.uB, uSun: { value: V(.22, 1, .26) } }, { transparent: true, depthWrite: false, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1);
+    this.shadow = mesh(model.shadow || model.low, mat(SVERT, SFRAG, { ...shared, uB: this.u.uB, uSun: { value: V(.22, 1, .26) } }, { transparent: true, depthWrite: false, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1);
     if(this.court){
       const uniforms={ uB:this.u.uB, uS:this.u.uS, uFade:this.u.uFade, uInk:shared.uInk };
       const material=mat(CONTACT_V,CONTACT_F,uniforms,{
@@ -2224,6 +2236,12 @@ export class Character {
       material.forceSinglePass=true;
       this.contactShade=mesh(contactGeometry(),material,1.1);
       this.shadow.add(this.contactShade);
+      // The stencil and contact passes share an object-space bound on
+      // the floor. Update from the same skin palette as the vertex pass
+      // so a replay never uses the live location of an athlete.
+      const floor=new THREE.Sphere(V(),1.67*Math.max(1,this.scale));
+      this.shadow.boundingSphere=this.contactShade.boundingSphere=floor;
+      this.shadow.frustumCulled=this.contactShade.frustumCulled=true;
     }
     this.mesh = new THREE.Group(); this.mesh.add(this.body, this.hair, this.skin, this.over);
     if (this.layers) {
@@ -2231,6 +2249,13 @@ export class Character {
       this.mesh.add(this.uniform);
     }
     this.line = new THREE.Group(); this.line.add(this.lineB, this.lineHair, this.lineF); this.group = new THREE.Group(); this.group.add(this.mesh, this.line, this.shadow); this.blink = 1 + Math.random() * 3; this.expr = { m: 0, e: 0 }; this.fd = 1; this.gH = model.geo; this.gL = model.low; this.gT = model.torso; this.px = 9999; this.seen = true;
+  }
+  floorBounds() {
+    const p=this.bind[1], b=this.B, sun=this.shadow.material.uniforms.uSun.value;
+    const h=Math.max(0,b[16]*p.x+b[17]*p.y+b[18]*p.z+b[19])/sun.y;
+    this.shadow.boundingSphere.center.set(
+      b[12]*p.x+b[13]*p.y+b[14]*p.z+b[15]-sun.x*h, .006,
+      b[20]*p.x+b[21]*p.y+b[22]*p.z+b[23]-sun.z*h);
   }
   // px: how tall she is on the screen; far away a lighter mesh does the same job, and nobody outside the picture is drawn
   view(px, seen) { const hi = px > (this.hi === false ? detail.hi : detail.lo); if (hi !== this.hi) { this.hi = hi; [this.lineB.geometry,this.lineHair.geometry] = this.contours[+hi];
@@ -3010,7 +3035,7 @@ export class Character {
     const B = this.B, s = this.scale; for (let i = 0; i < 8; i++) { const [a, b] = HALF[i], q = this.wq[40 + i]; q.copy(this.wq[a]).slerp(this.wq[b], .5); this.wp[40 + i].copy(this.wp[b]); this.bind[40 + i].copy(this.bind[b]); }
     for (let i = 0; i < 2; i++) { const f = i ? 15 : 8, h = f + 1; qa.copy(this.wq[f]).invert().multiply(this.wq[h]); const L = this.twl = this.twl || [0, 0]; let a = Math.atan2(qa.x, qa.w) * 2; if (a > Math.PI) a -= TAU2; else if (a < -Math.PI) a += TAU2; if (a - L[i] > Math.PI && a - TAU2 > -3.6) a -= TAU2; else if (L[i] - a > Math.PI && a + TAU2 < 3.6) a += TAU2; L[i] = a; qb.set(Math.sin(a * .25), 0, 0, Math.cos(a * .25)); this.wq[48 + i].copy(this.wq[f]).multiply(qb); if (Math.abs(a) > .9) { const e = (Math.abs(a) - .9) * Math.sign(a) * .12; qb.set(Math.sin(e), 0, 0, Math.cos(e)); (this.fk0 = this.fk0 || [Q(), Q()])[i].copy(this.wq[f]); this.wq[f].multiply(qb); this.fkB = (this.fkB || 0) | 1 << i; } this.wp[48 + i].copy(this.wp[f]); this.bind[48 + i].copy(this.bind[f]); } // the forearm turns along with the hand
     for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const radial = (i === 5 || (i >= 28 && i < 36)) ? s * this.headFit : s; const sx = radial * armScale(i, this.m.h.fit), a = (1 - yy - zz) * sx, bb = (xy - wz) * radial, c = (xz + wy) * radial, d = (xy + wz) * sx, e = (1 - xx - zz) * radial, f = (yz - wx) * radial, g = (xz - wy) * sx, h = (yz + wx) * radial, k = (1 - xx - yy) * radial; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
-    if (this.court) this.shoulderSkin();
+    if (this.court) { this.shoulderSkin(); this.floorBounds(); }
     if (this.fkB) { for (let i = 0; i < 2; i++) if (this.fkB >> i & 1) this.wq[i ? 15 : 8].copy(this.fk0[i]); this.fkB = 0; } // only the drawing sees the turned forearm
     this.u.uFwd.value.set(0, 0, 1).applyQuaternion(this.wq[5]); this.u.uUp.value.set(0, 1, 0).applyQuaternion(this.wq[5]); this.curl();
   }
