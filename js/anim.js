@@ -2493,7 +2493,12 @@ export class Animator {
       this.divePlatform(point, W.d, K.w);
       return;
     }
-    const reach=hit?ss(.58,.75,range):dive?ss(.98,1.34,range):0;
+    // An open lane can be beside the shoulder as well as far away.
+    // Lock a real airborne swing to its palm tangent at full contact,
+    // easing in and out between samples. Leave missed swings and
+    // decoys alone. The serve keeps its separate approach correction.
+    const strike=hit && this.airA?.k==='hit' && this.sw && !this.sw.skipInk;
+    const reach=hit?(strike ? 1 : ss(.58,.75,range)):dive?ss(.98,1.34,range):0;
     const weight=reach*ss(.58,1,K?.w||0)*ss(-.071,-.012,W?.d||0)*(1-ss(.018,.079,W?.d||0));
     if(!judge && !weight)return;
     const before=this.saveReach();

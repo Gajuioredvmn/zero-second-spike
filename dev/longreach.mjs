@@ -1,4 +1,4 @@
-// node dev/longreach.mjs — replay the outliers from SHOW=3 node dev/reach.mjs 60.
+// node dev/longreach.mjs [--all] — replay outliers from node dev/reach.mjs 60.
 // The gameplay anchor is intentionally unchanged. Measure the posed rig
 // against the original ball as well as the one that reaches the screen.
 import assert from 'node:assert/strict';
@@ -35,31 +35,69 @@ function measure(c, pos){
   for(const j of [8,15])d.push(gap(c.wp[j],c.wp[j+1],.034*c.scale))
   return 1000*Math.min(...d)
 }
-// Frame numbers in the deterministic 60-game reach sweep. The pose may
-// lead or trail the anchor. Never relax the limits on either test.
-const cases = [
-  [5, 413, 'quick', 'dive'],
-  [32, 7894, 'quick', 'dive'],
-  [35, 9645, 'c_violet', 'attack'],
-  [38, 2478, 'quick', 'dive'],
-  [40, 4735, 'ace', 'plat'],
-  [40, 6358, 'b_libero', 'dive'],
-  [44, 6352, 'c_goggle', 'attack'],
-  [55, 4762, 'lefty', 'plat'],
-]
-for(const [g,frame,key,kind] of cases){
- const type=kind==='attack'?'attack':'recv';
- const style=kind==='attack'?null:kind;
+// Re-find the contacts by player and play. Slower passes change frame
+// numbers, and a new rally can produce more than one dive by the same player.
+function match(g) {
  const m=new Match({human:0,away:['iron','bolt','crown'][g%3],level:'normal',seed:900+g,target:11})
  m.pauseLen=.05; m.tmo=[0,0]
+ return m
+}
+function drive(m) {
+ const b=m.beat
+ if(m.state==='timeout')m.resume()
+ if(m.state==='serveWait'&&m.serving===0)m.press('hit')
+ if(b&&!b.done&&m.realLeft(b)<=0)m.press(m.colour(b)==='b'?'tip':'hit')
+}
+const limits={attack:.85,plat:1,dive:1.45}
+// Track outliers by action instead of pinning frame numbers to the
+// old match clock. When attack spacing improves, keep testing one
+// stretch in each direction even if none exceeds the original limit.
+const swings=new Map([[19,'b_spark'],[44,'ace']])
+const fixtures=new Map([
+ [4,['b_cannon:dive']], [7,['quick:dive']], [14,['libero:dive']],
+ [19,['ace:plat']], [21,['libero:dive']], [32,['quick:dive']],
+ [41,['elegant:dive']], [44,['ace:plat','ace:plat']],
+])
+function find(g) {
+ const m=match(g), cases=[]
+ let reach=0, swing
+ const at=new Map(m.players.map(q=>[q,{}]))
+ for(let i=0;!m.over&&i<400000;i++){
+  drive(m)
+  for(const [q,pos] of at){pos.x=q.x;pos.z=q.z}
+  m.update(1/60)
+  for(const e of m.ev){
+   if(!e.pos || !e.p)continue
+   const kind=e.type==='recv'?e.style:e.type==='attack'&&e.p.act.k==='hit'?'attack':null
+   if(!limits[kind])continue
+   const dist=floor(at.get(e.p),e.pos)
+   if(dist>limits[kind])cases.push([i,e.p.key,kind])
+   if(kind==='attack' && swings.get(g)===e.p.key && dist>reach){
+     reach=dist
+     swing=[i,e.p.key,kind,dist]
+   }
+  }
+  m.ev.length=0
+ }
+ assert(m.over,'incomplete match '+g)
+ if(fixtures.has(g))assert.deepEqual(cases.map(([,key,kind])=>key+':'+kind),fixtures.get(g),'check reach sweep for match '+g)
+ if(swings.has(g)){
+   assert(swing && reach>.4,'missing wide attack '+g)
+   if(reach<=limits.attack)cases.push(swing)
+ }
+ return cases
+}
+const games=process.argv.includes('--all')?Array.from({length:60},(_,i)=>i):[...fixtures.keys()]
+for(const g of games)for(const [frame,key,kind,reach] of find(g)){
+ const type=kind==='attack'?'attack':'recv';
+ const style=kind==='attack'?null:kind;
+ const m=match(g)
  const q=m.players.find(x=>x.key===key),look=lookOf(key)
  const c=new Character(await loadModel(look.style),look,kit,{height:q.d.h})
  let a,found=false,lastWrist,hips,arm
  for(let i=0;!m.over&&i<=frame;i++){
-  const t=m.t,b=m.beat
-  if(m.state==='timeout')m.resume()
-  if(m.state==='serveWait'&&m.serving===0)m.press('hit')
-  if(b&&!b.done&&m.realLeft(b)<=0)m.press(m.colour(b)==='b'?'tip':'hit')
+  const t=m.t
+  drive(m)
   const prev={x:q.x,z:q.z}
   m.update(1/60)
   if(i>=frame-90){
@@ -76,8 +114,8 @@ for(const [g,frame,key,kind] of cases){
     if(lastWrist) assert(wrist.distanceTo(lastWrist)<.15,'last-frame reach popped');
     lastWrist=wrist.clone();
    }
-   // The wide set in match 44 used to bring the wrist back to the
-   // original mark one frame before take-off, then miss by 29 cm.
+   // Check the last steps of the approach too. A correct contact
+   // should never come from snapping the wrist back on take-off.
    if(type==='attack' && i>=frame-40) {
     const j=q.d.lefty?7:14
     const relative=c.wp[j+2].clone().sub(c.wp[j])
@@ -89,11 +127,12 @@ for(const [g,frame,key,kind] of cases){
    }
    if(i===frame){
     assert(e && e.type===type && (e.style||null)===style, key)
-    const limit=e.type==='attack' ? .85 : style==="plat" ? 1 : 1.45
+    const limit=limits[kind]
     const shown=displayBall(touchBall(e.pos,c,e,BALL_R),[c])
     const hand=measure(c,e.pos), visual=measure(c,shown)
     const moved=new THREE.Vector3().copy(e.pos).distanceTo(shown)*1000
-    assert(floor(prev,e.pos)>limit, 'expected the original long play')
+    if(reach)assert(Math.abs(reach-floor(prev,e.pos))<.0001,'attack spacing changed')
+    else assert(floor(prev,e.pos)>limit, 'expected the original long play')
     assert(floor(c.wp[0],e.pos)<limit, 'hips did not carry through')
     console.log(key,i,m.t.toFixed(3),'anchor / hips (m)',floor(prev,e.pos).toFixed(3),
       floor(c.wp[0],e.pos).toFixed(3),'hand gap / visible gap / ball shift (mm)',
