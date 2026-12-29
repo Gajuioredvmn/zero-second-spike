@@ -58,7 +58,8 @@ class Player {
 
 const OPT = ['L', 'Q', 'R', 'P'];
 
-const HIGH = { recv: .92, jump: .98, block: 1, hit: 1, set: .98 }; // how fast time runs before it leans back for a touch
+const PASS_RATE = .82, APPROACH_RATE = .85, RECOVER = 2.85;
+const HIGH = { recv: .92, jump: .98, block: 1, hit: 1, set: PASS_RATE }; // how fast time runs before it leans back for a touch
 const BODY = [[5, .10, .125], [5, .27, .115], [3, .05, .14], [2, .04, .14], [1, .02, .14], [0, -.02, .14]]; // head (now, and when she has straightened up), upper chest, chest, belly, hips: bone, metres above it, radius
 const SOLID = [[5, 5, .11, .10], [2, 4, .12, 0], [0, 2, .125, 0], [20, 21, .075, 0], [21, 22, .05, 0], [22, 23, .045, 0], [24, 25, .075, 0], [25, 26, .05, 0], [26, 27, .045, 0], [7, 8, .042, 0], [8, 9, .036, 0], [14, 15, .042, 0], [15, 16, .036, 0]]; // what a dead ball bounces off: from bone to bone, radius, metres above
 export const BEAT = 60 / 172; // the pulse of the music
@@ -226,7 +227,7 @@ export class Match {
   ringOf(h, tc) { const shut = h.wall === 'closed'; if (this.ready()) return { col: 'y', both: 1 }; const o = { col: shut ? 'b' : 'r' }; if (this.opt.level === 'hard' && !h.zero && h.wall && h.wall !== 'one' && this.rng.chance(.30)) { o.sw = { t: lerp(this.t, tc - .07, .42), col: o.col }; o.col = shut ? 'r' : 'b'; } return o; } // on the hardest level the wall may close, or open, at the last moment
   wallAhead(h) { const B = this.blk; if (!B || B.def === h.p.team) return; h.wall = B.wall || ''; const L = B.list.filter(p => Math.abs((p.act.tgt ?? p.x) - h.pc.x) < 2.0); this.emit('wall', { p: h.p, kind: h.wall, xs: L.map(p => p.act.tgt ?? p.x), who: L, gap: B.gap, ready: this.ready() }); }
   swing(g, b) { // the player pressed: the arm comes through and meets the ball a moment later
-    const h = this.hit; if (!h || h.swung) return; h.swung = true; h.hg = g; h.tip = b === 'tip'; this.tsWant = 1; this.ts = Math.max(this.ts, .6);
+    const h = this.hit; if (!h || h.swung) return; h.swung = true; h.hg = g; h.tip = b === 'tip'; this.tsWant = 1;
     const tc = Math.max(this.t + .010, (h.tc || h.th) - .055), A = h.p.act; A.tc = tc; A.swing = Math.min(A.swing ?? tc, tc - .05); A.tip = h.tip; if (this.ball.path) { h.touch = this.ball.path.at(tc); A.p = { ...h.touch }; } h.aim = { x: this.stick.x, y: this.stick.y };
     this.at(tc, () => this.contact(h), 'hit');
   }
@@ -762,9 +763,19 @@ export class Match {
   lowest(bt) { return this.opt.level === 'hard' ? Math.min(.95, this.slowest(bt) * (1 + Math.min(.30, this.cross * .04))) : this.slowest(bt); } // on the hardest level everything comes faster the longer the rally lasts
   slowest(bt) { // how slow it gets at the touch itself
     const h = this.hit, D = this.dig; if (bt.kind === 'hit') { if (h?.opt === 'SV') return h.float ? .95 : h.jg === 'p' ? .46 : .56; if (bt.zero) return .52; return this.ready() ? .30 : h?.jg === 'p' ? .38 : h?.jg === 'g' ? .46 : .54; }
-    if (bt.kind === 'recv') return bt.cover ? .42 : D?.special ? .32 : bt.col === 'b' ? .40 : D && D.spd > 13 ? D.info.serve ? .66 : .44 : .80; if (bt.kind === 'set') return .80; if (bt.kind === 'jump') return h?.opt === 'SV' ? .85 : .76; return .74; }
+    if (bt.kind === 'recv') return bt.cover ? .42 : D?.special ? .32 : bt.col === 'b' ? .40 : D && D.spd > 13 ? D.info.serve ? .66 : .44 : .80; if (bt.kind === 'set') return .72; if (bt.kind === 'jump') return h?.opt === 'SV' ? .85 : .76; return .74; }
   high(bt) { return bt.kind === 'hit' && !bt.zero && bt.col === 'y' ? .46 : HIGH[bt.kind]; } // for the big one time crawls all the way
   natural(bt) { const L = bt.ideal - this.t, lo = this.lowest(bt), hi = this.high(bt), n = 16, d = L / n; if (L <= 0) return 0; let s = 0; for (let i = 0; i < n; i++) s += d / this.ramp((i + .5) * d, lo, hi); return s; }
+  // Give both sides time to build the attack. Keep the serve and the
+  // released ball on their original clock, including a fast line shot.
+  flightLimit(bt) {
+    if (bt.kind === 'set') return PASS_RATE;
+    if (bt.kind === 'jump' || bt.kind === 'block' || bt.kind === 'hit') {
+      if (this.hit?.opt === 'SV' || this.state === 'toss') return 1;
+      return APPROACH_RATE;
+    }
+    return 1;
+  }
   // Choose the musical beat up front so the input ring and actual touch share a deadline.
   due(bt) {
     if (bt.T1 !== undefined) return bt.T1;
@@ -773,29 +784,38 @@ export class Match {
     const defend = bt.kind === 'recv' && bt.hard && this.dig?.liveAttack;
     const lv = this.opt.level, hard = lv === 'hard', B = BEAT, st = hard ? B / 2 : B, S = this.natural(bt) + Math.max(0, this.freeze), run = this.lastT1 !== undefined && this.rt - this.lastT1 < 1.4, min = run && !defend ? (hard ? .34 : .42) : hard ? .46 : lv === 'easy' ? .70 : .60, gold = bt.kind === 'hit' && bt.col === 'y' && !bt.zero;
     const ph = this.grid?.() ?? (this.lastT1 !== undefined && this.rt - this.lastT1 < 3 ? B - (this.rt - this.lastT1) % B : 0); let D; if (bt.zero && run) { D = this.lastT1 + B - this.rt; if (D < .20) D += B; } else { const want = gold ? 4 * B - (run ? this.rt - this.lastT1 : 0) : Math.max(min, S * (hard ? .92 : lv === 'easy' ? 1.12 : 1.04)); D = ph + Math.round((want - ph) / st) * st; while (D < min) D += st; }
-    // Rounding down to the nearest beat can demand fast-forward. Allow the
-    // remaining flight and hit stop, plus a frame for the clock to ease up.
-    const flight = bt.ideal - this.t + Math.max(0, this.freeze) + .035;
+    // Schedule the ring before it appears. Include the time lost while
+    // easing out of the previous touch, so a pass never has to rush to
+    // meet the beat. The area under the missing speed is a triangle.
+    const cap = this.flightLimit(bt);
+    const lost = Math.max(0, cap - this.ts) ** 2 / (2 * RECOVER);
+    // Allow 70 ms for a frame boundary and the tail of the recovery.
+    const flight = Math.max(bt.zero ? .34 : 0, (bt.ideal - this.t + lost) / cap) + Math.max(0, this.freeze) + .07;
     while (D < flight) D += st;
     this.lastT1 = bt.T1 = this.rt + D; return bt.T1;
   }
   // Keep the unprompted contact above the net on the beat without rushing the approach.
-  sync(ideal, n) { const B = BEAT, base = this.lastT1 !== undefined && this.rt - this.lastT1 < 1 ? this.lastT1 : this.rt; let T1 = base + n * B; while (T1 - this.rt < Math.max(.28, ideal - this.t + Math.max(0, this.freeze))) T1 += B; this.sy = { ideal, T1 }; this.lastT1 = T1; }
+  sync(ideal, n) { const B = BEAT, base = this.lastT1 !== undefined && this.rt - this.lastT1 < 1 ? this.lastT1 : this.rt; let T1 = base + n * B; while (T1 - this.rt < Math.max(.28, (ideal - this.t) / APPROACH_RATE + Math.max(0, this.freeze))) T1 += B; this.sy = { ideal, T1 }; this.lastT1 = T1; }
   realLeft(bt = this.beat) { return bt ? this.due(bt) - this.rt : 9; }
   scaleWanted() {
     if (this.fl > 0 && this.state !== 'point') return this.fv; if (this.state === 'point') return this.tsWant; if (this.human === null) return 1;
-    const bt = this.beat; if (bt && !bt.done) return clamp(this.ramp(bt.ideal - this.t, this.lowest(bt), this.high(bt)) * clamp(this.natural(bt) / Math.max(.025, this.realLeft(bt)), .3, 2.4), .12, 1.05);
-    { const y = this.sy; if (y) { const L = y.ideal - this.t, left = y.T1 - this.rt; if (L <= .002 || left < -.5) this.sy = null; else return clamp(L / Math.max(.03, left) * 1.08, .09, 1); } }
+    const bt = this.beat; if (bt && !bt.done) return clamp(this.ramp(bt.ideal - this.t, this.lowest(bt), this.high(bt)) * clamp(this.natural(bt) / Math.max(.025, this.realLeft(bt)), .3, 2.4), .12, this.flightLimit(bt));
+    { const y = this.sy; if (y) { const L = y.ideal - this.t, left = y.T1 - this.rt; if (L <= .002 || left < -.5) this.sy = null; else return clamp(L / Math.max(.03, left) * 1.08, .09, APPROACH_RATE); } }
     if (this.dig && this.isHuman(this.dig.def)) return .8;
-    if (this.state === 'pass') return .96;
-    if (this.state === 'set' && this.hit) return .98;
+    if (this.state === 'pass') return PASS_RATE;
+    if (this.state === 'set' && this.hit && !this.hit.swung) return this.hit.opt === 'Q' ? .53 : .78;
     return 1;
   }
 
   update(realDt) { // called once per frame with real seconds
     this.rt += realDt; if (this.fl > 0) this.fl -= realDt; if (this.freeze > 0) { this.freeze -= realDt; return; }
     { const bt = this.beat; if (bt && !bt.done) { if (this.rt > this.due(bt) + this.win.late * (bt.hold ?? 1)) { bt.done = true; this.beat = null; if (!bt.quiet) this.emit('late', { beat: bt.kind, who: bt.who, out: bt.out, cover: bt.cover }); bt.miss && bt.miss(); } else if (this.t >= bt.ideal - 1e-4) return; } } // ball and hand are together: the world holds its breath until the button comes, for a blink at most
-    const want = this.scaleWanted(); this.ts += (want - this.ts) * (1 - Math.exp(-realDt * (this.beat ? 34 : want < this.ts ? 22 : 16))); let dt = realDt * this.ts;
+    const want = Math.min(1, this.scaleWanted());
+    // Ease out of the swing even at low refresh rates. Limit changes
+    // per second so a tap cannot jump straight from slow motion to play.
+    const ease = 1 - Math.exp(-realDt * (this.beat ? 28 : want < this.ts ? 16 : 12));
+    this.ts += clamp((want - this.ts) * ease, -4 * realDt, RECOVER * realDt);
+    let dt = realDt * this.ts;
     while (dt > 1e-6) { let h = Math.min(dt, 1 / 120); const b = this.beat; if (b && !b.done && this.t + h > b.ideal) { h = b.ideal - this.t; if (h > 1e-6) this.step(h); if (this.beat === b) break; dt -= Math.max(h, 1e-5); continue; } this.step(h); dt -= h; if (this.freeze > 0) break; }
   }
 
