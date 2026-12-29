@@ -1532,6 +1532,18 @@ export function segseg(p1, q1, p2, q2, c1, c2) {
   if (a < 1e-12 && e < 1e-12) { /* two points */ } else if (a < 1e-12) u = clampN(f / e, 0, 1); else { const c = sA.dot(sR); if (e < 1e-12) s = clampN(-c / a, 0, 1); else { const b = sA.dot(sB), den = a * e - b * b; s = den > 1e-12 ? clampN((b * f - c * e) / den, 0, 1) : 0; u = (b * s + f) / e; if (u < 0) { u = 0; s = clampN(-c / a, 0, 1); } else if (u > 1) { u = 1; s = clampN((b - c) / a, 0, 1); } } }
   c1.copy(p1).addScaledVector(sA, s); c2.copy(p2).addScaledVector(sB, u); return c1.distanceTo(c2);
 }
+// Reject a pair of finger capsules only if there is already enough
+// space along one axis. Use the translated endpoints each iteration:
+// closing a gap at the thumb can bring the little fingers into contact.
+function handGap(a,b,c,d,r) {
+  const margin=r+1e-9;
+  return Math.min(a.x,b.x)-Math.max(c.x,d.x)>margin ||
+    Math.min(c.x,d.x)-Math.max(a.x,b.x)>margin ||
+    Math.min(a.y,b.y)-Math.max(c.y,d.y)>margin ||
+    Math.min(c.y,d.y)-Math.max(a.y,b.y)>margin ||
+    Math.min(a.z,b.z)-Math.max(c.z,d.z)>margin ||
+    Math.min(c.z,d.z)-Math.max(a.z,b.z)>margin;
+}
 // how far piece A (a0-a1) has to travel along n until it is rho away from piece B: found by trying (two pieces that lie along each other stay in touch for a long way)
 const fA = V(), fB = V(), fC = V(), fD = V(), fE = V(), fF = V(), fG = V(), fH = V(), fI = V(), fN = V(), SPOTS = [8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3, 14, 13, 12, 19]; // SPOTS: the pieces of a hand whose far end is held against shirt, legs and head: tips first, wrist last
 function freeAt(a0, a1, b0, b1, rho, n, t0) {
@@ -2416,8 +2428,9 @@ export class Character {
         for (let i=0; i<NSEG; i++) {
           const a=fE.copy(left.a[i]).add(move), b=fF.copy(left.b[i]).add(move);
           for (let j=0; j<NSEG; j++) {
-            const dist=segseg(a,b,right.a[j],right.b[j],t5,t6);
-            const depth=left.r[i]+right.r[j]+.00045-dist;
+            const r=left.r[i]+right.r[j]+.00045;
+            if(handGap(a,b,right.a[j],right.b[j],r)) continue;
+            const depth=r-segseg(a,b,right.a[j],right.b[j],t5,t6);
             if(depth>deepest) { deepest=depth; normal.subVectors(t5,t6); }
           }
         }
@@ -2447,6 +2460,7 @@ export class Character {
         const b = fF.copy(left.b[i]).addScaledVector(axis, gap);
         for (let j = 0; j < NSEG; j++) {
           const r = left.r[i] + right.r[j] + .0004;
+          if(handGap(a,b,right.a[j],right.b[j],r)) continue;
           const d = segseg(a, b, right.a[j], right.b[j], t5, t6);
           if (d >= r) continue;
           step = Math.max(step, freeAt(a, b, right.a[j], right.b[j], r, axis, r - d));
@@ -2498,9 +2512,13 @@ export class Character {
         for (let it = 0; it < 6; it++) { let best = TH_, I = -1; for (let i = 0; i < NSEG; i++) for (let w = 0; w < 2; w++) { const A_ = w ? E_ : S_, B_ = w ? H_ : E_, dist = segseg(A.copy(Q_.a[i]).add(o[k]), B.copy(Q_.b[i]).add(o[k]), A_, B_, t5, t6), u = t6.distanceTo(A_) / (B_.distanceTo(A_) || 1); if (w && u > .93) continue; /* her own two wrists side by side are the hands' business */ const d = Q_.r[i] + (w ? .0305 - .0075 * u : .036 - .004 * u) * s - dist; if (d > best && dist > 1e-5) { best = d; I = i; tX.copy(t5).sub(t6); } } if (I < 0) break; o[k].addScaledVector(tX.normalize(), best + .0002); any = true; } }
       if (near) {
         for (let g = 0; g < 4; g++) { T.fill(0); let n = 0; rel.subVectors(o[0], o[1]);
-          for (let i = 0; i < NSEG; i++) { A.copy(L.a[i]).add(rel); B.copy(L.b[i]).add(rel); for (let j = 0; j < NSEG; j++) { const rho = L.r[i] + R.r[j], dist = segseg(A, B, R.a[j], R.b[j], t5, t6); if (rho - dist <= TH_) continue; n++; t4.subVectors(t5, t6); const c2 = dist * dist; for (let q = 0; q < 8; q++) { const b = t4.dot(C[q]), t = freeAt(A, B, R.a[j], R.b[j], rho, C[q], -b + Math.sqrt(Math.max(0, rho * rho - c2 + b * b))); if (t > T[q]) T[q] = t; } } }
+          for (let i = 0; i < NSEG; i++) { A.copy(L.a[i]).add(rel); B.copy(L.b[i]).add(rel); for (let j = 0; j < NSEG; j++) { const rho = L.r[i] + R.r[j];
+            if(handGap(A,B,R.a[j],R.b[j],rho)) continue;
+            const dist = segseg(A, B, R.a[j], R.b[j], t5, t6); if (rho - dist <= TH_) continue; n++; t4.subVectors(t5, t6); const c2 = dist * dist; for (let q = 0; q < 8; q++) { const b = t4.dot(C[q]), t = freeAt(A, B, R.a[j], R.b[j], rho, C[q], -b + Math.sqrt(Math.max(0, rho * rho - c2 + b * b))); if (t > T[q]) T[q] = t; } } }
           if (n < 2) { if (!n && !g && !round) this.hq = -1; break; } let q = 0; for (let k = 1; k < 8; k++) if (T[k] < T[q]) q = k; if (this.hq >= 0 && T[this.hq] < T[q] * 1.3 + .002 * s) q = this.hq; /* stays with the side it chose while that is not clearly worse */ this.hq = q; const t = Math.min(T[q], .08 * s) + .0002; o[0].addScaledVector(C[q], t * g0); o[1].addScaledVector(C[q], -t * g1); any = true; }
-        for (let it = 0; it < 10; it++) { let best = TH_, I = -1, K = -1; rel.subVectors(o[0], o[1]); for (let i = 0; i < NSEG; i++) { A.copy(L.a[i]).add(rel); B.copy(L.b[i]).add(rel); for (let j = 0; j < NSEG; j++) { const d = L.r[i] + R.r[j] - segseg(A, B, R.a[j], R.b[j], t5, t6); if (d > best) { best = d; I = i; K = j; } } } if (I < 0) break;
+        for (let it = 0; it < 10; it++) { let best = TH_, I = -1, K = -1; rel.subVectors(o[0], o[1]); for (let i = 0; i < NSEG; i++) { A.copy(L.a[i]).add(rel); B.copy(L.b[i]).add(rel); for (let j = 0; j < NSEG; j++) { const rho = L.r[i] + R.r[j];
+            if(handGap(A,B,R.a[j],R.b[j],rho)) continue;
+            const d = rho - segseg(A, B, R.a[j], R.b[j], t5, t6); if (d > best) { best = d; I = i; K = j; } } } if (I < 0) break;
           A.copy(L.a[I]).add(rel); B.copy(L.b[I]).add(rel); const dist = segseg(A, B, R.a[K], R.b[K], t5, t6), d = tX.copy(t5).sub(t6); let both = true;
           if (dist < .0025 * s) { d.subVectors(L.b[I], L.a[I]).cross(tY.subVectors(R.b[K], R.a[K])); if (d.lengthSq() < 1e-10) d.copy(C[0]); if (d.dot(C[0]) < 0) d.negate(); both = false; } /* the two pieces run right through each other, there is no nearer side: the left hand leaves over its own back, and it alone moves */
           d.setLength(best + .0002); const h0 = both || g0 !== .5 ? g0 : 1; o[0].addScaledVector(d, h0); o[1].addScaledVector(d, h0 - 1); any = true; } }
