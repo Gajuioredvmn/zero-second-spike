@@ -1839,6 +1839,7 @@ export class Animator {
     if(this.fresh || dt>.23) {
       this.readLine=this.platformRead=this.bankHistory=null;
       this.releaseBank=false;
+      this.floorArms=null;
     }
     this.pull = this.seam = 0;
     const c = this.c, p = this.p, s = this.s; this.t += dt; this.dt_ = dt; this.m = m; this.choose(t, dt); const S = this.S, T = this.T, U = S.u, L = S.l, same = U === L || (U.c === L.c && U.m === L.m && Math.abs(U.t - L.t) < 1e-4);
@@ -2166,7 +2167,11 @@ export class Animator {
       if(form)this.drawForm(form);
     }
     if(this.grip?.turn && !this.grip.action)this.fitDribble();
-    if(this.court && p.on && m && !m.hold)this.braceLanding();
+    if(this.court && p.on && m && !m.hold){
+      this.braceLanding();
+      const support=p.act.k==='recv' && !S.ik && Math.min(c.wp[9].y,c.wp[16].y)<.27*c.scale;
+      if(S.ik?.k==='dive' || S.ik?.k==='slide' || support || this.floorArms)this.landArms(dt,S.ik,support);
+    }
     c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
   }
 
@@ -2657,10 +2662,20 @@ export class Animator {
       return test.multiplyScalar(u).distanceTo(ball);
     };
     const limit=BALL_R+.05*c.scale+.001;
+    // Find the smallest turn that keeps the shin out of the return,
+    // even on a low cross-body save. Keep the shoe and the hip fixed.
     let best=space(0), angle=0;
-    for(let i=1;i<=7 && best<limit;i++)for(const sign of [-1,1]){
+    for(let i=1;i<=16 && best<limit;i++)for(const sign of [-1,1]){
       const a=i*.06*sign, distance=space(a);
       if(distance>best){best=distance;angle=a;}
+    }
+    if(angle && best>=limit){
+      let lo=0,hi=angle;
+      for(let i=0;i<7;i++){
+        const mid=(lo+hi)*.5;
+        if(space(mid)<limit)lo=mid;else hi=mid;
+      }
+      angle=hi;
     }
     if(angle){
       const q=Q().setFromAxisAngle(line,angle*blend);
@@ -2929,6 +2944,62 @@ export class Animator {
   // At the end of a dive, split the platform into two supports. The
   // last arm damper can carry a hand through the parquet even after the
   // ball and IK target have gone. Only the drawing sees this correction.
+  // A sliding hand is also the landing support. The floor can move it
+  // after contact IK ran. Use the last visible wrist relative to its own
+  // shoulder, including the frame when the hand releases the platform.
+  landArms(dt,K,support) {
+    const c=this.c, w=c.wp;
+    const landing=support||K?.k==='slide'||K?.k==='dive';
+    const history=this.floorArms??=[7,14].map(j=>({
+      pos:V().subVectors(w[j+2],w[j]),vel:V(),delta:V()
+    }));
+    let moved=false;
+    for(const k of [0,1]){
+      const j=k?14:7,h=history[k],delta=h.delta.subVectors(w[j+2],w[j]).sub(h.pos);
+      if(dt<=0 || dt>.1 || delta.lengthSq()<1e-10)continue;
+      const reverse=h.vel.lengthSq()>=6.4e-9 && delta.dot(h.vel)<-.54*delta.length()*h.vel.length();
+      if(reverse){
+        // If the shoulder is falling past a planted hand, roll
+        // forward on that palm rather than pushing it into the floor.
+        const floor=Math.max(0,Math.min(w[j+2].y,.055*c.scale)-w[j].y-h.pos.y);
+        const palm=Math.max(0,Math.min(w[j+2].y,.135*c.scale)-w[j].y-h.pos.y);
+        delta.negate();
+        if(palm>0){
+          delta.y+=floor;
+          const across=V().copy(h.vel).setY(0);
+          if(across.lengthSq()>1e-6)delta.addScaledVector(across.normalize(),Math.min(.10,palm*1.4));
+        }
+      }else if(K?.k==='slide' && K.w<.25 && this.p.act.tc>this.m.t && delta.y < -7.5*dt){
+        // Ease the downward reach with the shoulders before contact.
+        delta.multiplyScalar(7.5*dt/-delta.y-1);
+      }else continue;
+      this.saveReach();
+      c.shift(j,delta);
+      moved=true;
+    }
+    // Recheck support after the elbow turns. Only separate fingers
+    // once the joined forearms are actually opening into two palms.
+    const release=c.joined>.02 && c.joined<=.38;
+    const blocked=!this.armsClear();
+    if(moved || release || blocked){
+      this.saveReach();
+      if(blocked && !moved)c.clearChest();
+      if(moved || blocked)this.braceLanding();
+      if(release){
+        const grip=c.gripGap;
+        c.clearGrip(dt,true,true);
+        c.gripGap=grip;
+      }
+      if(!this.armsClear())c.clearPlatform();
+    }
+    for(const k of [0,1]){
+      const j=k?14:7,h=history[k];
+      h.delta.subVectors(w[j+2],w[j]);
+      h.vel.subVectors(h.delta,h.pos);
+      h.pos.copy(h.delta);
+    }
+    if(!landing&&!moved)this.floorArms=null;
+  }
   braceLanding() {
     const c=this.c, w=c.wp, q=c.wq, s=c.scale;
     // Keep the spine, shoulders and head above the contact plane

@@ -2348,9 +2348,9 @@ export class Character {
     if (this.u.uDraw.value && this.joined>.65) {
       const move = fG.set(0,0,0), normal = fH;
       // At full closure the index, little finger and thumb can take
-      // turns being the closest pair for over 30 iterations. Finish
+      // turns being closest for over 48 passes on a low dive. Finish
       // those small corrections before trying the wrist-axis fallback.
-      const limit = this.joined > .98 ? 48 : 24;
+      const limit = this.joined > .98 ? 72 : 24;
       for (let iter=0; iter<limit; iter++) {
         let deepest=0;
         for (let i=0; i<NSEG; i++) {
