@@ -39,7 +39,7 @@ function own(M, P, X, nv) {
 const EX = .0465, EY = 1.575;
 export function reshape(s) {
   const {w=0,jaw=0,chin=0,cheek=0,eye=0,eyeH=0,gap=0,eyeY=0,tilt=0,nose=0,
-    mw=0,my=0,lip=0,ear=0,brow=0,arch=0,tail=0}=s;
+    mw=0,my=0,lip=0,ear=0,brow=0,arch=0,tail=0,lid=0,arc=0,peak=0,crook=0}=s;
   return (x,y,z,o,part) => {
     const sg=x<0?-1:1, u=Math.abs(x);
     const dx=u-EX, dy=y-EY, q=(dx/.043)**2+(dy/.034)**2;
@@ -51,16 +51,20 @@ export function reshape(s) {
     // the lash stroke and the blink. No separate overlay in screen space.
     const rim=sm(.009,.029,Math.abs(dx))*sm(.045,.019,Math.abs(dy));
     let Y=EY+eyeY*f+ax*sn+ay*c+rim*f*(tail*.49-arch*.34);
+    // Change the curvature of the lid margins without opening a slit
+    // between the closing lids. Carry the sclera and iris along too.
+    const vault=sm(.028,.007,Math.abs(dx))*sm(.032,.018,Math.abs(dy));
+    Y+=vault*f*(arc*sm(.002,.014,dy)+lid*sm(-.001,-.012,dy));
     let Z=z;
     if(part===PT.brow){
-      const position=sm(.018,.077,u);
+      const position=sm(.018+.046*peak,.077+.046*peak,u);
       const lift=brow+arch*4*position*(1-position)+tail*(position-.4);
       Y+=lift;
       Z-=lift*.23;
     }
     const m=Math.exp(-((x/.032)**2)-(((y-1.51)/.020)**2))*sm(.03,.06,z);
     X*=1+mw*m;
-    Y+=(my+lip*sm(.002,.016,u))*m;
+    Y+=(my+(lip+sg*crook)*sm(.002,.016,u))*m;
     // Shape the mandible and the cheek independently. Keep the ear
     // seated and the hairline fixed in its own space at the temple.
     const profile=sm(-.04,.048,z);
