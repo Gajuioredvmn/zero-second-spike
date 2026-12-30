@@ -316,6 +316,16 @@ export class Animator {
           S.u.m = S.l.m = md;
           S.warp = this.warpTo(nm, M.hit, md, a, d, .85, 'dive');
           S.ik = { fist, h: sl ? (md ? 'R' : 'L') : 'LR', w: ss(-.13, -.02, d) * (1 - ss(.03, .16, d)), j: ss(-.30, -.12, d) * (1 - ss(.06, .20, d)), k: sl ? 'slide' : 'dive', p: a.p };
+          if(sl && this.court && a.p) {
+            // Let the reaching arm start with the dive rather than
+            // snapping from below the shoulder when the ball is close.
+            // A missed dig keeps its body roll, never its ball target.
+            const phase=t-a.tc;
+            // A forearm-high deflection needs the fist up in front.
+            // A flat pancake already reaches along the floor.
+            if(fist)S.ik.prepare=ss(-.252,-.053,phase)*(1-ss(.02,.165,phase));
+            S.slideRoll={side:md?-1:1,phase};
+          }
           this.exM = d < .2 ? 1 : 3;
           this.exE = d > .1 && d < .5 ? 3 : 0;
           return;
@@ -2133,12 +2143,12 @@ export class Animator {
       this.setHem(t,S);
       this.gatherRibs(S);
     }
-    const flat = S.ik?.k === 'slide';
-    const glide = flat && W ? ss(-.22, -.03, W.d) * (1-ss(.04,.25,W.d)) : 0;
+    const fall=S.slideRoll, phase=fall?.phase;
+    const glide = fall ? ss(-.22,-.03,phase)*(1-ss(.04,.25,phase)) : 0;
     if (glide) {
       // Rotate the pelvis into the dive. Distribute the small remaining
       // flexion along the spine rather than folding at the waist.
-      const side = S.ik.h === 'L' ? 1 : -1;
+      const side=fall.side;
       const hips = c.wq[0].clone();
       c.q[0].slerp(q1.setFromEuler(e1.set(91*D2R, 0, -side*.05, 'YXZ')), glide);
       for (const b of [1,2,3]) c.q[b].slerp(q1.setFromEuler(e1.set(-.026, -side*.085, 0)), glide);
@@ -2152,7 +2162,7 @@ export class Animator {
     if (glide) {
       // Keep the face looking down the reach, clear of the lead shoulder.
       for (const b of [4,5]) {
-        c.q[b].slerp(q1.setFromEuler(e1.set(-.56, S.ik.h==='L' ? .08 : -.08, 0)), glide);
+        c.q[b].slerp(q1.setFromEuler(e1.set(-.56, fall.side*.08, 0)), glide);
         this.one(b);
       }
       c.fkFrom(28);
@@ -2313,7 +2323,15 @@ export class Animator {
         const edge=touchBall(at,c,{type:'recv',style:'dive',pos:at,p},BALL_R);
         const pivot=V().subVectors(at,edge).clampLength(0,.085);
         // Let the dive travel under the ball as the wrist brakes.
-        for(const v of c.wp)v.add(pivot.setY(0));
+        // A knuckle save has room to roll the shoulder up or down.
+        // Keep the planted palm of a floor pancake exactly on its plane.
+        if(strike?.fist && strike.w>.8){
+          const start=c.saveHand?14:7;
+          const lift=clamp(pivot.y,Math.max(-.028,.067*s-c.wp[start+2].y),.028);
+          for(let i=start;i<=start+5;i++)c.wp[i].y+=lift;
+        }
+        pivot.y=0;
+        for(const v of c.wp)v.add(pivot);
       }else if(c.passCentre){
         const shift=touchBall(c.passCentre,c,{type:'recv',style:'plat',pos:c.passCentre,p},BALL_R);
         const pivot=V().subVectors(c.passCentre,shift).clampLength(0,.14);
@@ -2343,6 +2361,7 @@ export class Animator {
       if(S.ik?.k==='dive' || S.ik?.k==='slide' || support || this.floorArms)this.landArms(dt,S.ik,support);
     }
     if(drive)attackSteps(this,drive);
+    if(c.matchPose && S.ik?.k==='plat' && c.joined>.80)this.plantPass();
     if(this.load)this.cushionPass(t);
     // A low forearm save can close the thigh against the shirt just
     // as tightly as the push back up after a dive. Keep the planted
@@ -2527,6 +2546,28 @@ export class Animator {
       before.q[i].copy(c.wq[i]);
     }
     return before;
+  }
+  plantPass(){
+    const c=this.c, w=c.wp, shift=V(), leg=V();
+    for(const f of this.feet){
+      const foot=c.matchPose[f.ft];
+      if(w[f.ft].distanceToSquared(foot)<1e-10)continue;
+      leg.subVectors(w[f.th],foot).add(shift);
+      const min=minReach(f.th,f.l1,f.l2);
+      const short=min-leg.length();
+      if(short>0)shift.add(leg.setLength(short+.00005));
+    }
+    if(shift.lengthSq()<=1e-10)return;
+    // When bracing very low, keep both soles fixed. Let the belt take
+    // up the small remaining difference instead of pushing the feet down.
+    shift.clampLength(0,.012);
+    w[0].add(shift);
+    w[1].addScaledVector(shift,.51);
+    for(const f of this.feet){
+      for(const j of [f.th,f.sh,f.ft,f.toe])w[j].add(shift);
+      this.bend(f.th,f.sh,f.ft,c.matchPose[f.ft],null,1,f);
+      this.one(f.toe);
+    }
   }
   // Place a locked passing platform under the original ball. Pivot both
   // shoulders together from the hips, leaving the elbows, grip and fingers
@@ -2798,6 +2839,9 @@ export class Animator {
       if(i>j+2)w[i].sub(w[j+2]).applyQuaternion(roll).add(w[j+2]);
       c.wq[i].premultiply(roll);
     }
+    // Work with the wrist we can draw. Banking the fist first and
+    // then clamping it would shift the pads on a high lateral reach.
+    if(K.fist)fitWrist(c,j);
     const hand=c.handPieces(k);
     let surface, best=-Infinity;
     const axis=V(), separation=V();
@@ -3302,6 +3346,16 @@ export class Animator {
       h.vel.subVectors(h.delta,h.pos);
       h.pos.copy(h.delta);
     }
+    if(this.S.missedDig) {
+      // Record the wrist after the floor raised it and before switching
+      // back to a ready pose. The palm should leave from its visible spot.
+      for(const k of [0,1]){
+        const track=this.wristHistory?.[k?14:7];
+        if(!track)continue;
+        track.p.copy(history[k].pos);
+        track.d.copy(history[k].vel);
+      }
+    }
     if(!landing&&!moved)this.floorArms=null;
   }
   braceLanding() {
@@ -3694,7 +3748,7 @@ export class Animator {
       h.velocity.subVectors(relative,h.position);
       h.position.copy(relative);h.pole.subVectors(c.wp[j+1],c.wp[j]);
       const prev=this.wristHistory?.[j];
-      if(prev && this.returnArm && !this.S.ik){
+      if(prev && (this.returnArm || this.S.missedDig) && !this.S.ik){
         prev.p.copy(relative);
         prev.d.copy(h.velocity);
       }
@@ -4441,7 +4495,7 @@ export class Animator {
     const go = (sd, tg, w, pole) => { const u = sd > 0 ? 7 : 14, f = u + 1, h = u + 2; const rel = q4.copy(c.wq[f]).invert().multiply(c.wq[h]); this.bend(u, f, h, tg, pole, w); c.wq[h].copy(c.wq[f]).multiply(rel); for (const b of [h + 1, h + 2, h + 3]) this.one(b); };
     // each hand is pulled toward its target by an offset that can only change as fast as an arm can move
     for (const sd of [1, -1]) {
-      const D = this.hd[sd], h = sd > 0 ? 9 : 16, des = v9.set(0, 0, 0), kw = K ? Math.max(K.w, K.f || 0) : 0; if (K && kw > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) {
+      const D = this.hd[sd], h = sd > 0 ? 9 : 16, des = v9.set(0, 0, 0), kw = K ? Math.max(K.w, K.f || 0, K.prepare || 0) : 0; if (K && kw > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) {
         const side = left.clone().multiplyScalar(sd), tg = bp.clone(); let pole;
         if (K.k === 'set') { if (K.f > .001) { const cr = v8.copy(c.wp[5]).addScaledVector(fw, .14 * s); cr.y += .235 * s; tg.copy(cr).lerp(bp, ss(0, 1, K.w)); } /* no ball yet: where it will sit, just above the forehead */ tg.addScaledVector(side, .0823 * s).addScaledVector(fw, -.0632 * s); tg.y -= .1039 * s; pole = side.clone().addScaledVector(fw, .5); pole.y -= .35; } /* where the wrist is when all ten finger pads lie on the ball (dev/hand/cradle.mjs) */ else if (K.k === 'plat') { tg.addScaledVector(side, .021 * s).addScaledVector(fw, this.court?.044:-.025); tg.y -= .149 + (K.sink || 0); pole = V(0, -1, 0).addScaledVector(side, .4); } else if (K.k === 'dive') { tg.addScaledVector(side, .021 * s).addScaledVector(fw, -.03); tg.y = Math.max(.060, tg.y - .146); pole = side.clone(); pole.y += .3; } else if (K.k === 'slide') { tg.addScaledVector(fw, -.092 * s); tg.y = Math.max(.045, tg.y - (K.fist?.143:.117)); pole = side.clone().multiplyScalar(-.3); pole.y += .8; } else if (K.k === 'five') { tg.addScaledVector(fw, -.035); tg.y -= this.palm * .7; pole = side.clone(); pole.y -= .7; } else if (K.k === 'pat') { tg.y -= .01; pole = side.clone(); pole.y -= .9; } else if (K.k === 'blk') {
           // Keep a window between wrists. Let the inner fingers cover
@@ -4467,8 +4521,19 @@ export class Animator {
           pole = side.clone().addScaledVector(fw, -.4);
           pole.y -= .2;
         } else { tg.addScaledVector(fw, -.058); tg.y -= this.palm * .62 - .02; pole = side.clone().addScaledVector(fw, -.4); pole.y -= .2; }
-        const root = c.wp[sd > 0 ? 7 : 14], r = (this.Lua + this.Lfa) * 1.55, d = tg.distanceTo(root), w = kw * (d > r ? clamp(1 - (d - r) / .5, 0, 1) : 1); des.copy(tg).sub(c.wp[h]).multiplyScalar(w); D.pole = pole; }
-      const lim = (K && K.k === 'hit' ? 22 : 11) * dt, df = des.sub(D), l = df.length(); if (l > lim) df.multiplyScalar(lim / l); D.add(df); if (D.lengthSq() > 9e-6 && D.pole) go(sd, V().copy(c.wp[h]).add(D), 1, D.pole); if (K && K.k === 'set' && kw > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) { const inn = left.clone().multiplyScalar(-sd); this.setHand(sd, V(0, .988, 0).addScaledVector(inn, -.013).addScaledVector(fw, -.153).normalize(), inn.multiplyScalar(.68).addScaledVector(fw, .723).addScaledVector(Y, .12).normalize(), kw * .97, 'cradle'); }
+        const root=c.wp[sd>0?7:14], arm=this.Lua+this.Lfa;
+        let w=kw;
+        if(K.prepare) {
+          // Blend to an attainable point on the arm's arc so a distant
+          // ball cannot multiply the hand speed, then extend for contact.
+          tg.sub(root).clampLength(0,arm*1.02).add(root);
+          D.slide=t;
+        }else w*=1-clamp((tg.distanceTo(root)-arm*1.55)/.5,0,1);
+        des.copy(tg).sub(c.wp[h]).multiplyScalar(w);
+        D.pole=pole;
+      }
+      const releasing=!K && S.missedDig && t>=D.slide && t-D.slide<.17;
+      const lim = (K?.k==='hit' ? 22 : releasing ? 2.16 : 11) * dt, df = des.sub(D), l = df.length(); if (l > lim) df.multiplyScalar(lim / l); D.add(df); if (D.lengthSq() > 9e-6 && D.pole) go(sd, V().copy(c.wp[h]).add(D), 1, D.pole); if (K && K.k === 'set' && kw > .01 && K.h.includes(sd > 0 ? 'L' : 'R')) { const inn = left.clone().multiplyScalar(-sd); this.setHand(sd, V(0, .988, 0).addScaledVector(inn, -.013).addScaledVector(fw, -.153).normalize(), inn.multiplyScalar(.68).addScaledVector(fw, .723).addScaledVector(Y, .12).normalize(), kw * .97, 'cradle'); }
       if (K?.k==='blk' && kw>.01 && K.h.includes(sd>0?'L':'R')) {
         // Solve again after bending the elbows. Otherwise the palm
         // inherits the elbow roll and turns in like an overhead set.

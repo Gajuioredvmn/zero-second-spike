@@ -213,6 +213,38 @@ function outsideKnee(c,j){
   q[j].premultiply(turn);
   q[j+1].premultiply(turn);
 }
+// At full flexion slide the planted knee sideways around the fixed
+// hip–ankle axis. The hip limit is a plane perpendicular to the sagittal
+// arc. Find the first point on the knee circle meeting that plane.
+function plantedFlex(c,j,bound,sd,R){
+  const p=c.wp,q=c.wq;
+  const leg=thighAxis.subVectors(p[j+2],p[j]).normalize();
+  const radius=lift.subVectors(p[j+1],p[j]);
+  const height=leg.dot(radius);
+  radius.addScaledVector(leg,-height);
+  const tangent=thighSide.crossVectors(leg,radius);
+  const plane=target.set(0,Math.sin(bound),Math.cos(bound)).applyQuaternion(q[0]);
+  const u=radius.dot(plane),v=tangent.dot(plane),d=-height*leg.dot(plane);
+  const amplitude=Math.hypot(u,v);
+  if(Math.abs(d)>=amplitude)return false;
+  const centre=Math.atan2(v,u),span=Math.acos(d/amplitude);
+  const angle=t=>Math.atan2(Math.sin(t),Math.cos(t));
+  let x=angle(centre-span),y=angle(centre+span);
+  if(Math.abs(y)<Math.abs(x)){const z=x;x=y;y=z;}
+  for(const diff of [x,y]){
+    if(Math.abs(diff)>.56)continue;
+    turn.setFromAxisAngle(leg,diff);
+    b.subVectors(p[j+1],p[j]).applyQuaternion(turn);
+    if(b.y+p[j].y<.076*c.scale)continue;
+    b.normalize().applyQuaternion(inv.copy(q[0]).invert());
+    const side=sd*b.x;
+    if(side>Math.sin(R.hipSide[1]) || side<Math.sin(R.hipSide[0]) || b.y>0 && b.z<0)continue;
+    p[j+1].sub(p[j]).applyQuaternion(turn).add(p[j]);
+    q[j].premultiply(turn);q[j+1].premultiply(turn);
+    return true;
+  }
+  return false;
+}
 function thigh(c,j) {
   const R=c.arcs||ROM;
   const sd=j===20?1:-1;
@@ -224,6 +256,7 @@ function thigh(c,j) {
   const f=flex<-.5*Math.PI && local.y>-.35*local.z?R.hip[1]:cap(flex,R.hip);
   const s=cap(side,R.hipSide);
   if(Math.abs(f-flex)+Math.abs(s-side)<eps)return;
+  if(c.recoverLeg==='platform' && flex>f && plantedFlex(c,j,f-.0001,sd,R))return;
   const co=Math.cos(s);
   local.set(sd*Math.sin(s),-co*Math.cos(f),co*Math.sin(f));
   rotate(c,j,j+3,fix.setFromUnitVectors(a,local.applyQuaternion(c.wq[0])));
