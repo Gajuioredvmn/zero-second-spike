@@ -45,6 +45,9 @@ export function actionArc(c,t,act,sw,ik,air,load=0,brace=0,dt=0){
       w=(act.k==='blk'?.80:.40)*smooth((d+.29)/.21)*smooth((.33-d)/.22);
     }
   }
+  // Hold the braced hip envelope until the forearm platform opens, even
+  // when the next assignment has already changed to an approach.
+  if(ik?.k==='plat' && ik.j!=null)w=Math.max(w,.79*smooth(ik.j));
   if(air)w=Math.max(w,(jump?.61:.54)*smooth((t-air.t0)/.138));
   if((swing||act.k==='serveIdle')&&!act.tip)w=Math.max(w,.68*smooth(load));
   if(brace)w=Math.max(w,.95*smooth(brace));
@@ -181,7 +184,7 @@ const thighAxis=V(),thighSide=V(),lift=V();
 function outsideKnee(c,j){
   const p=c.wp,q=c.wq;
   const flex=lift.subVectors(p[j+1],p[j]).normalize().applyQuaternion(inv.copy(q[0]).invert());
-  const high=smooth((Math.atan2(flex.z,-flex.y)-1.52)/.68);
+  const high=smooth((Math.atan2(flex.z,-flex.y)-1.40)/.60);
   if(!high)return;
   const forward=a.set(0,1,0).applyQuaternion(q[3]);
   const closed=high*smooth((lift.subVectors(p[j+1],p[0]).dot(forward)/c.scale-.025)/.131);
@@ -190,7 +193,7 @@ function outsideKnee(c,j){
   const width=own.dot(lift.subVectors(p[j+1],p[3]))/c.scale;
   // In a forearm pass the knee is in front of the hip, already
   // partly clear. Open only enough to ease the fold beside the shirt.
-  const bound=c.recoverLeg==='platform'?.224:.277;
+  const bound=c.recoverLeg==='platform'?.247:.277;
   const reach=closed*(bound+.10*(c.fit.x-.071)-width);
   if(reach<=0)return;
   const axis=thighAxis.subVectors(p[j+2],p[j]).normalize();
@@ -204,7 +207,7 @@ function outsideKnee(c,j){
   const peak=Math.hypot(dir,rest);
   if(peak<.001)return;
   const best=Math.acos(Math.min(1,(rest+reach*c.scale)/peak));
-  const angle=Math.sign(arc)*Math.min(.65,Math.max(0,Math.abs(arc)-best));
+  const angle=Math.sign(arc)*Math.min(.82,Math.max(0,Math.abs(arc)-best));
   if(!angle)return;
   const rise=lift.y*(Math.cos(angle)-1)+tangent.y*Math.sin(angle);
   if(p[j+1].y+rise<.064*c.scale)return;
