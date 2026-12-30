@@ -176,7 +176,34 @@ export class FX {
         gl_Position=projectionMatrix*view;
       }`, fragmentShader: `precision highp float;
       ${impactEdge}
-      varying vec2 vU; uniform float uP,uS,uInk,uJag; uniform vec3 uC; float h(float n){return fract(sin(n*91.7+uS*7.)*43758.5);} void main(){ float r=length(vU), a=atan(vU.y,vU.x)/6.2832+.5; float sp=h(floor(a*36.)); float o=mix(.95,.55+.45*sp,uJag); float R=uP*o, w=(1.-uP)*(.20+.25*uJag*sp)+.012; float k=smoothstep(R+.012,R,r)*smoothstep(R-w-.012,R-w,r)*strokeMask(); if(k<.02||uP>=1.) discard; vec3 c=mix(vec3(1.),uC,smoothstep(.1,.9,uJag)*.65+.35); if(uInk>.5){ if(uJag<.5) discard; float q=max(R-r,abs(fract(a*36.)-.5)>.40?0.:.03); c=vec3(q<.030?0.:1.); } gl_FragColor=vec4(c,k*(1.-uP*uP*.6)); }` })); m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, l: 0, L: 1, s: 1 }); }
+      varying vec2 vU; uniform float uP,uS,uInk,uJag; uniform vec3 uC; float h(float n){return fract(sin(n*91.7+uS*7.)*43758.5);} void main(){ float r=length(vU), a=atan(vU.y,vU.x)/6.2832+.5;
+        // Draw broken brush arcs around an airborne collision.
+        // Keep the same plane, centre and release clock as the net.
+        if(uJag>1.5){
+          float ink=0., lip=0.;
+          float press=1.-uP;
+          for(int i=0;i<2;i++){
+            float fine=float(i);
+            float lane=a*mix(9.,14.,fine)+.12+.31*fine;
+            float id=floor(lane)+19.*fine;
+            float seed=h(id), grain=h(id+64.);
+            float t=fract(lane);
+            float x=(t-.08-.11*grain)/(.43+.335*seed);
+            float taper=smoothstep(0.,.34,x)*(1.-smoothstep(.39,1.,x));
+            float arc=(.80+.175*grain-.139*fine+.045*x)*uP;
+            float width=(.004+.042*press)*(.53+.62*seed)*(1.-.53*fine)*taper;
+            float dist=abs(r-arc);
+            float line=1.-smoothstep(width,width+.006,dist);
+            ink=max(ink,line*taper*(1.-.28*fine));
+            lip=max(lip,(1.-smoothstep(width+.002,width+.008,dist))*taper);
+          }
+          float k=lip*(1.-smoothstep(.56,.995,uP))*strokeMask();
+          if(k<.02)discard;
+          vec3 paper=mix(vec3(.09,.07,.19),uC,smoothstep(.04,.88,ink/max(.01,lip)));
+          gl_FragColor=vec4(mix(paper,vec3(1.),uInk),k*.91);
+          return;
+        }
+        float sp=h(floor(a*36.)); float o=mix(.95,.55+.45*sp,uJag); float R=uP*o, w=(1.-uP)*(.20+.25*uJag*sp)+.012; float k=smoothstep(R+.012,R,r)*smoothstep(R-w-.012,R-w,r)*strokeMask(); if(k<.02||uP>=1.) discard; vec3 c=mix(vec3(1.),uC,smoothstep(.1,.9,uJag)*.65+.35); if(uInk>.5){ if(uJag<.5) discard; float q=max(R-r,abs(fract(a*36.)-.5)>.40?0.:.03); c=vec3(q<.030?0.:1.); } gl_FragColor=vec4(c,k*(1.-uP*uP*.6)); }` })); m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, l: 0, L: 1, s: 1 }); }
     // screen-space layer
     this.o = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10); this.lu = { ...shared, uC: { value: this.lines.c }, uCen: { value: new THREE.Vector2(.5, .5) }, uK: { value: 0 }, uR: { value: .35 }, uAsp: { value: 1.7 }, uW: { value: 0 }, uFl: { value: 0 }, uHit: { value: new THREE.Vector2(-4,-4) }, uFc: { value: new THREE.Color('#fff') }, uVg: { value: 0 }, uWh: { value: 0 }, uWd: { value: 1 }, uNg: { value: 0 }, uNc: { value: new THREE.Vector2(.5, .55) } };
     this.pressInk=pressureInk(); this.o.add(this.pressInk);
@@ -206,7 +233,7 @@ export class FX {
   free() { this.lens?.dispose(); for (const k in this.wordCache) this.wordCache[k].t.dispose(); this.wordCache = {}; this.rts.forEach(r => r.dispose()); this.snap.rt?.dispose(); this.mg?.dispose(); for (const s of [this.o, this.pgS]) s.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose?.(); } }); }
   resize(W, H) { this.W = W; this.H = H; this.cam.right = W; this.cam.top = H; this.cam.updateProjectionMatrix(); this.fl.scale.set(W, H, 1); this.fl.position.set(W / 2, H / 2, 0); this.tun.scale.set(W, H, 1); this.tun.position.set(W / 2, H / 2, 0); this.tu.uAsp.value = W / H; this.lu.uAsp.value = W / H; }
 
-  ring(x, y, z, size, life, c = '#fff', o = {}) { const r = this.rings.find(r => r.l <= 0) || this.rings[0]; r.l = r.L = life; r.wait=o.wait||0; r.s = size; r.m.position.set(x, y, z); if (o.n) r.m.lookAt(x + o.n.x, y + o.n.y, z + o.n.z); else r.m.rotation.set(-Math.PI / 2, 0, 0); r.m.material.uniforms.uC.value.set(c); r.m.material.uniforms.uJag.value = o.jag ? 1 : 0; r.m.visible = !r.wait; }
+  ring(x, y, z, size, life, c = '#fff', o = {}) { const r = this.rings.find(r => r.l <= 0) || this.rings[0]; r.l = r.L = life; r.wait=o.wait||0; r.s = size; r.m.position.set(x, y, z); if (o.n) r.m.lookAt(x + o.n.x, y + o.n.y, z + o.n.z); else r.m.rotation.set(-Math.PI / 2, 0, 0); r.m.material.uniforms.uC.value.set(c); r.m.material.uniforms.uJag.value = o.jag ? (this.onCourt && o.n ? 2 : 1) : 0; r.m.visible = !r.wait; }
 
   // a sound word drawn like brush lettering: skewed, fat ink outline, coloured fill
   wordTex(txt, c, c2) {
@@ -257,7 +284,7 @@ export class FX {
   pressure(m, cam, b, meet, dt, players) {
     const mesh=this.pressInk, u=mesh.material.uniforms;
     mesh.visible=false;
-    if (!m || (this.holdImpact && !meet?.charge)) { this.burst=null; return; }
+    if (!m || (this.holdImpact && !meet?.charge)) { this.burst=null; this.blockClear=0; return; }
     if (meet && meet!==this.lastMeet && meet.time===m.t && (meet.charge || meet.brace)) {
       this.lastMeet=meet;
       const power=!meet.brace && !this.tu.uReduce.value && !meet.tip &&
@@ -307,11 +334,16 @@ export class FX {
     contact.z=0;
     // Keep the second contact readable when the wall takes the ball.
     // The first burst has no charge on the block, and may already be over.
-    const held=this.holdImpact || (ball.contact && (this.burst?.power && ball.charge ||
-      this.onCourt && ball.impact==='block'));
-    if(held){
+    const block=this.onCourt && ball.contact && ball.impact==='block';
+    const held=this.holdImpact || block || (ball.contact && this.burst?.power && ball.charge);
+    // A deflection can leave the fingers inside the previous sparks.
+    // Track the moving ball for a few frames without holding its trail.
+    this.blockClear=block ? .128 : ball.held || ball.contact ? 0 : Math.max(0,(this.blockClear||0)-dt);
+    if(held || this.blockClear){
       contact.set(ball.x,ball.y,ball.z,1).applyMatrix4(cam.matrixWorldInverse);
       contact.w=BALL_R;
+    }
+    if(held){
       // A frozen rally still has a moving camera. Old segments should
       // expire with the swipe, even at low FPS and during a block.
       const age=Math.max(0,dt-sdt);

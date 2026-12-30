@@ -171,7 +171,16 @@ for(const rate of [20,30,60,120]){
   f.update(dt,0,cam,netBall,m0.t);
   const point=new Vector3().copy(netBall).applyMatrix4(cam.matrixWorldInverse);
   assert(point.distanceTo(f.contact.value)<1e-6,'sparks hid the blocking hand');
-  f.update(dt,dt,cam,ball,m0.t+dt);
+  f.ring(0,2,.12,1.2,.32,'#fff',{jag:1,n:new Vector3(0,.1,1)});
+  f.ring(0,.02,.12,2.6,.5,'#fff',{jag:1});
+  assert.equal(f.rings[0].m.material.uniforms.uJag.value,2,'expected aerial arc');
+  assert.equal(f.rings[1].m.material.uniforms.uJag.value,1,'ground ring changed');
+  for(let i=1;i*dt<.22;i++){
+    const flying={...ball,x:ball.x+i*dt*2,z:ball.z+i*dt*3};
+    f.update(dt,dt,cam,flying,m0.t+i*dt);
+    if(i*dt<.125)assert(new Vector3().copy(flying).applyMatrix4(cam.matrixWorldInverse)
+      .distanceTo(f.contact.value)<1e-6,'rebound behind sparks');
+  }
   assert.equal(f.contact.value.z,0);
   f.tu.uReduce.value=1;
   f.pressure(m0,cam,hitBall,{...spike,time:m0.t},dt,g.ch);
