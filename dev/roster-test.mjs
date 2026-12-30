@@ -1,5 +1,5 @@
 import { touchBall } from '../js/ink7.js';
-// Check all 31 meshes, team schemes and emergency saves in the match engine.
+// Check all 59 meshes, team schemes and emergency saves in the match engine.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from '../js/vendor/three.module.min.js';
@@ -18,10 +18,16 @@ await loadMotion();
 
 import { FORM } from '../js/ink7.js';
 import { CUES } from '../js/remarks.js';
+import { PROFILE } from '../js/biography.js';
 import {createHash} from 'node:crypto';
 import { MINE } from '../js/own.js';
 import { PLAYERS, TEAMS } from '../js/config.js';
 const keys=Object.keys(PLAYERS), uniforms=new Set(), forms=new Set();
+assert.deepEqual(Object.keys(PROFILE).sort(),keys.slice().sort());
+for(let i=0;i<3;i++){
+  assert.equal(new Set(keys.map(key=>PROFILE[key][i])).size,59);
+  assert(keys.every(key=>PROFILE[key][i].length>=3 && PROFILE[key][i].length<=20));
+}
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
 for(const key of keys) {
   const l=lookOf(key), rig=await loadModel(l.style);
@@ -62,7 +68,7 @@ for(const id of Object.keys(TEAMS)){
   const m=new Match({home:id,away:'iron',human:null,seed:7});
   strategies.add(JSON.stringify(m.backRow(0)));
 }
-assert.equal(strategies.size,4);
+assert.equal(strategies.size,8);
 // Play a full match through the regular input interface. Check low saves
 // against the surface which really made contact, including foot and fist.
 const m=new Match({human:0,away:'iron',level:'normal',seed:10,turn:1,cal:.04,target:2});

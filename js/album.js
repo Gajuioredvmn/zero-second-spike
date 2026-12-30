@@ -1,6 +1,7 @@
 // The scrapbook: a page of stickers for every team, a page for every player (she stands there in person and shows the gestures you have seen), photographs taken during the matches, the comics, the cups.
 import * as THREE from './vendor/three.module.min.js';
 import { TEAMS, PLAYERS, SP_COL, RIVALS } from './config.js';
+import { PROFILE } from './biography.js';
 import { face } from './faces.js';
 import { MINE, cardOf } from './own.js';
 import { Animator } from './anim.js';
@@ -216,6 +217,9 @@ export class Album {
     this.io.snd.calls.stopPreview();
     const { $, snd, save, bond } = this.io, p = PLAYERS[k], S = $('kSheet'), t = teamOf(k), all = crew(t).filter(q => this.book.has(q)), at = all.indexOf(k); S.replaceChildren(); S.scrollTop = 0; for (const [id, d] of [['kPrev', -1], ['kNext', 1]]) $(id).onclick = () => { snd.whoosh(.3); this.booth.close(); this.booth.on = true; this.open(all[(at + d + all.length) % all.length]); };
     const h = el('div', 'nm2'); h.append(el('i', '', p.no), el('h3', '', p.name)); if (t === 'gale' && k !== 'setter') { const q = el('span', 'hrt'); q.innerHTML = HEART(bond.lv(k)); h.append(q); } S.append(h, el('p', 'ln', `${TEAMS[t].name}　${p.pos}　${p.age} 歲　${Math.round(p.h * 100)} 公分`)); if (p.sp) { const q = el('p', 'sp'); q.append(el('b', '', p.sp), p.tip || ''); S.append(q); }
+    const bio=el('dl','playerBio');
+    ['個性','興趣','場上習慣'].forEach((label,i)=>bio.append(el('dt','',label),el('dd','',PROFILE[k][i])));
+    S.append(bio);
     const g = el('div', 'st'); for (const [q, n] of STAT) { const r = el('span', p[q] > .895 ? 'hi' : '', n), b = el('i'), u = el('u'); u.style.width = Math.round(p[q] * 100) + '%'; b.append(u); r.append(b); g.append(r); } S.append(g);
     const got = save.d.got[k] || [], M = signs(k), box = el('div', 'sgs'); S.append(el('h4', '', `慶祝手勢 ${got.length}／${M.length}`), box); M.forEach((id, i) => { const ok = got.includes(id), b = el('button', ok ? '' : 'no', ok ? i + 1 : '？'); if (ok) b.onclick = () => { snd.tap(); for (const e of box.children) e.classList.toggle('on', e === b); this.booth.play(id); }; box.append(b); });
     // The album and match share the same speaker and clip allowlist.
