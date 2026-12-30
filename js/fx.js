@@ -233,6 +233,20 @@ export class FX {
   free() { this.lens?.dispose(); for (const k in this.wordCache) this.wordCache[k].t.dispose(); this.wordCache = {}; this.rts.forEach(r => r.dispose()); this.snap.rt?.dispose(); this.mg?.dispose(); for (const s of [this.o, this.pgS]) s.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose?.(); } }); }
   resize(W, H) { this.W = W; this.H = H; this.cam.right = W; this.cam.top = H; this.cam.updateProjectionMatrix(); this.fl.scale.set(W, H, 1); this.fl.position.set(W / 2, H / 2, 0); this.tun.scale.set(W, H, 1); this.tun.position.set(W / 2, H / 2, 0); this.tu.uAsp.value = W / H; this.lu.uAsp.value = W / H; }
 
+  // Leave room for the fingertips on either side of the seam. Short,
+  // offset strokes carry the impact outwards, without hiding the ball
+  // under a star at the origin (including the first held frame).
+  wallBurst({x,y,z}, hard, wait=0) {
+    this.ring(x,y,z,hard?1.8:1.05,hard?.27:.20,'#fff7dc',{n:V(0,.1,1),jag:1,wait});
+    const n=hard?11:6;
+    for(let i=0;i<n;i++){
+      const a=.19+(i+.21*Math.random())*Math.PI*2/n;
+      const dx=Math.cos(a), dy=Math.sin(a), v=(hard?3.6:2.5)*(.75+.5*Math.random());
+      const r=.183+.061*Math.random(), l=(hard?.24:.17)*(.68+.49*Math.random());
+      this.bits.add(1,x+r*dx,y+r*dy,z,dx*v,dy*v,(Math.random()-.5)*v*.45,l,
+        hard?.163:.119,i%3===0?'#fffbe8':'#ffc73e',{wait,d:5,sy:.065,r:a});
+    }
+  }
   ring(x, y, z, size, life, c = '#fff', o = {}) { const r = this.rings.find(r => r.l <= 0) || this.rings[0]; r.l = r.L = life; r.wait=o.wait||0; r.s = size; r.m.position.set(x, y, z); if (o.n) r.m.lookAt(x + o.n.x, y + o.n.y, z + o.n.z); else r.m.rotation.set(-Math.PI / 2, 0, 0); r.m.material.uniforms.uC.value.set(c); r.m.material.uniforms.uJag.value = o.jag ? (this.onCourt && o.n ? 2 : 1) : 0; r.m.visible = !r.wait; }
 
   // a sound word drawn like brush lettering: skewed, fat ink outline, coloured fill
@@ -342,7 +356,7 @@ export class FX {
     this.blockClear=block ? .128 : ball.held || ball.contact ? 0 : Math.max(0,(this.blockClear||0)-dt);
     if(held || this.blockClear){
       contact.set(ball.x,ball.y,ball.z,1).applyMatrix4(cam.matrixWorldInverse);
-      contact.w=BALL_R;
+      contact.w=block ? BALL_R*1.54 : this.blockClear ? BALL_R*1.22 : BALL_R;
     }
     if(held){
       // A frozen rally still has a moving camera. Old segments should
