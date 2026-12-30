@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PLAYERS } from '../js/config.js';
 import { MINE,cardOf } from '../js/own.js';
 import { Film } from '../js/film.js';
-import { listen, responseCount } from '../js/acknowledge.js';
+import { listen, responseCount, listenerCount, pointKind, answer } from '../js/acknowledge.js';
 
 const arms=J=>{
   const track=J.k.map(([,,o])=>[o.a,o.b]);
@@ -33,8 +33,9 @@ for(const key of Object.keys(PLAYERS)) {
     // Answering another scorer cannot use up a credited reaction.
     director.celebrate({...point,by:mate},.75);
   }
-  assert.equal(seen.size,12,key);
-  assert.equal(new Set(Array.from({length:6},(_,i)=>arms(listen(key,i)))).size,6);
+  assert.equal(seen.size,responseCount,key);
+  assert(responseCount>=24 && listenerCount>=12);
+  assert.equal(new Set(Array.from({length:listenerCount},(_,i)=>arms(listen(key,i)))).size,listenerCount);
   const cards=MINE[key].filter(id=>id.includes(':')&&!id.includes(':ack'));
   const shown=new Set();
   for(let i=0;i<cards.length;i++) {
@@ -46,12 +47,25 @@ for(const key of Object.keys(PLAYERS)) {
   assert.deepEqual(shown,new Set(cards));
   featured+=shown.size;
 }
-console.log('31 rotations, 12 distinct scoring actions each, 6 background reactions,',featured,'highlights');
+console.log(Object.keys(PLAYERS).length,'rotations,',responseCount,'distinct scoring actions each,',listenerCount,'background reactions,',featured,'highlights');
 for(const team of [0,1]) {
   const [hitter,setter,passer,pal]=Array.from({length:4},()=>({on:true,team}));
   const m={rally:1,pairs:[[hitter,pal]]};
   const f=new Film({m},{});
   const kill={by:hitter,why:'kill'}, set={type:'set',p:setter,to:hitter};
+  const event={...kill,win:team}, rescue={rally:m.rally,to:hitter,passer,save:true};
+  for(const [input,reaction] of [
+    [{},'rally'],[{why:'ace'},'ace'],[{why:'stuff'},'roof'],[{why:'tool'},'touch'],
+    [{info:{kind:'tip'}},'feint'],[{info:{kind:'dump'}},'feint'],
+    [{rally:7},'side'],[{brokenRun:3},'side'],[{by:null},'reset']
+  ])assert.equal(pointKind(m,{...event,...input}),reaction);
+  assert.equal(pointKind(m,event,rescue),'save');
+  assert.equal(pointKind(m,event,{...rescue,rally:0}),'rally');
+  assert.equal(pointKind(m,{...event,why:'ace'},rescue),'ace');
+  assert.equal(pointKind({...m,streak:[3,3]},event),'run');
+  const cards=Array.from({length:responseCount},(_,slot)=>({id:slot,ack:slot,slot}));
+  const quiet={};
+  for(let n=0;n<40;n++)assert([12,0,13,7,23,9].includes(answer('ace',quiet,'reset',0,cards)));
   f.trackTouch({type:'recv',p:passer,dive:true});
   f.trackTouch(set);
   assert.equal(f.partner(hitter,kill),passer);

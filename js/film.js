@@ -4,8 +4,8 @@ import { TEAMS, SP_COL, HALF_W, HALF_L, BALL_R } from './config.js';
 import { reaction } from './court-voice.js';
 import { PANEL } from './camera.js';
 import { CAM, PAGES, SHOTS, TEAM, Deck } from './joy.js';
-import { listen, responseCount } from './acknowledge.js';
-import { photoBeat } from './encore.js';
+import { listen, responseCount, pointKind, answer } from './acknowledge.js';
+import { photoBeat, celebrationFit } from './encore.js';
 import { cardOf, MINE, PAIRS, LOSS, FAULT } from './own.js';
 import { SCENES, mirror } from './team.js';
 
@@ -228,7 +228,7 @@ export class Film {
   }
   // Keep the featured player's rotation across matches. Only a confirmed
   // point consumes a performance. No timers, input or match RNG are involved.
-  card(p, big, feature=false) {
+  card(p, big, feature=false, reason) {
     const key=p.key, personal=key+':'+SIGNATURE[key];
     const history=this.memo.encores ??= {};
     const used=history[key] ??= [];
@@ -241,12 +241,12 @@ export class Film {
     }
     // In a match, leave the photo lane after a single portrait.
     // The album can still show the four opening portraits together.
-    const portraits=feature ? used.length%11===0 : deck.played.length<4;
+    const portraits=feature ? (!reason || reason==='rally' || reason==='run') && used.length%11===0 : deck.played.length<4;
     const shots=portraits ? deck.left.filter(id=>id.includes(':photo')||photoBeat(id)) : [];
     const fresh=shots.filter(id=>!this.photos.has(cardOf(id).portrait));
     const action=feature && !portraits ? deck.left.filter(id=>!id.includes(':photo')&&!photoBeat(id)) : [];
     const pool=fresh.length?fresh:shots.length?shots:action.length?action:deck.left;
-    const seven=feature && key==='quick' && deck.left.includes('quick:encore13');
+    const seven=feature && key==='quick' && (!reason || big) && deck.left.includes('quick:encore13');
     const signature=big && deck.left.includes(personal);
     const id=deck.draw(c=>{
       if(seven) return +(c==='quick:encore13');
@@ -260,7 +260,7 @@ export class Film {
           const old=Number(v.split(':encore')[1]);
           return Math.floor(n/10)===Math.floor(old/10)||n%10===old%10;
         });
-        return same ? .001 : 1;
+        return same ? .001 : celebrationFit(c,reason);
       }
       return this.fresh(c)*(big && cardOf(c).fr==='f'?2.5:1);
     });
@@ -320,18 +320,16 @@ export class Film {
   acknowledge(p, at, e, credit) {
     const g=this.g, m=g.m, allies=m.players.filter(q=>q.on && q.team===p.team && q!==p);
     const mate=this.partner(p,e) ?? allies[0];
-    // Keep the scorer's place when she answers someone else's point.
-    // A step of five visits all twelve responses before repeating.
-    const history=this.memo.responses ??= {};
-    const partners=this.memo.replies ??= {};
+    const kind=pointKind(m,e,this.link);
+    const history=credit ? (this.memo.responses ??= {}) : (this.memo.resets ??= {});
+    const partners=credit ? (this.memo.replies ??= {}) : (this.memo.regroup ??= {});
     const next=(q, avoid)=>{
       const book=avoid===undefined ? history : partners;
-      let n=book[q.key] ?? (book===history ? 0 : 7);
-      const nextSlot=()=>n=(n+5)%responseCount;
-      let id=q.key+':ack'+n;
-      if(cardOf(id).ack===avoid) id=q.key+':ack'+nextSlot();
-      book[q.key]=nextSlot();
-      return id;
+      const cards=Array.from({length:responseCount},(_,slot)=>{
+        const id=q.key+':ack'+slot;
+        return {id,slot,ack:cardOf(id).ack};
+      });
+      return answer(q.key,book,avoid===undefined || !credit ? kind : 'answer',avoid,cards);
     };
     const id=next(p), J=cardOf(id);
     const wait=Math.max(.59,at), T=wait+2.30;
@@ -340,7 +338,7 @@ export class Film {
       this.line(p,wait+J.k[1][0],e);
     }
     this.log.push({n:m.score[0]+m.score[1],p:credit?p.key:null,lead:p.key,
-      card:id,reply:mate?.key,shot:'grp'});
+      card:id,reply:mate?.key,shot:'grp',kind});
     this.play(p,id,J,wait,{at:g.ch.get(mate)??null,T});
     let beat=m.score[0]+m.score[1];
     for(const q of allies) {
@@ -391,7 +389,7 @@ export class Film {
   // The scorer plays her scene. Returns its duration.
   star(p, at, e) {
     this.longRally=e.rally>=4;
-    this.why = e.why === 'stuff' ? 'b' : e.info?.kind === 'tip' ? 't' : 'k'; const g = this.g, m = g.m, fx = g.fx, s = this.snd, T = this.tall, c = g.ch.get(p), big = e.special || e.over, lead = Math.max(.01, at - .02), card = this.card(p, big, true), J = cardOf(card), k = (g.book?.saw(p.key, card), this.view(card, big)), pg = PAGES[k], late = J.sign ? LATE[k] || 0 : 0, dur = (pg ? 4.3 : Math.max(3.9, Math.min(4.3, J.T + .35))) + late * .5, sg = p.team ? -1 : 1; this.log.push({ n: m.score[0] + m.score[1], p: p.key, card, shot: k });
+    this.why = e.why === 'stuff' ? 'b' : e.info?.kind === 'tip' ? 't' : 'k'; const g = this.g, m = g.m, fx = g.fx, s = this.snd, T = this.tall, c = g.ch.get(p), big = e.special || e.over, lead = Math.max(.01, at - .02), card = this.card(p, big, true, pointKind(m,e,this.link)), J = cardOf(card), k = (g.book?.saw(p.key, card), this.view(card, big)), pg = PAGES[k], late = J.sign ? LATE[k] || 0 : 0, dur = (pg ? 4.3 : Math.max(3.9, Math.min(4.3, J.T + .35))) + late * .5, sg = p.team ? -1 : 1; this.log.push({ n: m.score[0] + m.score[1], p: p.key, card, shot: k });
     const an = g.an.get(p); an.card = { nm: card, J, t0: 1e9, T: J.T, at: 'cam' };
     c.signs = !!J.sign; g.scene_ = k;
     const mate=this.partner(p,e);

@@ -1,13 +1,14 @@
 // Exercise both sides of a real point event, including the short lead-in
 // when a replay returns control to the celebration director.
 import assert from 'node:assert/strict';
+import { RIVALS } from '../js/config.js';
 import { Match } from '../js/sim.js';
 import { Film } from '../js/film.js';
 import { SCENES } from '../js/team.js';
 
 const soloScenes = new Set(['five','carousel','pat','winner','applause','arch','present','chase']);
 let errors = 0, scores = 0;
-for (const away of ['iron','bolt','crown']) for (const win of [0,1]) {
+for (const away of RIVALS) for (const win of [0,1]) {
   const m = new Match({away, seed:4});
   const players = m.players.filter(p => p.team === win && p.on);
   const setter = m.teams[win].rot[0];

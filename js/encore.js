@@ -133,6 +133,25 @@ export function photoBeat(id) {
   const n=Number(id.split(':encore')[1]);
   return [1,4].includes(Math.floor(n/10)) && [2,3,8].includes(n%10);
 }
+// Credit the chain that earned the point. A long defence opens on a
+// breath, a block on two raised palms, a service winner on a fist.
+// Score entire existing clips, keeping the timed fingers and face together.
+export function celebrationFit(id,kind) {
+  if(!kind)return 1;
+  const [key,num]=id.split(':encore');
+  const [a,b]=cast[key], i=Math.floor(num/10), j=num%10;
+  const burst=(a+3*i+j)%8, reply=(b+5*j+i)%8;
+  switch(kind){
+    case 'side': case 'save':
+      return ([2,7,9].includes(i)?8:.6)*([0,1,3,4].includes(reply)?3:.55);
+    case 'roof':return [2,4].includes(burst)?11:.5;
+    case 'ace':return [0,5,7].includes(burst)?6:.4;
+    case 'run':return [0,5,9].includes(j)?7:.6;
+    case 'feint':case 'touch':return [1,3,5].includes(reply)?8:.6;
+    case 'rally':return [1,3,7].includes(reply)?3:1;
+  }
+  return 1;
+}
 export function encore(id) {
   const [key,part]=id.split(':');
   const [a,b,tempo,turn]=cast[key], number=Number(part.slice(6));

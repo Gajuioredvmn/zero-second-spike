@@ -42,7 +42,7 @@ for (const [key,d] of Object.entries(PLAYERS)) {
   let seen;
   const mi={set(){},update(dt,near,expression){seen=expression}};
   const a=Object.assign(Object.create(Animator.prototype),{p,m,mi,c:{},court:true,seed:.31,left:!!d.lefty});
-  for(const suffix of ['ack0','ack1','ack2','ack3','encore13','photo0']) {
+  for(const suffix of [...Array.from({length:24},(_,i)=>'ack'+i),'encore13','photo0']) {
     const nm=key+':'+suffix, J=cardOf(nm);
     a.card={nm,J,t0:2,T:J.T};
     for(const [u,face] of J.e) {
@@ -53,4 +53,4 @@ for (const [key,d] of Object.entries(PLAYERS)) {
     }
   }
 }
-console.log('All 31 players keep their timed expressions during point celebrations');
+console.log(Object.keys(PLAYERS).length,'players keep their timed expressions during point celebrations');
