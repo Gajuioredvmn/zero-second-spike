@@ -80,13 +80,13 @@ function pressureInk() {
   const mat = new THREE.ShaderMaterial({
     depthWrite:false, depthTest:false, transparent:true,
     uniforms:{focus:{value:new THREE.Vector2()}, body:{value:new THREE.Vector2()}, extent:{value:new THREE.Vector2()},
-      amount:{value:0}, age:{value:0}, impact:{value:0}, guard:{value:0}},
+      amount:{value:0}, age:{value:0}, impact:{value:0}, guard:{value:0}, load:{value:0}, leave:{value:0}},
     vertexShader:`varying vec2 coord;
       void main(){ coord=uv; gl_Position=vec4(position.xy,0.,1.); }`,
     fragmentShader:`precision highp float;
       varying vec2 coord;
       uniform vec2 focus,extent,body;
-      uniform float amount,age,impact,guard;
+      uniform float amount,age,impact,guard,load,leave;
       float randInk(float i){ return fract(sin(97.37*i+3.14)*4375.513); }
       void main(){
         vec2 d=(coord-focus)*extent;
@@ -114,6 +114,11 @@ function pressureInk() {
         float dots=step(.74,fract(gl_FragCoord.x/5.+floor(gl_FragCoord.y/5.)*.5))
                   *step(.62,fract(gl_FragCoord.y/5.));
         float alpha=(.40+.15*dots)*vignette*mix(1.,f*f,impact);
+        // Hand-drawn dark and light wedges stay planted through the
+        // first contact. The second stroke exits with the released ball.
+        float thrust=max(load,leave);
+        alpha=mix(alpha,(.61+.16*dots)*vignette,load);
+        alpha=max(alpha,.27*leave*vignette);
         vec3 color=navy;
         for(int layer=0;layer<2;layer++){
           float n=layer==0 ? 84. : 178.;
@@ -122,16 +127,21 @@ function pressureInk() {
           float angle=abs(fract(a*n)-.5);
           float inner=.20+.35*s+.28*(1.-amount);
           float start=mix(inner,.124+.058*s+age*(.61+.32*j),impact);
+          start=mix(start,.149+.097*s,load);
+          float stab=leave*step(.63,j);
+          start=mix(start,.14+.16*s+.29*(1.-leave),stab);
           float lengthInk=mix(.36+.85*j,.09+s*.51,impact);
           float u=clamp((r-start)/lengthInk,0.,1.);
           float pen=mix(.38,.17,float(layer))*pow(4.*u*(1.-u),.85);
+          pen*=1.+thrust*mix(.62,.22,float(layer));
           // Keep the charge cue at the perimeter. On the clear side of
           // the frame the dry brush on the figure carries the direction.
           float coverage=mix(.41,.22,guard);
           float ink=(1.-smoothstep(pen,pen+.045,angle))*step(coverage,j)*step(.002,u)*step(u,.999);
-          ink*=mix(.32+.54*vignette,.98*f,impact);
+          ink*=max(mix(.32+.54*vignette,.98*f,impact),.94*max(load,stab));
           ink*=mix(.22+.54*smoothstep(.36,.94,border),1.,guard);
           vec3 col=j<.43 ? navy : j<.81 ? paper : accent;
+          if(j<.56 && thrust>.0)col=mix(col,navy,thrust);
           color=mix(color,col,ink/max(.001,ink+alpha*(1.-ink)));
           alpha+=ink*(1.-alpha);
         }
@@ -168,9 +178,15 @@ export class FX {
       ${impactEdge}
       varying vec2 vU; uniform float uP,uS,uInk,uJag; uniform vec3 uC; float h(float n){return fract(sin(n*91.7+uS*7.)*43758.5);} void main(){ float r=length(vU), a=atan(vU.y,vU.x)/6.2832+.5; float sp=h(floor(a*36.)); float o=mix(.95,.55+.45*sp,uJag); float R=uP*o, w=(1.-uP)*(.20+.25*uJag*sp)+.012; float k=smoothstep(R+.012,R,r)*smoothstep(R-w-.012,R-w,r)*strokeMask(); if(k<.02||uP>=1.) discard; vec3 c=mix(vec3(1.),uC,smoothstep(.1,.9,uJag)*.65+.35); if(uInk>.5){ if(uJag<.5) discard; float q=max(R-r,abs(fract(a*36.)-.5)>.40?0.:.03); c=vec3(q<.030?0.:1.); } gl_FragColor=vec4(c,k*(1.-uP*uP*.6)); }` })); m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, l: 0, L: 1, s: 1 }); }
     // screen-space layer
-    this.o = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10); this.lu = { ...shared, uC: { value: this.lines.c }, uCen: { value: new THREE.Vector2(.5, .5) }, uK: { value: 0 }, uR: { value: .35 }, uAsp: { value: 1.7 }, uW: { value: 0 }, uFl: { value: 0 }, uFc: { value: new THREE.Color('#fff') }, uVg: { value: 0 }, uWh: { value: 0 }, uWd: { value: 1 }, uNg: { value: 0 }, uNc: { value: new THREE.Vector2(.5, .55) } };
+    this.o = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(0, 1, 1, 0, -10, 10); this.lu = { ...shared, uC: { value: this.lines.c }, uCen: { value: new THREE.Vector2(.5, .5) }, uK: { value: 0 }, uR: { value: .35 }, uAsp: { value: 1.7 }, uW: { value: 0 }, uFl: { value: 0 }, uHit: { value: new THREE.Vector2(-4,-4) }, uFc: { value: new THREE.Color('#fff') }, uVg: { value: 0 }, uWh: { value: 0 }, uWd: { value: 1 }, uNg: { value: 0 }, uNc: { value: new THREE.Vector2(.5, .55) } };
     this.pressInk=pressureInk(); this.o.add(this.pressInk);
-    this.fl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: this.lu, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec3 uC,uFc; uniform vec2 uCen; uniform float uK,uR,uAsp,uTime,uW,uFl,uInk,uVg,uWh,uWd,uNg; uniform vec2 uNc; float h(float n){return fract(sin(n*127.1)*43758.5453);} void main(){ vec2 p=(vU-uCen)*vec2(uAsp,1.); float r=length(p), a=atan(p.y,p.x)/6.28318+.5; float f=floor(uTime*10.); float al=0.; for(int i=0;i<2;i++){ float n=i==0?96.:210.; float id=floor(a*n); float fr=fract(a*n)-.5; float s=h(id+f*17.3+float(i)*91.); float st=uR*(1.05+.9*h(id*3.1+f*5.7+float(i)*13.)); float w=(r-st)*(i==0?.62:.42)*step(.45,s); al=max(al,step(abs(fr),w)*step(st,r)); } float k=al*uK; vec3 c=mix(vec3(1.),uC,.0); k*=.86; if(uInk>.5) c=vec3(0.); float vg=uVg*smoothstep(.45,1.05,length((vU-.5)*vec2(1.,.9))*1.35); vec4 o=vec4(c,k); o=mix(o,vec4(1.,1.,1.,1.),vg*(1.-k)); if(uWh>.01){ float y=vU.y*64., id=floor(y), q=h(id*1.7+floor(uTime*40.)), ln=smoothstep(.0,.35,.5-abs(fract(y)-.5)), sw=fract(vU.x*(.35+.5*q)-uWd*uTime*(5.+6.*q)+q*9.), a=uWh*mix(.55,1.,ln)*mix(.50,1.,smoothstep(.15,.6,sw)*smoothstep(1.,.7,sw)); vec3 wc=mix(vec3(.80,.93,.98),vec3(1.),step(.4,q)); o=vec4(mix(o.rgb*o.a,wc,a),max(o.a,a)); if(o.a>.001&&uK<.02&&uFl<.01) o.rgb=wc; } if(uNg>.004){ float nr=length((vU-uNc)*vec2(uAsp,1.)); float na=uNg*mix(.10,.74,smoothstep(.10,.62,nr))*mix(1.12,.80,smoothstep(.95,.05,vU.y)); vec3 nc=vec3(.045,.050,.115); o=vec4(mix(nc,o.rgb,o.a),1.-(1.-o.a)*(1.-min(na,.9))); } o=mix(o,vec4(uFc,1.),uFl); if(o.a<.01) discard; gl_FragColor=o; }` })); this.fl.renderOrder = 1; this.o.add(this.fl);
+    this.fl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: this.lu, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec3 uC,uFc; uniform vec2 uCen,uHit; uniform float uK,uR,uAsp,uTime,uW,uFl,uInk,uVg,uWh,uWd,uNg; uniform vec2 uNc; float h(float n){return fract(sin(n*127.1)*43758.5453);} void main(){ vec2 p=(vU-uCen)*vec2(uAsp,1.); float r=length(p), a=atan(p.y,p.x)/6.28318+.5; float f=floor(uTime*10.); float al=0.; for(int i=0;i<2;i++){ float n=i==0?96.:210.; float id=floor(a*n); float fr=fract(a*n)-.5; float s=h(id+f*17.3+float(i)*91.); float st=uR*(1.05+.9*h(id*3.1+f*5.7+float(i)*13.)); float w=(r-st)*(i==0?.62:.42)*step(.45,s); al=max(al,step(abs(fr),w)*step(st,r)); } float k=al*uK; vec3 c=mix(vec3(1.),uC,.0); k*=.86; if(uInk>.5) c=vec3(0.); float vg=uVg*smoothstep(.45,1.05,length((vU-.5)*vec2(1.,.9))*1.35); vec4 o=vec4(c,k); o=mix(o,vec4(1.,1.,1.,1.),vg*(1.-k)); if(uWh>.01){ float y=vU.y*64., id=floor(y), q=h(id*1.7+floor(uTime*40.)), ln=smoothstep(.0,.35,.5-abs(fract(y)-.5)), sw=fract(vU.x*(.35+.5*q)-uWd*uTime*(5.+6.*q)+q*9.), a=uWh*mix(.55,1.,ln)*mix(.50,1.,smoothstep(.15,.6,sw)*smoothstep(1.,.7,sw)); vec3 wc=mix(vec3(.80,.93,.98),vec3(1.),step(.4,q)); o=vec4(mix(o.rgb*o.a,wc,a),max(o.a,a)); if(o.a>.001&&uK<.02&&uFl<.01) o.rgb=wc; } if(uNg>.004){ float nr=length((vU-uNc)*vec2(uAsp,1.)); float na=uNg*mix(.10,.74,smoothstep(.10,.62,nr))*mix(1.12,.80,smoothstep(.95,.05,vU.y)); vec3 nc=vec3(.045,.050,.115); o=vec4(mix(nc,o.rgb,o.a),1.-(1.-o.a)*(1.-min(na,.9))); } // A gold press can arrive several frames before the hit stop.
+        // Light the perimeter while keeping the swing and the ball legible.
+        if(uFl>.0){
+          float distanceToHit=length((vU-uHit)*vec2(uAsp,1.))/min(uAsp,1.);
+          float flare=mix(.045,.67,smoothstep(.19,.64,distanceToHit));
+          o=mix(o,vec4(uFc,1.),uFl*(uHit.x< -3. ? 1. : flare));
+        } if(o.a<.01) discard; gl_FragColor=o; }` })); this.fl.renderOrder = 1; this.o.add(this.fl);
     // speed: strokes that stream past along the way somebody runs (they all come out of the point she is heading for); she herself stays clear
     this.tu = { uReduce: { value: +!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches }, uT: { value: 0 }, uA: { value: 0 }, uAsp: { value: 1 }, uV: { value: new THREE.Vector2() }, uF: { value: new THREE.Vector2() }, uD: { value: 1 }, uP: { value: ['#ffffff', '#ffd23e', '#ff5436', '#1b2547'].map(c => new THREE.Color(c)) } }; this.tun = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: this.tu, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec2 uV,uF; uniform float uT,uA,uAsp,uD,uReduce; uniform vec3 uP[4]; float h(float n){ return fract(sin(n*91.7)*43758.5); } float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       void main(){ vec2 p=(vU-.5)*vec2(uAsp,1.), q=p-uV; float R=max(length(uF-uV),.22), r=length(q), a=atan(q.y,q.x), t=floor(uT*24.)/24.; float m=smoothstep(.13,.40,length((p-uF)*vec2(1.25,.80))); vec4 o=vec4(0.);
@@ -178,7 +194,7 @@ export class FX {
         // Keep the direction of the run at the edges. Leave the play
         // and the timing ring clear of the fast full-screen strokes.
         float border=smoothstep(.26,.52,max(abs(vU.x-.5),abs(vU.y-.5)));
-        float al=o.a*m*uA*mix(1.,mix(.08,.54,border),uReduce); if(al<.01) discard; gl_FragColor=vec4(o.rgb,al); }` })); this.tun.renderOrder = .8; this.tun.visible = false; this.rushW = 0; this.o.add(this.tun);
+        float al=o.a*m*uA*mix(mix(.07,.82,border),mix(.025,.38,border),uReduce); if(al<.01) discard; gl_FragColor=vec4(o.rgb,al); }` })); this.tun.renderOrder = .8; this.tun.visible = false; this.rushW = 0; this.o.add(this.tun);
     this.cam01 = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1); this.pgS = new THREE.Scene(); this.pg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Color('#8fd8e6') }, uA: { value: 1 }, uM: { value: 0 }, uTime: shared.uTime }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec3 uC; uniform float uA,uM,uTime; float h(float n){return fract(sin(n*91.7)*43758.5);} void main(){ vec3 c=mix(uC,vec3(1.),.30); float f=floor(uTime*14.);
       if(uM<.5){ float y=vU.y*46., id=floor(y), s=h(id+f*3.1), w=.5-abs(fract(y)-.5), a=smoothstep(.02,.10,w*step(.45,s))*smoothstep(.0,.25,abs(vU.x-.5+(h(id*2.3+f)-.5)*.3)-.12*h(id)); c=mix(c,vec3(1.),a*.85); c=mix(c,uC,step(.93,h(id*5.7+f))*.8); }
       else { vec2 p=(vU-vec2(.5,.42))*vec2(uA,1.); float r=length(p), a=atan(p.y,p.x)/6.28318+.5, n=70., id=floor(a*n), s=h(id+f*7.7), w=.5-abs(fract(a*n)-.5); float k=step(.42,s)*step(.28+.30*h(id*3.3+f),r)*smoothstep(.02,.12,w); c=mix(mix(uC,vec3(1.),.12),vec3(1.),k*.75); }
@@ -241,20 +257,35 @@ export class FX {
   pressure(m, cam, b, meet, dt, players) {
     const mesh=this.pressInk, u=mesh.material.uniforms;
     mesh.visible=false;
-    if (!m) { this.burst=null; return; }
+    if (!m || (this.holdImpact && !meet?.charge)) { this.burst=null; return; }
     if (meet && meet!==this.lastMeet && meet.time===m.t && (meet.charge || meet.brace)) {
       this.lastMeet=meet;
-      this.burst={elapsed:0,p:meet.p,k:meet.charge || meet.brace,guard:!!meet.brace};
+      const power=!meet.brace && !this.tu.uReduce.value && !meet.tip &&
+        (meet.type==='attack' || meet.type==='serve') ? THREE.MathUtils.smoothstep(meet.charge||0,.20,1) : 0;
+      this.burst={elapsed:0,p:meet.p,k:meet.charge || meet.brace,guard:!!meet.brace,
+        power,time:meet.time,stop:power ? Math.min(.224,Math.max(0,m.freeze||0)) : 0,at:V().copy(b)};
     }
     const burst=this.burst, beat=m.beat, guard=burst ? burst.guard : !!beat?.bracing;
     const k=burst ? burst.k : beat?.load || beat?.bracing || m.hit?.charge;
     if (!k) return;
+    u.load.value=u.leave.value=0;
     if (burst) {
-      // Track compression during hit-stop, then leave the stroke at contact.
-      if (!burst.at || meet?.time===m.t) burst.at={x:b.x,y:b.y,z:b.z};
-      u.age.value=Math.min(1,burst.elapsed/.225);
+      // Pin the ink to the hand throughout compression. Leave it at
+      // that point when the ball flies, even on a same-tick block.
+      const age=burst.elapsed, stop=burst.stop, power=burst.power;
+      if(burst.time===m.t && meet===this.lastMeet && b.contact)burst.at.copy(b);
+      // The freeze can outlive the ink, especially on an orbit.
+      // Trigger the second stroke on separation, never on a timer.
+      const wait=power>0 && stop>.06 && !m.offBlock && !m.over && m.state!=='point';
+      if(wait && burst.release==null && m.t>burst.time)burst.release=age;
+      const span=.225+power*Math.max(0,stop-.095);
+      u.age.value=Math.min(1,age/span);
+      u.load.value=power*(1-THREE.MathUtils.smoothstep(age,.049,.142));
+      if(wait && burst.release!=null)
+        u.leave.value=power*(1-THREE.MathUtils.smoothstep(age-burst.release,.017,.126));
       burst.elapsed+=dt;
-      if (burst.elapsed>=.225) this.burst=null;
+      if(burst.elapsed>=span && (!wait || (burst.release!=null && u.leave.value===0)))this.burst=null;
+      if(age>=span && !u.leave.value)return;
     } else u.age.value=0;
     const pt=burst?.at || (guard ? beat.who.act.p : m.hit?.pc) || b;
     const v=projectLens((this.pressPoint??=V()).copy(pt).project(cam),cam);
@@ -274,7 +305,11 @@ export class FX {
     this.bend=cam.userData.bend;
     const contact=this.contact.value;
     contact.z=0;
-    if(this.holdImpact){
+    // Keep the second contact readable when the wall takes the ball.
+    // The first burst has no charge on the block, and may already be over.
+    const held=this.holdImpact || (ball.contact && (this.burst?.power && ball.charge ||
+      this.onCourt && ball.impact==='block'));
+    if(held){
       contact.set(ball.x,ball.y,ball.z,1).applyMatrix4(cam.matrixWorldInverse);
       contact.w=BALL_R;
       // A frozen rally still has a moving camera. Old segments should
@@ -282,8 +317,15 @@ export class FX {
       const age=Math.max(0,dt-sdt);
       for(const p of this.trail.pts)p.t-=age;
     }
+    if(this.flash>0) {
+      const centre=this.lu.uHit.value;
+      if(this.onCourt) {
+        const q=projectLens((this.flashPoint??=V()).copy(ball).project(cam),cam);
+        centre.set(.5+.5*q.x,.5+.5*q.y);
+      } else centre.set(-4,-4);
+    }
     this.t += dt; shared.uTime.value = this.t; this.ink = Math.max(0, this.ink - dt); shared.uInk.value = this.ink > 0 ? 1 : 0; this.shake *= Math.exp(-dt * 9); this.dim += (this.dimWant - this.dim) * Math.min(1, dt * 7); shared.uDim.value = this.dim; this.flash = Math.max(0, this.flash - dt * 7); { const T = this.tu, k = T.uA.value + (this.rushW - T.uA.value) * (1 - Math.exp(-dt * (this.rushW > T.uA.value ? 13 : 9))); T.uA.value = k; T.uT.value += dt; this.tun.visible = k > .015; } const L = this.lines; L.k += (L.want - L.k) * Math.min(1, dt * 16); this.lu.uK.value = L.k; this.lu.uCen.value.set(L.x, L.y); this.lu.uR.value = L.r; this.lu.uW.value = L.w; this.lu.uFl.value = this.holdImpact ? .36*this.flash : this.flash; if (this.flash <= 0) this.lu.uFc.value.set('#fff'); this.lu.uVg.value = this.dim * .55; this.night += (this.nightWant - this.night) * (1 - Math.exp(-dt * (this.nightWant > this.night ? 4.5 : 9))); this.lu.uNg.value = this.night; let wk = 0; if (this.wh) { this.wh.t += dt; const q = this.wh.t / .20; wk = q >= 1 ? 0 : Math.sin(Math.PI * q); this.lu.uWd.value = this.wh.d; if (q >= 1) this.wh = null; } this.lu.uWh.value = wk; this.fl.visible = L.k > .02 || this.flash > .01 || this.dim > .02 || wk > .01 || this.night > .01; if (this.snap.a > 0) { this.snap.a = Math.max(0, this.snap.a - dt / this.snap.duration); const u = this.snap.a; this.snap.m.material.opacity = u * u * (3 - 2 * u); this.snap.m.visible = u > 0; }
-    this.trail.push(ball.x, ball.y, ball.z, simT); this.trail.update(cam, simT, dt); this.arm.update(cam, simT, dt); this.bits.update(sdt, this.holdImpact ? Math.max(dt, sdt) : sdt,dt); for (const r of this.rings) if (r.l > 0) { if(r.wait>1e-5){r.wait-=dt;continue;} r.m.visible=true; r.l -= dt; const u = 1 - Math.max(0, r.l) / r.L; r.m.material.uniforms.uP.value = 1 - (1 - u) ** 2.4; r.m.scale.setScalar(r.s); if (r.l <= 0) r.m.visible = false; }
+    this.trail.push(ball.x, ball.y, ball.z, simT); this.trail.update(cam, simT, dt); this.arm.update(cam, simT, dt); this.bits.update(sdt, held ? Math.max(dt, sdt) : sdt,dt); for (const r of this.rings) if (r.l > 0) { if(r.wait>1e-5){r.wait-=dt;continue;} r.m.visible=true; r.l -= dt; const u = 1 - Math.max(0, r.l) / r.L; r.m.material.uniforms.uP.value = 1 - (1 - u) ** 2.4; r.m.scale.setScalar(r.s); if (r.l <= 0) r.m.visible = false; }
     const W = this.W, H = this.H; for (let i = this.words.length - 1; i >= 0; i--) { const w = this.words[i]; if (w.late > 0 && w.l > .11) { w.late -= dt; w.l -= dt; w.L = w.l; w.m.visible = false; continue; } w.l -= dt; if (w.l <= 0) { this.o.remove(w.m); w.m.geometry.dispose(); w.m.material.dispose(); this.words.splice(i, 1); continue; } let sx, sy; if (w.pos.sx !== undefined) { sx = w.pos.sx; sy = w.pos.sy; } else if (this.cut && w.sx !== undefined) { w.pos = { sx: w.sx, sy: w.sy }; sx = w.sx; sy = w.sy; if (w.L - w.l > .22) w.l = Math.min(w.l, .09); } else { projectLens(w.v.copy(w.pos).project(cam),cam); sx = w.v.x * .5 + .5; sy = w.v.y * .5 + .5; if (w.v.z > 1) { w.m.visible = false; continue; } } w.m.visible = true; const u = 1 - w.l / w.L, pop = u < .12 ? .4 + 5.4 * u : 1.05 - .05 * Math.min(1, (u - .12) * 6), jx = 0, jy = 0; const base = Math.min(H, W * .72), h = base * w.h * pop; w.sx = sx; w.sy = sy; const hw = Math.min(W * .5, base * w.h * w.a * .56 + 10), hh = base * w.h * .62 + 6; const px = clamp((sx + w.dx + jx) * W, hw, W - hw), py = clamp((sy + w.dy + jy) * H, hh, H - hh - 44); w.m.position.set(px, py, 2); w.m.scale.set(h * w.a, h, 1); w.m.rotation.z = w.rot; w.m.material.opacity = w.l < .12 ? w.l / .12 : 1; }
     if (this.marks) for (let i = this.marks.length - 1; i >= 0; i--) { const q = this.marks[i]; if (q.late > 0) { q.late -= dt; continue; } q.l -= dt; if (q.l <= 0) this.dropMark(i); else this.placeMark(q, cam); }
     this.cut = false; for (const p of this.panels) if (p) { if (p.delay > 0) p.delay -= dt; else p.l -= dt; }

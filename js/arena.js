@@ -1274,6 +1274,9 @@ export class BallView {
     const stamp=this.stamp, U=stamp.material.uniforms;
     const strike=b.contact && b.normal && ['serve','attack','block'].includes(b.impact);
     if(strike && this.lastStrike!==b.impact && !b.held){
+      // A fast block may arrive before a free-flight frame is drawn.
+      this.pressAge=0;
+      this.pressHandled=false;
       U.age.value=0;
       U.force.value=b.impact==='block' ? .53 : .32+.68*(b.charge||0);
       U.pole.value.copy(b.normal).normalize();
@@ -1315,7 +1318,13 @@ export class BallView {
       const strength=hit ? .76+.24*(b.charge||0) : b.impact==='set' ? .37 : b.impact==='tip' ? .26 : .65;
       this.pressAge=age+frameDt;
       this.sq=this.sqv=0;
-      this.compress(b.normal,strength*(1-THREE.MathUtils.smoothstep(age,.026,hit ? .151 : .102)),false,false);
+      // A hard swing holds the flattened panel against the palm. Keep
+      // some load for release() to carry into the first free-flight frames.
+      const load=hit ? THREE.MathUtils.smoothstep(b.charge||0,.08,1) : 0;
+      const release=b.impact==='serve' ? .116 : .144;
+      const end=hit ? .151+.093*load : .102;
+      const drop=THREE.MathUtils.smoothstep(age,.026+load*(release-.026),end);
+      this.compress(b.normal,strength*(1-drop),false,false);
     }
   }
 }
