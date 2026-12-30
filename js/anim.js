@@ -4549,7 +4549,9 @@ export class Animator {
       }
       // Both forearm capsules must clear the held sphere. Otherwise
       // the final contact pass can eject a ball trapped between wrists.
-      const heel=turn ? .087 : .069;
+      // With a downward palm, place the heel far enough behind the
+      // thumb for the forearm capsule to clear the descending shell.
+      const heel=turn ? .087 : S.lob ? .069 : S.double ? .098 : .116;
       const at=center.clone().addScaledVector(tangent,-heel*s).addScaledVector(palm,-BALL_R-.012*s);
       const w=ss(.50,1,g.turn);
       if(!w)continue;
@@ -4559,7 +4561,9 @@ export class Animator {
       const k=sd>0?0:1;
       feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
       const axis=V(), diff=V(), normal=V();
-      for(let j=0;j<5;j++){
+      const passes=turn?5:S.press>.55?12:7;
+      for(let j=0;j<passes;j++){
+        if(!turn)braceWrist(c,h-2,S.stroke?32:40,S.stroke?17:22);
         fitWrist(c,h-2);
         const hand=c.handPieces(k);
         let gap=Infinity;

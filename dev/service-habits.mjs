@@ -254,3 +254,54 @@ for(const key of ['i_cannon','lefty','c_queen','f_dawn']){
   console.log(key,'spin grip error mm',(error*1000).toFixed(2));
   c.free();
 }
+
+// Force both emotional contexts through the real preference table. Some
+// players deliberately never use a hard bounce. Check every player who
+// does, including single-hand, two-hand and high catches on either end.
+if(process.env.FULL){
+  const active=new Set(),fore=new THREE.Vector3(),finger=fore.clone();
+  const frames={};let both=0,single=0,high=0,worst=0,maxTurn=0;
+  let i=0;
+  for(const fps of [20,24,30,60,120]){
+    frames[fps]=0;
+    for(const key of Object.keys(PLAYERS)){
+      const team=i++%2;
+      for(const tense of [false,true]){
+        const m=prepare(key,team,tense);
+        if(!tense){
+          m.streak[team]=4;
+          rememberPoint(m,{win:team,by:m.server,rally:4});
+        }
+        beginService(m);
+        if(!m.serviceBeat)continue;
+        active.add(key);
+        const beat=m.serviceBeat,a=await make(m),c=a.c,dt=1/fps;
+        const players=beat.two?[0,1]:[+a.left];
+        const label=[key,team,fps,tense?'reset':'celebrate'].join('/');
+        try{
+          while(servicePause(m,dt)){
+            a.update(m.t,dt,dt,m,m.ball);
+            const S=a.S;
+            if(!(S.press>.75 || S.trackUp!=null && S.press>.60))continue;
+            assert.equal(S.drop,0,label+' power must come from the arm');
+            for(const k of players){
+              const h=k?16:9;
+              const d=gap(c,k,a.serveBall);
+              fore.subVectors(c.wp[h],c.wp[h-1]);
+              finger.set(k?-1:1,0,0).applyQuaternion(c.wq[h]);
+              const turn=fore.angleTo(finger)*180/Math.PI;
+              assert(d>=-.0001&&d<.002,label+' palm '+h+' at '+a.t+' gap '+d);
+              assert(turn<38,label+' wrist '+h+' at '+a.t+' angle '+turn);
+              maxTurn=Math.max(maxTurn,turn);worst=Math.max(worst,d);
+              if(beat.two)both++;else single++;
+              if(S.trackUp!=null)high++;
+              frames[fps]++;
+            }
+          }
+        }finally{c.free();}
+      }
+    }
+  }
+  assert(active.size>50&&high>0&&both>0&&single>0);
+  console.log('Power bounce',active.size,'servers',frames,'max gap mm',worst*1000,'max wrist angle',maxTurn);
+}
