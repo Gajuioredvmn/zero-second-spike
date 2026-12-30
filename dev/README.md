@@ -21,6 +21,13 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 
 動作的工具（`tools/mbake.py`、`tools/motion.py`、`tools/mview.py`）不依賴上面的路徑，在儲存庫裡直接跑就可以：`python3 tools/motion.py` 會讀 `meshy/swift/*.bvh`、寫出 `assets/motion.json`（需要 numpy；`mview.py` 另外需要 opencv-python）。
 
+## 在手機上檢查動作
+
+從本機伺服器或 GitHub Pages 開啟 [4 號發球站姿對照](stance.html) 或 [逐格查看動作](kit.html?shot=stand&player=ace&lines=1)。拖曳可繞著選手看，雙指可縮放。開啟碰撞線看角度及球面間距，量法見[關節與動作幅度](joint-limits.md)。
+
+* [網前回合](kit.html?shot=stuff&lines=1)用固定的比賽輸入讓引擎重新演算。以 `shot=stuff`、`touch`、`low`、`miss` 切換攔下、擦手、低球與漏過。實際玩到的不同回合不一定會得到相同結果。
+* [球員動作](kit.html?shot=dive&player=lefty&lines=1)用固定練習情境單獨檢視每位球員。以 `player` 指定球員代號，`shot` 可填 `stand`、`serve`、`receive`、`dive`、`set`、`spike` 或 `tip`。切換動作後可直接分享網址。
+
 ## 常用檢查
 
 | 指令 | 用途 |

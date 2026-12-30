@@ -38,15 +38,28 @@
 * `actionArc` 依照蓄力、滯空、觸球時間、受力選用連續的角度範圍。蓄滿的跳發與扣球可用到完整幅度，吊球和輕接保留較小的動作。停格時保留幅度，收勢約 0.16 秒內退回。肘與膝不反折，兩段骨長不伸縮。沒有修改按鍵、判定、比分或球的飛行。
 * `trunk` 在到球之前校正骨盆與肋骨的相對轉角。撲救、腳背救球及運球先試算手腕或腳踝的可用角度，再把觸球處重新對準。最後的 `finishJoints` 讀取完整姿勢，`twistSkin` 將轉動分配給上臂、前臂與衣袖。上臂不用勉強跟到指尖位置。服裝、手掌、球面和地板的穿模要另做接觸測試。
 
+## 球場上的動作檢查
+
+解剖活動範圍內的姿勢也可能看起來不合理。以下是球場動作採用的驗收範圍，用來找出可疑畫格。屈膝以完全伸直為 0°，腕角量前臂方向和手掌長軸的夾角。
+
+* 發球員收步、雙腳著地且進入持球等待後，兩膝應各在 3.8° 到 25° 之間。檢查髖部是否仍帶著走路時的高度修正，也量前腳掌離地高度。拋球、助跑、起跳及防守另有各自的重心。
+* 攔網觸球時手掌沿著前臂向上延伸，腕角最多 18°。發球、扣球接觸時最多 20°。三者的左右偏折最多 12°。擊球前後各 0.3 秒也檢查連續兩幀的轉角，扣掉前臂本身的擺動。
+* 雙臂接球時，肘部先跟著接球平面走，兩手一起調整。雙手合攏且離地時檢查合角 48° 和側偏 33°。單臂落地支撐不套用這一組限制。調整後還要重新量前臂和球衣的距離。
+* [球場動作檢查頁](kit.html?shot=stand&player=ace&lines=1)可拖曳轉向、逐格檢視。碰撞線顯示的是指節、掌面或接球前臂到未壓縮球面的最近距離，四捨五入至毫米，重疊顯示為 0。得分及觸球依比賽事件判定，截圖上兩個輪廓相疊不足以判斷。
+
 ## 重現
 
 在專案根目錄執行以下程式。第一項檢查左右鏡射、異常角度、動態放寬及停格，第二項量比賽渲染後的骨架，後面各項檢查握球及移動接觸。
 
 ```sh
 node dev/joint-limits.mjs
-JOINTS=1 ALL=1 EIGHT=1 N=7 CHARGE=auto FPS=30 node dev/contacts.mjs
+WRISTS=1 MAX_GAP_MM=2 JOINTS=1 ALL=1 EIGHT=1 N=7 CHARGE=auto FPS=30 node dev/contacts.mjs
+WRISTS=1 MAX_GAP_MM=2 JOINTS=1 EIGHT=1 N=3 FPS=60 node dev/contacts.mjs
+node dev/block-contact.mjs
+FULL=1 node dev/kit-view.mjs
+FULL=1 node dev/serve-stance.mjs
 node dev/serve.mjs
-node dev/service-habits.mjs
+FULL=1 node dev/service-habits.mjs
 node dev/dive-platform.mjs
 node dev/heavy-receive.mjs
 node dev/save-angle.mjs

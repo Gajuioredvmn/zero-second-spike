@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#122e4a">
+<title>陳颯站定持球 ｜ 零秒扣殺</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#132f4c;font:600 15px/1.5 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:#142f4d}
+main{display:flex;flex-direction:column;align-items:center;margin:auto;max-width:1100px;min-height:100vh;min-height:100svh;background:#fffefa}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;align-self:stretch;padding:12px max(4%,14px)}
+header{background:#132f4c;color:white}
+h1{margin:0;font-size:19px;letter-spacing:.04em}
+header b{color:#ffd76b;padding-right:9px}
+a{color:inherit;text-decoration:none;line-height:2}
+header a{font-size:14px}
+section{flex:auto;width:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;justify-content:center}
+figure{margin:0;grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+figcaption{display:flex;justify-content:space-between;align-items:center;font-size:17px;width:100%;padding:8px 6%}
+figcaption strong{color:#117674;font-size:21px}
+figure:first-of-type figcaption strong{color:#a14c2a}
+img{display:block;max-width:100%;height:auto;max-height:calc(100vh - 215px);max-height:calc(100svh - 215px);min-height:265px;object-fit:contain}
+p{margin:0 auto;padding:10px 16px;text-align:center;font-size:14px}
+footer{border-top:1px solid #ccd8dd;font-size:13px;color:#426078;justify-content:center;gap:24px;flex-wrap:wrap}
+footer a{color:white;background:#087673;padding:7px 16px;border-radius:10px;font-size:15px}
+input,label{display:none}
+@media(max-width:680px){
+ section{max-width:470px}
+ header{padding-block:9px}
+ footer span{display:none}
+ section input{position:absolute;display:block;width:1px;height:1px;opacity:0}
+ label{display:block;grid-row:1;cursor:pointer;text-align:center;font-weight:750;padding:10px 0 8px;background:#f3f7f9;color:#476178;border-bottom:3px solid #d4dee4;touch-action:manipulation}
+ input:checked+label{border-color:#e54d30;background:white;color:#132f4c}
+ input:focus-visible+label{outline:3px solid #2585e6;outline-offset:-3px}
+ figure{grid-column:1/-1;grid-row:2}
+ #old:checked~figure:last-of-type,#now:checked~figure:first-of-type{visibility:hidden}
+ img{max-height:calc(100vh - 257px);max-height:calc(100svh - 257px)}
+ figcaption{padding:7px 18px;font-size:15px}
+ figcaption strong{font-size:19px}
+ p{font-size:13px;padding-block:7px;max-width:380px}
+ footer{gap:8px;padding:10px;flex-direction:column-reverse}
+ footer a{width:min(100%,360px);text-align:center}
+}
+</style>
+</head>
+<body>
+<main>
+<header><h1><b>04</b>陳颯　發球站姿</h1><a href="../">回球場 →</a></header>
+<section aria-label="比較發球姿勢">
+  <input id="old" name="view" type="radio"><label for="old">調整前</label>
+  <input id="now" name="view" type="radio" checked><label for="now">調整後</label>
+  <figure>
+    <figcaption>調整前 · 重心偏低<strong>左 69°　右 67°</strong></figcaption>
+    <img src="serve-previous.jpg" width="577" height="1130" alt="調整前，陳颯站定持球時兩膝仍明顯向前彎曲">
+  </figure>
+  <figure>
+    <figcaption>調整後 · 自然站立<strong>左 18°　右 9°</strong></figcaption>
+    <img src="serve-upright.jpg" width="577" height="1130" alt="調整後，雙腳保持原位，髖部抬高，膝蓋略微放鬆">
+  </figure>
+</section>
+<p>颶風對閃電 2 比 2。相同機位和走位的第 161 幀，膝蓋伸直為 0°。</p>
+<footer><span>遊戲引擎重現 · 同一機位</span><a href="kit.html?shot=stand&amp;player=ace&amp;lines=1">旋轉視角看收步與站姿 →</a></footer>
+</main>
+</body>
+</html>

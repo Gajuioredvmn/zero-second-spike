@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#132f4c">
+  <title>觸球研究室 ｜ 零秒扣殺</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="assets/vn.woff2" as="font" crossorigin>
+  <link rel="stylesheet" href="dev/kit.css">
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="volley" viewBox="0 0 32 32">
+      <g stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <circle cx="16" cy="16" r="14"/>
+        <path d="M16 16Q17 7 9 4M16 16Q8 15 4 23M16 16Q18 24 28 23M6 7Q11 8 12 14M15 2Q21 6 20 13M3 20Q10 16 14 21M7 26Q14 26 17 21M25 26Q18 25 15 19M30 18Q24 21 19 14M30 14Q22 15 22 8"/>
+      </g>
+    </symbol>
+    <symbol id="return" viewBox="0 0 24 24"><path d="M10 5 3 12l7 7M4 12h17"/></symbol>
+    <symbol id="rotate" viewBox="0 0 24 24"><path d="M8 15 5 18 2 15M5 18v-6a7 7 0 1 1 7 7"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="step" viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6Z"/></symbol>
+    <symbol id="focus" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="4"/></symbol>
+    <symbol id="mesh" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v10M7.5 19.5v-10l9-5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="turn" viewBox="0 0 24 24"><path d="M3 10Q11 4 21 10M6 4l-3 6 6 1M21 14Q13 20 3 14m15 6 3-6-6-1"/></symbol>
+  </svg>
+  <header>
+    <div class="title"><svg><use href="#volley"/></svg><h1>觸球研究室</h1><span>零秒扣殺</span></div>
+    <a href="./" aria-label="回到零秒扣殺"><svg><use href="#return"/></svg>回球場</a>
+  </header>
+  <main>
+    <fieldset class="switch" aria-label="選擇檢視模式">
+      <button type="button" data-mode="duel" aria-pressed="true">雙人攔網</button>
+      <button type="button" data-mode="practice" aria-pressed="false">個人動作</button>
+    </fieldset>
+    <div class="settings">
+      <fieldset id="rallies" aria-label="選擇網前回合">
+        <button data-shot="stuff" aria-pressed="true">攔下</button>
+        <button data-shot="touch" aria-pressed="false">擦手</button>
+        <button data-shot="low" aria-pressed="false">低球</button>
+        <button data-shot="miss" aria-pressed="false">漏過</button>
+      </fieldset>
+      <div id="drills" hidden>
+        <div class="selects">
+          <label><select id="club" aria-label="隊伍"></select></label>
+          <label><select id="name" aria-label="球員"></select></label>
+          <label><select id="action" aria-label="動作"></select></label>
+        </div>
+      </div>
+    </div>
+
+    <section id="board" aria-label="可旋轉的球場" aria-busy="true">
+      <div class="backdrop"></div>
+      <canvas id="court" tabindex="0" aria-label="拖曳或用方向鍵轉動視角，雙指縮放"></canvas>
+      <div class="topline">
+        <div class="identity">
+          <div id="scoreboard" hidden>
+            <div><span>颶風</span><b id="us">0</b></div><div><b id="them">0</b><span id="visitor">鐵壁</span></div>
+          </div>
+          <div id="player" hidden><b id="jersey"></b><div><strong id="who"></strong><small id="job"></small></div></div>
+        </div>
+        <div class="tools">
+          <button id="shell" aria-pressed="false" title="顯示接觸範圍"><svg><use href="#mesh"/></svg>碰撞線</button>
+          <button id="wide" aria-pressed="false" title="切換全身或近景"><svg><use href="#focus"/></svg><span>全身</span></button>
+          <button id="reset" title="重設視角" aria-label="重設視角"><svg><use href="#rotate"/></svg></button>
+        </div>
+      </div>
+      <div id="legend" hidden>
+        <div><span>球衣</span><span>手臂</span><span>球面</span><span>接觸點</span></div>
+        <div id="angles"></div>
+        <div>球面距離約 <strong id="gap"></strong></div>
+      </div>
+      <div class="hint"><svg><use href="#turn"/></svg>拖曳轉向 · 雙指縮放</div>
+      <div id="loading" role="status">
+        <svg><use href="#volley"/></svg><b>正在重跑這一球</b><progress max="1" value="0" aria-label="準備進度"></progress>
+        <button id="retry" hidden>再試一次</button>
+      </div>
+    </section>
+    <section class="details" aria-label="回合判讀">
+      <div class="kicker"><i></i><b id="result"></b><span id="origin">測試賽回放</span></div>
+      <h2 id="summary"></h2>
+      <p id="comment"></p>
+    </section>
+    <section class="controls" aria-label="播放控制">
+      <div class="seek"><i></i><input type="range" min="0" max="1000" value="0" id="seek" aria-label="回放進度"></div>
+      <div class="buttons">
+        <div class="playgroup">
+          <button id="back" title="上一幀" aria-label="上一幀"><svg><use href="#step"/></svg></button>
+          <button id="go" aria-label="播放"><svg><use href="#play"/></svg></button>
+          <button id="next" title="下一幀" aria-label="下一幀"><svg><use href="#step"/></svg></button>
+        </div>
+        <button id="meet"><svg><use href="#eye"/></svg><span>觸球幀</span></button>
+        <button id="rate" aria-label="切換播放速度">0.5×</button>
+      </div>
+    </section>
+    <p id="foot">使用比賽引擎重跑，未使用上傳影片。可逐幀查看網前觸球。</p>
+  </main>
+  <script type="module" src="dev/kit-view.js"></script>
+</body>
+</html>

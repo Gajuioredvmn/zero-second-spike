@@ -10,7 +10,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b)
 // During replay only the shader matrices advance. Reconstruct the collision
 // points from those same interpolated matrices without changing the live rig.
 const matrix = new THREE.Matrix4();
-function sampleRig(c, rig) {
+export function sampleRig(c, rig) {
   if (!rig) {
     rig = {
       scale: c.scale, handPieces: c.handPieces, wp: c.wp.map(() => V()),
@@ -63,7 +63,7 @@ function playbackRate(after) {
 }
 
 export class Replay {
-  constructor(chars) { this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.rigs = []; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
+  constructor(chars, span = SPAN) { this.span = span; this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.rigs = []; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
   record(t, ball, path = ball) {
     if (this.on || t <= this.last || (!ball.contact && t - this.last < STEP)) return;
     this.last = t;
@@ -107,7 +107,7 @@ export class Replay {
       o.B[i].set(c.B); o.p[i].copy(c.wp[3]);
     });
     this.f.push(o);
-    while (this.f.length && t - this.f[0].t > SPAN) this.pool.push(this.f.shift());
+    while (this.f.length && t - this.f[0].t > this.span) this.pool.push(this.f.shift());
   }
   clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; this.chase = null; }
   // Trial setting lasts for this page only. Never override the OS preference.
