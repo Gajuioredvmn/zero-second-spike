@@ -175,8 +175,8 @@ const W = {
     tallclap: '0 up.i.five up.i.five n-6 @open | .3 ov.i.five ov.i.five /.12 +shakeB.035x2.4 @laugh | 1.5 sd.T.five sd.T.five /.2 p-6 @cheer | 2.4 hip hip p4 n4 @warm',
     thirteen: '0 ch.U.one ch.U.three @grin | .7 up.u.one up.u.three /.2 @cheer | 1.4 fc.u.one fc.u.three /.25 p6 @bold | 2.2 fc.u.one fc.u.three +sway5x1 @laugh',
     lift: '0 lo.D.grip lo.D.grip d.16 p10 @strain | .7 ch.U.grip ch.U.grip /.45 d.03 p-3 | 1.2 lo.D.grip lo.D.grip /.4 | 1.7 ch.U.grip ch.U.grip /.35 @grit | 2.5 bf.u.fist bf.u.fist p-5 d0 @roar',
-    whale: '0 rb.a.flat rb.a.flat n8 @calm | .5 ov.u.flat ov.u.flat /.3 n-10 | .9 wd.w.five wd.w.five /.3 +flutB10x4 @cheer | 1.9 hip hip n0 +nods8x2 @laugh',
-    giantwink: '0 gl.T.ok hip t8 @wink | .8 gl.T.ok gl.T.ok t0 n4 @oh | 1.5 gl.T.ok gl.T.ok u14 +look16x.8 @haha | 2.5 gl.T.ok hip /.34 u0 t-6 @grin',
+    whale: '0 rb.a.flat rb.a.flat n8 @calm | .5 ov.u.flat ov.u.flat /.3 n-10 | .9 wd.w.five wd.w.five /.3 +flutB10x4 @cheer | 1.9 hip:45,0,25 hip:45,0,25 n0 +nods8x2 @laugh',
+    giantwink: '0 gl.T.ok hip:45,0,25 t8 @wink | .8 gl.T.ok gl.T.ok t0 n4 @oh | 1.5 gl.T.ok gl.T.ok u14 +look16x.8 @haha | 2.5 gl.T.ok hip:45,0,25 /.34 u0 t-6 @grin',
   },
   i_libero: { keep: ['bouncy'], // 游: swimming
     crawl: '0 up.p.flat lo.d.flat p10 u10 @focus | .2 up.p.flat lo.d.flat +turnM.16x1.2 +twist14x1.2 @open | 1.7 up.t.flat up.t.flat /.2 p-3 n-6 @phew | 2.4 hip hip @grin',
@@ -190,11 +190,11 @@ const W = {
   },
   // ---------------- 閃電宅配 ----------------
   b_shadow: { keep: ['dust', 'shrug'], // snow, and shadows on a wall
-    fox: '0 fc.o.fox hip @cool | .5 fc.o.fox hip +wag12x2 t6 @smirk | 1.3 bf.o.fox bf.o.fox /.2 t-6 @wink | 2.2 fr.f.fox hip /.1 p6 t0 @tongue',
+    fox: '0 fc.o.fox hip:45,0,25 @cool | .5 fc.o.fox hip:45,0,25 +wag12x2 t6 @smirk | 1.3 bf.o.fox bf.o.fox /.2 t-6 @wink | 2.2 fr.f.fox hip:45,0,25 /.1 p6 t0 @tongue',
     snow: '0 up.m.five hip n-12 @calm | .5 fl.m.five hip /1.4 +flut15x3.4 n4 | 2.0 fc.D.five hip /.2 n10 @oh | 2.6 cl.c.soft hip /.2 n4 @shy',
     shiver: '0 ch.c.flat:45,0,80 ch.c.flat:45,0,80 n6 @teary | .5 ch.c.flat:45,0,80 ch.c.flat:45,0,80 +shakeM.010x9 @shy | 1.2 mo.h.cup:24,0,25 mo.h.cup:24,0,25 n8 @huff | 2.0 hip hip n-4 t5 @cool',
     crow: '0 cu.v.five:30 cu.v.five:30 n6 @cool | .3 cu.v.five:30 cu.v.five:30 +flutB24x3 @smirk | 1.4 hi.v.five hi.v.five /.6 +flutB24x3.4 n-8 @calm | 2.4 hip hip n5 @cool',
-    vanish: '0 mo.c.five mo.c.five n4 @calm | .5 ey.v.five ey.v.five /.2 n12 @focus | 1.2 sd.Y.five sd.Y.five /.1 n-3 @cool | 2.1 hip hip t5 @smirk',
+    vanish: '0 mo.c.five mo.c.five n4 @calm | .5 ey.v.five ey.v.five /.2 n12 @focus | 1.2 sd.Y.five sd.Y.five /.1 n-3 @cool | 2.1 hip:45,0,25 hip:45,0,25 t5 @smirk',
     snowball: '0 ct.D.cup cu.d.cup n10 @calm | .3 ct.D.cup cu.d.cup +circB.02x2.6 | 1.1 hi.o.grip hip /.25 r-4 u-8 n0 @smirk | 1.5 fr.d.five hip /.14 p8 u8 r0 @yah | 2.3 hip hip p0 u0 n4 @cool',
     globe: '0 ct.D.cup cu.a.cup n12 @calm | .4 ct.D.cup cu.a.cup +shakeB.02x5 @smile | 1.4 ct.D.cup up.m.five /.3 n4 +flutB12x4 @star | 2.4 ct.D.cup hip t7 @warm',
     two2: '0 pm.n.two fl.A.flat n12 @bored | .4 pm.n.two fl.A.flat +shake.045x1.1 +flut24x4 @smirk | 1.7 pm.n.two fl.A.flat +pump.05x2.6 | 2.4 hip hip n-3 @cool',
