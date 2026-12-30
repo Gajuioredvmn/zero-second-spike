@@ -294,8 +294,14 @@ export class Animator {
           const end = a.how==='roll' ? 1.07 : a.how==='slide' ? .84 : 1.12;
           if (d <= -.30 || d >= end) break;
           const u = !roll && d>.10 ? .10+(d-.10)*1.02/(end-.10) : d;
+          // Do not cram the split and first planted knee into four
+          // frames after a pancake. Borrow time from the floor glide
+          // and the final rise. The contact and return cues stay put.
           const ct = u < 0 ? M.hit + u : roll ? M.hit + u * 1.30 :
-            u < .32 ? M.hit + u * 1.2 : u < .55 ? lerp(M.hit + .384, M.push, (u - .32) / .23) : M.push + (u - .55) * 1.46;
+            u < .10 ? M.hit + u * 1.2 :
+            u < .35 ? lerp(M.hit + .12, 1.411, (u - .10) / .25) :
+            u < .74 ? lerp(1.411, M.push, (u - .35) / .39) :
+            lerp(M.push,CLIP.dive.dur-.014,(u-.74)/.38);
           if (d<-.05 && a.p) {
             const dx=a.p.x-p.x,dz=a.p.z-p.z;
             if(dx*dx+dz*dz>.09) {
@@ -2001,6 +2007,15 @@ export class Animator {
     this.kL = kL; this.kU = kU; this.tL = L.t; this.tU = U.t; this.In.apply(T, dt); this.In.shown(T, dt);
     // which way the body points; hips may run one way while the chest keeps watching the ball
     const yw = S.yaw ?? p.yaw, hy = S.hy || 0; if (S.spin !== undefined) this.yaw = wrap((this.yaw0 ??= this.yaw) + S.spin); else { this.yaw0 = undefined; this.yaw += clamp(wrap(yw - this.yaw) * (1 - Math.exp(-S.yr * dt)), -10 * dt, 10 * dt); this.yaw = wrap(this.yaw); } const tw = S.spin !== undefined ? 0 : clamp(wrap(p.yaw - this.yaw), -1.25, 1.25) * S.tw; this.tw += (tw - this.tw) * (1 - Math.exp(-14 * dt));
+    // The captured receiving stance is already low. Personal timing,
+    // split steps and tracking still change the line of action, but
+    // share the remaining compression instead of stacking three squats.
+    const reading=this.court && !S.ik && !S.warp && !S.nofoot &&
+      p.act.k==='ready' && (L.c===CLIP.ready || U.c===CLIP.ready);
+    if(reading && S.drop>0) {
+      const room=clamp(T.p[1]-(p.role==='L'?.585:.62),.036,.142);
+      S.drop=room*Math.tanh(S.drop/room);
+    }
     const up_ = p.y > .012 || !!p.air || hy > .012; this.drop += ((up_ ? 0 : S.drop) - this.drop) * (1 - Math.exp(-(up_ ? 16 : S.drr || 9) * dt)); // a crouch opens up through the take-off
     // knees and back take up the landing: deeper after a big jump
     let sink = 0;
@@ -2084,6 +2099,15 @@ export class Animator {
     }
     // chest twist, lean into acceleration, small bends on top of the clip
     const ax = (p.vx - this.pv.x) / .09, az = (p.vz - this.pv.z) / .09; if (dt > 0) { const k = 1 - Math.exp(-dt / .09); this.pv.x += (p.vx - this.pv.x) * k; this.pv.z += (p.vz - this.pv.z) * k; } const lk = 1 - Math.exp(-7 * dt), full = !S.loco && !S.stand; this.lean.x += (clamp(ax * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.x) * lk; this.lean.z += (clamp(az * .011, -.17, .17) * (air || full ? 0 : 1) - this.lean.z) * lk;
+    if(reading && S.pitch>0){
+      // Measure the lean that the source pose and its current blend
+      // have already used. Leave rotation and side-to-side reads free.
+      const up=v2.copy(Y).applyQuaternion(c.q[3]).applyQuaternion(c.q[2])
+        .applyQuaternion(c.q[1]).applyQuaternion(c.q[0]);
+      const lean=Math.atan2(up.z,Math.max(.001,up.y))/D2R;
+      const extra=clamp((p.role==='L'?66:63)-lean,4,27);
+      S.pitch=extra*Math.tanh(S.pitch/extra);
+    }
     if (Math.abs(this.tw) > .004 || S.pitch) for (const [b, w] of [[1, .30], [2, .35], [3, .35]]) { q1.setFromEuler(e1.set(S.pitch * D2R * w, this.tw * w, 0, 'YXZ')); c.q[b].premultiply(q1); }
     if (S.add) for (const [b, x, z, y] of S.add) { q1.setFromEuler(e1.set(x * D2R, (y || 0) * D2R, (z || 0) * D2R)); c.q[b].premultiply(q1); }
     if (this.court && S.arms) this.pressBlock(S,t);
@@ -2320,6 +2344,7 @@ export class Animator {
     }
     if(drive)attackSteps(this,drive);
     if(this.load)this.cushionPass(t);
+    c.recoverLeg=U.c===CLIP.dive && U.t>CLIP.dive.m.hit+.28 && !S.kick;
     c.plant=p.air ? 0 : (this.feet[0].lock?1:0)|(this.feet[1].lock?2:0);
     const faceDt=this.load && this.impact.t===t ? rdt : dt;
     // The ball can be long gone by the time the last few per cent of a

@@ -174,6 +174,42 @@ function upper(c,j){
   rotate(c,j,j+5,fix.setFromUnitVectors(a,local.normalize().applyQuaternion(c.wq[3])));
   return true;
 }
+// A folded knee comes around the shirt as she pushes up after a
+// dive. Rotate both leg segments about the hip-to-ankle line so a
+// planted shoe and the contact arm remain exactly where they were.
+const thighAxis=V(),thighSide=V(),lift=V();
+function outsideKnee(c,j){
+  const p=c.wp,q=c.wq;
+  const flex=lift.subVectors(p[j+1],p[j]).normalize().applyQuaternion(inv.copy(q[0]).invert());
+  const high=smooth((Math.atan2(flex.z,-flex.y)-1.52)/.68);
+  if(!high)return;
+  const forward=a.set(0,1,0).applyQuaternion(q[3]);
+  const closed=high*smooth((lift.subVectors(p[j+1],p[0]).dot(forward)/c.scale-.025)/.131);
+  if(!closed)return;
+  const own=thighSide.set(j===20?1:-1,0,0).applyQuaternion(q[3]);
+  const width=own.dot(lift.subVectors(p[j+1],p[3]))/c.scale;
+  const reach=closed*(.277+.10*(c.fit.x-.071)-width);
+  if(reach<=0)return;
+  const axis=thighAxis.subVectors(p[j+2],p[j]).normalize();
+  lift.subVectors(p[j+1],p[j]);
+  const pivot=lift.dot(axis);
+  lift.addScaledVector(axis,-pivot);
+  const tangent=target.crossVectors(axis,lift);
+  const dir=tangent.dot(own);
+  const rest=lift.dot(own);
+  const arc=Math.atan2(dir,rest);
+  const peak=Math.hypot(dir,rest);
+  if(peak<.001)return;
+  const best=Math.acos(Math.min(1,(rest+reach*c.scale)/peak));
+  const angle=Math.sign(arc)*Math.min(.65,Math.max(0,Math.abs(arc)-best));
+  if(!angle)return;
+  const rise=lift.y*(Math.cos(angle)-1)+tangent.y*Math.sin(angle);
+  if(p[j+1].y+rise<.064*c.scale)return;
+  turn.setFromAxisAngle(axis,angle);
+  p[j+1].sub(p[j]).applyQuaternion(turn).add(p[j]);
+  q[j].premultiply(turn);
+  q[j+1].premultiply(turn);
+}
 function thigh(c,j) {
   const R=c.arcs||ROM;
   const sd=j===20?1:-1;
@@ -251,6 +287,7 @@ export function finishJoints(c) {
     }
   }
   for(let j=20;j<=24;j+=4){
+    if(c.recoverLeg)outsideKnee(c,j);
     thigh(c,j);
     hinge(c,j);
     const planted=c.plant & (j===20?1:2);
