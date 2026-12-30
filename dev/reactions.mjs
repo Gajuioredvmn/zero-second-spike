@@ -8,7 +8,7 @@ import { Character, loadModel } from '../js/figure.js';
 import { Film } from '../js/film.js';
 import { Match } from '../js/sim.js';
 import { MOODS, pointSmile } from '../js/mimic.js';
-import { PLAYERS } from '../js/config.js';
+import { PLAYERS, RIVALS } from '../js/config.js';
 import { lookOf } from '../js/looks.js';
 
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
@@ -16,7 +16,7 @@ THREE.TextureLoader.prototype.load=(url,done)=>done(new THREE.Texture());
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
 for (const mood of Object.values(MOODS)) assert(!mood.EYE_Extra && !mood.X_EyeExtra_On);
 const tested=new Set();
-for (const away of ['iron','bolt','crown']) {
+for (const away of RIVALS) {
   const six=away==='bolt' ? ['setter','tang','quick','xia','ace','han'] : undefined;
   const m=new Match({away,seed:1,six});
   for (const p of m.players) {
