@@ -3,7 +3,7 @@
 // and order of every clip (the key used for the second spoken phrase).
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
-import { PLAYERS } from '../js/config.js';
+import { PLAYERS, TEAMS } from '../js/config.js';
 import { CUES, remarksFor } from '../js/remarks.js';
 import { ASIDE } from '../js/aside.js';
 
@@ -15,6 +15,12 @@ const clean = s => s.replace(/[^\p{Script=Han}]/gu,'');
 const singles=new Set(), doubles=new Set(), aside=new Set();
 const sprites=new URL('../assets/calls/',import.meta.url);
 const audio=process.argv.includes('--audio');
+// Four original clubs have archival sprites. Runtime uses only the
+// original voice cast checked separately by dev/court-voice.mjs.
+const archives=new Set(['gale','iron','bolt','crown'].flatMap(key=>{
+  const team=TEAMS[key]; return [...team.six,team.libero,...(team.bench||[])];
+}));
+assert.equal(archives.size,31);
 let covered=0;
 for (const key of roster) {
   const script=CUES[key], breaks=ASIDE[key];
@@ -49,7 +55,7 @@ for (const key of roster) {
     assert(!aside.has(text) && !singles.has(text),key+' duplicate aside '+text);
     aside.add(text);
   }
-  if(audio) {
+  if(audio && archives.has(key)) {
     const {rows,file}=JSON.parse(await readFile(new URL(key+'.json',sprites),'utf8'));
     assert(file.startsWith(key+'-') && (await stat(new URL(file,sprites))).size>0,key);
     const expectedRows={...script,rest:breaks.slice(0,3),party:breaks.slice(3)};
@@ -66,4 +72,7 @@ for (const key of roster) {
   }
 }
 console.log(roster.length,'players,',singles.size,'short takes,',doubles.size,'unique two-part calls,',aside.size,'bench and victory lines');
-if(audio)console.log(covered,'scripted pairs have both audio clips');
+if(audio){
+  assert.equal(covered,archives.size*17*64);
+  console.log(archives.size,'archival sprites verified,',covered,'pairs. No recording for',roster.length-archives.size,'new players.');
+}
