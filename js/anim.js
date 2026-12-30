@@ -322,9 +322,9 @@ export class Animator {
             // snapping from below the shoulder when the ball is close.
             // A missed dig keeps its body roll, never its ball target.
             const phase=t-a.tc;
-            // A forearm-high deflection needs the fist up in front.
-            // A flat pancake already reaches along the floor.
-            if(fist)S.ik.prepare=ss(-.252,-.053,phase)*(1-ss(.02,.165,phase));
+            // Start reaching before the shoulder drops. On a late turn the
+            // chest is still crossing the path of the leading hand.
+            S.ik.prepare=ss(-.252,-.053,phase)*(1-ss(.02,.165,phase));
             S.slideRoll={side:md?-1:1,phase};
           }
           this.exM = d < .2 ? 1 : 3;
@@ -4526,7 +4526,15 @@ export class Animator {
         if(K.prepare) {
           // Blend to an attainable point on the arm's arc so a distant
           // ball cannot multiply the hand speed, then extend for contact.
-          tg.sub(root).clampLength(0,arm*1.02).add(root);
+          tg.sub(root);
+          if(!K.fist) {
+            const along=tg.dot(fw), across=tg.dot(side);
+            const lead=ss(.34,.85,kw);
+            tg.addScaledVector(side,Math.max(0,lerp(.126,-.045,lead)-across));
+            tg.addScaledVector(fw,Math.max(0,.235-along));
+            pole.copy(side).multiplyScalar(.78).y=.46;
+          }
+          tg.clampLength(0,arm*1.02).add(root);
           D.slide=t;
         }else w*=1-clamp((tg.distanceTo(root)-arm*1.55)/.5,0,1);
         des.copy(tg).sub(c.wp[h]).multiplyScalar(w);
