@@ -46,6 +46,38 @@ export const PLAYERS = {
   c_violet: pl('violet', '封玄', 11, 25, 1.82, '主攻', .84, .82, .82, .78, .64, .80),
   c_spark:  pl('spark', '莫子安', 4, 26, 1.84, '攔中', .78, .84, .84, .46, .82, .60),
   c_libero: pl('libero', '宮一諾', 3, 27, 1.65, '自由球員', .30, .60, .98, .95, .10, .40),
+  // --- 碧潮海運 ---
+  t_chart:  pl('t_chart', '路澄', 6, 27, 1.76, '舉球', .53, .68, .89, .78, .53, .68),
+  t_wake:   pl('t_wake', '徐海棠', 11, 25, 1.82, '主攻', .86, .87, .88, .87, .57, .75, { star: 1, sp: '後排進攻' }),
+  t_reef:   pl('t_reef', '田佳禾', 12, 28, 1.87, '攔中', .71, .72, .74, .59, .90, .61),
+  t_sail:   pl('t_sail', '顧言希', 7, 24, 1.80, '舉對', .82, .85, .86, .70, .62, .84, { lefty: true }),
+  t_rill:   pl('t_rill', '周恬', 2, 26, 1.78, '主攻', .76, .79, .89, .92, .58, .69),
+  t_bank:   pl('t_bank', '楊汐', 18, 23, 1.84, '快攻', .73, .86, .88, .54, .75, .63),
+  t_pearl:  pl('t_pearl', '孟小滿', 1, 25, 1.65, '自由球員', .30, .71, .99, .99, .10, .40, { star: 1, sp: '追身救球' }),
+  // --- 節拍音響 ---
+  r_tempo:  pl('r_tempo', '岑之音', 3, 26, 1.75, '舉球', .62, .74, .86, .69, .50, .79, { star: 1, sp: '二次吊球' }),
+  r_brass:  pl('r_brass', '葉真', 16, 28, 1.81, '主攻', .87, .80, .78, .77, .65, .83),
+  r_sync:   pl('r_sync', '殷巧', 9, 24, 1.79, '快攻', .76, .95, .93, .48, .72, .66),
+  r_echo:   pl('r_echo', '柳可欣', 8, 25, 1.82, '舉對', .84, .83, .82, .57, .68, .78),
+  r_swing:  pl('r_swing', '蔡南星', 14, 23, 1.77, '主攻', .79, .89, .88, .82, .58, .74, { star: 1, sp: '變速輕拍' }),
+  r_bass:   pl('r_bass', '胡安玲', 10, 27, 1.90, '攔中', .78, .71, .68, .45, .92, .62),
+  r_click:  pl('r_click', '林檬', 5, 24, 1.63, '自由球員', .30, .64, .97, .94, .10, .40),
+  // --- 青岳林業 ---
+  p_stem:   pl('p_stem', '杜映竹', 1, 29, 1.79, '舉球', .57, .65, .76, .69, .68, .70),
+  p_ridge:  pl('p_ridge', '沈初陽', 5, 25, 1.85, '主攻', .92, .86, .77, .72, .72, .85),
+  p_ash:    pl('p_ash', '翁如月', 15, 28, 1.93, '攔中', .85, .75, .65, .46, .92, .60, { star: 1, sp: '高點快攻' }),
+  p_peak:   pl('p_peak', '簡若松', 17, 26, 1.88, '舉對', .97, .88, .73, .58, .76, .91, { lefty: true, star: 1, sp: '左手直線' }),
+  p_leaf:   pl('p_leaf', '秦青禾', 10, 24, 1.80, '主攻', .81, .84, .82, .82, .66, .73),
+  p_grove:  pl('p_grove', '彭若川', 6, 25, 1.87, '攔中', .82, .80, .72, .47, .86, .62),
+  p_moss:   pl('p_moss', '高妙', 13, 27, 1.68, '自由球員', .30, .59, .92, .94, .10, .40),
+  // --- 極光光電 ---
+  f_lens:   pl('f_lens', '何星辰', 2, 26, 1.76, '舉球', .56, .67, .85, .68, .51, .88),
+  f_dawn:   pl('f_dawn', '梁明夏', 13, 24, 1.80, '主攻', .86, .86, .86, .78, .62, .98, { star: 1, sp: '急墜飄球' }),
+  f_arc:    pl('f_arc', '邱霽', 7, 25, 1.83, '快攻', .80, .89, .89, .51, .76, .80),
+  f_glint:  pl('f_glint', '宋羽白', 11, 28, 1.84, '舉對', .91, .85, .78, .62, .71, .94, { star: 1, sp: '跳發強攻' }),
+  f_prism:  pl('f_prism', '江雨桐', 4, 25, 1.79, '主攻', .80, .78, .86, .85, .62, .92, { lefty: true }),
+  f_halo:   pl('f_halo', '石沐光', 19, 27, 1.89, '攔中', .75, .72, .70, .44, .90, .86),
+  f_lux:    pl('f_lux', '唐心', 9, 23, 1.64, '自由球員', .30, .65, .98, .95, .10, .40),
 };
 
 // Rotation order [pos1..pos6] at the first serve, 5-1 system: setter, outside, middle, opposite, outside, middle.
@@ -58,16 +90,26 @@ export const TEAMS = {
     ai: { time: .060, read: .17, move: 1.12, rec: .70, smart: .62, adapt: .7, dig: .64, blkTime: .05, w: { L: .8, Q: 1.5, R: .9, P: .9 }, tempo: .92, srv: .65, tip: .16, wall: .17, zero: .55, combo: .50, aim: .55 } },
   crown: { id: 'crown', name: '王座電機', short: '王座', cap: 'c_queen', tag: '三連霸的聯盟女王', hint: '她們記得你打過的每一球，還會假裝要扣。每一球都要換招', col: { main: '#a3132c', acc: '#ffd36b', dark: '#2b0610' }, six: ['c_shadow', 'c_queen', 'c_giant', 'c_goggle', 'c_violet', 'c_spark'], libero: 'c_libero',
     ai: { time: .042, read: .13, move: 1.2, rec: .80, smart: .82, adapt: .9, dig: .70, blkTime: .038, w: { L: 1.3, Q: 1.0, R: .9, P: 1.0 }, tempo: .95, srv: .85, tip: .14, wall: .33, zero: .20, combo: .38, aim: .65 } },
+  tide: { id: 'tide', name: '碧潮海運', short: '碧潮', cap: 't_wake', tag: '追防後排反擊', hint: '自由球員補深區，舉球員一接好就找後排。先吊網前，防她們從三米線起跳。', col: { main: '#087881', acc: '#8dffce', dark: '#073343' }, six: ['t_chart', 't_wake', 't_reef', 't_sail', 't_rill', 't_bank'], libero: 't_pearl',
+    ai: { time: .052, read: .15, move: 1.17, rec: .81, smart: .64, adapt: .65, dig: .81, blkTime: .052, w: { L: 1, Q: .6, R: .8, P: 1.8 }, tempo: 1.03, srv: .62, tip: .13, wall: .19, zero: .08, combo: .23, aim: .63 } },
+  beat: { id: 'beat', name: '節拍音響', short: '節拍', cap: 'r_tempo', tag: '快慢交錯的二次球', hint: '看舉球員的肩線。她能直接吊空檔，也能等攔網落下再托給兩翼。', col: { main: '#ee5428', acc: '#fff0be', dark: '#471e34' }, six: ['r_tempo', 'r_brass', 'r_sync', 'r_echo', 'r_swing', 'r_bass'], libero: 'r_click',
+    ai: { time: .056, read: .16, move: 1.12, rec: .72, smart: .76, adapt: .74, dig: .62, blkTime: .05, w: { L: 1.15, Q: 1.08, R: 1, P: .74 }, tempo: 1.01, srv: .66, tip: .24, wall: .20, zero: .12, combo: .46, aim: .68 } },
+  pine: { id: 'pine', name: '青岳林業', short: '青岳', cap: 'p_peak', tag: '右翼左手高打', hint: '高球多給左手舉對打直線。先守邊線，再盯中間跟進的攔中。', col: { main: '#215133', acc: '#f4d07c', dark: '#0c2630' }, six: ['p_stem', 'p_ridge', 'p_ash', 'p_peak', 'p_leaf', 'p_grove'], libero: 'p_moss',
+    ai: { time: .058, read: .18, move: 1.08, rec: .71, smart: .68, adapt: .63, dig: .67, blkTime: .041, w: { L: 1.1, Q: .63, R: 1.9, P: .7 }, tempo: 1.09, srv: .77, tip: .07, wall: .34, zero: .04, combo: .18, aim: .67 } },
+  flare: { id: 'flare', name: '極光光電', short: '極光', cap: 'f_dawn', tag: '長短飄球破一傳', hint: '會發兩人之間，也會突然發短。先接穩，別讓她們抓到回球路線。', col: { main: '#2045b8', acc: '#f9a2df', dark: '#101c4b' }, six: ['f_lens', 'f_dawn', 'f_arc', 'f_glint', 'f_prism', 'f_halo'], libero: 'f_lux',
+    ai: { time: .053, read: .15, move: 1.12, rec: .74, smart: .75, adapt: .77, dig: .64, blkTime: .047, w: { L: 1, Q: .96, R: 1.15, P: .9 }, tempo: .99, srv: .87, tip: .14, wall: .26, zero: .14, combo: .28, aim: .76 } },
 };
 // signature colours for the finishing moves
-export const SP_COL = { ace: '#ff2f14', setter: '#19c9b8', quick: '#ffc400', lefty: '#a24bff', elegant: '#3fa2ff', tower: '#b9c6dc', xia: '#46bfe8', han: '#4fae8c', tang: '#ff6f9a', i_cannon: '#ff8a00', i_wall: '#ffc21a', b_spark: '#c9f000', b_violet: '#a24bff', b_wave: '#35c98e', c_queen: '#ff1744', c_giant: '#19b5a5', c_shadow: '#6fa8ff' };
+export const SP_COL = { ace: '#ff2f14', setter: '#19c9b8', quick: '#ffc400', lefty: '#a24bff', elegant: '#3fa2ff', tower: '#b9c6dc', xia: '#46bfe8', han: '#4fae8c', tang: '#ff6f9a', i_cannon: '#ff8a00', i_wall: '#ffc21a', b_spark: '#c9f000', b_violet: '#a24bff', b_wave: '#35c98e', c_queen: '#ff1744', c_giant: '#19b5a5', c_shadow: '#6fa8ff',
+  t_wake: '#8dffce', t_pearl: '#8dffce', r_tempo: '#fff0be', r_swing: '#fff0be', p_ash: '#f4d07c', p_peak: '#f4d07c', f_dawn: '#f9a2df', f_glint: '#f9a2df' };
 
 // What a finishing move does. break: straight through the hands; flash: there before anybody moves; curve: bends round everything; moon: an impossible angle just behind the net;
 // high: from above every block; trick: everybody sees a ball that is not there; drift: a ball that floats and will not say where it comes down; swallow: a dive that reaches anything; line, verdict: rivals only. A blocker with 'high' can also use it at the net.
-export const ART = { ace: 'break', quick: 'flash', lefty: 'curve', elegant: 'moon', tower: 'high', setter: 'trick', libero: 'swallow', xia: 'drift', han: 'high', tang: 'trick', i_cannon: 'break', i_wall: 'high', b_wave: 'curve', b_spark: 'flash', b_violet: 'line', c_queen: 'verdict', c_giant: 'high', c_shadow: 'trick' };
+export const ART = { ace: 'break', quick: 'flash', lefty: 'curve', elegant: 'moon', tower: 'high', setter: 'trick', libero: 'swallow', xia: 'drift', han: 'high', tang: 'trick', i_cannon: 'break', i_wall: 'high', b_wave: 'curve', b_spark: 'flash', b_violet: 'line', c_queen: 'verdict', c_giant: 'high', c_shadow: 'trick',
+  t_wake: 'moon', t_pearl: 'swallow', r_tempo: 'trick', r_swing: 'curve', p_ash: 'high', p_peak: 'line', f_dawn: 'drift', f_glint: 'break' };
 // how well two people know each other: points needed for one, two, three hearts
 export const HEARTS = [18, 50, 110];
-export const RIVALS = ['iron', 'bolt', 'crown'];
+export const RIVALS = ['iron', 'bolt', 'tide', 'beat', 'pine', 'flare', 'crown'];
 
 // Button timing windows in real seconds: perfect / great / ok; dig is the narrower outer edge for defense
 export const WINDOWS = {
@@ -97,6 +139,34 @@ export const CHEER = {
   i_goggle: ['thumb', 'cheer1'], i_cannon: ['muscle', 'joy'], i_wall: ['wag', 'muscle'], i_violet: ['cheer1', 'joy'], i_wave: ['heart', 'cheer3'], i_giant: ['muscle', 'rally'], i_libero: ['hop', 'excited'],
   b_shadow: ['wag', 'thumb'], b_wave: ['heart', 'cheer1'], b_spark: ['excited', 'cheer3'], b_violet: ['wag', 'cheer1'], b_cannon: ['joy', 'muscle'], b_wall: ['rally', 'cheer1'], b_libero: ['hop', 'cheer3'],
   c_shadow: ['thumb', 'wag'], c_queen: ['wag', 'rally', 'cheer1'], c_giant: ['muscle', 'rally'], c_goggle: ['cheer1', 'thumb'], c_violet: ['joy', 'wag'], c_spark: ['excited', 'muscle'], c_libero: ['cheer3', 'hop'],
+  t_chart:  ['thumb','cheer1','rally'],
+  t_wake:   ['joy','rally','excited'],
+  t_reef:   ['cheer1','thumb'],
+  t_sail:   ['wag','cheer1'],
+  t_rill:   ['cheer3','thumb'],
+  t_bank:   ['hop','excited'],
+  t_pearl:  ['thumb','rally','cheer3'],
+  r_tempo:  ['wag','thumb'],
+  r_brass:  ['excited','joy','muscle'],
+  r_sync:   ['hop','cheer3'],
+  r_echo:   ['thumb','cheer1'],
+  r_swing:  ['cheer3','hop'],
+  r_bass:   ['rally','thumb'],
+  r_click:  ['excited','thumb','hop'],
+  p_stem:   ['thumb','rally'],
+  p_ridge:  ['cheer1','muscle','joy'],
+  p_ash:    ['thumb','cheer3'],
+  p_peak:   ['rally','muscle'],
+  p_leaf:   ['heart','cheer1'],
+  p_grove:  ['cheer1','rally'],
+  p_moss:   ['thumb','cheer1'],
+  f_lens:   ['thumb','cheer3'],
+  f_dawn:   ['joy','wag','rally'],
+  f_arc:    ['hop','joy'],
+  f_glint:  ['rally','thumb'],
+  f_prism:  ['cheer3','wag'],
+  f_halo:   ['thumb','cheer1'],
+  f_lux:    ['excited','hop','thumb'],
 };
 // how each player hangs in the air (degrees): bow = bends back, fold = folds through the ball, tuck = both heels up, split = scissor legs, lift = one knee up
 export const FLAIR = {
@@ -106,4 +176,32 @@ export const FLAIR = {
   i_cannon: { bow: 17, fold: 16, tuck: 36 }, i_wall: { bow: 3, fold: 11 }, i_violet: { bow: 9, split: 18 }, i_wave: { bow: 9, lift: 28 }, i_giant: { bow: 4, fold: 8, tuck: 8 }, i_goggle: { lift: 16 },
   b_wave: { bow: 12, lift: 32 }, b_spark: { bow: 7, fold: 10, split: 30 }, b_violet: { bow: 12, split: 22, fold: 7 }, b_cannon: { bow: 13, tuck: 28, fold: 10 }, b_wall: { bow: 5, split: 12 },
   c_queen: { bow: 19, fold: 14, tuck: 24, lift: 0 }, c_giant: { bow: 5, fold: 12 }, c_goggle: { bow: 10, tuck: 20 }, c_violet: { bow: 12, split: 24, fold: 8 }, c_spark: { bow: 6, split: 20 }, c_shadow: { bow: 5, lift: 24 },
+  t_chart:  { bow: 6, lift: 17, fold: 9 },
+  t_wake:   { bow: 12, split: 17, fold: 13 },
+  t_reef:   { bow: 4, tuck: 12, fold: 8 },
+  t_sail:   { bow: 12, tuck: 18, split: 14 },
+  t_rill:   { bow: 8, lift: 19, fold: 5 },
+  t_bank:   { bow: 7, split: 23, fold: 9 },
+  t_pearl:  { bow: 6, split: 21, tuck: 5 },
+  r_tempo:  { bow: 10, lift: 13, fold: 10 },
+  r_brass:  { bow: 15, tuck: 27, fold: 15 },
+  r_sync:   { bow: 6, split: 28, fold: 7 },
+  r_echo:   { bow: 9, tuck: 14, lift: 11 },
+  r_swing:  { bow: 14, split: 26, fold: 11 },
+  r_bass:   { bow: 4, fold: 10, tuck: 9 },
+  r_click:  { bow: 7, split: 20, lift: 7 },
+  p_stem:   { bow: 7, lift: 15, fold: 8 },
+  p_ridge:  { bow: 14, tuck: 28, fold: 13 },
+  p_ash:    { bow: 5, lift: 11, split: 8 },
+  p_peak:   { bow: 17, fold: 16, tuck: 34 },
+  p_leaf:   { bow: 10, lift: 24, fold: 8 },
+  p_grove:  { bow: 4, fold: 13, split: 9 },
+  p_moss:   { bow: 7, lift: 16, split: 12 },
+  f_lens:   { bow: 8, lift: 19, tuck: 11 },
+  f_dawn:   { bow: 12, fold: 12, split: 15 },
+  f_arc:    { bow: 7, split: 27, fold: 6 },
+  f_glint:  { bow: 14, tuck: 24, fold: 13 },
+  f_prism:  { bow: 11, split: 20, fold: 10 },
+  f_halo:   { bow: 6, fold: 10, lift: 12 },
+  f_lux:    { bow: 9, split: 23, fold: 8 },
 };
