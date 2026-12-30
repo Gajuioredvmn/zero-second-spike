@@ -510,16 +510,16 @@ void fitJersey(inout vec3 p,inout vec3 n){
     // edge. Both slopes meet at u=0 and flatten at the pinned boundary.
     // Ease into the collar earlier above the support. The underside
     // carries more of the weight, with a longer return into the ribs.
-    vec2 k=vec2(.66+.74*a*a*a,1.33+1.23*t);
+    vec2 k=vec2(.51+.95*a*a*a,1.40+1.15*t);
     float upper=max(0.,uv.y);
     float inner=min(uv.x,0.)*min(uv.x,0.);
-    float cap=1.+dot(vec2(inner,t-inner),k)-.84*upper*upper;
+    float cap=1.+dot(vec2(inner,t-inner),k)-.765*upper*upper;
     p.z+=d*a*a*cap;
     float h=position.y<uRest ? .145 : .136;
     // Analytical negative gradient for both the fill and the ink pass.
-    float dk=1.23*(t-inner)-2.22*inner*a*a;
+    float dk=1.15*(t-inner)-2.85*inner*a*a;
     if(uv.x>=0.) k.x=k.y;
-    if(uv.y>0.) k.y-=.84;
+    if(uv.y>0.) k.y-=.765;
     vec2 gradient=2.*d*a*(2.*cap-a*(k+dk))*uv/vec2(.095+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     n.xy+=n.z*gradient;
@@ -932,8 +932,20 @@ void main(){
         float taper=smoothstep(.018,.066,ax)*(1.-smoothstep(.096,.148,ax));
         float shade=smoothstep(.054,.102,z)*taper*(1.-printCover);
         float wash=smoothstep(-.032-a,-.006,crease)*(1.-smoothstep(-.003,.010+a,crease));
-        paint=mix(paint,halfTone,.22*shade*wash);
-        paint=mix(paint,ink,.09*shade*(1.-smoothstep(.0004,.002+a,abs(crease))));
+        paint=mix(paint,halfTone,.58*shade*wash);
+        paint=mix(paint,ink,.144*shade*(1.-smoothstep(.0004,.002+a,abs(crease))));
+        // The centre spans both supports. Let the seam take up the slack
+        // towards the raised arm, in two tapered strokes clear of the print.
+        float dart=crease-.013-.25*(ax-.117)-.011*pull;
+        float fan=smoothstep(.071,.121,ax)*(1.-smoothstep(.128,.164,ax));
+        float dartMask=fan*smoothstep(.032,.095,z)*(1.-printCover);
+        float stretch=smoothstep(-.48,.71,pull);
+        float creaseEnd=1.-smoothstep(.0007,.006*fan+a,abs(dart));
+        paint=mix(paint,ink,(.12+.29*stretch)*dartMask*creaseEnd);
+        paint+=vec3(.052,.050,.054)*detail*dartMask*
+               (1.-smoothstep(.0007,.004+a,abs(dart-.006)));
+        float bowLight=1.-smoothstep(.001,.014+a,abs(crease-.025-.017*span));
+        paint+=vec3(.022,.014,.019)*shade*bowLight*(1.-.74*white);
         c=paint;
       }
       if(part==31.){
@@ -984,10 +996,24 @@ void main(){
         float inside=inset-(.016+.018*height);
         float w=clamp(px,.0008,.008);
         vec3 tape=uK[1]*(.98-.22*folded);
-        c*=1.-.21*smoothstep(-w,w,band);
+        // Follow the piece across the seat. The back rises to the hips.
+        // A folded yoke casts a narrow shadow with a broken rim of light.
+        float rear=smoothstep(.030,.092,-vBind.z);
+        float arch=band+rear*(.012-.014*smoothstep(.013,.118,ax));
+        c*=1.-.21*smoothstep(-w,w,arch);
+        float upperSeat=rear*(1.-smoothstep(.127,.16,ax));
+        float yokeEdge=1.-smoothstep(.0004,.0021+w,abs(arch));
+        c*=1.-.26*upperSeat*yokeEdge;
+        float openArc=1.-smoothstep(.002,.021+w,abs(arch+.025));
+        c+=vec3(.030,.026,.039)*openArc*upperSeat*smoothstep(.006,.058,ax);
+        float underFold=seam-.017-.26*(ax-.103)-2.4*(ax-.094)*(ax-.094);
+        float underside=(1.-smoothstep(-.014-w,.002+w,underFold))*upperSeat;
+        c=mix(c,c*vec3(.65,.64,.78),underside);
+        c+=vec3(.043,.041,.057)*upperSeat*reach*
+           (1.-smoothstep(.001,.0032+w,abs(underFold-.004)));
         c=mix(c,tape,trim*(1.-smoothstep(-w,w,inside))*.93);
         c=mix(c,uK[0],trim*(1.-smoothstep(.001,.004+w,abs(inside-.007)))*.87);
-        c+=vec3(.018,.021,.028)*(1.-smoothstep(.001,.003+w,abs(band+.006)));
+        c+=vec3(.024,.027,.034)*(1.-smoothstep(.001,.003+w,abs(arch+.006)));
         // Only a fine, broken touch along the outside fold.
         float ridge=abs(y-.839+.15*vBind.z+2.4*(ax-.154)*(ax-.154));
         c+=vec3(.027,.024,.041)*reach*(1.-smoothstep(.001,.004+w,ridge));
@@ -2133,9 +2159,14 @@ function tailorKit(p, parts) {
       p[i]-=dx*.126*rim*edge;
       p[i+2]-=z*.092*rim;
       // Round the rear panels over the seat and fade out below the belt.
-      const seat=band(p[i+1],.854,.108)*smooth(-z,.024,.102);
-      p[i+2]-=.041*seat*band(Math.hypot(x,.018),.081,.125);
-      p[i]+=x*.045*seat;
+      const seat=band(p[i+1],.866,.112)*smooth(-z,.024,.102);
+      p[i+2]-=.053*seat*band(Math.hypot(x,.018),.079,.129);
+      p[i]+=x*.048*seat;
+      // Slight rolled return at the actual edge of each leg. Fade out
+      // inside the gusset so the two legs can pass during a cross step.
+      const roll=band(p[i+1],.783+.040*edge,.012)*smooth(ax,.032,.08);
+      p[i]+=dx*.024*roll;
+      p[i+2]+=z*.021*roll;
       // The raised cuff compresses the side panel vertically. Blend its
       // outer arc into the thigh over the corresponding range of heights.
       p[i]*=1-.050*band(p[i+1],.864,.082);
@@ -2787,7 +2818,7 @@ export class Character {
   }
   panelDepth(t,inner=t,upper=0) {
     const a=Math.max(0,1-t);
-    return this.fit.x*a*a*(1+inner*(.66+.74*a*a*a)+(t-inner)*(1.33+1.23*t)-.84*upper*upper);
+    return this.fit.x*a*a*(1+inner*(.51+.95*a*a*a)+(t-inner)*(1.40+1.15*t)-.765*upper*upper);
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
