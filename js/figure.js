@@ -1,3 +1,4 @@
+import {kitShell,outsideKit} from './garment.js';
 import {ROM, minReach, trunk, finishJoints, twistSkin} from './joint-limits.js';
 import { LOOKS } from './looks.js';
 // Everybody on court: one clean body, one living face, and hair built lock by lock. Drawn as cel animation: one clear shadow tone, thin coloured lines,
@@ -2344,6 +2345,7 @@ export class Character {
     this.mesh = new THREE.Group(); this.mesh.add(this.body, this.hair, this.skin, this.over);
     if (this.layers) {
       this.uniform = mesh(this.layers[1][1], this.body.material, 3);
+      this.garment=kitShell(this);
       this.mesh.add(this.uniform);
       // Keep the separate layers available for hand/hem fitting.
       this.farBody=mesh(this.lowTorso,this.body.material,3);
@@ -2388,7 +2390,8 @@ export class Character {
 
   // Recorded people have other bodies than ours, so an elbow or a hand can end up inside the shirt or a thigh. Whatever is inside is turned out again,
   // the upper arm around the shoulder, the forearm around the elbow, just far enough to touch.
-  outOf(p, r, o, chestOnly = false, braid = false) { // how far a point of the arm, r thick, has to move to be outside of trunk and thighs
+  outOf(p, r, o, chestOnly = false, braid = false, clearLegs = false) { // how far a point of the arm, r thick, has to move to be outside of trunk and thighs
+    if(this.garment)return outsideKit(this,p,r,o,chestOnly,braid,false,clearLegs);
     const s = this.scale; o.set(0, 0, 0); let b = 2; for (let i = 0; i < 2; i++) { t4.copy(p).sub(this.wp[b]).applyQuaternion(qc.copy(this.wq[b]).invert()).divideScalar(s).add(this.bind[b]); const n = t4.y > 1.33 ? 3 : t4.y > 1.19 ? 2 : t4.y > 1.02 ? 1 : 0; if (n === b) break; b = n; }
     if (chestOnly && (t4.y < 1.09 || t4.y > 1.36 || t4.z < .005)) return false;
     const y = t4.y; if (y > .80 && y < 1.455) { // Enclose the outer fold of the moving jersey as well as the fitted trunk.
@@ -2432,6 +2435,7 @@ export class Character {
     return o.lengthSq() > 1e-8;
   }
   outOfLeg(p, r, o) { // the same for a finger and her own legs: thigh and shin, the knee included (a hand on a knee lies on it)
+    if(this.garment)return outsideKit(this,p,r,o,false,false,true);
     const s = this.scale; o.set(0, 0, 0); for (const a of [20, 24]) for (let w = 0; w < 2; w++) { const P = this.wp[a + w], E = this.wp[a + w + 1], ax = E.x - P.x, ay = E.y - P.y, az = E.z - P.z, u = clampN(((p.x - P.x) * ax + (p.y - P.y) * ay + (p.z - P.z) * az) / (ax * ax + ay * ay + az * az), w ? 0 : .12, 1), dx = p.x - P.x - ax * u, dy = p.y - P.y - ay * u, dz = p.z - P.z - az * u, R = ((w ? .054 - .014 * u : .090 - .036 * u) + (this.wide || 0) + r) * s; if (dx*dx+dy*dy+dz*dz > R*R+1e-12) continue; const l = Math.hypot(dx, dy, dz); if (l < R && l > 1e-4) { const k = Math.min(R - l, .08) / l; o.x += dx * k; o.y += dy * k; o.z += dz * k; } }
     return o.lengthSq() > 1e-8;
   }
@@ -2590,13 +2594,28 @@ export class Character {
           if (dist < .0025 * s) { d.subVectors(L.b[I], L.a[I]).cross(tY.subVectors(R.b[K], R.a[K])); if (d.lengthSq() < 1e-10) d.copy(C[0]); if (d.dot(C[0]) < 0) d.negate(); both = false; } /* the two pieces run right through each other, there is no nearer side: the left hand leaves over its own back, and it alone moves */
           d.setLength(best + .0002); const h0 = both || g0 !== .5 ? g0 : 1; o[0].addScaledVector(d, h0); o[1].addScaledVector(d, h0 - 1); any = true; } }
       if (!any && !onLeg[0] && !onLeg[1]) break; // nothing had to move: the hands are where the earlier passes left them, clear of shirt and head
-      let back = false; for (const k of [0, 1]) { const Q_ = P[k], gave = o[k].lengthSq() > 1e-10; if (!gave && !onLeg[k]) continue; if (gave && cross) for (const u of [.5, .8]) { A.copy(this.wp[k ? 16 : 9]).add(o[k]).sub(this.wp[k ? 15 : 8]).multiplyScalar(u).add(this.wp[k ? 15 : 8]); if (this.outOf(A, .0305 - .0075 * u, tX)) { o[k].addScaledVector(tX, 1 / u); back = fix[k] = true; } } for (const i of SPOTS) { const r = Q_.r[i] / s; A.copy(Q_.b[i]).add(o[k]); if (onLeg[k] && this.outOfLeg(A, r, tX)) { o[k].add(tX); A.add(tX); back = fix[k] = true; } if (!gave) continue; if (this.outOf(A, r, tX)) { o[k].add(tX); A.add(tX); back = fix[k] = true; } if (this.outOfHead(A, r, tX)) { o[k].add(tX); back = fix[k] = true; } } } // what gave way must not end up in her shirt or her head, and a hand on a leg lies on it
+      let back = false; for (const k of [0, 1]) { const Q_ = P[k], gave = o[k].lengthSq() > 1e-10; if (!gave && !onLeg[k]) continue; if (gave && cross) for (const u of [.5, .8]) { A.copy(this.wp[k ? 16 : 9]).add(o[k]).sub(this.wp[k ? 15 : 8]).multiplyScalar(u).add(this.wp[k ? 15 : 8]); if (this.outOf(A, .0305 - .0075 * u, tX)) { o[k].addScaledVector(tX, 1 / u); back = fix[k] = true; } } for (const i of SPOTS) { const r = Q_.r[i] / s; A.copy(Q_.b[i]).add(o[k]); const leg=onLeg[k] && this.outOfLeg(A, r, tX); if (leg) { o[k].add(tX); A.add(tX); back = fix[k] = true; } if (!gave) continue; if (this.outOf(A, r, tX,false,false,onLeg[k] && !leg)) { o[k].add(tX); A.add(tX); back = fix[k] = true; } if (this.outOfHead(A, r, tX)) { o[k].add(tX); back = fix[k] = true; } } } // what gave way must not end up in her shirt or her head, and a hand on a leg lies on it
       if (!back) break; }
   }
   // A hand that was moved is looked at once more where it really is: what it still carries from a moment ago (it comes back slowly) must not press it into her shirt, her legs or her head.
   offBody(k) {
     const s = this.scale, Q_ = this.handPieces(k), d = fG.set(0, 0, 0), A = fE; let hit = false;
-    for (let it = 0; it < 3; it++) { let any = false; for (const i of SPOTS) { const r = Q_.r[i] / s; A.copy(Q_.b[i]).add(d); if (this.outOfLeg(A, r, tX)) { d.add(tX); A.add(tX); any = true; } if (this.outOf(A, r, tX)) { d.add(tX); A.add(tX); any = true; } if (this.outOfHead(A, r, tX)) { d.add(tX); any = true; } } if (!any) break; hit = true; }
+    // All the fingertip endpoints must clear the shirt and both legs.
+    // The full-leg call already includes shorts and thigh. Recheck those
+    // only if a correction has actually moved this endpoint.
+    for(let it=0;it<3;it++){
+      let any=false;
+      for(const i of SPOTS){
+        const r=Q_.r[i]/s;
+        A.copy(Q_.b[i]).add(d);
+        const leg=this.outOfLeg(A,r,tX);
+        if(leg){ d.add(tX); A.add(tX); any=true; }
+        if(this.outOf(A,r,tX,false,false,!leg)){ d.add(tX); A.add(tX); any=true; }
+        if(this.outOfHead(A,r,tX)){ d.add(tX); any=true; }
+      }
+      if(!any)break;
+      hit=true;
+    }
     if (hit) this.shift(k ? 14 : 7, d);
   }
   // moves the wrist of an arm (7 left, 14 right) by d: the elbow opens or folds in the plane it is in, the hand keeps the way it points
@@ -2604,6 +2623,16 @@ export class Character {
     const S = this.wp[a], E = this.wp[a + 1], H = this.wp[a + 2], l1 = E.distanceTo(S), l2 = H.distanceTo(E), n = fA.copy(H).add(d).sub(S); let L = n.length(); if (L < 1e-6) return; n.divideScalar(L); L = clampN(L, minReach(a,l1,l2), (l1 + l2) * .9985);
     const pl = fB.copy(E).sub(S); pl.addScaledVector(n, -pl.dot(n)); if (pl.lengthSq() < 1e-8) { pl.set(0, -1, 0); pl.addScaledVector(n, -pl.dot(n)); } pl.normalize(); const ca = clampN((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1), sa = Math.sqrt(1 - ca * ca), nE = fC.copy(S).addScaledVector(n, ca * l1).addScaledVector(pl, sa * l1), nH = fD.copy(S).addScaledVector(n, L);
     qa.setFromUnitVectors(fE.copy(E).sub(S).normalize(), fF.copy(nE).sub(S).normalize()); this.wq[a].premultiply(qa); fE.copy(H).sub(E).normalize(); qa.setFromUnitVectors(fE, fF.copy(nH).sub(nE).normalize()); this.wq[a + 1].premultiply(qa); fE.copy(nH).sub(H); E.copy(nE); for (let b = a + 2; b <= a + 5; b++) this.wp[b].add(fE);
+  }
+  armRadius(j,t){
+    const upper=j===7 || j===14;
+    const base=upper?.045-.008*t:.041-.013*t;
+    const rows=this.garment?.sleeves[j<14?0:1];
+    if(!rows)return base;
+    const at=10*(upper?t:1+t), k=Math.min(19,at|0);
+    // A little compression where the inner sleeve touches the shirt.
+    const measured=rows[k]+(at-k)*(rows[k+1]-rows[k]);
+    return Math.max(base,measured-.002);
   }
   // IK, gesture smoothing and cinematic overrides can move an elbow back
   // through the shirt after the initial collision pass. Rotate, never stretch.
@@ -2615,7 +2644,7 @@ export class Character {
       for(const a of [7,14])for(let i=3;i<=10;i++){
         const j=i<=5?a:a+1, t=i<=5?i/5:(i-5)/5;
         const point=t3.lerpVectors(this.wp[j],this.wp[j+1],t);
-        if(!this.outOf(point,i<=5?.045-.008*t:.041-.013*t,tG,true)) continue;
+        if(!this.outOf(point,this.armRadius(j,t),tG,true)) continue;
         const push=tG.multiplyScalar(1.15).clampLength(0,.009);
         for(const start of [7,14]) for(let k=start;k<=start+5;k++)this.wp[k].add(push);
         clear=false;
@@ -2633,7 +2662,7 @@ export class Character {
         for (let i=3; i<=10; i++) {
           const upper = i<=5, t = upper ? i/5 : (i-5)/5;
           const point = upper ? t3.lerpVectors(shoulder,elbow,t) : t3.lerpVectors(elbow,wrist,t);
-          const radius = upper ? .045-.008*t : .041-.013*t;
+          const radius = this.armRadius(upper?a:a+1,t);
           // Resolve against a small margin. Stopping one millimetre inside
           // the shirt left a sliver visible at grazing angles.
           if (!this.outOf(point,radius+.002,tG,true)) continue;
@@ -2654,8 +2683,8 @@ export class Character {
         // Repeat only if the first pass moved the pose. Without a
         // correction all shoulder, elbow, wrist and tip probes match.
         let adjusted=false;
-        for (const [u, r] of UPPER) { p.copy(S).lerp(E, u); if (this.outOf(p, r, o)) { this.swing(a, n, p, o); adjusted=true; } }
-        for (const [u, r] of ARM_) { if (u > 1) p.copy(H).lerp(F, .8); else p.copy(E).lerp(H, u); if (this.outOf(p, r, o)) { this.swing(a + 1, n, p, o); adjusted=true; } }
+        for (const [u, r] of UPPER) { p.copy(S).lerp(E, u); if (this.outOf(p, this.garment?this.armRadius(a,u):r, o)) { this.swing(a, n, p, o); adjusted=true; } }
+        for (const [u, r] of ARM_) { if (u > 1) p.copy(H).lerp(F, .8); else p.copy(E).lerp(H, u); if (this.outOf(p, !this.garment||u>1?r:this.armRadius(a+1,u), o)) { this.swing(a + 1, n, p, o); adjusted=true; } }
         for (const k of TIPS) { const f = this.pts[a === 7 ? 0 : 1][k]; p.set(f[0] * (a === 7 ? 1 : -1) * this.scale, f[1] * this.scale, f[2] * this.scale).applyQuaternion(this.wq[a + 2]).add(this.wp[a + 2]); if (this.outOf(p, f[3], o)) { this.swing(a + 1, n, p, o); adjusted=true; } }
         if(!adjusted)break;
       }
@@ -3223,12 +3252,12 @@ export class Character {
         if(back<front)p.addScaledVector(z,(front-back)*closeArm);
       }
     }
-    for(let pass=0;pass<20;pass++){
+    for(let pass=0;pass<24;pass++){
       let move=0;
       for(let k=0;k<pts.length;k++){
         const start=k?pts[k-1]:root, end=pts[k];
         for(const j of [7,8,14,15]){
-          const r=(j===7||j===14?.067:.057)*s;
+          const r=(j===7||j===14?.069:.059)*s;
           if(handGap(start,end,w[j],w[j+1],r))continue;
           const gap=segseg(start,end,w[j],w[j+1],a,b);
           if(gap>=r)continue;
@@ -3268,8 +3297,11 @@ export class Character {
               move=Math.max(move,step);
             }
           }
-          for(let h=1;h<=4;h++){
-            m.lerpVectors(start,end,h/4);
+          // The collar brushes the first centimetre of the braid when
+          // the shoulder lifts. Test close to its root as well as its tip.
+          const steps=k===1?8:6;
+          for(let h=1;h<=steps;h++){
+            m.lerpVectors(start,end,h/steps);
             if(!this.outOf(m,.018,o,false,true))continue;
             if(k>1 && closeArm>.3 && m.subVectors(m,w[3]).dot(x)>.065*s){
               const sidePush=o.dot(x);
@@ -3278,15 +3310,15 @@ export class Character {
             if(k===1){
               const rise=(1.466-this.bind[3].y)*s-m.subVectors(m,w[3]).dot(y);
               const lift=Math.min(Math.max(0,rise),o.length()*1.25);
-              o.multiplyScalar(.50).addScaledVector(y,lift);
+              o.multiplyScalar(.63).addScaledVector(y,lift);
             }
             // Slide down the front of the cloth instead of driving a
             // plait sideways under the arm.
             const across=o.dot(x), ahead=o.dot(z);
             if(ahead>0 && across>0 && guide>.2)
               o.addScaledVector(x,-Math.max(.75*guide,closeArm)*across).addScaledVector(z,Math.max(.96*guide,closeArm)*across);
-            const f=h/4;
-            if(h!==4)start.addScaledVector(o,1-f);
+            const f=h/steps;
+            if(h!==steps)start.addScaledVector(o,1-f);
             end.addScaledVector(o,f);
             move=Math.max(move,o.length());
           }

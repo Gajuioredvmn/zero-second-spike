@@ -188,7 +188,10 @@ function outsideKnee(c,j){
   if(!closed)return;
   const own=thighSide.set(j===20?1:-1,0,0).applyQuaternion(q[3]);
   const width=own.dot(lift.subVectors(p[j+1],p[3]))/c.scale;
-  const reach=closed*(.277+.10*(c.fit.x-.071)-width);
+  // In a forearm pass the knee is in front of the hip, already
+  // partly clear. Open only enough to ease the fold beside the shirt.
+  const bound=c.recoverLeg==='platform'?.224:.277;
+  const reach=closed*(bound+.10*(c.fit.x-.071)-width);
   if(reach<=0)return;
   const axis=thighAxis.subVectors(p[j+2],p[j]).normalize();
   lift.subVectors(p[j+1],p[j]);

@@ -23,6 +23,8 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
       z+=pz*(cut.y-1);
     }
     if(X[i*4]>=28&&X[i*4]<=30){
+      const air=c.u.uBreath.value*Math.max(0,1-((py-1.222)/.202)**2)**2;
+      x+=px*.027*air; y+=.005*air*smooth((pz+.08)/.185); z+=pz*.058*air;
       if(c.restFit){
         const panel=(1-smooth((Math.abs(px)-.075)/.079))*smooth((pz-.035)/.066);
         const weight=panel*smooth((py-1.066)/.153)*(1-smooth((py-1.286)/.114));
@@ -45,11 +47,71 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
   // last triangle while still well outside the garment. Verify the sign by
   // tracing from the finger away from the torso through the outer fabric.
   const tri=new THREE.Triangle(), ray=new THREE.Ray(), closest=new THREE.Vector3();
+  // Discard a subtree only when both the nearest possible distance and
+  // every possible radial intersection are outside it. The bound is fitted
+  // anew to the actual skinned vertices, never to a rest-pose envelope.
+  const bins=[];
+  function split(first,last) {
+    const b={first,last,next:0,leaf:last-first<=12};
+    const index=bins.push(b)-1;
+    if(!b.leaf){
+      const span=[0,0,0];
+      for(let axis=0;axis<3;axis++){
+        let min=Infinity,max=-Infinity;
+        for(let i=first;i<last;i++){
+          const v=P[3*TT[i][0]+axis];min=Math.min(min,v);max=Math.max(max,v);
+        }
+        span[axis]=max-min;
+      }
+      const k=span.indexOf(Math.max(...span));
+      const part=TT.slice(first,last).sort((a,b)=>P[3*a[0]+k]-P[3*b[0]+k]);
+      for(let i=0;i<part.length;i++)TT[first+i]=part[i];
+      split(first,(first+last)>>1);
+      split((first+last)>>1,last);
+    }
+    b.next=bins.length;
+    return index;
+  }
+  split(0,TT.length);
+  const box=new Float32Array(6*bins.length);
+  function refit(){
+    for(let j=bins.length-1;j>=0;j--){
+      const b=bins[j], x=6*j;
+      let ax=Infinity,ay=Infinity,az=Infinity,bx=-Infinity,by=-Infinity,bz=-Infinity;
+      if(b.leaf){
+        for(let i=b.first;i<b.last;i++)for(let m=0;m<3;m++){
+          const k=3*TT[i][m],X=S[k],Y=S[k+1],Z=S[k+2];
+          ax=Math.min(ax,X);ay=Math.min(ay,Y);az=Math.min(az,Z);
+          bx=Math.max(bx,X);by=Math.max(by,Y);bz=Math.max(bz,Z);
+        }
+      }else{
+        const u=x+6,v=bins[j+1].next*6;
+        ax=Math.min(box[u],box[v]);ay=Math.min(box[u+1],box[v+1]);az=Math.min(box[u+2],box[v+2]);
+        bx=Math.max(box[u+3],box[v+3]);by=Math.max(box[u+4],box[v+4]);bz=Math.max(box[u+5],box[v+5]);
+      }
+      box[x]=ax;box[x+1]=ay;box[x+2]=az;box[x+3]=bx;box[x+4]=by;box[x+5]=bz;
+    }
+  }
   const sd=(px,py,pz)=>{
     const p=ray.origin.set(px,py,pz);
     ray.direction.subVectors(p,near).normalize();
     let best=Infinity, inside=false;
-    for(const [a,b,q] of TT){
+    let ix=1/(ray.direction.x||1e-20), iy=1/(ray.direction.y||1e-20), iz=1/(ray.direction.z||1e-20);
+    for(let j=0;j<bins.length;){
+      const node=bins[j], h=6*j;
+      const x0=box[h]-px,y0=box[h+1]-py,z0=box[h+2]-pz;
+      const x1=box[h+3]-px,y1=box[h+4]-py,z1=box[h+5]-pz;
+      const dx=Math.max(x0,-x1,0),dy=Math.max(y0,-y1,0),dz=Math.max(z0,-z1,0);
+      const d2=dx*dx+dy*dy+dz*dz;
+      if(d2>.04){j=node.next;continue;}
+      if(d2>best){
+        const t0=Math.max(0,(ix>0?x0:x1)*ix,(iy>0?y0:y1)*iy,(iz>0?z0:z1)*iz);
+        const t1=Math.min((ix>0?x1:x0)*ix,(iy>0?y1:y0)*iy,(iz>0?z1:z0)*iz);
+        if(inside || t0>t1+.000001){j=node.next;continue;}
+      }
+      j++;
+      if(node.leaf)for(let id=node.first;id<node.last;id++){
+      const [a,b,q]=TT[id];
       const dx=S[a*3]-px,dy=S[a*3+1]-py,dz=S[a*3+2]-pz;
       if(dx*dx+dy*dy+dz*dz>.04) continue;
       tri.a.fromArray(S,a*3);
@@ -59,11 +121,12 @@ for(const key of keys){ const r=await p.evaluate(async([key,only])=>{ const d=LK
       best=Math.min(best,p.distanceToSquared(closest));
       if(!inside && ray.intersectTriangle(tri.c,tri.b,tri.a,true,closest)) inside=true;
     }
+    }
     return Math.sqrt(best)*(inside?-1:1);
   };
   const nm=['index','middle','ring','little'], PT=[...[0,1,2,3].flatMap(i=>[[i,'b',nm[i]+' joint'],[4+i,'b',nm[i]+' joint2'],[8+i,'b',nm[i]+' tip']]),[12,'b','thumb joint'],[13,'b','thumb joint2'],[14,'b','thumb tip'],[19,'b','wrist']]; const res=[]; let fr=0, chk=0;
   const near=new THREE.Vector3(), ab=new THREE.Vector3(); for(const id of OW.MINE[key]){ if(only&&!only.includes(id)) continue; const J_=OW.cardOf(id); if(!J_) continue; const pl={ key, d, team:0, s:1, on:true, x:0, z:0, y:0, vx:0, vz:0, yaw:0, air:null, down:-9, landT:-9, act:{k:'joy',t0:0,star:true,v:.5}, goal:{x:0,z:0,spd:3} }; const a=new AN.Animator(c,pl); a.seed=.3; a.placeFeet(); const fm={state:'point',lastWin:0,stats:{rallies:[1]},over:false,serving:0}, ball={x:0,y:.1,z:-6}; a.camP={x:0,y:1.45,z:4}; let t=0; const dt=1/60, M={}, run={}; const T_=Math.min(5.2,(J_.T||4.2)+.6);
-    while(t<T_){ t+=dt; if(t>.4&&!a.card) a.card={nm:id,J:J_,t0:.4,T:99,at:'cam'}; a.mi&&(a.mi.bl=-1); a.update(t,dt,dt,fm,ball); if(t<.4) continue; const cur={}; let skinned=false; for(const h of [0,1]){ const Q=c.handPieces(h); for(const [i,e,name] of PT){ const p=Q[e][i]; ab.subVectors(c.wp[4],c.wp[0]); const u=Math.max(0,Math.min(1,near.subVectors(p,c.wp[0]).dot(ab)/ab.lengthSq())); near.copy(c.wp[0]).addScaledVector(ab,u); if(near.distanceTo(p)>(.175+c.fit.x)*a.s) continue; if(!skinned){ for(const q of idx) skin1(q); skinned=true; fr++; if(hv>=0&&!chk){ skin1(hv); chk=Math.hypot(S[hv*3]-c.wp[17].x,S[hv*3+1]-c.wp[17].y,S[hv*3+2]-c.wp[17].z); } } const depth=Q.r[i]-sd(p.x,p.y,p.z); if(depth>.003) cur[(h?'R ':'L ')+name]=depth; } }
+    while(t<T_){ t+=dt; if(t>.4&&!a.card) a.card={nm:id,J:J_,t0:.4,T:99,at:'cam'}; a.mi&&(a.mi.bl=-1); a.update(t,dt,dt,fm,ball); if(t<.4) continue; const cur={}; let skinned=false; for(const h of [0,1]){ const Q=c.handPieces(h); for(const [i,e,name] of PT){ const p=Q[e][i]; ab.subVectors(c.wp[4],c.wp[0]); const u=Math.max(0,Math.min(1,near.subVectors(p,c.wp[0]).dot(ab)/ab.lengthSq())); near.copy(c.wp[0]).addScaledVector(ab,u); if(near.distanceTo(p)>(.175+c.fit.x)*a.s) continue; if(!skinned){ for(const q of idx) skin1(q); refit(); skinned=true; fr++; if(hv>=0&&!chk){ skin1(hv); chk=Math.hypot(S[hv*3]-c.wp[17].x,S[hv*3+1]-c.wp[17].y,S[hv*3+2]-c.wp[17].z); } } const depth=Q.r[i]-sd(p.x,p.y,p.z); if(depth>.003) cur[(h?'R ':'L ')+name]=depth; } }
       for(const q in run) if(!(q in cur)) run[q]=0; for(const q in cur){ run[q]=(run[q]||0)+1; const o=M[q]=M[q]||[0,0,0]; if(cur[q]>o[0]){ o[0]=cur[q]; o[1]=t; } o[2]=Math.max(o[2],run[q]/60); } }
-    const L=Object.entries(M).map(([q,v])=>[q,+(v[0]*1000).toFixed(1),+v[1].toFixed(2),+v[2].toFixed(2)]).sort((x,y)=>y[1]-x[1]); res.push([id,L]); } return { res, fr, chk, tris:TT.length }; },[key,E.ONLY?E.ONLY.split(','):null]); frames+=r.fr; off=Math.max(off,r.chk); for(const [id,L] of r.res){ cards++; if(L.length) all.push([key,id,L]); } }
+    const L=Object.entries(M).map(([q,v])=>[q,+(v[0]*1000).toFixed(1),+v[1].toFixed(2),+v[2].toFixed(2)]).sort((x,y)=>y[1]-x[1]); res.push([id,L]); } return { res, fr, chk, tris:TT.length }; },[key,E.ONLY?E.ONLY.split(','):null]); if(E.PROGRESS)console.log(key,r.res.length,r.fr,'done',Date.now()); frames+=r.fr; off=Math.max(off,r.chk); for(const [id,L] of r.res){ cards++; if(L.length) all.push([key,id,L]); } }
 all.sort((a,b)=>b[2][0][1]-a[2][0][1]); fs.writeFileSync(E.OUT||'/tmp/jersey.json',JSON.stringify(all)); console.log('cards',cards,'frames measured',frames,'cards with a hand piece >3 mm behind the cloth in any frame:',all.length,'| check: skinned hand vertex to knuckle joint',off.toFixed(3),'m'); for(const [k,id,L] of all.slice(0,14)) console.log(k,id,L.slice(0,3).map(q=>q.join(' ')).join(' | '));

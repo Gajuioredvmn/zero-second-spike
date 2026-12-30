@@ -2344,7 +2344,11 @@ export class Animator {
     }
     if(drive)attackSteps(this,drive);
     if(this.load)this.cushionPass(t);
-    c.recoverLeg=U.c===CLIP.dive && U.t>CLIP.dive.m.hit+.28 && !S.kick;
+    // A low forearm save can close the thigh against the shirt just
+    // as tightly as the push back up after a dive. Keep the planted
+    // foot and the receiving platform in place while the knee opens.
+    c.recoverLeg=!S.kick && (S.ik?.k==='plat' ? 'platform' :
+      U.c===CLIP.dive && U.t>CLIP.dive.m.hit+.28 ? 'dive' : null);
     c.plant=p.air ? 0 : (this.feet[0].lock?1:0)|(this.feet[1].lock?2:0);
     const faceDt=this.load && this.impact.t===t ? rdt : dt;
     // The ball can be long gone by the time the last few per cent of a
@@ -2453,7 +2457,7 @@ export class Animator {
     for(const arm of only ? [only] : [7,14])for(let i=3;i<=10;i++){
       const j=i<=5?arm:arm+1, f=i<=5?i/5:(i-5)/5;
       probe.lerpVectors(c.wp[j],c.wp[j+1],f);
-      if(c.outOf(probe,i<=5?.045-.008*f:.041-.013*f,push,true))return false;
+      if(c.outOf(probe,c.armRadius(j,f),push,true))return false;
     }
     return true;
   }

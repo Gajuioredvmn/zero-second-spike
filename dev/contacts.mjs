@@ -110,13 +110,32 @@ function checkHands(a, time, inWindow) {
 }
 const bodySegments = [[0, 2, .125], [2, 4, .125], [4, 5, .05], [7, 8, .042], [14, 15, .042],
   [20, 21, .075], [21, 22, .05], [22, 23, .045], [24, 25, .075], [25, 26, .05], [26, 27, .045]];
+const knee=new THREE.Vector3(), moved=knee.clone();
+const activeRigs=new Set();
+let recovery=0,fold=0;
+function checkLegs(c,player,n,seed) {
+  activeRigs.add(player.key);
+  for(const j of [20,24]){
+    const P=c.wp;
+    if(P[j+1].distanceToSquared(P[2])>(.77*c.scale)**2)continue;
+    for(let k=0;k<=12;k++){
+      const f=.28+.06*k;
+      knee.lerpVectors(P[j],P[j+1],f);
+      if(!c.outOf(knee,.085-.03*f,moved,true))continue;
+      const d=moved.length()/c.scale;
+      if(d>fold && process.env.TRACE)console.log('fold',seed,n,player.key,player.act.k,j,f,d*1000);
+      if(d>.002)recovery++;
+      fold=Math.max(fold,d);
+    }
+  }
+}
 let chestMax = 0, chestFrames = 0;
 function checkChest(c) {
   const q = new THREE.Vector3(), push = new THREE.Vector3();
   for (const a of [7,14]) for (let i=3; i<=10; i++) {
     const j = i<=5 ? a : a+1, t = i<=5 ? i/5 : (i-5)/5;
     q.lerpVectors(c.wp[j], c.wp[j+1], t);
-    if (c.outOf(q, i<=5 ? .045-.008*t : .041-.013*t, push, true)) {
+    if (c.outOf(q, c.armRadius(j,t), push, true)) {
       if(process.env.TRACE && push.length()>chestMax)console.log("chest",c.look.style,a,i,push.length()*1000);
       chestMax = Math.max(chestMax, push.length());
       if (push.length()>.003) chestFrames++;
@@ -137,14 +156,17 @@ function checkDisplay(c) {
   checked++;
 }
 
-for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
+for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 3); seed++) {
   // Reproduce breathing, idle habits and the random pose offset as well
   // as the trajectory. The match has independent simulation RNGs.
   const poses=new RNG(7300+seed+Number(process.env.VARIANT||0));
   Math.random=()=>poses.next();
   const teams = process.env.EIGHT ? ['iron','bolt','crown','tide','beat','pine','flare'] : ['iron','bolt','crown'];
   const away = process.env.AWAY || teams[(seed - 1) % teams.length];
-  const m = new Match({ human: 0, seed, level: 'normal', away, target: 3 });
+  // A second rotation covers the home bench while keeping all opponents
+  // on their own side and their normal match AI.
+  const six=process.env.BENCH ? ['setter','tang','quick','xia','ace','han'] : undefined;
+  const m = new Match({ human: 0, seed, level:'normal',away,six,target:Number(process.env.POINTS||3) });
   m.pauseLen = .1;
   const controller=new Charge((b,sub,power,aim,assisted)=>{
     if(aim) Object.assign(m.stick,aim);
@@ -193,6 +215,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       braids?.checkBraids(a.c,[q.key,q.act.k,seed,n].join('/'));
       checkHands(a, m.t, inWindow);
       checkChest(a.c);
+      if(process.env.LEGS)checkLegs(a.c,q,n,seed);
       players.push(a.c);
       for (const e of events) if (e.p === q) {
         if (e.type === 'recv' && e.style === 'plat') {
@@ -219,6 +242,11 @@ for (const [kind, gaps] of Object.entries(stats)) {
   const raw=simulation[kind].sort((a,b)=>a-b);
   console.log(kind,raw.length,'simulation min/median/max mm',raw[0],raw[raw.length>>1],raw.at(-1));
   console.log(kind, gaps.length, 'display min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
+}
+if(process.env.LEGS){
+  console.log('Players observed',activeRigs.size,[...activeRigs].join(','));
+  console.log('Folded knee contact mm',fold*1000,'over 2mm',recovery);
+  assert.equal(recovery,0);
 }
 audit?.summary();
 braids?.checkBraidStats();
