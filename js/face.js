@@ -34,22 +34,65 @@ function own(M, P, X, nv) {
   add('CHEEK', (x, y, z, p) => { if (p !== PT.skin) return null; const a = Math.abs(x), k = Math.exp(-(((a - .046) / .022) ** 2) - (((y - 1.536) / .014) ** 2)) * sm(.02, .05, z); return [sgn(x) * .001 * k, .0035 * k, .0035 * k]; }); // pushed up by a smile
 }
 
-// every player has her own features: s = { w, jaw, chin, eye, eyeH, gap, eyeY, tilt, nose, mw, my }
+// The same bind-space map carries lid, sclera, lash and iris. Fade
+// before the bridge so moving the eyes apart cannot split the midline.
 const EX = .0465, EY = 1.575;
 export function reshape(s) {
-  const { w = 0, jaw = 0, chin = 0, eye = 0, eyeH = 0, gap = 0, eyeY = 0, tilt = 0, nose = 0, mw = 0, my = 0, ear = 0 } = s;
-  return (x, y, z, o) => {
-    const sg = x < 0 ? -1 : 1; let X = Math.abs(x), Y = y, Z = z; const dx = X - EX, dy = Y - EY, q = (dx / .043) ** 2 + (dy / .034) ** 2, f = sm(.00, .045, Z) / (1 + q * q * .55), c = Math.cos(tilt * f), sn = Math.sin(tilt * f), ax = dx * (1 + eye * f), ay = dy * (1 + (eye + eyeH) * f);
-    X = EX + gap * f + ax * c - ay * sn; Y = EY + eyeY * f + ax * sn + ay * c; const m = Math.exp(-((x / .032) ** 2) - (((y - 1.51) / .020) ** 2)) * sm(.03, .06, z); X *= 1 + mw * m; Y += my * m;
-    X *= 1 + w * sm(1.68, 1.58, y) * sm(1.40, 1.47, y) + jaw * sm(1.560, 1.500, y) * sm(1.40, 1.46, y); Y -= chin * sm(1.535, 1.475, y) * sm(1.40, 1.46, y) * sm(.00, .06, z); Z += nose * Math.exp(-((x / .012) ** 2) - (((y - 1.543) / .015) ** 2)) * sm(.05, .08, z); if (ear && X > .099 && Z < .02) X = .099 + (X - .099) * (1 + ear);
-    o[0] = X * sg; o[1] = Y; o[2] = Z;
+  const {w=0,jaw=0,chin=0,cheek=0,eye=0,eyeH=0,gap=0,eyeY=0,tilt=0,nose=0,
+    mw=0,my=0,lip=0,ear=0,brow=0,arch=0,tail=0}=s;
+  return (x,y,z,o,part) => {
+    const sg=x<0?-1:1, u=Math.abs(x);
+    const dx=u-EX, dy=y-EY, q=(dx/.043)**2+(dy/.034)**2;
+    const f=sm(0,.045,z)*sm(.003,.016,u)/(1+q*q*.53);
+    const sn=Math.sin(tilt*f), c=Math.cos(tilt*f);
+    const ax=dx*(1+eye*f), ay=dy*(1+(eye+eyeH)*f);
+    let X=EX+gap*f+ax*c-ay*sn;
+    // A straighter upper lid or a deeper outer corner also carries
+    // the lash stroke and the blink. No separate overlay in screen space.
+    const rim=sm(.009,.029,Math.abs(dx))*sm(.045,.019,Math.abs(dy));
+    let Y=EY+eyeY*f+ax*sn+ay*c+rim*f*(tail*.49-arch*.34);
+    let Z=z;
+    if(part===PT.brow){
+      const position=sm(.018,.077,u);
+      const lift=brow+arch*4*position*(1-position)+tail*(position-.4);
+      Y+=lift;
+      Z-=lift*.23;
+    }
+    const m=Math.exp(-((x/.032)**2)-(((y-1.51)/.020)**2))*sm(.03,.06,z);
+    X*=1+mw*m;
+    Y+=(my+lip*sm(.002,.016,u))*m;
+    // Shape the mandible and the cheek independently. Keep the ear
+    // seated and the hairline fixed in its own space at the temple.
+    const profile=sm(-.04,.048,z);
+    X*=1+w*sm(1.656,1.566,y)*sm(1.40,1.47,y)*(.68+.32*profile)
+      +jaw*sm(1.561,1.495,y)*sm(1.40,1.46,y)*profile;
+    const pad=cheek*sm(.018,.054,u)*sm(1.563,1.524,y)*sm(1.464,1.501,y);
+    X+=pad*profile;
+    Z+=pad*.43*profile;
+    Y-=chin*sm(1.535,1.475,y)*sm(1.40,1.46,y)*sm(.00,.06,z);
+    // A rounded lower edge, a wider chin pad or a longer tapered jaw.
+    const curve=sm(1.528,1.477,y)*sm(1.442,1.467,y)*profile;
+    Y-=curve*sm(0,.036,u)*(.0018+.038*jaw+cheek*.78);
+    Y+=curve*(1-sm(0,.023,u))*(.00145+.020*jaw+cheek*.09);
+    Z+=curve*(1-sm(.006,.041,u))*(.27*chin+.022*jaw);
+    Z+=nose*Math.exp(-((x/.012)**2)-(((y-1.543)/.015)**2))*sm(.05,.08,z);
+    if(ear && X>.099 && Z<.02)X=.099+(X-.099)*(1+ear);
+    o[0]=X*sg; o[1]=Y; o[2]=Z;
   };
 }
 
 export class Face {
   constructor(F, shape = {}) {
     this.F = F; const nv = F.nv, D = reshape(shape), P = F.P; this.P0 = new Float32Array(nv * 3); this.J = new Float32Array(nv * 9); const a = [0, 0, 0], b = [0, 0, 0], e = 6e-4;
-    for (let i = 0; i < nv; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; D(x, y, z, a); this.P0.set(a, i * 3); for (let k = 0; k < 3; k++) { const s = k === 0 && Math.abs(x) < e * 1.5 ? 1 : 1; D(x + (k === 0 ? e * s : 0), y + (k === 1 ? e : 0), z + (k === 2 ? e : 0), b); for (let r = 0; r < 3; r++) this.J[i * 9 + r * 3 + k] = Math.min(1.8, Math.max(-1, (b[r] - a[r]) / e)); } }
+    for(let i=0;i<nv;i++) {
+      const x=P[i*3], y=P[i*3+1], z=P[i*3+2], part=F.part[i];
+      D(x,y,z,a,part);
+      this.P0.set(a,i*3);
+      for(let k=0;k<3;k++) {
+        D(x+(k===0?e:0),y+(k===1?e:0),z+(k===2?e:0),b,part);
+        for(let r=0;r<3;r++)this.J[i*9+r*3+k]=Math.min(1.8,Math.max(-1,(b[r]-a[r])/e));
+      }
+    }
     this.pos = new THREE.BufferAttribute(Float32Array.from(this.P0), 3).setUsage(THREE.DynamicDrawUsage); this.geo = new THREE.BufferGeometry(); this.geo.setAttribute('position', this.pos); for (const k in F.at) this.geo.setAttribute(k, F.at[k]); this.geo.setIndex(F.index); const R = F.h.rng, end = R.extra[0] + R.extra[1]; this.geo.setDrawRange(0, end); this.skinEnd = R.neck[0] + R.neck[1];
     this.d = new Float32Array(nv * 3); this.w = {}; this.key = ''; this.eyes = []; this.gaze = [0, 0]; this.iris = 1;
     const c = [0, 0, 0]; D(F.h.eye[0], F.h.eye[1], F.h.eye[2], c); this.eye = c.slice(); D(0, F.h.mouth[1], F.h.mouth[2], c); this.mouth = c.slice(); this.ir = []; for (let i = 0; i < nv; i++) if (F.part[i] === PT.iris) this.ir.push(i);

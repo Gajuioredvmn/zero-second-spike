@@ -108,10 +108,24 @@ def rails(h, sd, start=64):
             h.ball(p,(.009,.007,.009),sw=1.45)
         h.tube(knot,.006,n=15,m=5,part=7)
 
+def temple_layer(h, seed, base):
+    # The hairline falls sooner at both temples. Cover it with a short
+    # fixed layer underneath the animated locks, including the low LOD.
+    line=hairline(seed,base)
+    temple=L((0,47),(18,28),(28,12),(37,-3),(47,-11),(57,-18),(68,-23),(78,5),(180,90))
+    if seed in [101,112,116,123,125,131]:
+        temple=L((0,25),(17,11),(30,-3),(42,-10),(57,-19),(68,-24),(78,5),(180,90))
+    h.cap(lambda a:min(line(a),temple(a)),.010,na=72,nr=9)
+    for sd in [-1,1]:
+        for k in [0,1]:
+            h.lock([S(sd*(24+10*k),49,.007),S(sd*(25+16*k),32,.012),
+                    S(sd*(28+16*k),9,.012),S(sd*(37+18*k),-8-12*k,.011)],
+                   .020,.004,n=6,peak=.52,shade=.36,st=.68,kids=0,sway=0)
+
 def pulled(seed, az, el):
     h = Hair(seed)
     base = S(az, el, .013)
-    h.cap(hairline(seed,LINE_UP))
+    temple_layer(h,seed,LINE_UP)
     if abs(az)<135 and el<24:
         # The shortest path to a low side knot goes across the eyes for
         # the opposite temple. Route the comb behind the ear instead.
@@ -157,7 +171,7 @@ def bun(h,b,size):
 
 def double(seed, az, el):
     h=Hair(seed)
-    h.cap(hairline(seed,LINE_UP))
+    temple_layer(h,seed,LINE_UP)
     roots=[S(s*az,el,.012) for s in [1,-1]]
     for sd,b in zip((1,-1),roots):
         for i in range(14):
@@ -175,7 +189,7 @@ def dir_from_rim(a):
 
 def bob(seed, length, tuck, bias=0, curl=0, width=.123):
     h=Hair(seed)
-    h.cap(hairline(seed,LINE_DOWN))
+    temple_layer(h,seed,LINE_DOWN)
     def path(a):
         end=length+bias*np.sin(np.radians(a))+.007*h.rnd()
         arc=4*np.sin(np.radians(a*3))

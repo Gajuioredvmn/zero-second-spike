@@ -1192,6 +1192,8 @@ varying float uMO;
 ${FRINGE}
 uniform vec3 uSkin, uFwd, uUp;
 uniform vec3 uSweat;
+uniform vec4 uMark;
+uniform vec4 uFeatures;
 uniform float uRest;
 uniform vec2 uSh;
 uniform float uMO;
@@ -1267,19 +1269,33 @@ void main(){
         float sideShade=smoothstep(-px-.0004,px+.0004,turn);
         c=mix(base,base*vec3(.912,.749,.753),sideShade);
         // A wedge on the shadow side of the nose and a fine hooked nostril.
-        vec2 n=vec2(vBind.x,y-1.538);
+        vec2 n=vec2(vBind.x,y-1.538)*vec2(1.-.04*uFeatures.x,1.-.058*uFeatures.x);
         float wedge=max(abs(n.x-.0011+.18*n.y)+.68*abs(n.y)-.0036,n.y-.003);
         float hook=max(abs(n.y+.0026-.26*n.x-46.*n.x*n.x)-.00066,abs(n.x-.0001)-.0030);
         float tip=length((n-vec2(-.0018,.0046))*vec2(1.,.76));
         float facePen=front*detailFace;
+        // Pigment follows the cheek, including the laugh and exertion
+        // shapes. Fade to the flat cel at ordinary playing distances.
+        if(uMark.z>.5){
+          float beauty=length(vBind.xy-uMark.xy)-.00165;
+          c=mix(c,vec3(.121,.049,.056),on(beauty,px)*facePen*.92);
+        }
+        if(uMark.w>.5){
+          vec2 spot=vec2(ax,y)+vec2(.0,.0018)*sign(vBind.x);
+          float d=min(length(spot-vec2(.046,1.544))-.00125,length(spot-vec2(.057,1.541))-.0017);
+          d=min(d,min(length(spot-vec2(.066,1.545))-.0012,length(spot-vec2(.034,1.54))-.0011));
+          d=min(d,length(spot-vec2(.050,1.536))-.0011);
+          c=mix(c,c*vec3(.51,.31,.26),on(d,px)*facePen*.80);
+        }
         c*=1.-vec3(.092,.185,.16)*on(wedge,px)*facePen;
         c=mix(c,vec3(.26,.102,.108),on(hook,px)*facePen*.89);
         c=mix(c,vec3(1.,.974,.901),on(tip-.0014,px)*facePen*.14);
         // Split lip line with a dry, lifted centre. The vertices part
         // with the mouth when she speaks or calls for the ball.
-        float lipEdge=y-1.5051-.00068*smoothstep(.003,.013,ax);
-        float lipInk=max(abs(lipEdge)-.00060-.00036*smoothstep(.003,.012,ax),ax-.0137);
-        float under=max(abs(y-1.4983-20.*ax*ax)-.00064,abs(vBind.x+.001)-.0054);
+        float corner=smoothstep(.003,.013,ax);
+        float lipEdge=y-1.5051-(.00052+.00039*uFeatures.y)*corner;
+        float lipInk=max(abs(lipEdge)-.00062-.00031*corner,ax-.0137-.006*uFeatures.z);
+        float under=max(abs(y-1.4983-20.*ax*ax)-.00064,abs(vBind.x+.001)-.0054-.008*uFeatures.z);
         c=mix(c,vec3(.21,.089,.106),on(lipInk,px)*facePen*(.51+.48*smoothstep(.001,.005,ax)));
         c*=1.-vec3(.19,.37,.35)*on(under,px)*facePen;
       }
@@ -1413,7 +1429,7 @@ void main(){
         float lashes=flick(vUv,vec2(.369,.356),vec2(.194,.053),.039,-.18,aa);
         lashes=max(lashes,flick(vUv,vec2(.282,.329),vec2(.087,.117),.031,-.19,aa));
         lashes=max(lashes,flick(vUv,vec2(.459,.346),vec2(.37,.11),.024,-.13,aa));
-        float lift=max(lashes,inkMask*.21);
+        float lift=max(lashes*(.94+uFeatures.w),inkMask*.21);
         al=mix(al*.74,lift*uEy.w*(1.-uXe),nearEye);
       }else{
         al=mix(al,inkMask,nearEye);
@@ -2284,6 +2300,10 @@ export class Character {
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
       uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
+    this.fu.uMark={value:new THREE.Vector4(...(look.shape?.mark||[0,0,0,0]))};
+    const traits=look.shape||{};
+    this.fu.uFeatures={value:new THREE.Vector4((traits.nose||0)*1000,
+      (traits.lip||0)*1000,traits.mw||0,.12-(traits.stroke||0)*1.55)};
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
     this.layers = model.layers;
     this.contours = model.contours;
