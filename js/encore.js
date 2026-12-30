@@ -37,7 +37,10 @@ function jerseyReply(key) {
   if (key === 'c_shadow' && no === 16) return 'tp.a.flat hang n5 t-7 w-10'; // 沈墨 tips her hat
   if (key === 'i_wave' && no === 17) return 'bf.u.fheart:16,0,35 bf.u.fheart:16,0,35 t8 p4 w6'; // 鄭穗
   if (key === 'c_queen' && no === 18) return 'wd.x.five wd.x.five n-6 p-5 w-9'; // 趙凰 spreads her wings
-  if (no <= 6) return 'bf.u.' + (no === 6 ? 'shaka' : digits[no]) + ':16,0,35 hang t9 p-4 w-12';
+  if (no <= 6) {
+    const count='bf.u.'+(no===6?'shaka':digits[no])+':16,0,35';
+    return (lefty?'hang '+count:count+' hang')+' t9 p-4 w-12';
+  }
   const [tens, units] = no < 10 ? [5, no-5] : [Math.floor(no/10), no%10];
   // Turning the palm inwards makes the thumb-index loop of zero visible.
   if (!digits[tens] || !digits[units]) return 'bf.i.fist hang n-4 t5 w-10';

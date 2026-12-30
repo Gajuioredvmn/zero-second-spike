@@ -28,9 +28,10 @@ for(const key of roster) {
   const {no,pos,lefty}=PLAYERS[key], options=HABIT[key];
   assert(options.every(n=>WAITING[n]),key);
   assert(options.includes(SERVE_ROUTINES[key].cue),key);
-  if(options.includes('ponytail')) assert(['elegant','samurai','violet'].includes(LOOKS[key].style),key);
-  assert.equal(options.includes('twintails'),LOOKS[key].style==='twin',key);
-  const role={'自由球員':'recv','舉球':'set','攔中':'blk'}[pos] || (key==='xia'?'serve':'hit');
+  if(options.includes('ponytail')) assert(['elegant','samurai','violet','t_wake','t_bank','f_dawn','f_glint'].includes(LOOKS[key].style),key);
+  assert.equal(options.includes('twintails'),['twin','t_pearl','f_prism'].includes(LOOKS[key].style),key);
+  const role={'自由球員':'recv','舉球':'set','攔中':'blk'}[pos] ||
+    (['xia','f_dawn','f_glint'].includes(key)?'serve':key==='t_rill'?'recv':'hit');
   assert.equal(ACTION[key].play,role,key);
   assert(MINE[key].includes(key+':'+CELEBRATION[key]),key);
   const wanted=hands[no];
