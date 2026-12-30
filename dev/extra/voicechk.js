@@ -1,4 +1,35 @@
-// do the new lines really come out of the game's sound engine?
-await p.waitForTimeout(500); const r=await p.evaluate(async()=>{ const S=dev.snd||window.snd; if(!S) return 'no sound object'; S.start(); await new Promise(r=>setTimeout(r,300)); const out={state:S.ctx?.state}; for(let i=0;i<80&&!(S.buf.voice);i++) await new Promise(r=>setTimeout(r,100)); out.voice=!!S.buf.voice; const P=(k,t)=>({key:k,team:t}); out.cap=['i_cannon','b_wave','c_queen'].map(k=>['Q','L','R','P','tip','side','deep','far','weak','who'].map(v=>S.captain(v,P(k,1))>0).filter(Boolean).length); S.busy={};
- out.sp=['ace','quick','lefty','elegant','tower','setter','libero'].map(k=>S.speak('sp',P(k,0),{must:1})>0).filter(Boolean).length; out.spRival=['i_cannon','i_wall','b_wave','b_spark','b_violet','c_queen','c_giant','c_shadow'].map(k=>S.speak('sp',P(k,1),{must:1})>0).filter(Boolean).length; out.co=['setter','quick','ace','lefty','elegant','tower'].map(k=>S.speak('co',P(k,0),{must:1})>0).filter(Boolean).length; out.bo=['ace','setter','quick','lefty','elegant','tower','libero'].map(k=>S.speak('bo',P(k,0),{must:1})>0).filter(Boolean).length;
- out.before=S.speak('sub',P('ace',0),{must:1}); await S.more(); for(let i=0;i<60&&!S.buf.bench;i++) await new Promise(r=>setTimeout(r,100)); out.bench=!!S.buf.bench; out.sub=['ace','quick','lefty','elegant','tower','setter','xia','han','tang'].map(k=>S.speak('sub',P(k,0),{must:1})>0).filter(Boolean).length; out.hitXia=S.speak('hit',P('xia',0),{must:1})>0; return out; }); console.log(JSON.stringify(r));
+// Exercise the game's actual court scheduler, including mobile Web Audio
+// decode. Previewed takes are tested separately from in-match exclusions.
+const results=await p.evaluate(async()=>{
+  const {PLAYERS}=await import('./js/config.js');
+  const sound=dev.snd, calls=sound.calls;
+  sound.start();
+  await sound.ctx.resume();
+  const players=Object.keys(PLAYERS).map(key=>({key,team:key.includes('_')?1:0}));
+  await calls.cast(players);
+  await calls.preparePA();
+  const catalog=await calls.catalog();
+  const errors=[];
+  let heard=0,missing=0;
+  for(const who of players){
+    const rows=catalog.get(who.key);
+    if(!rows){
+      if(sound.speak('hit',who) || calls.audition(who.key,'mine'))errors.push(who.key+' wrong voice');
+      missing++;
+      continue;
+    }
+    calls.cancelMatch(true);
+    const group=Object.keys(rows)[0];
+    if(!sound.speak(group,who,{v:.01}) || calls.last?.key!==who.key || !calls.last.lip.length)
+      errors.push(who.key+' silent');
+    else heard++;
+    if(sound.speak(group,who,{v:.01}))errors.push(who.key+' overlap');
+    if(sound.speak('sp',who,{v:.01}))errors.push(who.key+' retired line');
+  }
+  calls.cancelMatch(true);
+  const announcements=players.filter(q=>calls.announcement('pa_nm_'+q.key)).length;
+  return {players:players.length,recorded:catalog.size,heard,missing,announcements,errors};
+});
+console.log(JSON.stringify(results));
+if(results.errors.length || !results.heard || results.heard!==results.recorded || !results.announcements)
+  throw new Error('Incorrect court voice playback');

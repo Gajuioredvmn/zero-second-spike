@@ -1,2 +1,28 @@
-// every line the album can show: is there a recording behind it?
-await p.waitForTimeout(500); const r=await p.evaluate(async()=>{ const S=dev.snd; S.start(); S.load(); S.more(); for(let i=0;i<200&&!(S.buf.voice&&S.buf.bench);i++) await new Promise(r=>setTimeout(r,100)); const T=S.ix.txt,no=[]; let n=0,min=9,max=0; for(const k in T){ const l=S.word(k,.01); if(!l) no.push(k); else { n++; min=Math.min(min,l.length); max=Math.max(max,l.length); } } return {state:S.ctx?.state,voice:!!S.buf.voice,bench:!!S.buf.bench,lines:n,silent:no,min,max}; }); console.log(JSON.stringify(r));
+// The album uses the original shout groups, not the retired dialogue bank.
+const check=await p.evaluate(async()=>{
+  const sound=dev.snd,calls=sound.calls, catalog=await calls.catalog();
+  sound.start();
+  await sound.ctx.resume();
+  const errors=[],heard=new Set();
+  let groups=0,total=0;
+  for(const [key,rows] of catalog){
+    await calls.load(key);
+    for(const [group,takes] of Object.entries(rows)){
+      groups++;
+      for(const take of takes){
+        total++;
+        const clip=calls.banks.get(take.bank);
+        if(!clip?.buf || take.offset+clip.delta+take.len>clip.buf.duration+.01)
+          errors.push(take.name+' outside audio');
+        const lip=calls.audition(key,group), chosen=calls.last;
+        if(!lip?.length || chosen.key!==key || !takes.some(q=>q.name===chosen.name))
+          errors.push(key+'/'+group);
+        else heard.add(chosen.name);
+        calls.stopPreview();
+      }
+    }
+  }
+  return {voices:catalog.size,groups,total,played:heard.size,errors};
+});
+console.log(JSON.stringify(check));
+if(check.errors.length || !check.total || check.played!==check.total)throw new Error('Missing original takes');

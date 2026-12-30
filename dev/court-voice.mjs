@@ -21,9 +21,13 @@ assert.equal(reaction({},false),'good');
 const read=file=>JSON.parse(readFileSync(new URL('../assets/snd/'+file,import.meta.url)));
 const index=read('index8.json'), staff=read('index10.json');
 const roster=Object.keys(PLAYERS).map(key=>({key,team:key.includes('_')?1:0}));
+const recordedClubs=['gale','iron','bolt','crown'].map(id=>TEAMS[id]);
+const announced=new Set(recordedClubs.flatMap(t=>[...t.six,t.libero,...(t.bench||[])]));
+assert.equal(announced.size,31);
+assert.equal(roster.length,59);
 const all=[...Object.keys(staff.voice),...Object.keys(staff.bench)];
 assert.equal(all.length,94);
-for(const {key} of roster)assert(all.includes('pa_nm_'+key),key);
+for(const {key} of roster)assert.equal(all.includes('pa_nm_'+key),announced.has(key),key);
 assert(all.every(n=>n.startsWith('pa_')||n.includes('coach')));
 
 const cast=indexOriginals(index);
@@ -119,9 +123,13 @@ assert(old.stopped && !voice.preview);
 assert.equal(starts.length,197);
 assert.equal(heard.length+lips.length+voice.live.size+voice.tail,0);
 
-const captains=new Set(Object.values(TEAMS).map(t=>t.cap).filter(Boolean));
+const captains=new Set(recordedClubs.map(t=>t.cap).filter(Boolean));
 for(const p of roster){
   const rows=cast.get(p.key)||{};
+  if(!announced.has(p.key)){
+    assert.equal(cast.has(p.key),false,p.key+' borrowed cast');
+    assert.equal(voice.announcement('pa_nm_'+p.key),undefined,p.key+' borrowed name');
+  }
   voice.cancelMatch();
   const before=starts.length;
   for(const group of ['big','sp','rest','party','out','serve','rmine','rhit','coachgo','pa_nm',
