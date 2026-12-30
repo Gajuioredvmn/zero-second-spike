@@ -34,7 +34,7 @@ import { Squad, Board, card } from './squad.js';
 import { Huddle } from './huddle.js';
 import { face } from './faces.js';
 import { Comic } from './comic.js';
-import { League, LeaguePage, PLAN } from './league.js';
+import { League, LeaguePage, INK } from './league.js';
 import { Drill, DRILLS, medalOf } from './drill.js';
 import { Album, Book, Booth, photos, crew } from './album.js';
 import { snap, strike, lens } from './snap.js';
@@ -63,7 +63,7 @@ async function preload(ids, onP) { const jobs = [loadMotion(), loadCrowd()]; if 
 // the living title picture
 async function titleOn() { if (T_) return; const q = T_ = new Title(renderer, cam, figure); await q.build(); if (T_ === q && !G_) q.resize(W, H); }
 function titleOff() { if (T_) { T_.dispose(); T_ = null; } cam.clearViewOffset(); }
-const TINT = { gale: ['#ff5436', '#fff'], iron: ['#f0ab00', '#fff'], bolt: ['#7447e8', '#fff'], crown: ['#c22843', '#fff'] };
+const TINT = { gale: ['#ff5436', '#fff'], iron: ['#f0ab00', '#fff'], bolt: ['#7447e8', '#fff'], tide:['#087881','#fff'], beat:['#df4524','#fff'], pine:['#226037','#fff'], flare:['#2352dc','#fff'], crown: ['#c22843', '#fff'] };
 
 // ---------------- one match on screen ----------------
 const PM_ = new THREE.Matrix4(), FR_ = new THREE.Frustum(), SP_ = new THREE.Sphere();
@@ -71,7 +71,7 @@ class Game {
   constructor(away, o = {}) {
     this.blockPoints = 0;
     this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, seed: o.seed, cal: save.d.cal ?? .04, bond: bond.levels, ...(this.demo ? {} : { six: squad.six, turn: squad.turn, form: squad.form }) }); this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (!this.demo) this.m.grid = () => snd.toBeat(); if (this.demo) this.m.pauseLen = 2.2;
-    this.arena = new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, PLAN)); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
+    this.arena = new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, league.plan)); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
     const mk = this.mark = new THREE.Group(); const rm = (r0, r1, c, seg = 40) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, seg), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; return m; };
     this.mFoot = rm(.34, .43, 0xffd36b); this.mAim = new THREE.Group(); this.aimO = rm(.40, .52, 0xffffff); this.aimI = rm(0, .10, 0xffffff, 16); this.aimC = [0, 1, 2, 3].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.09, .26), this.aimO.material); m.rotation.x = -Math.PI / 2; m.rotation.z = i * Math.PI / 2; const a = i * Math.PI / 2; m.position.set(Math.sin(a) * .60, 0, Math.cos(a) * .60); return m; }); this.mAim.add(this.aimO, this.aimI, ...this.aimC); this.mLand = rm(.20, .28, 0xff3b1f); this.mLandIn = rm(0, .07, 0xff3b1f, 12); mk.add(this.mFoot, this.mAim, this.mLand, this.mLandIn); this.film = new Film(this, snd, save.d); this.scene.add(mk); this.swingInk = new RushInk(this.scene); this.ghosts = new Ghosts(this.scene); this.speed = new Streaks(this.scene); this.skids = new Skids(this.scene); { const c = q => { const k = new THREE.Color(q); return [k.r, k.g, k.b]; }, W_ = c('#ffffff'); this.pal = [[W_, W_, W_, c('#ffd23e'), c('#ff5436'), c('#1b2547')], [W_, W_, c(TEAMS[away].col.acc), c(TEAMS[away].col.acc), c(TEAMS[away].col.dark)]]; } this.arts = new Arts(this); for (const x of [this.mFoot, this.mAim, this.mLand, this.mLandIn]) x.visible = false;
     const dl = new THREE.BufferGeometry(); dl.setAttribute('position', new THREE.BufferAttribute(new Float32Array(22 * 18), 3)); this.path = new THREE.Mesh(dl, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide })); this.path.frustumCulled = false; this.path.visible = false; this.path.renderOrder = 6; this.scene.add(this.path);
@@ -726,9 +726,21 @@ for (const k of ['pointerup', 'click', 'touchend']) addEventListener(k, () => { 
 
 // ---------------- screens ----------------
 let rival = RIVALS.find(r => !save.d.won[r]) || 'crown', busy = false;
-const portraits = {}, STAR = { iron: 'i_wall', bolt: 'b_spark', crown: 'c_queen' }; async function portrait(id) { // live picture of each rival star for the choice screen and the season's poster
+const portraits = {}, STAR = { iron: 'i_wall', bolt: 'b_spark', crown: 'c_queen' };
+// Match the live rig at full detail. On the phone, reuse the stills so
+// browsing seven cards doesn't compile seven line and hair materials.
+async function portrait(id) {
+  if (!portraits[id] && !(DEV && Q.has('bakeCards'))) {
+    const image=new Image();
+    image.decoding='async';
+    image.src='assets/star_'+id+'.webp';
+    try {
+      await image.decode();
+      if (image.naturalWidth===560 && image.naturalHeight===760) portraits[id]=image;
+    } catch { /* intermittent network or older browser: draw the same pose */ }
+  }
   if (!portraits[id]) {
-    const star = STAR[id], c = await figure(star, id), scene = new THREE.Scene();
+    const star = STAR[id] || TEAMS[id].cap, c = await figure(star, id), scene = new THREE.Scene();
     scene.add(c.group);
     const cam = lens(0, 1.50, 3.5, 0, 1.36, 0, 24);
     const a = strike(c, star, { entry:true, t:.91, yaw:-8, cam:cam.position });
@@ -739,7 +751,44 @@ const portraits = {}, STAR = { iron: 'i_wall', bolt: 'b_spark', crown: 'c_queen'
   }
   const o = portraits[id], cv = document.createElement('canvas'); cv.width = o.width; cv.height = o.height; cv.getContext('2d').drawImage(o, 0, 0); return cv;
 }
-async function openPick() { squad.src = ''; show('pick'); six_(); const L = $('lanes'); L.replaceChildren(...RIVALS.map(id => { const T = TEAMS[id], b = document.createElement('button'); b.className = 'lane'; b.dataset.id = id; b.style.background = { iron: '#ffd15c', bolt: '#a98bf5', crown: '#ee8296' }[id]; const d = document.createElement('div'), h = document.createElement('h2'), s = document.createElement('small'); h.textContent = T.name; s.textContent = T.hint; d.append(h, s); b.append(d); if (save.d.won[id]) { const w = document.createElement('span'); w.className = 'won'; w.textContent = '已擊敗'; b.append(w); } b.onclick = () => { rival = id; mark(); snd.tap(); }; return b; })); const mark = () => { for (const e of L.children) { e.classList.toggle('sel', e.dataset.id === rival); e.querySelector('small').style.display = e.dataset.id === rival ? '' : 'none'; } for (const e of $('lv').children) e.classList.toggle('on', e.dataset.l === save.d.lv); $('lvT').textContent = { easy: '圈圈收得慢，對手也學得慢。', normal: '對手會記住你愛打什麼，偶爾還會臨時變招。', hard: '圈圈只在畫面上。對手反應更快，變招變到最後一刻。' }[save.d.lv] || ''; }; openPick.mark = mark; mark(); for (const e of [...L.children]) portrait(e.dataset.id).then(c => { if (e.isConnected) e.prepend(c); }).catch(() => {}); }
+async function openPick() {
+  squad.src=''; show('pick'); six_();
+  const L=$('lanes');
+  const mark=()=>{
+    for(const b of L.children){
+      const active=b.dataset.id===rival;
+      b.classList.toggle('sel',active);
+      b.setAttribute('aria-pressed',active);
+    }
+    for(const e of $('lv').children)e.classList.toggle('on',e.dataset.l===save.d.lv);
+    $('lvT').textContent={easy:'圈圈收得慢，對手也學得慢。',normal:'對手會記住你愛打什麼，偶爾還會臨時變招。',hard:'圈圈只在畫面上。對手反應更快，變招變到最後一刻。'}[save.d.lv]||'';
+  };
+  L.replaceChildren(...RIVALS.map(id=>{
+    const T=TEAMS[id], b=document.createElement('button');
+    b.className='lane'; b.dataset.id=id;
+    b.style.backgroundColor=INK[id];
+    const d=document.createElement('div'), h=document.createElement('h2'), s=document.createElement('small');
+    h.textContent=T.name;
+    s.textContent=T.tag;
+    const hint=document.createElement('span');
+    hint.className='rivalPlan'; hint.textContent=T.hint.replace(/。?$/, '。');
+    d.append(h,s,hint); b.append(d);
+    if(save.d.won[id]){
+      const w=document.createElement('span');
+      w.className='won'; w.textContent='已擊敗'; b.append(w);
+    }
+    b.onclick=()=>{rival=id;mark();snd.tap();};
+    return b;
+  }));
+  openPick.mark=mark; mark();
+  const cards=Array.from(L.children).sort((a,b)=>Number(b.dataset.id===rival)-Number(a.dataset.id===rival));
+  await Promise.all(cards.map(async e=>{
+    try {
+      const c=await portrait(e.dataset.id);
+      if(e.isConnected) e.prepend(c);
+    } catch(err) { console.warn('portrait',e.dataset.id,err); }
+  }));
+}
 const comic = new Comic({ $, show, snd, renderer, figure, size: () => [W, H] });
 // ---- who starts: magnets on the coach's board ----
 let board = null, sixFrom = 'pick'; function openSix(from) {
@@ -751,7 +800,7 @@ snd.onHear = n => { if (G_ && !G_.demo) book.hear(n); };
 const album = new Album({ $, show, snd, save, book, bond, at: toStage, disc: n => disc(n), arena: () => T_?.arena, home: () => { show('title'); T_?.frameUp(); }, booth: () => new Booth(renderer, cam, figure, () => [W, H]), live: b => { V_ = b; }, load: t => Promise.all([loadMotion(), ...crew(t).map(k => loadModel(styleOf(k)))]), read: k => comic.play(k) });
 $('bAl').onclick = () => { snd.start(); snd.go(); snd.more(); album.show('gale'); };
 // ---- the practice court ----
-async function startDrill(kind) { const id = kind === 'dig' ? RIVALS[Math.random() * 3 | 0] : 'iron'; await startMatch(id, { drill: kind, quick: 1, target: 999, level: kind === 'dig' ? 'easy' : 'normal' }); show(''); }
+async function startDrill(kind) { const id = kind === 'dig' ? RIVALS[Math.random() * RIVALS.length | 0] : 'iron'; await startMatch(id, { drill: kind, quick: 1, target: 999, level: kind === 'dig' ? 'easy' : 'normal' }); show(''); }
 const CUPS = ['', '銅牌', '銀牌', '金牌'], disc = n => `<svg viewBox="0 0 44 56"><path d="M10 0h9l6 20-9 4zM34 0h-9l-6 20 9 4z" fill="${n ? '#ff5436' : '#c9d6de'}"/><circle cx="22" cy="36" r="18" fill="${['#dfe8ee', '#d08a4e', '#b9c6d2', '#ffc832'][n]}"/><circle cx="22" cy="36" r="13" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="2.5"/><path d="m22 27 2.700 5.600 6.100.8-4.500 4.300 1.100 6.100-5.400-2.900-5.400 2.900 1.100-6.100-4.500-4.300 6.100-.8z" fill="${n ? '#fff' : '#c9d6de'}"/></svg>`;
 function endDrill(g) {
   if (g.ended) return; g.ended = true; const D = g.dr, K = D.kind, S = save.d.prac = save.d.prac || {}, old = S[K] || 0, neu = D.score > old, m = medalOf(K, D.score), R = $('dres'); if (neu) { S[K] = D.score; save.put(); } $('dr').classList.add('hide'); show('dres'); const M = DRILLS[K].medal, nx = M[m]; R.replaceChildren(); const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; R.append(e); return e; }; const q = el('div', 'md' + (m ? ' on' : '')); q.innerHTML = disc(m); el('h1', '', m ? CUPS[m] + '！' : '時間到'); el('p', 'big', `${D.score} ${DRILLS[K].unit}`); el('p', 'nt', neu && old ? `新紀錄，比上次多 ${D.score - old} ${DRILLS[K].unit}` : `最佳 ${Math.max(old, D.score)} ${DRILLS[K].unit}`); if (nx) el('p', 'nt', `再 ${nx - D.score} ${DRILLS[K].unit}就有${CUPS[m + 1]}`); const r = document.createElement('div'); r.className = 'row'; const bt = (t, f, alt) => { const b = document.createElement('button'); b.className = 'go' + (alt ? ' alt' : ''); b.textContent = t; b.onclick = () => { snd.go(); f(); }; r.append(b); }; bt('再一次', () => startDrill(K)); bt('換項目', () => { toTitle(); openPrac(); }, 1); R.append(r); snd.whistle(1); snd.word(neu && old ? 'prac_coach_4' : 'prac_coach_3', .95, .5); if (m) { snd.fanfare(true); }
