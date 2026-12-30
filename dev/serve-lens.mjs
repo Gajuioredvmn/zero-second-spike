@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from '../js/vendor/three.module.min.js';
 import { BALL_R, NET } from '../js/config.js';
 import { Match } from '../js/sim.js';
+import { Smash } from '../js/smash.js';
 import { Charge } from '../js/charge.js';
 import { Director } from '../js/camera.js';
 import { projectLens } from '../js/lens.js';
@@ -29,6 +30,8 @@ function run(turn, fps, aspect, mode){
   let toss, hit, start, tracked=false, jumps=0, frames=0;
   let maxSpeed=0, maxTurn=0, edge=0, travel=0, passed=false;
   let first=0, closing=0, apron=false, lowEye=10, ankle=-1;
+  let moving=0, hold=0, contact;
+  const followTime=.60;
   for(let i=0;i<fps*6;i++){
     const t=m.t;
     if(!toss && m.state==='serveWait' && t-m.stT>1.03){
@@ -41,11 +44,12 @@ function run(turn, fps, aspect, mode){
       if(e.type==='toss'){dir.o.go=1;toss=e;}
       if(e.type==='jump' && e.p===p) jumps++;
       if(e.type==='serve'){
-        hit=e;
+        hit=e; contact=m.t;
         // Same shot and impact hold as Game.strike().
         dir.shot('rally',{p});
         const power=Math.min(1.15,Math.max(.15,(e.speed-10)/16));
-        m.freeze=.045+power*.03+e.tier*.018;
+        const shot=new Smash({m,onCourt:true});
+        m.freeze=shot.strikeHold(e,.045+power*.03+e.tier*.018);
       }
     }
     old.copy(cam.position);
@@ -99,11 +103,20 @@ function run(turn, fps, aspect, mode){
         edge=Math.max(edge,Math.abs(point.x),Math.abs(point.y));
       }
     }
-    if(hit && ++frames>fps*.68) break;
+    if(hit){
+      // Measure the follow in flight time. No camera should cross
+      // the net faster to catch up after a longer palm contact.
+      frames++;
+      if(m.t>contact)moving++;
+      else hold++;
+      if(moving>fps*followTime)break;
+    }
   }
   assert.equal(toss?.style,mode==='float' ? 'float':'jump',label);
   assert.equal(jumps,mode==='float'?0:1,label);
-  assert(frames>fps*.68,label+' incomplete serve');
+  assert(moving>fps*followTime,label+' incomplete serve');
+  const stop=mode==='float'?.142:.196;
+  assert(hold/fps>=stop && hold/fps<=stop+2/fps,label+' unexpected contact time '+hold/fps);
   assert.equal(tracked,mode==='jump',label);
   assert.equal(apron,mode==='jump',label);
   assert.equal(cam.userData.approach,null,label+' release still paints the approach');
@@ -125,10 +138,10 @@ const media=globalThis.matchMedia;
 try {
   for(const mode of ['jump','reduced','float']){
     let edge=0;
-    for(const aspect of [.53,1/.53])
+    for(const aspect of [.375,.45,.53,1/.53])
       for(const turn of [1,3])
-        for(const fps of [20,30,60]) edge=Math.max(edge,run(turn,fps,aspect,mode));
-    console.log(mode,'12 live serves, maximum ball extent',edge.toFixed(3));
+        for(const fps of [20,24,30,60,90,120]) edge=Math.max(edge,run(turn,fps,aspect,mode));
+    console.log(mode,'48 live serves, maximum ball extent',edge.toFixed(3));
   }
 } finally {
   if(media) globalThis.matchMedia=media;

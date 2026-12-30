@@ -108,7 +108,11 @@ export class Director {
   unblock(dt, cam, star, posts, cut) {
     if (!this.free && this.subject && this.ch.has(this.subject)) star=this.subject;
     const c = cam.position, cine = CINE.has(this.name) || this.free || !!this.subject, T = star ? this.ch.get(star).wp[3] : this.l, tx = T.x - c.x, ty = T.y - c.y, tz = T.z - c.z, L2 = tx * tx + ty * ty + tz * tz + 1e-6; this.seeT = T; this.seeC = cine || STAR.has(this.name);
-    for (const [p, ch] of this.ch) { if (!ch.group.visible) continue; let want = 1; if (p !== star && !(this.name === 'five' && !this.free && (p === this.o.a || p === this.o.b))) { let near = 9, los = 9, fg = false; const cl_ = this.name === 'cel' && !this.free && this.fit < 1.95, w0 = cl_ ? this.fit * this.cam.aspect * .5 : 0; for (const b of BODY) { const q = ch.wp[b], dx = q.x - c.x, dy = q.y - c.y, dz = q.z - c.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < near) near = d; if (star && (cine || STAR.has(this.name))) { const u = (dx * tx + dy * ty + dz * tz) / L2; if (u > .04 && u < .86) { const k = Math.sqrt(Math.max(0, d * d - u * u * L2)); if (k < los) los = k; if (cl_ && u < (ch.gone ? .90 : .82) && k < w0 * u + (ch.gone ? .22 : .10)) fg = true; } } } const was = !cut && ch.gone, lim = cine ? .25 : .20; const nl = this.name === 'five' || this.name === 'push' ? .45 : this.name === 'cel' ? .50 : 0; ch.gone = near < (was ? 1.06 : .82) + nl || los < (was ? lim + .10 : lim) || fg; /* nobody stands between the lens and a close picture of her */ want = ch.gone ? 0 : 1; if (this.name === 'grp' && !this.free && !this.o.keep) { const l_ = this.o.K.near || .55; ch.gone = near < (was ? l_ + .2 : l_); want = ch.gone ? 0 : 1; } else if (this.o.keep && !this.free) { let n_ = 9; for (const b of [0, 2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .36; want = ch.gone ? 0 : 1; } if ((this.name === 'cel' || this.name === 'grp') && !this.free && star && p.team !== star.team && this.fit && this.fit < 1.95) want = 0; /* a close picture is about her: the other side is not in the background with their backs to us */ } else { let n_ = 9; if (p === star && LIVE.has(this.name)) for (const b of [2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .62; want = ch.gone ? 0 : 1; } ch.fade(want, cut ? 9 : dt * (LIVE.has(this.name) ? 2.2 : 1)); }
+    // A live block is part of the silhouette of the attack. Switching the
+    // follow target must not erase the wall or the hitter on the way down.
+    // Still clear a body the lens actually enters, and keep replay framing.
+    const rally=!this.free && this.sideOfPlay && (this.m.state==='set' || this.m.state==='pass');
+    for (const [p, ch] of this.ch) { if (!ch.group.visible) continue; let want = 1; if (p !== star && !(this.name === 'five' && !this.free && (p === this.o.a || p === this.o.b))) { let near = 9, los = 9, fg = false; const cl_ = this.name === 'cel' && !this.free && this.fit < 1.95, w0 = cl_ ? this.fit * this.cam.aspect * .5 : 0; for (const b of BODY) { const q = ch.wp[b], dx = q.x - c.x, dy = q.y - c.y, dz = q.z - c.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < near) near = d; if (!rally && star && (cine || STAR.has(this.name))) { const u = (dx * tx + dy * ty + dz * tz) / L2; if (u > .04 && u < .86) { const k = Math.sqrt(Math.max(0, d * d - u * u * L2)); if (k < los) los = k; if (cl_ && u < (ch.gone ? .90 : .82) && k < w0 * u + (ch.gone ? .22 : .10)) fg = true; } } } const was = !cut && ch.gone, lim = cine ? .25 : .20; const nl = this.name === 'five' || this.name === 'push' ? .45 : this.name === 'cel' ? .50 : 0; ch.gone = near < (was ? 1.06 : .82) + nl || los < (was ? lim + .10 : lim) || fg; /* nobody stands between the lens and a close picture of her */ want = ch.gone ? 0 : 1; if (this.name === 'grp' && !this.free && !this.o.keep) { const l_ = this.o.K.near || .55; ch.gone = near < (was ? l_ + .2 : l_); want = ch.gone ? 0 : 1; } else if (this.o.keep && !this.free) { let n_ = 9; for (const b of [0, 2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .36; want = ch.gone ? 0 : 1; } if ((this.name === 'cel' || this.name === 'grp') && !this.free && star && p.team !== star.team && this.fit && this.fit < 1.95) want = 0; /* a close picture is about her: the other side is not in the background with their backs to us */ } else { let n_ = 9; if (p === star && LIVE.has(this.name)) for (const b of [2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .62; want = ch.gone ? 0 : 1; } ch.fade(want, cut ? 9 : dt * (LIVE.has(this.name) ? 2.2 : 1)); }
     if (posts) for (const q of posts) { const dx = q.x - c.x, dz = q.z - c.z, u = clamp((dx * tx + dz * tz) / (tx * tx + tz * tz + 1e-6), 0, 1), k = Math.hypot(dx - tx * u, dz - tz * u); q.m.visible = !((cine && u < .95 && k < q.r + .22) || Math.hypot(dx, dz) < 1.25 + q.r); if (q.also) q.also.visible = q.m.visible; }
   }
 
@@ -417,6 +421,125 @@ export class Director {
       this.continuity(dt,cut,displayBall || b);
     return court;
   }
+  // Look past the inside shoulder of the wall. Lock the side at takeoff,
+  // never when the middle blocker crosses the other player's lane.
+  contestView(w,h,shot,step,b,guard,roof){
+    const m=this.m;
+    if (m.state!=='set' || guard || b.z>.05 || (h && (!h.p.team || h.opt==='SV' || h.opt==='D'))) {
+      w.contest=null;
+      return null;
+    }
+    let a=w.contest;
+    if(h && a?.play!==h){
+      a=w.contest=null;
+      const blockers=m.blk?.list || [];
+      let count=0, inside=0;
+      const C=h.pc;
+      const sign=Math.abs(C.x)>1 ? -Math.sign(C.x) : Math.sign(this.track.eye.x-C.x)||1;
+      for(const p of blockers){
+        if(p.team || !p.air || p.act?.k!=='blk' || Math.abs(p.x-C.x)>1.82)continue;
+        count++;
+        const at=p.x+(p.vx||0)*clamp(h.th-m.t,0,.32);
+        inside=Math.max(inside,sign*(at-C.x));
+      }
+      if(!count || h.th-m.t>.47 || h.th-m.t<.04)return null;
+      // A deeper set already separates the attacking arm and the wall.
+      // With a tight set, move farther along the tape to see between them.
+      const pair=count>1, z=pair?4.10:4.35;
+      const width=.44+clamp(inside,0,.57);
+      const slide=clamp(width*(z-C.z)/(.32-C.z),pair?2.94:2.12,pair?4.16:3.14);
+      // Leave the attacking eyes clear of the tape at full extension.
+      // The farther off the net she jumps, the higher the required eye.
+      const y=clamp(1.73+.33*(-C.z-.8)+1.3*(2.95-C.y),1.51,2.08);
+      a=w.contest={play:h,weight:0,sign,eye:V(C.x+sign*slide,y,z),
+        aim:V(),gain:pair?1:.78,hold:false};
+    }
+    if(!a)return null;
+    if (!h && (shot?.p!==a.play.p || shot.t<a.play.th-.18 || (!roof && m.offBlock))) {
+      w.contest=null;
+      return null;
+    }
+    const c=a.play.pc;
+    a.hold=!h && !roof && (m.freeze>0 || b.z<-.27 && m.t-shot.t<.035);
+    // If the ball beats the block, leave on the first moving frame.
+    // The reaction and the landing of a stuff stay on the attacking side.
+    if(!h && !roof && !a.hold)return null;
+    const strength=roof ? 1-ss(.46,2.35,-b.z)*.71 : 1;
+    a.weight+=(strength*a.gain-a.weight)*(1-Math.exp(-step*9));
+    a.aim.set(c.x+a.sign*.06,NET+.03,.13);
+    if(roof){
+      const fall=ss(.15,1.85,-b.z);
+      a.aim.lerp(b,fall);
+      // While the hands absorb the impact, start rising over the
+      // covering players. A straight roof barely travels along z.
+      const low=ss(2.67,.4,b.y);
+      a.eye.y=lerp(a.eye.y,4.87,1-Math.exp(-step*(2.65+low*3)));
+      a.aim.lerp(b,low);
+    }
+    return a;
+  }
+
+  // A live hold commits to the striking shoulder, even on a covered
+  // quick. Read the hand in front of us, never the eventual landing.
+  chargedView(w,h,shot,cue,drive,step,tall,b){
+    const m=this.m;
+    if(m.state==='pass' || (h && (h.p.team || h.tip || h.opt==='D'))){
+      w.bow=null;
+      return null;
+    }
+    const charging=h && (h.charge || (cue?.kind==='hit' && cue.who===h.p && cue.load));
+    if(h && h!==w.bow?.hit){
+      w.bow=charging ? {hit:h,side:h.p.d?.lefty ? -1 : 1,w:0,at:V(),eye:V()} : null;
+    }
+    const bow=w.bow;
+    if(!bow)return null;
+    const out=!h && shot?.p===bow.hit.p && shot.kind==='spike' &&
+      shot.t>=bow.hit.th-.18 && bow.hit.charge>0;
+    const strike=out && !m.offBlock && m.freeze>0;
+    const k=charging ? ss(.026,.75,charging)*ss(.36,.09,h.th-m.t) :
+      strike ? ss(.08,1,bow.hit.charge) : 0;
+    bow.w+=(k-bow.w)*(1-Math.exp(-step*(k>bow.w?12:10)));
+    if(bow.w<.001){
+      if(!h && !k)w.bow=null;
+      return null;
+    }
+    // Hold the contact at the centre during a signature orbit. Its
+    // handoff starts when the base camera is in control again.
+    if(out && bow.contact==null)bow.contact=m.rt;
+    if(out && !this.fx.holdImpact && bow.launch==null)bow.launch=m.rt;
+    const elapsed=out && bow.launch!=null ? m.rt-bow.launch : 0;
+    bow.brake=strike ? bow.w*ss(.099,.052,m.rt-bow.contact) : 0;
+    bow.lead=ss(.07,.216,elapsed)*ss(.69,.47,elapsed);
+    const C=bow.hit.pc, side=bow.side;
+    // Tilt up past the playing arm. Keep the tape and defending
+    // fingertips behind the contact, and the elbow below it.
+    const base=side*lerp(1.42,1.02,tall);
+    // The outgoing line only exists once the strike has been judged.
+    const advance=out ? ss(.064,.223,elapsed) : 0;
+    const slope=advance ? clamp(-(m.ball.vx||0)/Math.max(5,-m.ball.vz||0),-.82,.82) : 0;
+    // A sharp cross can go almost parallel to the net. Crossing
+    // behind the hand too early makes the ball outrun the pan.
+    const lateral=advance ? ss(8,17,Math.abs(m.ball.vx||0)) : 0;
+    const pin=lerp(base,clamp(2.6*slope,-1.92,1.92),advance*(1-.87*lateral));
+    bow.eye.set(C.x+pin,C.y-1.12+.89*advance,C.z+2.61+(.87+1.66*lateral)*advance);
+    const head=this.ch.get(bow.hit.p)?.wp[5];
+    bow.at.copy(b);
+    if(head){
+      bow.at.lerp(head,.47);
+      // Leave room just ahead of the hand for a one-frame deflection.
+      bow.at.x=lerp(bow.at.x,b.x,.35*tall);
+    }else bow.at.y-=.25;
+    bow.at.y-=.19;
+    // Anticipate the lateral part of the committed flight without
+    // forcing the camera to reverse on a glancing block.
+    if (advance && drive) {
+      bow.at.x+=advance*clamp((m.ball.vx||0)*.046,-.78,.78);
+      bow.at.z+=advance*clamp((m.ball.vz||0)*.044,-1.2,0);
+      bow.at.y-=.06*advance;
+    }
+    return bow;
+  }
+
   // First reception hands the same eye and lens to the broadcast view.
   // Hold a side of the centre line through the build-up. Borrow distance,
   // not roll or a cut, for a visible opening in the block.
@@ -506,6 +629,8 @@ export class Director {
     w.energy+=(push-w.energy)*(1-Math.exp(-step*(push>w.energy?5:3.6)));
     w.half+=(view.team-w.half)*(1-Math.exp(-step*4.1));
     const far=w.half, zoom=w.energy;
+    const bow=this.chargedView(w,h,shot,cue,drive,step,tall,b);
+    const pull=bow?.w || 0;
     const point=h?.pc || (setting && m.setPlan?.tgt) || target;
     const pt=w.ball.copy(b);
     if (point) pt.lerp(point,h ? .50 : .26);
@@ -515,8 +640,12 @@ export class Director {
     }
     const guard=cue?.kind==='recv' && target && view.team===0;
     const depth=ss(2.3,8.2,Math.max(b.z,point?.z||0));
-    const retreat=!setup && !home && (h || shot?.p.team===1);
-    const chase=retreat && !h && (released || guard);
+    // A roof goes back to the hitter's court, even though attackInfo.p
+    // is still the attacker. The defender is not the next subject.
+    const roof=!setup && !h && shot?.kind==='stuff' && shot.p?.team===1;
+    const retreat=!setup && !home && !roof && (h || shot?.p.team===1);
+    const contest=this.contestView(w,h,shot,step,b,guard,roof);
+    const chase=retreat && !h && (released || guard) && !contest?.hold;
     const sx=clamp(pt.x,-5,5);
     const sight=ss(.42,3.84,Math.abs(sx))*sx;
     const rail=w.eye;
@@ -540,6 +669,16 @@ export class Director {
       const follow=placed && !towards ? ss(-.34,-4.4,b.z) : 0;
       rail.y=lerp(rail.y,towards?1.45:1.52+2.17*follow,win);
       rail.x=lerp(rail.x,aimX,.68*win);
+    }
+    const wall=contest?.weight || 0;
+    if(wall)rail.lerp(contest.eye,wall);
+    if(pull)rail.lerp(bow.eye,pull);
+    // Take the landing from above the hands on a soft shot, so neither
+    // line of blockers has to disappear to show the covering player.
+    if(placed && !drive && !shot.p.team) {
+      const drop=ss(1.35,-1.42,b.z);
+      rail.y=lerp(rail.y,4.93,drop);
+      rail.z=lerp(rail.z,Math.max(rail.z,4.48),drop);
     }
     // On a portrait screen the wing can be several metres outside
     // the setter's frame. Share the shot as soon as our flag is up.
@@ -597,11 +736,16 @@ export class Director {
       const gap=runner.z+6.24;
       rail.z+=fullStep*Math.max(0,gap-rail.z);
     }
-    const t1=step*(chase ? 12.7 : h ? 8.3 : 6.3);
+    const followRate=h ? 8.3 : 6.3;
+    const t1=step*(chase ? 12.7 : wall ? 10 : lerp(followRate,16.1,ss(0,.14,pull)));
     const limit=chase?17.4:8.8;
-    const desired=w.axis.copy(rail).sub(a.eye).multiplyScalar(chase?4.94:3.45);
+    const desired=w.axis.copy(rail).sub(a.eye).multiplyScalar(chase?4.94:3.45+1.08*wall+3.62*pull);
     desired.clampLength(0,limit);
     w.vel.lerp(desired,1-Math.exp(-t1));
+    // Brake the dolly at palm contact. Let the shape change read before
+    // following the open lane. Do not lock out the first moving frame.
+    const brake=bow?.brake || 0;
+    if(brake)w.vel.multiplyScalar(Math.pow(1-.93*brake,60*step));
     cam.position.copy(a.eye).addScaledVector(w.vel,step);
     if (cam.position.z<1.8) cam.position.y=Math.max(cam.position.y,
       Math.min(a.eye.y+step*3.6,(NET+.74)*(1-ss(.85,2.6,Math.abs(cam.position.z)))));
@@ -611,12 +755,27 @@ export class Director {
     if (read) at.x=lerp(at.x,target.x,.28);
     if (touch) at.lerp(face,.28*touch);
     if (guard) at.lerp(target,.21);
+    if(wall)at.lerp(contest.aim,wall);
+    if(pull)at.lerp(bow.at,pull);
     follow(w.look,w.pan,at,chase?10.3:6.75,step);
     const ray=w.axis.subVectors(b,cam.position);
     const length=ray.length();
     const headroom=ss(6.8,2.2,length);
     const look=w.aim.copy(w.look).lerp(b,.17+.33*headroom);
     if (target && !h) look.lerp(target,.12);
+    if (roof)look.lerp(b,.66*ss(2.7,.41,b.y));
+    if(pull)look.lerp(bow.at,pull);
+    const fired=bow?.lead || 0;
+    if(fired && !(m.freeze>0))look.lerp(b,fired*.94);
+    // A grazing touch can leave sideways faster than the normal pass
+    // can pan. As soon as contact is visible, take the outgoing tangent.
+    const brush=!setup && !h && !roof && m.offBlock && shot?.p?.team===1
+      ? ss(3.4,9,Math.abs(m.ball.vx)) * ss(4.6,1.25,Math.abs(b.z)) : 0;
+    if(brush){
+      look.lerp(b,.89*brush);
+      look.x+=brush*clamp(m.ball.vx*.043,-.72,.72);
+    }
+    const speedOut=Math.max(brush,fired);
     // Ease towards the middle of the angular interval between the
     // ball and the runner. Weighting world positions alone misses a
     // take-off much closer to the lens than the ball.
@@ -669,17 +828,19 @@ export class Director {
     m4.lookAt(cam.position,look,UP);
     w.heading.setFromRotationMatrix(m4);
     const spin=a.q.angleTo(w.heading);
-    const max=step*((read ? .87 : .68)+.32*zoom+1.12*headroom+(chase ? .5 : 0));
-    cam.quaternion.copy(a.q).slerp(w.heading,Math.min(1-Math.exp(-8*step),max/Math.max(1e-6,spin)));
+    const max=step*(1-.89*brake)*Math.min(2.32,(read ? .87 : .68)+.32*zoom+1.12*headroom+(chase ? .5 : 0)+.73*pull+1.49*speedOut);
+    cam.quaternion.copy(a.q).slerp(w.heading,Math.min(1-Math.exp(-(8+10*pull+16*speedOut)*step),max/Math.max(1e-6,spin)));
     const narrow=ss(.53,.375,cam.aspect);
     const squeeze=h ? 1 : guard ? .64 : .4+.57*driveIn;
     const takeoff=read ? ss(1.1,3.8,Math.abs(target.x-b.x)) : 0;
     const room=Math.max(7*tall*takeoff,5.7*(1+narrowShot)*cross);
     const nominal=lerp(41,63,tall)+narrow*8+headroom*7+Math.max(room,10.4*width)-zoom*(10+6*tall)*squeeze-w.bump*1.8;
-    const horizontal=lerp(nominal,Math.max(nominal,Math.min(need,86)),reserve);
+    const base=lerp(nominal,Math.min(nominal,lerp(39,57,tall)+narrow*8),wall);
+    const tight=lerp(base,Math.min(base,lerp(38,49,tall)+7*narrow),pull)+speedOut*(3+5*tall);
+    const horizontal=lerp(tight,Math.max(tight,Math.min(need,86)),reserve);
     const lens=lerp(horizontal,Math.max(horizontal,floorLens),fullStep);
-    cam.fov=a.f+clamp((lens-a.f)*(1-Math.exp(-4*step)),-21*step,29*step);
-    w.bend+=(zoom*.11-w.bend)*(1-Math.exp(-step*6));
+    cam.fov=a.f+(1-.92*brake)*clamp((lens-a.f)*(1-Math.exp(-4*step)),-21*step,29*step);
+    w.bend+=(Math.max(zoom*.11,.094*wall,.215*pull*(1-.93*fired))-w.bend)*(1-Math.exp(-step*6));
     cam.userData.bend=w.bend;
     this.level();
     this.fitRally(b,target,step,false,false);
@@ -694,7 +855,7 @@ export class Director {
     a.q.copy(cam.quaternion);
     a.f=cam.fov;
     this.sight=look;
-    this.netClose=ss(4.1,1.25,Math.abs(b.z))*(.12+.65*zoom);
+    this.netClose=ss(4.1,1.25,Math.abs(b.z))*(.12+Math.max(.65*zoom,.79*wall,.74*pull));
     return true;
   }
 
@@ -959,14 +1120,18 @@ export class Director {
       shot.aim.set(p.x+side*.12*flight,1.55+.06*travel+.96*flight,z-.22);
       m4.lookAt(shot.eye,shot.aim,UP);
       shot.q.setFromRotationMatrix(m4);
-      shot.fov=lerp(lerp(59,66,tall)+plant*lerp(22,18,tall),lerp(71,74,tall),flight);
+      shot.fov=lerp(lerp(59,66,tall)+plant*lerp(22,18,tall),lerp(71,74,tall),flight)
+        -close*ss(.16,1,power)*lerp(6.5,10,tall);
       shot.strength=ss(0,.36,u);
       shot.bend=.025*first+.202*drive+(.081+.085*power)*close;
     } else {
       // Ease away from the impact only after the stopped frame. A miss
       // can leave during any phase and must not jump to a new position.
       const served=m.attackInfo?.serve && m.attackInfo.p===shot.hit.p;
-      if(!served || !(m.freeze>0)) shot.exit+=dt;
+      // Unwind the lens during the final tenth of a full-power hold.
+      // Its first, still beat stays fixed, and the flight starts on time.
+      const unwind=.108*ss(.08,1,shot.hit.charge||0);
+      if(!served || !(m.freeze>unwind)) shot.exit+=dt;
       if(shot.exit>=.52){this.service=null;return;}
     }
     const w=shot.strength*(1-ss(0,.52,shot.exit));
@@ -1131,7 +1296,10 @@ export class Director {
     const handoff=this.serviceShot;
     if(ball.held && cam.aspect<.52 && (this.inbound || (this.handView && cam.aspect<.42) ||
        (handoff?.done && handoff.beat && handoff.p===ball.held)))this.fitRally(ball,null,step);
-    if (!ball.held && m.state!=='point' && (special || this.sight || this.mark || this.rise || this.duel || this.chase || this.service ||
+    // A standing float has no jump-serve rail. Keep fitting the whole
+    // ball between the end of its toss and the first free-flight frame.
+    const palm=m.state==='toss' && !m.hit && m.attackInfo?.style==='float';
+    if (!ball.held && m.state!=='point' && (palm || special || this.sight || this.mark || this.rise || this.duel || this.chase || this.service ||
         this.name==='dig' || this.name==='digLow' || this.name==='fly')) {
       // A newly revealed receiver can be across the width of the court.
       // Ease towards the full composition, keeping the ball in shot.
