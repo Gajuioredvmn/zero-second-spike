@@ -41,7 +41,35 @@ CUT = {
  'c_goggle': ( 6, 3, 3, 2, 3, 4, 2, 6, 3, 1, 1),
  'c_violet': ( 8, 4, 4,-1, 6, 5, 2, 6,-3, 3, 4),
  'c_spark':  ( 6, 2, 1, 0, 2, 2, 5, 2,-6,-3, 2),
- 'c_libero': (-1, 0,-2, 2, 4, 5, 4, 4, 6,-4, 0)
+ 'c_libero': (-1, 0,-2, 2, 4, 5, 4, 4, 6,-4, 0),
+ 't_chart':  ( 0,-1,-1, 2, 1, 2, 2, 3, 6,-2, 2),
+ 't_wake':   ( 9, 4, 6, 1, 7, 7, 5, 6,-3, 4, 1),
+ 't_reef':   ( 8, 4, 4, 6, 6, 4, 2, 5, 9,-3,-3),
+ 't_sail':   ( 5, 2, 3,-2, 6, 4, 5, 4, 1, 6, 0),
+ 't_rill':   ( 2, 1, 2,-1, 3, 5, 4, 3, 6, 3, 4),
+ 't_bank':   ( 5, 1, 2, 0, 4, 4, 3, 3,-4,-4, 2),
+ 't_pearl':  (-4, 0,-4, 1, 2, 6, 5, 2,-8, 0, 4),
+ 'r_tempo':  (-1,-1,-3,-1, 1, 2, 2, 3, 7,-5, 3),
+ 'r_brass':  ( 8, 4, 6, 2, 7, 6, 3, 6, 2, 5,-3),
+ 'r_sync':   ( 1, 0,-2,-3, 3, 4, 5, 3,-6, 2, 4),
+ 'r_echo':   ( 6, 3, 3, 2, 5, 5, 4, 5, 8, 0,-2),
+ 'r_swing':  ( 0, 1,-1,-2, 4, 3, 3, 3,-7, 4, 6),
+ 'r_bass':   (12, 5, 7, 4, 8, 6, 4, 5, 9,-6,-4),
+ 'r_click':  (-5,-1,-5, 1, 2, 4, 5, 2,-3,-2, 4),
+ 'p_stem':   ( 4, 1, 3, 0, 6, 2, 2, 5,12,-4, 3),
+ 'p_ridge':  (11, 6, 8, 3, 9, 8, 5, 8,-4, 6,-2),
+ 'p_ash':    (12, 5, 8, 5, 4, 4, 2, 4,11,-4,-6),
+ 'p_peak':   (14, 7, 9, 4, 9, 9, 6, 7, 4, 3,-3),
+ 'p_leaf':   ( 4, 2, 2,-1, 6, 6, 3, 4,-2, 4, 3),
+ 'p_grove':  (10, 4, 5, 2, 6, 5, 4, 5, 7,-2,-2),
+ 'p_moss':   (-1, 1,-2, 3, 5, 6, 3, 3, 2,-1, 0),
+ 'f_lens':   (-1, 0, 1,-3, 2, 1, 2, 3, 8, 2, 5),
+ 'f_dawn':   ( 8, 3, 4,-1, 6, 6, 4, 6, 3, 5, 4),
+ 'f_arc':    ( 4, 2, 2, 0, 3, 4, 5, 2,-5,-3, 1),
+ 'f_glint':  (10, 5, 6, 1, 8, 7, 5, 7, 7, 2,-3),
+ 'f_prism':  ( 2, 1, 0,-3, 5, 4, 2, 5,-3, 6, 4),
+ 'f_halo':   ( 9, 4, 6, 4, 7, 4, 2, 3,13,-5,-4),
+ 'f_lux':    (-5, 0,-4,-2, 1, 4, 5, 1,-5,-2, 3),
 }
 
 def smooth(x,a,b):
@@ -95,7 +123,7 @@ create='bake' not in args
 if create:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     colors={}
-    for row,id in enumerate(['gale','iron','bolt','crown']):
+    for row,id in enumerate(dict.fromkeys(r['team'] for r in roster.values())):
         club=bpy.data.collections.new(id)
         bpy.context.scene.collection.children.link(club)
         for column,(key,r) in enumerate((k,a) for k,a in roster.items() if a['team']==id):
@@ -129,8 +157,8 @@ if create:
             if area.type=='VIEW_3D':
                 a=area.spaces.active
                 a.shading.color_type='MATERIAL'
-                a.region_3d.view_distance=11
-                a.region_3d.view_location=(6.5,2.5,1)
+                a.region_3d.view_distance=15
+                a.region_3d.view_location=(6.5,5.4,1)
     bpy.ops.wm.save_as_mainfile(filepath=args[1],compress=True)
 # Bake from Blender's actual vertices, including any edits made in sculpt mode.
 shapes={}
@@ -144,7 +172,7 @@ for key,r in roster.items():
     delta=np.rint((co-v)*4000)
     assert np.abs(delta).max()<128
     shapes[r['style']]=base64.b64encode(delta.astype('i1').tobytes()).decode() if delta.any() else ''
-assert len(set(shapes.values()))==31
+assert len(set(shapes.values()))==len(roster)
 h['shapes']=shapes
 path.write_text(json.dumps(data,separators=(',',':')))
 print('Baked',len(shapes),'independent sets of meshes')

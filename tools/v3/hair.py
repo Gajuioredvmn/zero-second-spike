@@ -1,10 +1,12 @@
 # Hair is built the way it is drawn: a cap on the skull and separate, pointed locks that follow the head and then hang free.
-from geo import *; import head as HD
+from baked_head import np, smooth, top4, b64, OUT
+import baked_head as HD
+import sys
 C=np.array([0,1.628,-.010]); RX,RT,RB,RF,RK=.108,.1195,.145,.1245,.1255
 def ell0(d): d=d/np.linalg.norm(d,axis=-1,keepdims=True); x,y,z=np.moveaxis(d,-1,0); return 1/np.sqrt((x/RX)**2+(y/np.where(y>0,RT,RB))**2+(z/np.where(z>0,RF,RK))**2)
 # the real skull, measured with rays, so that no bit of skin looks out between the locks
 def _skull():
-    f='/tmp/skull.npy'; import os
+    f='/tmp/league_skull.npy'; import os
     if os.path.exists(f): return np.load(f)
     m=np.isin(HD.pt,[0,2]); I=HD.I[m[HD.I].all(1)]; A=HD.P[I]; az=np.radians(np.arange(-180,180,4)); el=np.radians(np.arange(-90,91,4)); R=np.zeros((len(el),len(az)))
     e1=A[:,1]-A[:,0]; e2=A[:,2]-A[:,0]; tv=C-A[:,0]; q=np.cross(tv,e1)

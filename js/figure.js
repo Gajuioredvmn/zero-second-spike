@@ -246,7 +246,41 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
   if(part>11.5) return nail_(uSkin,uv,px); float ax=abs(p.x),y=p.y,sx=p.x<0.?-1.:1.; if(part<.5){ vec3 c=uSkin; if(uv.y>.06) c=hand_(c,p,n,uv,px); if(uSlv.x!=0.&&ax>uSlv.y&&(uSlv.x>1.5||p.x*uSlv.x>0.)&&y>1.1){ float d=max(uSlv.y-ax,ax-uSlv.z); seam(c,d,uK[5],X_,1.); } return c; }
   if(part>9.5&&part<10.5) return mix(uK[0],uK[2],.30)*vec3(.66,.64,.74);
   if(part<1.5||part>9.5&&part<11.5){ vec3 c=uK[0]; float sd=n.z<0.?-1.:1.; float x=p.x*sd;
-    if(uPat<.5){ float yc=1.004+.50*x+2.4*x*x; vec3 g=vec3(-(.50+4.8*x)*sd,1.,0.); seam(c,abs(y-yc)-(.024+.10*(x+.155)),uK[1],g,1.); seam(c,abs(y-yc+.044+.13*(x+.155))-.0062,uK[2],g,1.);
+    // Club marks are cut across the same bind-space cloth as the original
+    // four. Leave the central transfer clear on both sides, even on a twist.
+    if(uPat>.05 && uPat<.45) {
+      if(uPat<.15) { // Two wakes sweeping round the flanks
+        float k=15.*x-.38, d=y-.984-.046*sin(k);
+        vec3 g=vec3(-.69*cos(k)*sd,1.,0.);
+        seam(c,d,uK[2],g,1.);
+        seam(c,abs(d-.012)-.012,uK[1],g,1.);
+        seam(c,abs(d+.026)-.004,uK[1],g,1.);
+        seam(c,1.434-y-.59*ax,uK[1],vec3(-.59*sx,-1.,0.),1.);
+      } else if(uPat<.25) { // Offbeat diagonal bands under the sleeve
+        float d=y-1.14-.72*x;
+        vec3 g=vec3(-.72*sd,1.,0.);
+        float side=.087-ax;
+        seam(c,max(side,abs(d)-.045),uK[2],g,1.);
+        seam(c,max(side,abs(d-.066)-.009),uK[1],g,1.);
+        seam(c,max(side,abs(d-.102)-.004),uK[1],g,1.);
+        seam(c,y-.950-.13*x,uK[2],vec3(-.13*sd,1.,0.),1.);
+      } else if(uPat<.35) { // Two slopes at the waist and a saddle yoke
+        float d=y-1.038+.65*ax;
+        vec3 g=vec3(.65*sx,1.,0.);
+        seam(c,d,uK[2],g,1.);
+        seam(c,abs(d)-.009,uK[1],g,1.);
+        seam(c,abs(d+.03)-.003,uK[1],g,1.);
+        seam(c,1.423-y-.58*ax,uK[1],vec3(-.58*sx,-1.,0.),1.);
+      } else { // Refracted light from shoulder to opposite hip
+        float k=abs(y-1.165), d=.125-ax-.21*k;
+        vec3 g=vec3(-sx,-.21*sign(y-1.165),0.);
+        seam(c,d,uK[2],g,1.);
+        seam(c,abs(d-.009)-.006,uK[1],g,1.);
+        seam(c,abs(d+.017)-.003,uK[1],g,1.);
+        seam(c,abs(y-.957+.34*x)-.009,uK[1],vec3(.34*sd,1.,0.),1.);
+      }
+    }
+    else if(uPat<.5){ float yc=1.004+.50*x+2.4*x*x; vec3 g=vec3(-(.50+4.8*x)*sd,1.,0.); seam(c,abs(y-yc)-(.024+.10*(x+.155)),uK[1],g,1.); seam(c,abs(y-yc+.044+.13*(x+.155))-.0062,uK[2],g,1.);
       float f=1.00+1.15*length(vec2(y-1.09,.025)),cs=cos(f),sn=sin(f),sz=p.z<0.?-1.:1.,ds=ax*cs-abs(p.z-.002)*sn,dr=(ax-(.080+.44*(1.452-y)))*.915,j=smoothstep(1.255,1.330,y),dd=mix(ds,dr,j); vec3 g1=mix(vec3(cs*sx,0.,-sn*sz),vec3(.915*sx,.403,0.),j); // one coloured panel runs from the collar over the sleeve and down the side
       seam(c,-dd,uK[1],g1,1.); seam(c,abs(dd)-.0030,uK[2],g1,1.); }
     else if(uPat<1.5){ float d=1.262+.34*ax-y; vec3 g=vec3(.34*sx,-1.,0.); seam(c,d,uK[1],g,1.); seam(c,abs(d+.022)-.006,uK[1],g,1.); float h=abs(fract((y+x*.9)*13.)-.5)/13.-.0195; seam(c,max(h,y-.955),uK[1],vec3(.9*sd,1.,0.),1.); }
@@ -2117,6 +2151,13 @@ function personalKit(kit, style) {
 }
 // UV offset in turns and slope in turns/metre, matched to the scalp part.
 const parting = {
+  t_chart:[-0.040,0.24], t_wake:[0.030,-0.18], t_reef:[-0.018,0.10], t_sail:[0.051,-0.31],
+  t_rill:[0.000,-0.00], t_bank:[-0.052,0.32], t_pearl:[-0.007,0.04], r_tempo:[0.040,-0.24],
+  r_brass:[-0.041,0.25], r_sync:[0.000,-0.00], r_echo:[-0.011,0.07], r_swing:[0.015,-0.09],
+  r_bass:[0.062,-0.38], r_click:[0.003,-0.01], p_stem:[-0.043,0.26], p_ridge:[0.022,-0.14],
+  p_ash:[-0.034,0.20], p_peak:[0.039,-0.23], p_leaf:[0.006,-0.04], p_grove:[0.044,-0.26],
+  p_moss:[-0.030,0.18], f_lens:[0.055,-0.33], f_dawn:[-0.021,0.13], f_arc:[-0.003,0.01],
+  f_glint:[-0.055,0.33], f_prism:[-0.014,0.08], f_halo:[0.029,-0.17], f_lux:[0.021,-0.13],
   ace:[.022,-.19], setter:[-.047,.24], lefty:[.034,-.28], elegant:[-.063,.11],
   wave:[.042,-.33], neat:[.051,-.32], shortpony:[-.028,.22], halfup:[-.032,-.26],
   slick:[.011,.30], inkbob:[.027,-.19], cloud:[-.035,.26], samurai:[-.036,.32],
@@ -2132,13 +2173,13 @@ export async function loadModel(style,wear='body') {
     rebuild ? tex('jersey-ink.svg') : null,
     style ? hairDrawing() : null
   ]);
-  const hs=hair ? await tex('hairshade2.png') : null;
+  const hs=hair ? await tex(hair.h.shade>=36 ? 'hairshade3.png' : 'hairshade2.png') : null;
   const j=body.h.j.map(a=>a.slice());
   if(hair) hair.h.j.forEach((p,i)=>{j[28+i]=p;});
   const name=wear+'|'+style;
   const geo=fused[name] || fuse(name,kit?[personalKit(kit,style),handsOnly(body),hair]:hair?[body,hair]:[body]);
   return {...geo,drawing,hairCel,vol:hair?volume(hair):null,tufts:hair?hair.sway:null,F,ink,hs,
-    h:{court:!!kit,fit:kit?{...body.fit,head:.805,neck:-.005,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
+    h:{court:!!kit,fit:kit?{...body.fit,head:.805,neck:-.005,upper:1.206,fore:1.163}:body.fit,j,ch:hair?hair.h.ch:[],shade:hair?hair.h.shade%36:-1,head:hair?.h.head||[0,1.62,-.01,.16]}};
 }
 
 // points of an arm that must stay outside of the head: bone counted from the upper arm, along it, across it, how thick she is there
@@ -2193,7 +2234,7 @@ export class Character {
     for (const i of [8, 9, 15, 16]) this.off[i].x *= armScale(i - 1, h.fit);
     this.wide = kit.illustrated || (opt.wear && opt.wear !== 'body') ? .008 : 0; this.off[5].y += this.wide ? .009 : h.fit?.neck ?? .016; // a slim, visible neck
     [this.hairX, this.hairZ, this.crown = 1.763] = model.vol || [.117, .137]; this.root = V(); this.rootQ = Q(); this.hip = V(); this.B = new Float32Array(NB * 12); this.par = PARENT.slice(); this.chains = []; this.face = new Face(model.F, look.shape || {}); h.eye = this.face.eye; h.mouth = this.face.mouth;
-    for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]).multiplyScalar(this.headFit); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale * this.headFit); this.chains.push({ b: c.b, front: !!c.front, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
+    for (const c of h.ch) { c.b.forEach((b, k) => { this.par[b] = k ? c.b[k - 1] : 5; this.off[b] = this.bind[b].clone().sub(this.bind[this.par[b]]).multiplyScalar(this.headFit); }); const pts = [...c.b.map(b => this.bind[b].clone()), V(...c.tip)]; const L = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) * this.scale * this.headFit); this.chains.push({ b: c.b, front: !!c.front, back: !!c.back, lim: c.lim, kk: c.kk || 1, b0: V(), L, dir: pts.slice(1).map((p, i) => p.clone().sub(pts[i]).normalize()), fr: pts.slice(1).map(p => p.clone().sub(this.bind[3])), p: pts.slice(1).map(() => V()), v: pts.slice(1).map(() => V()), init: false }); const Lc = this.chains[this.chains.length - 1], A = this.bind[4], B = this.bind[0]; Lc.R = pts.slice(1).map(p => { const u = clampN(p.clone().sub(A).dot(t1.copy(B).sub(A)) / t1.lengthSq(), 0, 1); return clampN(p.distanceTo(t2.copy(A).addScaledVector(t1, u)) - .004, .09, .148); }); }
     // The loose curtains beside the ears start above the shoulders.
     // A full torso capsule at the neck spreads them sideways even at
     // rest. Use the fitted head width there, widening over the shoulders.
@@ -3032,9 +3073,15 @@ export class Character {
       for (let it = 0; it < n; it++) {
         const lag = c.front ? 0 : 1 - (it + 1) / n, B0 = t5.set(base.x - Dx * F * lag, base.y - Dy * F * lag, base.z - Dz * F * lag); qb.copy(HQ); for (let k = 0; k < c.p.length; k++) {
           const p = c.p[k], v = c.v[k], a = k ? c.p[k - 1] : B0, r = t4.copy(c.dir[k]).applyQuaternion(qb); // where this link would point if it just followed the one before
-          const rest = c.front ? t1.copy(c.fr[k]).multiplyScalar(s).applyQuaternion(this.wq[3]).add(this.wp[3]) : t1.copy(r).multiplyScalar(c.L[k]).add(a), stiff = c.front ? 260 : (k === 0 ? 150 : k === 1 ? 64 : k === 2 ? 38 : 28) * c.kk, damp = c.front ? 20 : 2 * .56 * Math.sqrt(stiff), gk = c.front ? .1 : 1, air = c.front ? 0 : 1.0, u = k ? c.v[k - 1] : null;
+          const rest = c.front ? t1.copy(c.fr[k]).multiplyScalar(s).applyQuaternion(this.wq[3]).add(this.wp[3]) : t1.copy(r).multiplyScalar(c.L[k]).add(a), stiff = c.front ? 260 : (k === 0 ? 150 : k === 1 ? 64 : k === 2 ? 38 : 28) * c.kk, damp = c.front ? 20 : 2 * .56 * Math.sqrt(stiff), gk = c.front ? .1 : c.back ? .36 : 1, air = c.front ? 0 : 1.0, u = k ? c.v[k - 1] : null;
           // The chain solver below still enforces segment lengths,
           // shoulder clearance and the maximum angle per link.
+          // A rear elastic holds the hanging locks behind the head. A long
+          // chain would otherwise accumulate the full head lean on every link.
+          if (c.back && k) {
+            const neutral=t2.copy(c.dir[k]).applyQuaternion(HQ).multiplyScalar(c.L[k]).add(a);
+            rest.lerp(neutral,.54-.20*floatHair);
+          }
           const span=(k+1)/c.b.length;
           const force=c.front?span*span:Math.min(.80,c.L[k]/(.148*s))*(k?.37:.95);
           rest.x+=wx*force; rest.y+=wy*force; rest.z+=wz*force;

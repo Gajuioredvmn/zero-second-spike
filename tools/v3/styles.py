@@ -1,4 +1,5 @@
 # Every haircut in the league.
+from pathlib import Path
 from hair import *
 def slerp(a,b,t): a=a/np.linalg.norm(a); b=b/np.linalg.norm(b); w=np.arccos(np.clip(a@b,-1,1)); return a if w<1e-4 else (np.sin((1-t)*w)*a+np.sin(t*w)*b)/np.sin(w)
 def onhead(d,off): p=C+d*ell(d); return p+nrm(p)*off
@@ -284,6 +285,6 @@ if __name__=='__main__':
     names=[a for a in sys.argv[1:] if a in ST] or list(ST); order=list(ST)
     for n in names: save(ST[n](),n,order)
     if 'shade' in sys.argv or len(names)==len(order): # the shadow on the forehead comes from the hair as the game grows it
-        import subprocess,shade as Sh; subprocess.run(['node','/home/claude/volley/tools/v3/grow.mjs','/tmp/grown']+names,check=True)
+        import subprocess,shade as Sh; subprocess.run(['node',str(Path(__file__).with_name('grow.mjs')),'/tmp/grown']+names,check=True)
         for n in names: P=np.fromfile(f'/tmp/grown/{n}.p',np.float32).reshape(-1,3).astype(float); I=np.fromfile(f'/tmp/grown/{n}.i',np.uint32).reshape(-1,3).astype(int); pt=np.fromfile(f'/tmp/grown/{n}.x',np.uint8).reshape(-1,4)[:,0]; Sh.tile(dict(P=P,I=I,part=pt),n)
         Sh.atlas(order)

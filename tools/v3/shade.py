@@ -1,5 +1,5 @@
 # The soft-edged shadow a fringe throws on the forehead, stored as a distance field per haircut
-from geo import *; import head as HD, cv2, os
+from baked_head import np, OUT; import baked_head as HD, cv2, os
 W_,H_=128,184; X0,X1,Y0,Y1=-.105,.105,1.455,1.755; SPR=.012
 LG=np.array([.20,.86,.47]); LG/=np.linalg.norm(LG); U=np.cross([0,0,1.],LG); U/=np.linalg.norm(U); V_=np.cross(LG,U); G=.0012
 def raster(P,I,uv,w,shape,fill=-9.,take=np.maximum):
@@ -26,9 +26,9 @@ def tile(m,name):
     P=m['P']; z=face(); X,Y=np.meshgrid(X0+(np.arange(W_)+.5)/W_*(X1-X0),Y1-(np.arange(H_)+.5)/H_*(Y1-Y0)); F=np.stack([X,Y,z],-1).reshape(-1,3); n=420; o=np.array([0,1.60,.03]); uv=np.stack([(P-o)@U,(P-o)@V_],1)/G/1.+n/2; c=P[m['I']].mean(1); I=m['I'][(P[m['I']][:,:,2]>.0).any(1)&(c[:,1]>1.560)&((m['part'][m['I']][:,0]==7)|(c[:,1]>1.63))]; Z=raster(P,I,uv,(P-o)@LG,(n,n)); q=np.stack([(F-o)@U,(F-o)@V_],1)/G+n/2; i=np.clip(q.round().astype(int),0,n-1); hz=Z[i[:,1],i[:,0]]; w=(F-o)@LG; s=((hz>w+.002)&(hz<w+.075)).reshape(H_,W_)&(Y>1.532); s=cv2.medianBlur(s.astype(np.uint8)*255,5); b=cv2.GaussianBlur(cv2.resize(s,(W_*4,H_*4),interpolation=cv2.INTER_CUBIC),(0,0),6.5)>118; q,lb,sz,_=cv2.connectedComponentsWithStats(b.astype(np.uint8)); b=b&np.isin(lb,[k for k in range(1,q) if sz[k,4]>2600])
     from scipy.ndimage import distance_transform_edt as edt
     px=(X1-X0)/(W_*4); d=(edt(b)-edt(~b))*px if b.any() else np.full(b.shape,-1.); d=cv2.resize(d.astype(np.float32),(W_,H_),interpolation=cv2.INTER_AREA); np.save(f'/tmp/hs_{name}.npy',np.clip(127.5+d/SPR*127.5,0,255).astype(np.uint8))
-def atlas(names):
+def atlas(names, output='hairshade2.png'):
     A=np.zeros((H_*6,W_*6),np.uint8)
     for i,n in enumerate(names):
         f=f'/tmp/hs_{n}.npy'
         if os.path.exists(f): r,c=divmod(i,6); A[r*H_:(r+1)*H_,c*W_:(c+1)*W_]=np.load(f)
-    cv2.imwrite(OUT+'hairshade2.png',A); print('shade',A.shape,os.path.getsize(OUT+'hairshade2.png')//1024,'KB')
+    cv2.imwrite(OUT+output,A); print('shade',A.shape,os.path.getsize(OUT+output)//1024,'KB')

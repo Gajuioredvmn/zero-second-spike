@@ -201,6 +201,6 @@ for(const [key,d] of roster) {
   const [a,b]=[30,60].map(fps=>jump(new Character(model,look,kit,{height:d.h}),key,fps,speed));
   assert(Math.abs(a-b)<.04,key+' lift depends on frame rate');
 }
-assert.equal(roster.length,31);
+assert.equal(roster.length,59);
 assert(links>0);
 console.log(roster.length,'players, 30/60 Hz,',frames,'jump frames,',links,'hair segments, chase, braking, stride, swing, lift and hem recovery OK');
