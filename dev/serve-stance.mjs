@@ -32,7 +32,15 @@ async function checkServer(key,team,fps,walk=true,delay=4.1,button='hit'){
   if(walk){p.z=2.4*p.s;p.yaw=team?Math.PI:0;p.goal.spd=3.9;}
   const c=new Character(await loadModel(look.style),look,KITS.gale,{height:d.h});
   const a=new Animator(c,p),dt=1/fps,id=[key,team,fps,walk?'walk':'line',delay].join('/');
-  a.ph=.32;a.seed=.31;a.placeFeet();
+  a.ph=.32;a.seed=.31;
+  if(!walk){
+    // Line-up, skip and substitution place the feet in a new location.
+    // Start with the largest offset that the previous pose could leave.
+    a.pdy=.13*c.scale;
+    p.act.opening=true;
+    p.yaw=team?0:Math.PI;
+  }
+  a.placeFeet();
   let stable=0,release=-1,prev;
   try{
     for(let n=0;n<(6+delay)*fps;n++){
@@ -47,6 +55,10 @@ async function checkServer(key,team,fps,walk=true,delay=4.1,button='hit'){
       const w=c.wp,hip=w[0].y/c.scale,l=knee(w,20),r=knee(w,24);
       const info=id+' #'+n;
       check(Number.isFinite(l+r+hip),'finite',info,[l,r,hip]);
+      if(!walk && n===0){
+        check(Math.max(l,r)<25,'squat on first frame',info,[l,r]);
+        check(Math.abs(a.pdy)<.013*c.scale,'stale height on cut',info,a.pdy);
+      }
       if(release>=0){
         if(n===release)check(Math.abs(prev-hip)<.009+dt*1.7,'hip step on press',info,hip-prev);
         if(n>release+.21*fps)break;
@@ -87,8 +99,10 @@ for(const key of Object.keys(PLAYERS)){
 for(const fps of [20,24,30,60,120]){
   await checkServer('ace',0,fps,true,0);
   await checkServer('ace',0,fps,true,3.2);
+  await checkServer('ace',0,fps,false,0);
   await checkServer('lefty',1,fps,false,4.1,'tip');
 }
+for(const key of ['tang','xia','han'])await checkServer(key,0,30,false,2.8);
 console.log({count,wait,stroke,stepped,min,maxWait,maxStroke});
 assert(wait>0&&stroke>0&&stepped>0);
 assert.deepEqual(Object.fromEntries(errors),{});
