@@ -3073,6 +3073,7 @@ export class Character {
       // In the chest frame a front braid opens to the side, clear
       // of the chin. A tied tail catches the air behind the neck.
       const side=Math.sign(this.bind[c.b[0]].x);
+      if(c.front && n)this.drapeBraid(c,side);
       // Loose hair at the nape has short links and a much tighter
       // bend limit than a ponytail. Open that cone gradually as the
       // ends catch the air. A braid in front keeps its shoulder guide.
@@ -3095,7 +3096,7 @@ export class Character {
       for (let it = 0; it < n; it++) {
         const lag = c.front ? 0 : 1 - (it + 1) / n, B0 = t5.set(base.x - Dx * F * lag, base.y - Dy * F * lag, base.z - Dz * F * lag); qb.copy(HQ); for (let k = 0; k < c.p.length; k++) {
           const p = c.p[k], v = c.v[k], a = k ? c.p[k - 1] : B0, r = t4.copy(c.dir[k]).applyQuaternion(qb); // where this link would point if it just followed the one before
-          const rest = c.front ? t1.copy(c.fr[k]).multiplyScalar(s).applyQuaternion(this.wq[3]).add(this.wp[3]) : t1.copy(r).multiplyScalar(c.L[k]).add(a), stiff = c.front ? 260 : (k === 0 ? 150 : k === 1 ? 64 : k === 2 ? 38 : 28) * c.kk, damp = c.front ? 20 : 2 * .56 * Math.sqrt(stiff), gk = c.front ? .1 : c.back ? .36 : 1, air = c.front ? 0 : 1.0, u = k ? c.v[k - 1] : null;
+          const rest = c.front ? t1.copy(c.drape[k]).multiplyScalar(s).applyQuaternion(this.wq[3]).add(this.wp[3]) : t1.copy(r).multiplyScalar(c.L[k]).add(a), stiff = c.front ? 260 : (k === 0 ? 150 : k === 1 ? 64 : k === 2 ? 38 : 28) * c.kk, damp = c.front ? 20 : 2 * .56 * Math.sqrt(stiff), gk = c.front ? .1 : c.back ? .36 : 1, air = c.front ? 0 : 1.0, u = k ? c.v[k - 1] : null;
           // The chain solver below still enforces segment lengths,
           // shoulder clearance and the maximum angle per link.
           // A rear elastic holds the hanging locks behind the head. A long
@@ -3109,7 +3110,7 @@ export class Character {
           rest.x+=wx*force; rest.y+=wy*force; rest.z+=wz*force;
           if (!c.front) rest.addScaledVector(late,(loose?.114:.061)*span*span);
           v.x += ((rest.x - p.x) * stiff + gx * gk - (v.x - (c.front ? 0 : u ? u.x : bx)) * damp + (ax - v.x) * air) * h; v.y += ((rest.y - p.y) * stiff + gy * gk - (v.y - (c.front ? 0 : u ? u.y : by)) * damp + (ay - v.y) * air) * h; v.z += ((rest.z - p.z) * stiff + gz * gk - (v.z - (c.front ? 0 : u ? u.z : bz)) * damp + (az - v.z) * air) * h; const ox = p.x, oy = p.y, oz = p.z; p.addScaledVector(v, h);
-          if (c.front) { const dx = p.x - rest.x, dy = p.y - rest.y, dz = p.z - rest.z, d = Math.hypot(dx, dy, dz), lm = (.030+.010*floatHair) * s * (k + 1); if (d > lm) { const m = lm / d; p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } for (const q of [7, 14]) keepOut(p, this.wp[q], this.wp[q + 1], .062 * s, SX, 0); if (this.outOf(p, .026, t6, false, true)) p.add(t6); r.copy(c.dir[k]).applyQuaternion(qb); }
+          if (c.front) { const dx = p.x - rest.x, dy = p.y - rest.y, dz = p.z - rest.z, d = Math.hypot(dx, dy, dz), lm = (.016+.010*floatHair) * s * (k + .42); if (d > lm) { const m = lm / d; p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); }  }
           else { if (k) { const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d < cr && d > 1e-5) { const m = cr / d; p.set(hx + dx * m, hy + dy * m, hz + dz * m); } } body(p, c.R[k]); }
           let dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z; const d = Math.hypot(dx, dy, dz) || 1; dx /= d; dy /= d; dz /= d; const L = c.front ? clampN(d, c.L[k] * .82, c.L[k] * 1.25) : c.L[k];
           if (!c.front) { const co = dx * r.x + dy * r.y + dz * r.z, lim = (c.lim || (k ? .58 : .66)) * (1.+(k?.08:.32)*floatHair) + (k?.095:.31)*flare, cl = Math.cos(lim); if (co < cl) { let ux = dx - r.x * co, uy = dy - r.y * co, uz = dz - r.z * co; const ul = Math.hypot(ux, uy, uz) || 1, sl = Math.sin(lim) / ul; dx = r.x * cl + ux * sl; dy = r.y * cl + uy * sl; dz = r.z * cl + uz * sl; } }
@@ -3131,6 +3132,201 @@ export class Character {
     for (const o of this.hem) { const b = o.b, piv = this.wp[b], rest = t1.set(0, -.16 * s, 0).applyQuaternion(this.wq[0]).add(piv); if (!o.init) { o.p.copy(rest); o.v.set(0, 0, 0); o.init = true; } for (let it = 0; it < n; it++) { o.v.x += ((rest.x - o.p.x) * 210 - o.v.x * 11) * h; o.v.y += ((rest.y - o.p.y) * 210 - o.v.y * 11) * h; o.v.z += ((rest.z - o.p.z) * 210 - o.v.z * 11) * h; o.p.addScaledVector(o.v, h); } const lim = .034 * s; { const ou = t2.copy(this.bind[b]).sub(this.bind[0]); ou.y = 0; ou.normalize().applyQuaternion(this.wq[0]); const c = (o.p.x - rest.x) * ou.x + (o.p.y - rest.y) * ou.y + (o.p.z - rest.z) * ou.z; if (c < -.003 * s) o.p.addScaledVector(ou, -.003 * s - c); } const dx = o.p.x - rest.x, dy = o.p.y - rest.y, dz = o.p.z - rest.z, d = Math.hypot(dx, dy, dz); if (d > lim) { const m = lim / d; o.p.set(rest.x + dx * m, rest.y + dy * m, rest.z + dz * m); } qa.setFromUnitVectors(t2.copy(rest).sub(piv).normalize(), t4.copy(o.p).sub(piv).normalize()); this.wq[b].copy(qa).multiply(this.wq[0]); }
   }
 
+
+  // A braid rides the collar, drapes over the front panel and slides
+  // inwards before the elbow or passing platform can sweep it away.
+  drapeBraid(chain,side){
+    const a=side>0?7:14,w=this.wp,s=this.scale,q=qc.copy(this.wq[3]).invert();
+    const palm=t1.subVectors(w[a+2],w[3]).applyQuaternion(q).divideScalar(s).add(this.bind[3]);
+    const elbow=t2.subVectors(w[a+1],w[3]).applyQuaternion(q).divideScalar(s).add(this.bind[3]);
+    const smooth=THREE.MathUtils.smoothstep;
+    const active=Math.max(smooth(elbow.y,1.12,1.40),smooth(elbow.z,-.04,.17));
+    const close=smooth(palm.y,1.015,1.295)*(1-smooth(palm.y,1.53,1.75))
+      *smooth(palm.z,-.07,.12)*(1-smooth(palm.z,.305,.46))*(1-smooth(side*palm.x,.15,.315));
+    const slide=Math.max(active*.6,close);
+    const size=smooth(this.fit.x,.055,.125);
+    const long=chain.L[0]/s>.084;
+    const ux=clampN(side*palm.x-.089,.021,.081);
+    const draw=close*(.091-ux);
+    const drape=chain.drape??=chain.fr.map(()=>V());
+    const lift=this.support[side>0?'x':'y'];
+    drape[0].set((.082-.012*slide)*side,1.47,.004);
+    drape[1].set((.086-.012*slide-.70*draw)*side,1.431+.005*close,.106);
+    drape[2].set((.117-.036*slide-.76*draw)*side,1.369+.014*close+.70*lift,.194+.023*size);
+    drape[3].set((.138-.033*active-1.05*draw)*side,1.274+.016*close+lift-(long?.046:0),.215+.048*size);
+    for(const p of drape)p.sub(this.bind[3]);
+    chain.slide=slide;
+    chain.pending=true;
+  }
+  // A plait runs through the gap in front of the shoulder even while
+  // the arm rises past it. The chain is integrated before the final
+  // hand IK. Recheck its swept links against the actual drawn arms.
+  guidePlait(chain) {
+    if(!chain.pending)return;
+    chain.pending=false;
+    const w=this.wp,s=this.scale,q=this.wq[3],root=w[chain.b[0]],pts=chain.p;
+    const side=Math.sign(this.bind[chain.b[0]].x), arm=side>0?7:14;
+    const tools=this.plaitTools??={a:V(),b:V(),d:V(),o:V(),m:V(),x:V(),y:V(),z:V(),tip:V()};
+    const {a,b,d,o,m,x,y,z,tip}=tools;
+    x.set(side,0,0).applyQuaternion(q);
+    y.set(0,1,0).applyQuaternion(q);
+    z.set(0,0,1).applyQuaternion(q);
+    const guide=chain.slide;
+    const shoulder=d.subVectors(w[arm],w[3]);
+    const high=THREE.MathUtils.smoothstep(shoulder.dot(y)/s,.070,.133);
+    const gap=shoulder.dot(x)-.071*s, opening=shoulder.dot(z);
+    const cross=d.subVectors(w[arm+2],w[3]);
+    const close=guide*THREE.MathUtils.smoothstep(cross.dot(y)/s,-.19,0)*
+      (1-THREE.MathUtils.smoothstep(cross.dot(y)/s,.19,.38))*
+      (1-THREE.MathUtils.smoothstep(cross.dot(z)/s,.25,.41));
+    const inward=clampN(cross.dot(x)/s-.135,.024,.110)*s;
+    for(let k=0;k<3;k++){
+      const p=pts[k];
+      const out=d.subVectors(p,w[3]).dot(x);
+      const u=d.dot(z)-opening;
+      const scale=high*(1-THREE.MathUtils.smoothstep(Math.abs(u)/s,.05,.129));
+      const pull=Math.max(0,out-gap)*scale;
+      const draw=Math.max(0,out-inward-(k===0?.05:k===1?.012:.0)*s)*close;
+      p.addScaledVector(x,-Math.max(pull,draw));
+      if(!k)p.addScaledVector(y,Math.max(0,(1.466-this.bind[3].y)*s-d.dot(y)));
+    }
+
+    // Predict the corridor between an outstretched arm and the chest
+    // before projecting the cloth. Otherwise a sleeve can force the
+    // plait around the far side of the armpit during the follow-through.
+    const near=d.subVectors(w[arm+1],w[3]);
+    const closeArm=THREE.MathUtils.smoothstep(near.dot(z)/s,.051,.175)
+      *THREE.MathUtils.smoothstep(near.dot(y)/s,-.23,.002);
+    const hands=tools.hands??=[];
+    hands.length=0;
+    // If an elbow flies up during the set, the thumb can cross the
+    // tips even though the forearm is clear. Check the drawn grip.
+    for(let h=0;h<2;h++){
+      const wrist=w[h?16:9];
+      if(wrist.distanceToSquared(w[4])<.52*.52*s*s)hands.push(this.handPieces(h));
+    }
+    // Choose an inside path whenever the same-side shoulder lifts.
+    // This affects the collar, not the acceleration of the free end.
+    if(closeArm>0){
+      for(let k=0;k<3;k++){
+        const p=pts[k];
+        const out=d.subVectors(p,w[3]).dot(x);
+        const back=d.dot(z);
+        const room=(k===0?.077:k===1?.083:.099)*s;
+        const front=(k===0?-.036:k===1?.085:.201)*s;
+        const drift=high*.015*s;
+        if(out>room-drift)p.addScaledVector(x,(room-drift-out)*closeArm);
+        if(back<front)p.addScaledVector(z,(front-back)*closeArm);
+      }
+    }
+    for(let pass=0;pass<20;pass++){
+      let move=0;
+      for(let k=0;k<pts.length;k++){
+        const start=k?pts[k-1]:root, end=pts[k];
+        for(const j of [7,8,14,15]){
+          const r=(j===7||j===14?.067:.057)*s;
+          if(handGap(start,end,w[j],w[j+1],r))continue;
+          const gap=segseg(start,end,w[j],w[j+1],a,b);
+          if(gap>=r)continue;
+          d.subVectors(a,b);
+          if(gap<.00001)d.copy(x).negate();
+          else d.divideScalar(gap);
+          // Never push through the outside of the shoulder when its
+          // elbow sweeps into the camera plane.
+          if(guide>.38 && k<=2 && (j===arm||j===arm+1) && d.dot(x)>-.12)
+            d.addScaledVector(x,-d.dot(x)-.83).normalize();
+          const step=r-gap;
+          if(k)start.addScaledVector(d,step);
+          end.addScaledVector(d,step);
+          move=Math.max(move,step);
+        }
+        if(k>0){
+          for(const H of hands){
+            if(handGap(start,end,H.a[19],H.b[19],.21*s))continue;
+            for(let h=0;h<NSEG;h++){
+              const r=H.r[h]+.0176*s;
+              if(handGap(start,end,H.a[h],H.b[h],r))continue;
+              const gap=segseg(start,end,H.a[h],H.b[h],a,b);
+              if(gap>=r)continue;
+              d.subVectors(a,b);
+              if(gap<.00001)d.copy(x).negate();
+              else d.divideScalar(gap);
+              const l=start.distanceTo(end);
+              const f=l>.001?clampN(a.distanceTo(start)/l,0,1):1;
+              // The thumb rolls over a free braid. A trapped link can
+              // slide along the side of the glove instead of stretching
+              // along its own axis into the wrist.
+              if(close>.20 && d.dot(x)>-.40 && m.subVectors(w[arm+2],w[4]).dot(x)<.255*s && (k<=2 || h<15))
+                d.addScaledVector(x,-.7*close).normalize();
+              const step=(r-gap)/(f*f+(1-f)*(1-f));
+              start.addScaledVector(d,(1-f)*step);
+              end.addScaledVector(d,f*step);
+              move=Math.max(move,step);
+            }
+          }
+          for(let h=1;h<=4;h++){
+            m.lerpVectors(start,end,h/4);
+            if(!this.outOf(m,.018,o,false,true))continue;
+            if(k>1 && closeArm>.3 && m.subVectors(m,w[3]).dot(x)>.065*s){
+              const sidePush=o.dot(x);
+              if(sidePush>0)o.addScaledVector(x,-sidePush).addScaledVector(z,sidePush);
+            }
+            if(k===1){
+              const rise=(1.466-this.bind[3].y)*s-m.subVectors(m,w[3]).dot(y);
+              const lift=Math.min(Math.max(0,rise),o.length()*1.25);
+              o.multiplyScalar(.50).addScaledVector(y,lift);
+            }
+            // Slide down the front of the cloth instead of driving a
+            // plait sideways under the arm.
+            const across=o.dot(x), ahead=o.dot(z);
+            if(ahead>0 && across>0 && guide>.2)
+              o.addScaledVector(x,-Math.max(.75*guide,closeArm)*across).addScaledVector(z,Math.max(.96*guide,closeArm)*across);
+            const f=h/4;
+            if(h!==4)start.addScaledVector(o,1-f);
+            end.addScaledVector(o,f);
+            move=Math.max(move,o.length());
+          }
+        }
+        const u=d.subVectors(end,w[3]).dot(x);
+        const f=THREE.MathUtils.smoothstep(d.dot(z)/s,.01,.19);
+        const free=(.071+.031*f+.021*k/3)*s;
+        const clearance=(u-free)*closeArm;
+        const press=(u-inward-(k===3?.011:.021)*s)*close;
+        if(k>0 && (clearance>0 || press>0)){
+          const pull=Math.min(.012*s,Math.max(clearance,.72*press))*(pass<12?1:.10);
+          end.addScaledVector(x,-pull);
+          move=Math.max(move,pull);
+        }
+      }
+      // Respect the artist's length limits. Spread the correction back
+      // toward the root first so the tip never pops through the cloth.
+      for(let k=pts.length-1;k>0;k--){
+        const L=d.subVectors(pts[k],pts[k-1]).length(), excess=L-chain.L[k]*(pass<12?1.23:1.27);
+        if(excess>0){
+          d.multiplyScalar(excess/L);
+          pts[k-1].addScaledVector(d,.72);
+          pts[k].addScaledVector(d,-.28);
+        }
+      }
+      for(let k=0;k<pts.length;k++){
+        const start=k?pts[k-1]:root,end=pts[k];
+        const L=d.subVectors(end,start).length(), cap=clampN(L,(pass<12?.82:.77)*chain.L[k],(pass<12?1.25:1.28)*chain.L[k]);
+        if(Math.abs(cap-L)>1e-9 && L>1e-9){
+          end.copy(start).addScaledVector(d,cap/L);
+          move=Math.max(move,Math.abs(cap-L));
+        }
+      }
+      if(move<.00038)break;
+    }
+    for(let k=0;k<pts.length;k++){
+      const j=chain.b[k], start=k?pts[k-1]:root;
+      const par=this.wq[this.par[j]];
+      a.copy(chain.dir[k]).applyQuaternion(par);
+      tip.subVectors(pts[k],start).normalize();
+      this.wq[j].setFromUnitVectors(a,tip).multiply(par);
+      w[j].copy(start);
+    }
+  }
 
   // Skin the shoulder girdle in the rib frame. The socket follows the
   // clavicle and reaches forward with the arm, without winding the binding
@@ -3162,6 +3358,7 @@ export class Character {
 
   upload() {
     if(this.court) { finishJoints(this); twistSkin(this); }
+    for(const chain of this.chains)if(chain.front)this.guidePlait(chain);
     const B = this.B, s = this.scale; for (let i = 0; i < 8; i++) { const [a, b] = HALF[i], q = this.wq[40 + i]; q.copy(this.wq[a]).slerp(this.wq[b], .5); this.wp[40 + i].copy(this.wp[b]); this.bind[40 + i].copy(this.bind[b]); }
     if(!this.court) for (let i = 0; i < 2; i++) { const f = i ? 15 : 8, h = f + 1; qa.copy(this.wq[f]).invert().multiply(this.wq[h]); const L = this.twl = this.twl || [0, 0]; let a = Math.atan2(qa.x, qa.w) * 2; if (a > Math.PI) a -= TAU2; else if (a < -Math.PI) a += TAU2; if (a - L[i] > Math.PI && a - TAU2 > -3.6) a -= TAU2; else if (L[i] - a > Math.PI && a + TAU2 < 3.6) a += TAU2; L[i] = a; qb.set(Math.sin(a * .25), 0, 0, Math.cos(a * .25)); this.wq[48 + i].copy(this.wq[f]).multiply(qb); if (Math.abs(a) > .9) { const e = (Math.abs(a) - .9) * Math.sign(a) * .12; qb.set(Math.sin(e), 0, 0, Math.cos(e)); (this.fk0 = this.fk0 || [Q(), Q()])[i].copy(this.wq[f]); this.wq[f].multiply(qb); this.fkB = (this.fkB || 0) | 1 << i; } this.wp[48 + i].copy(this.wp[f]); this.bind[48 + i].copy(this.bind[f]); } // the forearm turns along with the hand
     for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const radial = (i === 5 || (i >= 28 && i < 36)) ? s * this.headFit : s; const sx = radial * armScale(i, this.m.h.fit), a = (1 - yy - zz) * sx, bb = (xy - wz) * radial, c = (xz + wy) * radial, d = (xy + wz) * sx, e = (1 - xx - zz) * radial, f = (yz - wx) * radial, g = (xz - wy) * sx, h = (yz + wx) * radial, k = (1 - xx - yy) * radial; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }

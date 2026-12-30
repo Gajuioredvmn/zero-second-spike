@@ -10,6 +10,7 @@ import { observe } from '../js/rally-response.js';
 globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))) });
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
+const braids=process.env.BRAIDS ? await import('./braids.mjs') : null;
 const audit=process.env.JOINTS ? await import('./joint-limits.mjs') : null;
 import { BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
@@ -189,6 +190,7 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       if (holds) for(const e of m.ev) if(e.p===q && (e.type==='recv'||e.type==='shank')) a.absorb(e,m.t);
       a.update(m.t, m.t - t, dt, m, m.ball);
       audit?.verifyJoints(a,m);
+      braids?.checkBraids(a.c,[q.key,q.act.k,seed,n].join('/'));
       checkHands(a, m.t, inWindow);
       checkChest(a.c);
       players.push(a.c);
@@ -219,6 +221,7 @@ for (const [kind, gaps] of Object.entries(stats)) {
   console.log(kind, gaps.length, 'display min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
 }
 audit?.summary();
+braids?.checkBraidStats();
 console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
 assert(checked && worst >= 0);
 console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'league wrist reversal mm', reversal * 1000);
