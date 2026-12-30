@@ -113,6 +113,7 @@ for(const [z,b] of Object.entries(table)){
  // The clothing is a measured envelope with a small contact allowance.
  // Check the lower tail as well as the centre, so a hole at a seam or
  // an upturned cuff is not averaged out. Report inner folds separately.
+ if(z==='front')assert.equal(deep,0,z+' leak '+b.a+' '+mm(b.lo));
  if(z!=='waist'&&z!=='belt'){
    assert(q(.01)>-7 && deep/n<.005,z+' leak '+b.a+' '+mm(b.lo));
    assert(q(.50)>-2 && q(.50)<6,z+' median '+q(.5));

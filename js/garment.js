@@ -290,7 +290,7 @@ function measure(c){
   // Across the top of a shoulder a horizontal slice can have two
   // disjoint intervals. Keep samples of the actual bias tape as well.
   const edges=new Map();
-  const brim=new Array(STEPS*4);
+  const brim=new Array(STEPS*4), yoke=Array.from({length:14},()=>[]);
   for(let i=0;i<pts.length;i++){
     const v=pts[i];
     if(!v)continue;
@@ -301,6 +301,18 @@ function measure(c){
       // Keep the outside point in a voxel, not its hidden lining.
       const score=v.x*v.x+v.z*v.z+1.65*(v.y-1.315)**2;
       if((edges.get(cell)?.score??-1)<score)edges.set(cell,{...v,score});
+    }
+    // Across the curved upper front the jersey is skinned to the
+    // ribs and to a moving strap. Keep the measured blend per vertex.
+    if(y>=1.29 && y<1.399 && z>.062 && Math.abs(x)<.168 && !D[4*i+3]){
+      let rib=0;
+      for(let a=i*4;a<i*4+4;a++)if(J[a]===2)rib+=W[a]/255;
+      const breath=Math.max(0,1-((y-1.222)/.202)**2)**2;
+      const weight=(1-smooth(Math.abs(x),.075,.154))*smooth(z,.035,.101)*(1-smooth(y,1.286,1.40));
+      const cell=clamp(Math.floor(7+x/.024),0,13);
+      yoke[cell].push({x:v.x,y:v.y,z:v.z,rib,strap:v.f,ax:x,az:z,
+        bx:x*.027*breath,by:.005*breath*smooth(z,-.08,.105),bz:z*.058*breath,
+        weight,bias:smooth(x,-.062,.062)});
     }
     if(tag===30 && y<.958){
       const j=Math.floor(norm(Math.atan2(v.z,v.x)*RATE)*4+.5)%brim.length;
@@ -313,7 +325,7 @@ function measure(c){
     straps[bucket].push(v);
   }
   const sleeves=[7,14].map(j=>sleeve(c,j,p,X));
-  const profile={key,shirt,hip,left,right,straps,brim,sleeves,patch:shortsPatch(c,pts)};
+  const profile={key,shirt,hip,left,right,straps,brim,yoke,sleeves,patch:shortsPatch(c,pts)};
   cache.set(geometry,profile);
   return profile;
 }
@@ -397,14 +409,58 @@ function edgeHit(dx,dy,dz,r,dist,out){
   out.set(dx,dy,dz).multiplyScalar((r-d)/d);
   return d;
 }
+// Supplement the sliced contour at the shoulder with the actual shirt
+// surface. The final skin matrices still belong to the previous frame
+// during IK. Blend the same two current rib frames and shoulder lift here.
+const qYoke=new Quaternion(),ribPoint=V(),socket=V(),hit=V(),surface=V();
+function yokeHit(c,p,profile,r,out){
+  const s=c.scale, reach=r+.0018;
+  const min=out.lengthSq()/(s*s);
+  if(min>=reach*reach)return;
+  const pt=relative(c,p,3,socket);
+  if(pt.z<.046-r || pt.z>.242+r || pt.y<1.246-r || pt.y>1.439+r ||
+    Math.abs(pt.x)>.185+r)return;
+  const q=qYoke.copy(c.wq[3]).invert();
+  ribPoint.subVectors(c.wp[2],c.wp[3]).applyQuaternion(q).multiplyScalar(1/s).add(c.bind[3]);
+  q.multiply(c.wq[2]);
+  const breath=c.u.uBreath.value,support=c.support,drift=c.u.uDrift.value;
+  let best=reach-Math.sqrt(min),found=false,lastSide=0;
+  for(let k=0;k<profile.yoke.length;k++){
+    if(Math.abs(pt.x-(k-6.5)*.024)>.053+best)continue;
+    const side=k<7?-1:1;
+    if(side!==lastSide){shoulder(c,side,shift);lastSide=side;}
+    for(const v of profile.yoke[k]){
+      if(Math.abs(v.x-pt.x)>.044+best || Math.abs(v.y-pt.y)>.059+best)continue;
+      const b=v.weight;
+      surface.set(v.x+breath*v.bx+drift*b,v.y+breath*v.by+b*(support.y+(support.x-support.y)*v.bias),v.z+breath*v.bz);
+      if(c.tug.x){
+        const side=Math.sign(c.tug.x);
+        const t=Math.hypot((v.ax-side*.057)/.155,(v.y-1.384)/.162);
+        const a=Math.abs(c.tug.x)*(1-smooth(t,.04,1))*smooth(v.az,.01,.065);
+        surface.x+=a*side*.008;surface.y+=a*.012;surface.z+=a*.043;
+      }
+      if(v.rib)surface.lerp(aux.copy(surface).sub(c.bind[2]).applyQuaternion(q).add(ribPoint),v.rib);
+      surface.addScaledVector(shift,v.strap);
+      const d2=surface.distanceToSquared(pt);
+      if(d2>=best*best)continue;
+      best=Math.sqrt(d2);found=true;
+      hit.subVectors(pt,surface);
+    }
+  }
+  if(!found)return;
+  // Push outward even when the first sample is slightly under a fold.
+  if(hit.dot(point.set(pt.x,0,pt.z))<0)hit.negate();
+  if(best<.001)hit.copy(point);
+  out.copy(hit).setLength((reach-best)*s).applyQuaternion(c.wq[3]);
+}
 function rim(c,profile,r,braid){
   const h=c.hemFit;
   if(local.y>1.278 && !braid && local.y<1.54+r && Math.abs(local.x)<.21+r){
     const {x,y,z}=local;
-    if(Math.abs(x)>.204+r || z>.181+r || z<-.147-r)return;
+    if(Math.abs(x)>.204+r || z>profile.shirt.crest+.050+r || z<-.147-r)return;
     const reach=r+.0031;
     let best=reach-push.length();
-    if(best<=0 || Math.abs(z)>.222+best || Math.abs(x)>.21+best)return;
+    if(best<=0 || Math.abs(z)>profile.shirt.crest+.050+best || Math.abs(x)>.21+best)return;
     for(let k=0;k<8;k++){
       const side=k&4?1:-1;
       if(x*side<-.058-best || z*(k&2?1:-1)<-.075-best)continue;
@@ -721,6 +777,8 @@ export function outsideKit(c,p,r,out,chestOnly=false,braid=false,legsOnly=false,
     shirt(c,profile,r,braid);
     if(!chestOnly){pelvis(c,profile,r);rim(c,profile,r,braid);}
     if(push.lengthSq()>0)out.copy(push).multiplyScalar(s).applyQuaternion(blendQ);
+    if(!braid && local.y>1.239-r && local.y<1.443+r && local.z>.042-r)
+      yokeHit(c,p,profile,r,out);
   }
   if(!skipLegs && !chestOnly && hip<((legsOnly?1.055:.606)+r)**2*s*s){
     leg(c,p,20,profile.left,r,out,legsOnly);
