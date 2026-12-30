@@ -87,6 +87,20 @@ export class Brain {
       const id=m.teams[this.i].id;
       if (id==='iron') v*=k==='L'||k==='R' ? 1.34 : .79;
       if (id==='bolt' && pl.q>=.68) v*=k==='Q'||pl.combo==='back'&&k==='R'||pl.combo==='in'&&k==='L' ? 1.65 : .86;
+      // Pick an available runner. A libero or a setter who made the dig
+      // cannot make an unavailable attack legal.
+      if (id==='tide' && k==='P') {
+        v*=pl.passer===o.p || o.lane?.rush ? .58 : pl.q>=.68 ? 1.94 : 1.26;
+      }
+      if (id==='beat' && pl.q>=.55) {
+        const quick=k==='Q' || k==='R' && pl.combo==='back';
+        v*=quick!==this.lastQuick ? 1.59 : .78;
+      }
+      if (id==='pine' && k==='R') {
+        const line=N.length>1 && N[1].d<1.45 && N[0].d<.68;
+        v*=line ? .54 : o.p.d.lefty ? 1.88 : 1.16;
+      }
+      if (id==='flare' && k!=='Q' && !o.lane?.rush && N[0]?.d>1.35) v*=1.46;
       if (id==='crown') {
         if (late && o.p.key==='c_queen') v*=1.42;
         else if (N[1]?.d>2.4 && k!==this.row[0]) v*=1.32;
@@ -95,7 +109,17 @@ export class Brain {
       if (N[0]) v *= 1 + q * clamp((2.92 - N[0].h) * 1.5, -.35, .50); v *= 1 + q * clamp(((N[1]?.d ?? 3) - run * .62) * .34, -.30, .55); // short hands; a second pair that cannot be there in time
       v *= clamp(1 + this.adapt * ((this.won[k] || 0) * .24 - (this.lost[k] || 0) * .20), .45, 2.2); if (k === this.row[0]) v *= this.row[1] >= 2 ? .30 : .74; if (late && o.p.d.star) v *= 1 + .5 * q; w[k] = Math.max(.04, v);
     }
-    let k = m.rng.weighted(w); if (m.beatDump(pl) && m.rng.chance((pl.S.key === 'c_shadow' ? .07 : .015) + .05 * q * (f.MF && Math.abs(f.MF.x - pl.tgt.x) > 1.3 ? 1.5 : .6))) k = 'D'; if (k !== 'D') this.row = k === this.row[0] ? [k, this.row[1] + 1] : [k, 1]; return k;
+    let k=m.rng.weighted(w);
+    if (m.beatDump(pl)) {
+      const gap=f.MF && Math.abs(f.MF.x-pl.tgt.x)>1.3;
+      const dump=pl.S.key==='r_tempo' ? (this.lastDump ? .025 : gap ? .47 : .18)
+        : (pl.S.key==='c_shadow' ? .07 : .015)+.05*q*(gap ? 1.5 : .6);
+      if (m.rng.chance(dump)) k='D';
+    }
+    this.lastDump=k==='D';
+    this.lastQuick=k==='Q'||k==='R'&&pl.combo==='back'||this.lastDump;
+    if (!this.lastDump) this.row=k===this.row[0] ? [k,this.row[1]+1] : [k,1];
+    return k;
   }
   // a run with a name: the right side hitter comes round behind the setter, or the left one cuts in behind the middle
   combo(q) { const c = this.ai.combo || 0; if (q < .68 || !this.m.rng.chance(c)) return ''; return this.m.rng.chance(.5) ? 'back' : 'in'; }
@@ -123,23 +147,37 @@ export class Brain {
       const w = { x, z: s * d }, T = hyp(x - pc.x, w.z - pc.z) / spd + (o.short ? .45 : 0); let near = 9, two = 9, who = null; for (const p of L) { const g = o.again || o.serve ? p : p.goal, l = hyp(g.x - x, g.z - w.z) - Math.max(0, T - .16) * p.spd * .5 - .62 - p.d.rec * .22; if (l < near) { two = near; near = l; who = p; } else if (l < two) two = l; }
       let v = (clamp(near, -1.4, 1.3) * 1.15 + clamp(.8 - (two - near), 0, .8) * .45) * A; // away from everybody, or right between two of them
       if(this.reads.length)v+=adapt*this.lane(x,w.z);
+      if (o.serve && m.teams[this.i].id==='flare') {
+        // Change the receiver's depth before challenging the seam again.
+        const seam=clamp(1-Math.abs(two-near)*1.3,0,1);
+        const last=this.lastServeDepth;
+        const change=last==null ? .21*(d-5) : last>5.5 ? (6-d)*.28 : (d-5)*.60;
+        v+=.84*seam+change;
+      }
       if (!o.serve && !o.short) {
         const id=m.teams[this.i].id;
         if(id==='iron') v+=.16*(d-6); // drive through to the end line
         if(id==='bolt') v+=.105*(Math.abs(x-pc.x)-Math.abs(d-4.8)); // quick cut
         if(id==='crown') v+=.38*clamp(.94-(two-near),0,.94); // split two defenders
         if(id==='gale') v+=.19*Math.abs(x)/4;
+        if(id==='tide') v+=.13*(d-5)+.12*Math.abs(x-pc.x);
+        if(id==='beat') v+=.31*clamp(1.2-Math.abs(d-4.4),0,1.2);
+        if(id==='pine' && Math.abs(pc.x)>1.75) v+=.98*clamp(1-Math.abs(x-pc.x)*.38,0,1)+.09*(d-5);
+        if(id==='flare') v+=.53*clamp(1.05-(two-near),0,1.05);
       }
       const lat = x * (def ? -1 : 1); v += q * ((lat < 0 ? sl : -sl) * Math.min(1, Math.abs(x) / 2) * 1.0 + (d < 4.6 ? sd : -sd) * .8); if (who) { const h = this.who[who.key]; v += q * ((.72 - who.d.rec) * .7 + (h ? (.78 - h[1] / h[0]) * .9 : 0) + (who.role === 'S' ? .28 : 0)); } // the weaker pair of hands; or the setter, who cannot set the ball she has just dug
       if (!o.serve && !o.short) { const b = m.blockedAt(def, o.h, w); v -= b * (o.again ? 1.1 + 1.3 * q : .30 + .55 * q); if (o.from) v -= Math.max(0, hyp(o.from.x - x, o.from.z - w.z) - 2.2) * .5; if (b > 0 && b < 1 && Math.abs(x) > 3 && x * pc.x > 0 && Math.abs(pc.x) > 2.4) v += 1.3 * q; if (d < 4.8 && Math.abs(x - pc.x) < 1.6) v -= .9; } // or off the outside hand and out
       v -= Math.max(0, Math.abs(x) - 3.4) * (o.serve ? 1.1 : .55) + Math.max(0, d - 7.6) * (o.serve ? 1.1 : .6); for (const z of this.mine) { const l = hyp(z.x - x, z.z - w.z); if (l < 1.8) v -= (1.8 - l) * .25 * q; } if (o.pre) v += Math.max(0, 1.5 - Math.abs(x - o.pre.x) * .7 - Math.abs(w.z - o.pre.z) * .18) * .7; v += m.rng.gauss() * (.95 - .75 * A); if (v > bv) { bv = v; best = w; }
-    } return best;
+    }
+    if (o.serve && best) this.lastServeDepth=Math.abs(best.z);
+    return best;
   }
   went(w) { this.mine.push(w); if (this.mine.length > 3) this.mine.shift(); } // she does not hit the same corner three times
   // hard when there is something to win or little to lose, safe when it matters, and change up if they read two of the same serve
   serveStyle(p) {
     const m=this.m, me=m.score[this.i], you=m.score[1-this.i];
     let jump=this.ai.srv*p.d.srv+.12+(you-me>2?.15:0)-(you>=m.opt.target-1?.2:0);
+    if (m.teams[this.i].id==='flare') jump=p.key==='f_glint' ? .72 : p.key==='f_dawn' ? .1 : .19;
     const last=this.srv.at(-1);
     if(last){
       const pair=this.srv.slice(-2);
