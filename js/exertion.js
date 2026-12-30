@@ -17,9 +17,11 @@ export class Exertion {
   }
   contact(e, left) {
     if (!effort[e.type]) return;
-    if(['serve','attack','recv','shank','set'].includes(e.type)){
+    if(['serve','attack','recv','shank','set','block'].includes(e.type)){
       const a=e.p?.act;
       this.touch={type:e.type,at:this.clock,tip:e.tip,speed:e.speed||0,
+        glance:e.result,blast:e.blast,roll:e.kind==='roll',float:e.type==='serve' && a?.style==='float',
+        high:e.style==='over',foot:e.style==='kick',pushed:e.sw,
         power:saturate((e.speed||0)/36+.36*(e.charge||0)),
         side:e.pos && e.p ? Math.sign((e.pos.x-e.p.x)*Math.cos(e.p.yaw)-(e.pos.z-e.p.z)*Math.sin(e.p.yaw))||0 : 0,
         low:a?.how==='bump'||a?.how==='setlow',dive:e.dive||a?.how==='lunge',
@@ -218,18 +220,17 @@ export function readDig(a,t,S,m,signature) {
 // Keep the decision strictly local to the play. Before a touch only
 // timing, travel, effort and the incoming ball are public. A release may
 // then reflect the actual pass or hit, even after a new act was assigned.
-export function courtExpression(rig,t,cue) {
+function atBall(rig,t,cue) {
   const {p,m,S,effort,sw}=rig;
-  if(!p.on || rig.force || S.missedDig || S.solo || S.exchange || S.cp ||
-      !['pass','set','toss'].includes(m?.state))return;
   const a=p.air && rig.airA || p.act, e=effort?.touch;
   const age=e ? effort.clock-e.at : Infinity;
   const recent=age>=0 && age<.375;
   if(!recent && (a.whiff || a.none!=null || a.decoy || a.style==='leave'))return;
   const kind=recent ? e.type : a.k==='hit'?'attack':a.k==='recv'?'recv':a.k;
   const hit=kind==='attack'||kind==='serve', dig=kind==='recv'||kind==='shank';
-  if(!hit && !dig && kind!=='set')return;
-  const d=recent ? age : hit && sw ? sw.d : t-a.tc;
+  const block=kind==='block'||kind==='blk' && p.air;
+  if(!hit && !dig && !block && kind!=='set')return;
+  const d=recent ? age : block ? t-(a.bt??(rig.air0?.t0+rig.airL*.5)) : hit && sw ? sw.d : t-a.tc;
   if(!recent && !(d>-.44 && d<=0))return;
   const rise=(start,end)=>ease((d-start)/(end-start));
   const inPlay=rise(-.44,-.27)*(1-rise(.21,.375));
@@ -240,10 +241,26 @@ export function courtExpression(rig,t,cue) {
   const breath=effort?.heat||0;
   const lead=recent ? e.side : side;
   const base={mix:inPlay,ep:[1-.10*brace,.98,1+.08*track,0]};
+  if(block){
+    // Hands press over the tape, then the eyes find the actual rebound.
+    // Don't celebrate a stuff; the return may get picked up.
+    const stuff=recent && e.glance==='stuff', wide=recent && e.glance==='side';
+    const turn=lead*(wide?.36:.14);
+    const lift=out*(wide?.97:stuff?.26:.62);
+    const sting=recent && e.blast ? brace : 0;
+    return {...base,phase:!recent?'wall':wide?'outside':stuff?'roof':'redirect',
+      BRW_Up:asym(.42*track+.74*lift,turn),BRW_InUp:.48*lift+.68*sting,
+      BRW_Angry:asym(.82*brace+(stuff?.61:.21)*out,side*.17), BRW_Close:.58*brace,
+      EYE_Angry:.52*brace+(stuff?.34*out:0),EYE_Close:asym(.14*brace+.39*sting,turn),
+      EYE_Surprised:.62*track+.85*lift, MTH_I:.73*brace+.18*sting,MTH_O:.65*lift,
+      MTH_Angry:sting*.48,MTH_A:.16*track+(stuff && loud?.72:.33)*out,
+      CHEEK:.38*brace,MTH_Side:.28*turn,JAW:.1*track+.13*brace+out*(stuff?(loud?.61:.20):wide?.49:.32)};
+  }
   if(hit){
     const soft=recent && e.tip;
+    const guide=recent && (e.roll||e.float);
     const power=recent ? e.power : saturate(sw?.charge||a.charge||0);
-    const drive=soft ? .10 : .51+.49*power;
+    const drive=soft ? .10 : guide ? .26 : .51+.49*power;
     const shout=(recent ? rise(0,.058) : 0)*(1-rise(.105,.34))*drive;
     const open=shout*(loud ? .98 : cue.release==='grit' ? .36 : .68);
     const jaw=brace*(soft ? .10 : .51+.33*drive);
@@ -252,22 +269,26 @@ export function courtExpression(rig,t,cue) {
       BRW_Up:.37*track+.36*out*(1-shout), EYE_Angry:.51*jaw+.23*shout,
       EYE_Surprised:.34*track+.32*out*(1-shout),EYE_Close:asym(.09*jaw+.19*shout,side*.31),
       MTH_I:.73*jaw, MTH_Small:soft?.46:.17*brace, MTH_A:.29*track+open,
-      MTH_U:out*(soft?.28:.26*(1-shout)),MTH_Wide:.42*shout+.26*jaw,
+      MTH_U:out*(soft?.28:guide?.53:.26*(1-shout)),MTH_Wide:.42*shout+.26*jaw,
+      BRW_InUp:guide?.34*out:0,MTH_O:recent && e.float?.38*out:0,
       MTH_Side:.18*side*jaw,JAW:.18*track+open+.20*breath*out,CHEEK:.35*shout};
   }
   if(dig){
-    const stretch=recent ? e.dive : a.style==='dive'||a.how==='lunge';
+    const stretch=recent ? e.dive || e.pushed : a.style==='dive'||a.how==='lunge';
     const speed=recent ? e.speed : m.dig?.spd||0;
     const hard=ease((speed-13)/12);
     const danger=stretch ? .94 : .14+.56*hard;
     const failed=kind==='shank';
     const chase=out*(failed ? 1 : .34+.47*danger);
+    const high=recent && e.high ? out : 0;
+    const scramble=recent && (e.pushed || e.foot) ? out : 0;
     return {...base,phase:recent ? failed?'deflect':'follow':stretch?'reach':'read',
-      BRW_Up:.31*track+.58*chase, BRW_InUp:failed?.80*out:.25*danger,
+      BRW_Up:.31*track+.58*chase+.47*high, BRW_InUp:failed?.80*out:.25*danger+.41*scramble,
       BRW_Close:.15+(.22+.43*danger)*brace, BRW_Angry:asym(.22+.46*brace,lead*.29),
       EYE_Angry:brace*(.19+.23*danger), EYE_Surprised:track*(.19+.51*danger)+.62*chase,
       EYE_Close:asym(.10*brace*hard,lead*.32),MTH_I:brace*(.17+.55*danger),
-      MTH_O:failed?.72*out:.12*track,MTH_A:danger*.49*track+chase*(failed?.1:.51),
+      MTH_O:failed?.72*out:.12*track+.32*high,MTH_A:danger*.49*track+chase*(failed?.1:.51),
+      MTH_Wide:.52*scramble,CHEEK:.28*high+.22*scramble,
       JAW:.32*track*danger+.45*chase, MTH_Side:lead*brace*.17};
   }
   // A scramble below the shoulders is different from a settled overhead
@@ -283,4 +304,105 @@ export function courtExpression(rig,t,cue) {
     MTH_I:.36*brace*rush,MTH_O:track*(.17+.32*rush),MTH_U:out*(quick?.20:.49),
     MTH_A:.21*read+.34*rush*out, JAW:.22*read+.23*out*(rush+breath),
     MTH_Fun:recent && !low && e.clean?.25*out:0};
+}
+
+// The same situation selector as the feet. A receiver may be tracking
+// the seam while a teammate calls for the next ball and another covers.
+// Eyebrows, eyelids and mouth have separate drawings at each beat.
+const support={
+  send:    {BRW_Up:.19,BRW_Fun:.29,EYE_Surprised:.16,MTH_Fun:.32,MTH_Small:.24},
+  take:    {BRW_Close:.39,BRW_Angry:.33,EYE_Surprised:.48,MTH_Neutral:.38,MTH_O:.24,JAW:.14},
+  seam:    {BRW_InUp:.21,BRW_Up:.23,BRW_Close:.44,EYE_Surprised:.72,MTH_A:.51,MTH_Wide:.32,JAW:.39},
+  recover: {BRW_Up:.36,BRW_Close:.23,EYE_Angry:.24,MTH_U:.57,MTH_Small:.19,JAW:.19},
+  offer:   {BRW_Up:.61,BRW_Fun:.16,EYE_Surprised:.54,MTH_Fun:.18,MTH_A:.81,MTH_Wide:.44,JAW:.68},
+  build:   {BRW_Up:.54,EYE_Surprised:.46,MTH_O:.44,MTH_Fun:.16,JAW:.24},
+  read:    {BRW_Angry:.18,BRW_Close:.36,EYE_Angry:.39,EYE_Close:.14,MTH_Small:.41,MTH_I:.16},
+  shade:   {BRW_Up:.15,BRW_Angry:.48,BRW_Close:.28,EYE_Angry:.27,MTH_I:.34,MTH_A:.29,JAW:.16},
+  close:   {BRW_Angry:.74,BRW_Close:.65,EYE_Angry:.31,EYE_Surprised:.27,MTH_I:.59,MTH_Angry:.39,CHEEK:.24},
+  cover:   {BRW_InUp:.26,BRW_Up:.32,EYE_Surprised:.36,MTH_U:.26,MTH_I:.25,JAW:.14},
+  floor:   {BRW_Close:.59,BRW_Angry:.32,EYE_Angry:.47,EYE_Surprised:.29,MTH_Angry:.26,MTH_I:.26,MTH_Small:.24},
+  save:    {BRW_Up:.79,BRW_InUp:.51,EYE_Surprised:.86,MTH_O:.64,MTH_Wide:.28,JAW:.50}
+};
+
+function watching(rig,cue){
+  const {offBall:d}=rig.S;
+  const phase=rig.coverBeat?.key, face=support[phase];
+  if(!d || !face || !(d.w>0))return;
+  const ask=phase==='offer'||phase==='seam'||phase==='save';
+  const turn=cue.rake*.17+d.side*(phase==='read'||phase==='shade'?.31:.15);
+  const lift=face.BRW_Up||.066;
+  const speak=cue.release==='roar'||cue.release==='yah'||cue.release==='kiai';
+  // Lead with the eyes. There is time for one mouth opening, not chatter.
+  const start=ask?Math.min(.21,cue.beat*2.1):.20;
+  const call=ease((d.u-start)/.22)*(1-ease((d.u-.56)/.30));
+  const level=ask?(.20+.86*call)*(speak?1.08:.83):.68+.32*call;
+  return {...face,phase,mix:d.w*(ask?.95:.81),
+    BRW_Up:[lift*(1-turn),lift*(1+turn)],
+    MTH_A:(face.MTH_A||0)*level,MTH_O:(face.MTH_O||0)*level,
+    MTH_Side:turn*(ask?.44:.25),JAW:(face.JAW||0)*level};
+}
+
+// This is an acting layer, not an AI input. All cues are available on
+// the scoreboard, the *current* flight or this player's past exertion.
+export function rallyFeeling(m,p,effort){
+  const team=p.team, opp=1-team;
+  const score=m.score, top=m.opt?.target;
+  if(score && top>1 && Math.max(...score)>=top-1){
+    if(score[team]<score[opp])return 'defend';
+    if(score[team]>score[opp])return 'finish';
+    return 'level';
+  }
+  if(effort?.heat>.71)return 'winded';
+  if(m.cross>=5)return 'endurance';
+  if(m.streak?.[opp]>=3)return 'reset';
+  if(m.streak?.[team]>=3)return 'confidence';
+  return 'normal';
+}
+
+const feeling={
+  // Do not smile during an emergency dig, even after a run.
+  defend:    {BRW_InUp:.40,BRW_Close:.27,EYE_Surprised:.28,MTH_I:.34,MTH_Down:.17},
+  finish:    {BRW_Angry:.33,BRW_Down:.21,EYE_Angry:.32,MTH_I:.27,CHEEK:.24},
+  level:     {BRW_Close:.39,BRW_Up:.25,EYE_Surprised:.26,MTH_Small:.28,MTH_U:.26},
+  winded:    {BRW_InUp:.32,EYE_Sorrow:.39,EYE_Close:.19,MTH_O:.38,JAW:.31},
+  endurance: {BRW_Angry:.25,BRW_InUp:.31,EYE_Angry:.21,MTH_A:.34,MTH_Wide:.26,JAW:.21},
+  reset:     {BRW_InUp:.21,BRW_Down:.34,EYE_Sorrow:.23,MTH_Angry:.26,MTH_Small:.32},
+  confidence:{BRW_Fun:.32,BRW_Up:.25,EYE_Angry:.23,CHEEK:.32,MTH_Wide:.24}
+};
+function add(face,k,v){
+  const old=face[k]||0;
+  const inc=x=>x+v*Math.max(0,1-.92*x);
+  face[k]=Array.isArray(old)?[inc(old[0]),inc(old[1])]:inc(old);
+}
+export function courtExpression(rig,t,cue){
+  const {p,m,S,effort}=rig;
+  if(!p.on || rig.force || S.missedDig || S.solo || S.exchange || S.cp && !S.offBall ||
+     !['pass','set','toss'].includes(m?.state))return;
+  // On a touch the receiver's own reaction takes priority over running
+  // to cover. No glimpse of a planned block, target or set direction.
+  const face=atBall(rig,t,cue)||watching(rig,cue);
+  if(!face)return;
+  const status=rallyFeeling(m,p,effort);
+  const shift=feeling[status];
+  const watch=!!support[face.phase], phase=face.phase;
+  const alert=phase==='save'||phase==='reach'||phase==='outside'||phase==='deflect'||
+    phase==='redirect'||phase==='scramble'||phase==='follow'||phase==='floor';
+  const contained=['think','calm','cool'].includes(cue.ready);
+  const cheerful=['smile','warm','grin','easy','smirk','cocky'].includes(cue.ready);
+  const k=(watch?1.07:.81)*(contained?.82:1);
+  if(shift)for(const name in shift)add(face,name,k*shift[name]);
+  if(contained){
+    add(face,'BRW_Close',.15);
+    add(face,'MTH_Small',.12);
+  }else if(cheerful && !alert){
+    add(face,'BRW_Fun',.17);
+    if(watch && status!=='reset' && status!=='defend')add(face,'MTH_Fun',.15);
+  }else{
+    add(face,'BRW_Angry',.12);
+    add(face,'EYE_Angry',.09);
+  }
+  if(status==='confidence' && !alert && (watch||phase==='send'||phase==='place'||phase==='roof')){
+    add(face,'MTH_Fun',cheerful?.41:contained?.18:.26);
+  }
+  return face;
 }
