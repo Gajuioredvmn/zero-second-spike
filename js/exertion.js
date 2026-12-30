@@ -97,6 +97,54 @@ export class Exertion {
   }
 }
 
+// Only a direct, confirmed drive can load the receiver. An AI attacker
+// has no charge button, so use the speed she actually put into the ball.
+// A reach after a stuff or a grazed block belongs to that deflection.
+export function driveLoad(e,strike) {
+  if(e.type!=='recv' || e.serve || strike?.type!=='attack' || strike.kind!=='spike' ||
+      strike.tip || strike.p.team===e.p.team || e.speed<=14 ||
+      !['plat','sit','dive'].includes(e.style))return 0;
+  const charged=ease(((strike.charge||0)-.08)/.92);
+  const pace=ease((e.speed-16)/9);
+  return Math.max(pace,charged*ease((e.speed-14)/4),e.special ? .85*ease((e.speed-14)/5) : 0);
+}
+
+// The ball loses speed first. The hips yield slightly later and start
+// the drive up before the forearms extend. This is one continuous motion
+// across the existing impact stop and the first frames of the pass.
+function underLoad(a,S,m,hit,d,lead,signature) {
+  const k=hit.load, u=d>0 ? 1 : saturate((m.rt-hit.rt)/hit.hold);
+  const strain=(.45+.55*k)*(1-.18*hit.brace);
+  const bend=strain*ease(u/.49)*(1-ease((u-.57)/.43));
+  const arms=strain*ease(u/.32)*(1-ease((u-.64)/.36));
+  const lift=ease((u-.68)/.32)*ease(d/.076)*(1-ease((d-.085)/.138));
+  const drive=lift*(.44+.56*k);
+  const jaw=ease(u/.24)*(1-ease((u-.82)/.28+d/.123));
+  const blink=ease(u/.25)*(1-ease((u-.43)/.51));
+  const up=ease((u-.58)/.40)*(1-ease((d-.15)/.155));
+  const recover=1-ease((d-.16)/.18);
+  const loud=['roar','yah','kiai'].includes(signature?.release);
+  const grit=signature?.release==='grit';
+  const effort=jaw*strain, pain=blink*strain;
+  const lid=blink*(.55+.42*strain);
+  a.wince=effort;
+  a.load={
+    bend,arms,drive,lead,tuck:strain*ease(u/.39)*(1-ease((u-.56)/.4)),
+    press:(.64+.36*k)*(.36+.64*ease(u/.19))*(1-.78*ease((u-.59)/.45))
+  };
+  // Effort peaks while the ball is still on the sleeves. Open the eyes
+  // on the upward drive; keep tracking the pass through the exhalation.
+  a.digFace={
+    BRW_Angry:.62*recover+.25*effort, BRW_Close:.4*recover+.64*effort,
+    BRW_InUp:.84*pain, BRW_Up:.50*up, EYE_Angry:.32*recover, EYE_Sorrow:.42*pain,
+    EYE_Surprised:.41*up, EYE_Close:[lid*(1-.27*lead),lid*(1+.27*lead)],
+    CHEEK:.48*effort, MTH_I:(grit ? .94 : .76)*effort, MTH_Angry:.67*effort,
+    MTH_Side:.32*lead*effort, MTH_U:loud?0:.53*up, MTH_A:(loud ? .71 : .27)*up,
+    JAW:.19*effort+(loud ? .49 : .26)*up, ep:[1-.14*effort-.07*up,.99,1,0],
+    fx:[.36*effort,0,0,.21*recover+.79*effort]
+  };
+}
+
 // A dig has two clocks. Anticipation follows the predicted time to the
 // platform. Recoil only starts on a confirmed touch, even if the next
 // action has already been assigned. All offsets are in the player's frame.
@@ -104,6 +152,7 @@ export function readDig(a,t,S,m,signature) {
   const p=a.p, act=p.act, hit=a.impact;
   a.wince=0;
   a.digFace=null;
+  a.load=null;
   if(hit && (t<hit.t || t-hit.t>.51 || p.air || m.state==='point')) a.impact=null;
   if(!a.impact && (p.air || act.k!=='recv' || act.none || !act.p ||
     m.dig?.b?.p!==p || m.state==='point' || act.style==='leave' || !(t<act.tc && act.tc-t<.32)))return;
@@ -113,6 +162,12 @@ export function readDig(a,t,S,m,signature) {
   if(!power)return;
   const dir=recent ? recent.side : a.side(act.p);
   const lead=Math.max(-1,Math.min(1,dir/.36));
+  if(recent?.load) {
+    if(d<.34 && !S.solo && !S.exchange && !S.hold && !S.cp && !S.kick &&
+        !S.missedDig && m.lastTouch===p && !m.hold)
+      underLoad(a,S,m,recent,d,lead,signature);
+    return;
+  }
   const skill=a.defence;
   const loud=['roar','yah','kiai'].includes(signature?.release);
   const clenched=signature?.release==='grit';

@@ -743,6 +743,35 @@ export class Director {
       const gap=runner.z+6.24;
       rail.z+=fullStep*Math.max(0,gap-rail.z);
     }
+    // Approach the receiving shoulder only after the ball crosses.
+    // Never draw toward a hidden landing prediction. Once she has dug it,
+    // keep the platform and the effort in frame through the return stroke.
+    const pad=b.cushion && setup && m.lastTouch;
+    const reading=drive && !m.offBlock && shot.spd>16 && view.team!==shot.p.team &&
+      (guard || m.dig?.def===1 && !m.dig?.out && m.dig?.b?.p?.act.k==='recv');
+    const defender=pad || reading && (guard ? cue.who : m.dig.b.p);
+    const head=defender && this.ch.get(defender)?.wp?.[5];
+    if(head && !roof && !pull && !wall){
+      const power=pad ? b.cushion.k : ss(16,25,shot.spd);
+      const take=pad ? 1 : ss(2.14,.65,b.y);
+      const side=Math.sign(head.x-b.x) || 1;
+      const catchView=w.catchView;
+      const focus=w.catchView=catchView?.p===defender ? catchView :
+        {p:defender,eye:V(),at:V(),side:Math.abs(b.x)>2.5 ? -Math.sign(b.x) : -side};
+      focus.at.copy(b).lerp(head,.39);
+      focus.at.y+=.18;
+      const z=defender.team ? Math.max(1.25,b.z+6.3) : b.z+4.75+.42*tall;
+      focus.eye.set(focus.at.x+.98*focus.side,defender.team ? 3.02 : 1.9+.55*tall,z);
+      focus.take=(.47+.53*power)*take;
+      focus.when=m.rt;
+    }
+    const caught=w.catchView;
+    const hold=caught && !h && !wall && !pull && caught.p.on ?
+      caught.take*(1-ss(.008,.31,m.rt-caught.when)) : 0;
+    if(hold){
+      rail.lerp(caught.eye,.92*hold);
+      if(pad)this.subject=pad;
+    }
     const followRate=h ? 8.3 : 6.3;
     const t1=step*(chase ? 12.7 : wall ? 10 : lerp(followRate,16.1,ss(0,.14,pull)));
     const limit=chase?17.4:8.8;
@@ -764,6 +793,7 @@ export class Director {
     if (guard) at.lerp(target,.21);
     if(wall)at.lerp(contest.aim,wall);
     if(pull)at.lerp(bow.at,pull);
+    if(hold)at.lerp(caught.at,.86*hold);
     follow(w.look,w.pan,at,chase?10.3:6.75,step);
     const ray=w.axis.subVectors(b,cam.position);
     const length=ray.length();
@@ -772,6 +802,7 @@ export class Director {
     if (target && !h) look.lerp(target,.12);
     if (roof)look.lerp(b,.66*ss(2.7,.41,b.y));
     if(pull)look.lerp(bow.at,pull);
+    if(hold)look.lerp(caught.at,.69*hold);
     const fired=bow?.lead || 0;
     if(fired && !(m.freeze>0))look.lerp(b,fired*.94);
     // A grazing touch can leave sideways faster than the normal pass
@@ -859,7 +890,8 @@ export class Director {
     const base=lerp(nominal,Math.min(nominal,lerp(39,57,tall)+narrow*8),wall);
     const tight=lerp(base,Math.min(base,lerp(36,49,tall)+7*narrow),pull)+speedOut*(3+5*tall);
     const horizontal=lerp(tight,Math.max(tight,Math.min(need,86)),reserve);
-    const lens=lerp(horizontal,Math.max(horizontal,floorLens),fullStep);
+    const frame=lerp(horizontal,Math.max(horizontal,floorLens),fullStep);
+    const lens=lerp(frame,Math.min(frame,lerp(36,51,tall)+6*narrow),hold);
     cam.fov=a.f+(1-.92*brake)*clamp((lens-a.f)*(1-Math.exp(-4*step)),-21*step,29*step);
     w.bend+=(Math.max(zoom*.11,.094*wall,.215*pull*(1-.93*fired))-w.bend)*(1-Math.exp(-step*6));
     cam.userData.bend=w.bend;

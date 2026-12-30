@@ -285,11 +285,12 @@ export class FX {
     const mesh=this.pressInk, u=mesh.material.uniforms;
     mesh.visible=false;
     if (!m || (this.holdImpact && !meet?.charge)) { this.burst=null; this.blockClear=0; return; }
-    if (meet && meet!==this.lastMeet && meet.time===m.t && (meet.charge || meet.brace)) {
+    const dig=meet?.type==='recv' && b.cushion?.k;
+    if (meet && meet!==this.lastMeet && meet.time===m.t && (meet.charge || meet.brace || dig)) {
       this.lastMeet=meet;
       const power=!meet.brace && !this.tu.uReduce.value && !meet.tip &&
         (meet.type==='attack' || meet.type==='serve') ? THREE.MathUtils.smoothstep(meet.charge||0,.20,1) : 0;
-      this.burst={elapsed:0,p:meet.p,k:meet.charge || meet.brace,guard:!!meet.brace,
+      this.burst={elapsed:0,p:meet.p,k:meet.charge || meet.brace || dig,guard:!!(meet.brace||dig),
         power,time:meet.time,stop:power ? Math.min(.224,Math.max(0,m.freeze||0)) : 0,at:V().copy(b)};
     }
     const burst=this.burst, beat=m.beat, guard=burst ? burst.guard : !!beat?.bracing;
@@ -335,7 +336,7 @@ export class FX {
     // Keep the second contact readable when the wall takes the ball.
     // The first burst has no charge on the block, and may already be over.
     const block=this.onCourt && ball.contact && ball.impact==='block';
-    const held=this.holdImpact || block || (ball.contact && this.burst?.power && ball.charge);
+    const held=this.holdImpact || block || ball.cushion || (ball.contact && this.burst?.power && ball.charge);
     // A deflection can leave the fingers inside the previous sparks.
     // Track the moving ball for a few frames without holding its trail.
     this.blockClear=block ? .128 : ball.held || ball.contact ? 0 : Math.max(0,(this.blockClear||0)-dt);

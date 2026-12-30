@@ -1272,19 +1272,20 @@ export class BallView {
     // One stroke per confirmed hand contact, even across multiple
     // frozen frames. Stay at the point of contact as the ball flies away.
     const stamp=this.stamp, U=stamp.material.uniforms;
-    const strike=b.contact && b.normal && ['serve','attack','block'].includes(b.impact);
+    const strike=b.contact && b.normal && (b.cushion || ['serve','attack','block'].includes(b.impact));
     if(strike && this.lastStrike!==b.impact && !b.held){
       // A fast block may arrive before a free-flight frame is drawn.
       this.pressAge=0;
       this.pressHandled=false;
       U.age.value=0;
-      U.force.value=b.impact==='block' ? .53 : .32+.68*(b.charge||0);
+      U.force.value=b.cushion ? .32+.42*b.cushion.k : b.impact==='block' ? .53 : .32+.68*(b.charge||0);
       U.pole.value.copy(b.normal).normalize();
       U.center.value.copy(this.m.position);
       U.flight.value.set(b.vx,b.vy,b.vz).normalize();
       if(U.flight.value.dot(U.pole.value)<.18)U.flight.value.copy(U.pole.value);
       stamp.visible=true;
     }else if(stamp.visible){
+      if(b.cushion)U.center.value.copy(this.m.position);
       U.age.value+=frameDt/(.125+.078*U.force.value);
       if(U.age.value>=1 || b.held || b.serveContact || b.y<=BALL_R)stamp.visible=false;
     }
@@ -1303,6 +1304,9 @@ export class BallView {
         this.compress({x:touch.nx,y:touch.ny,z:touch.nz},touch.hand*(.57+.43*power),false,false);
       }else if(touch.dribbling) this.release(frameDt);
       else this.rebound.w=0;
+    }else if(b.cushion && b.normal) {
+      this.pressAge=this.sq=this.sqv=0;
+      this.compress(b.normal,b.cushion.press);
     }else if(!b.contact || !b.normal) {
       this.pressHandled=false;
       this.pressAge=0;

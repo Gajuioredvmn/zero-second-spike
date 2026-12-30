@@ -193,6 +193,11 @@ export class Smash {
   contact(ball,meet,dt){
     const pair=this.pair, ch=this.g.ch;
     const resolve=e=>touchBall(ball,ch.get(e.p),e,BALL_R);
+    const pad=meet.type==='recv' && ch.get(meet.p)?.cushion;
+    if(pad) {
+      const b=resolve({...meet,pos:pad.pos});
+      return {...b,cushion:pad};
+    }
     if(!pair || pair.block!==meet || pair.hit.time!==this.g.m.t)return resolve(meet);
     const time=pair.age, hold=pair.extra+(pair.stop-pair.extra)*.34;
     pair.age+=dt;

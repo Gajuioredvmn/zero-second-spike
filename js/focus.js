@@ -51,7 +51,7 @@ export class Focus {
       const press=1-Math.pow(1-Math.min(1,phase/.30),2);
       const recover=1-Math.pow(Math.max(0,(phase-.30)/.70),1.36);
       const normal=ground ? this.n : (g.display?.normal || this.n);
-      B.compress(normal,H.sq*press*recover,ground);
+      B.compress(normal,g.display?.cushion?.press ?? H.sq*press*recover,ground);
     }
   }
   get full() { return this.a > .985 && this.u.uM.value > .5; }

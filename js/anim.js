@@ -6,7 +6,7 @@ import {drawPose,driveSwing,finishFlight,instep,touchBall} from './ink7.js'
 import { rallyForm } from './rallyForm.js';
 import { onBall } from './onball.js';
 import { offBall } from './offball.js';
-import { Exertion, readDig, courtExpression } from './exertion.js';
+import { Exertion, readDig, driveLoad, courtExpression } from './exertion.js';
 import { prepareServe } from './serve-routines.js';
 import { SIGNATURE } from './arts.js';
 import { Mimic, pointSmile } from './mimic.js';
@@ -1754,12 +1754,18 @@ export class Animator {
     c.root.set(x, y, z); c.rootQ.setFromAxisAngle(Y, yaw); c.hip.set(P.p[0] * this.leg, this.ank + (P.p[1] - drop) * this.leg, P.p[2] * this.leg).sub(v1.copy(this.mid).applyQuaternion(c.q[0]));
   }
 
-  absorb(e, t) {
+  absorb(e, t, strike, m) {
+    this.impact=null;
     const hard=ss(13,25,e.speed);
     if(!hard) return;
     const miss=e.type==='shank';
     const strength=(.35+.65*hard)*(1-.32*(e.brace||0))*(miss?1:.98-.18*e.q);
     this.impact={t,strength,side:this.side(e.pos),low:(e.style ?? this.p.act.style)!=='plat'};
+    const load=strike && driveLoad(e,strike);
+    if(!load || !this.court || !m || m.opt?.drill || m.fast || m.hasty ||
+       m.beat?.T1!=null || this.rescue?.a===this.p.fell && this.rescue?.j)return;
+    Object.assign(this.impact,{load,rt:m.rt,hold:.126+.096*load,brace:e.brace||0,
+      pos:e.pos,style:e.style});
   }
 
   // Read the physical step during preparation. Leave the planted feet,
@@ -1842,6 +1848,7 @@ export class Animator {
   }
 
   update(t, dt, rdt, m, ball) {
+    this.c.cushion=null;
     this.c.passCentre=this.c.slideCentre=null;
     this.restoreReach();
     if(this.fresh || dt>.23) {
@@ -2188,7 +2195,83 @@ export class Animator {
       if(S.ik?.k==='dive' || S.ik?.k==='slide' || support || this.floorArms)this.landArms(dt,S.ik,support);
     }
     if(drive)attackSteps(this,drive);
-    c.upload(); this.finishServe(ball,t); this.mi.rt = dt > 1e-4 ? Math.min(8, rdt / dt) : 1; this.face(t, dt);
+    if(this.load)this.cushionPass(t);
+    const faceDt=this.load && this.impact.t===t ? rdt : dt;
+    c.upload(); this.finishServe(ball,t); this.mi.rt = faceDt > 1e-4 ? Math.min(8, rdt / faceDt) : 1; this.face(t, faceDt);
+  }
+
+  // Bend at the hips with the whole solved platform. Rotating the palms
+  // separately would pry the grip apart and send the ball off one wrist.
+  // The projection and the player's actual simulation path never move.
+  cushionPass(t) {
+    const {c,s,load,impact}=this, {bend,arms,drive,tuck,lead}=load;
+    const w=c.wp,q=c.wq,hip=w[0],holding=t===impact.t;
+    if(c.kick || !holding && !drive)return;
+    const scale=ss(.165,.59,hip.y/s), floor=impact.low || hip.y<.43*s;
+    const point=V().copy(impact.pos);
+    const forward=point.clone().sub(hip).setY(0);
+    if(forward.lengthSq()<.05)forward.set(Math.sin(this.yaw),0,Math.cos(this.yaw));
+    forward.normalize();
+    const axis=V(forward.z,0,-forward.x);
+    const angle=arms*(floor ? .122 : .10)-drive*(floor ? .041 : .073);
+    const sink=Math.min(.107*s*scale*bend,Math.max(0,hip.y-.25*s));
+    const shift=forward.clone().multiplyScalar(-s*(.026*arms+.017*bend)*(.43+.57*scale));
+    shift.y=-sink;
+    const turn=Q().setFromAxisAngle(axis,angle);
+    // Respect the real clearance of both wrists, head, elbows and ball.
+    // A pancake at shoe height only has a few millimetres of give.
+    let room=1;
+    const limit=(v,h)=>{
+      const y=v.clone().sub(hip).applyQuaternion(turn).y+hip.y+shift.y;
+      if(y<v.y)room=Math.min(room,clamp((v.y-h)/(v.y-y),0,1));
+    };
+    if(holding)limit(point,BALL_R+.005);
+    limit(w[5],.155*s);
+    for(const j of [8,9,10,11,12,15,16,17,18,19])limit(w[j],(j===8||j===15 ? .05 : .034)*s);
+    for(const k of [0,1])if(w[k?16:9].y<.34*s){
+      const hand=c.handPieces(k);
+      for(let i=0;i<hand.a.length;i++){
+        limit(hand.a[i],hand.r[i]+.0007);
+        limit(hand.b[i],hand.r[i]+.0007);
+      }
+    }
+    if(floor)for(const f of this.feet){
+      for(const [j,min] of [[f.sh,.078],[f.ft,.063],[f.toe,.028]]){
+        if(sink>0)room=Math.min(room,clamp((w[j].y-min*s)/sink,0,1));
+      }
+    }
+    const gain=room*.965;
+    shift.y*=gain;
+    turn.setFromAxisAngle(axis,angle*gain);
+    const follow=v=>v.sub(hip).applyQuaternion(turn).add(hip).add(shift);
+    this.saveReach();
+    for(let j=1;j<20;j++){
+      follow(w[j]);
+      q[j].premultiply(turn);
+    }
+    if(holding) {
+      c.cushion={pos:follow(point),press:load.press,k:impact.load};
+      if(c.passCentre)c.passCentre=follow(c.passCentre.clone());
+      if(c.slideCentre)c.slideCentre=follow(c.slideCentre.clone());
+    }
+    // Shoulders fold, chin checks the blow, then her eyes lead the lift.
+    const pitch=(.235*tuck-.13*drive)*ss(.21,.46,w[5].y/s);
+    const nod=Q().setFromAxisAngle(axis,pitch).multiply(Q().setFromAxisAngle(forward,-.061*tuck*lead));
+    w[5].sub(w[4]).applyQuaternion(nod).add(w[4]);
+    q[4].premultiply(nod);
+    q[5].premultiply(nod);
+    hip.add(shift);
+    c.fkFrom(28);
+    // Follow a falling player in the air. On planted legs hold the
+    // ankle targets and let the extra hip travel fold the knees.
+    for(const f of this.feet){
+      const target=w[f.ft].clone();
+      for(const j of [f.th,f.sh,f.ft,f.toe])w[j].add(shift);
+      if(target.y<.19*s && !floor){
+        this.bend(f.th,f.sh,f.ft,target,null,1,f);
+        this.one(f.toe);
+      }
+    }
   }
 
   // Keep the unadjusted pose for collision queries and the next animation
@@ -4340,7 +4423,7 @@ export class Animator {
     const live=cue && courtExpression(this,t,cue);
     if(this.digFace && !this.force) {
       mi.bl=-1; mi.next=Math.max(mi.next,.14);
-      mi.update(dt,1,this.digFace,null,0,0,live && {...live,mix:live.mix*.36});
+      mi.update(dt,1,this.digFace,null,0,0,live && {...live,mix:live.mix*(this.load ? .10 : .36)});
       return;
     }
     if (this.force) { mi.set(this.force, .3, 9); } mi.update(dt, effort || this.wince ? 1 : this.near ?? 1, expression, effort, this.wince, this.force ? 0 : this.outBreath,live);
