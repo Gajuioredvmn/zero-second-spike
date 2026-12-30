@@ -90,7 +90,12 @@ export class Smash {
   // profile keeps both ends still without whipping past the blocking side.
   orbit(cam) {
     const lap=this.lap, u=clamp(this.t/this.T,0,1);
-    const ramp=.135;
+    // A wide set has farther to travel than a charged close-up.
+    // Share the move between the approach and the turn, so their
+    // peak speeds don't add up on the first quarter of a lap.
+    const distance=Math.hypot(cam.position.x-lap.centre.x,cam.position.z-lap.centre.z);
+    const wide=lap.wide??=ss(5,10,distance);
+    const ramp=.135+.065*wide;
     const phase=(u<ramp ? .5*u*u/ramp : u>1-ramp ? 1-ramp-.5*(1-u)**2/ramp : u-.5*ramp)/(1-ramp);
     const ball=this.C, body=lap.centre;
     // A stretching block needs space for the hitter and the second
@@ -111,11 +116,28 @@ export class Smash {
     const reachWide=ss(.74,1.08,reach);
     const room=(.6+.4*slim)*spread;
     const space=.40*room+(.11+.13*slim)*spread*reachWide;
-    const radius=lerp(Math.hypot(x,z),2.44+.12*slim-.46*punch+Math.max(0,reach-.48)+space,mix);
+    const travel=lerp(mix,ss(0,.36,u)*(1-ss(.64,1,u)),wide);
+    const radius=lerp(distance,2.44+.12*slim-.46*punch+Math.max(0,reach-.48)+space,travel);
     // Keep the far shoulder below the ball on the way back from a long reach.
     const clear=ss(.52,.86,reach)*ss(.5,.68,u);
     const y=lerp(cam.position.y,ball.y-1.13+1.75*high+1.27*clear*(1-high),mix);
     const eye=lap.eye.set(body.x+sx*radius,y,body.z+sz*radius);
+    // A setter may still be reaching up on a quick. Rise smoothly
+    // over her fingertips before they enter the lens, leaving both
+    // ends of the orbit exactly on the continuous broadcast rail.
+    let lift=0;
+    if(this.g?.onCourt && this.g.ch && mix>0){
+      for(const [p,c] of this.g.ch){
+        if(!p.on || p===this.p)continue;
+        for(const i of [5,9,16]){
+          const q=c.wp[i], gap=q.y+1.06-y;
+          if(gap<=0)continue;
+          const dx=q.x-eye.x, dz=q.z-eye.z;
+          lift=Math.max(lift,gap*ss(4.3,1.4,Math.hypot(dx,dz)));
+        }
+      }
+      eye.y+=lift*ss(0,.85,mix);
+    }
     const at=lap.at.lerpVectors(body,ball,.49+(.095-(.06+.016*slim)*spread)*punch);
     // Rotate the unmodified lens by the same azimuth before blending
     // towards the close framing. Level the blend on its way in and out.
