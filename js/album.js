@@ -7,12 +7,12 @@ import { Animator } from './anim.js';
 import { strike } from './snap.js';
 import { STORIES } from './stories.js';
 import { moodOf } from './squad.js';
-import { CUP } from './league.js';
+import { CUP, INK as PAGE } from './league.js';
 import { HEART } from './bond.js';
 import { DRILLS, medalOf } from './drill.js';
 
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
-const PAGE = { gale: '#ff8a6b', iron: '#ffd15c', bolt: '#a98bf5', crown: '#ee8296' }, LV = { easy: '輕鬆', normal: '普通', hard: '地獄' }, STAT = [['pow', '扣球'], ['jump', '彈跳'], ['spd', '速度'], ['rec', '接球'], ['blk', '攔網'], ['srv', '發球']];
+const LV = { easy: '輕鬆', normal: '普通', hard: '地獄' }, STAT = [['pow', '扣球'], ['jump', '彈跳'], ['spd', '速度'], ['rec', '接球'], ['blk', '攔網'], ['srv', '發球']];
 export const crew = id => [...TEAMS[id].six, TEAMS[id].libero, ...(TEAMS[id].bench || [])], teamOf = k => Object.keys(TEAMS).find(t => crew(t).includes(k)), signs = k => (MINE[k] || []).filter(c => c.includes(':'));
 
 // ---------------- what has been collected ----------------
@@ -187,7 +187,7 @@ export class Album {
   }
   get book() { return this.io.book; }
   show(tab) {
-    const { $, show, snd } = this.io; if (tab) this.tab = tab; show('album'); const [a, b] = this.book.count(); $('aN').textContent = `貼紙 ${a}／${b}`; const T = [['gale', '颶風'], ['iron', '鐵壁'], ['bolt', '閃電'], ['crown', '王座'], ['photo', '照片'], ['comic', '漫畫'], ['cup', '獎盃']]; $('aTab').replaceChildren(...T.map(([k, n]) => { const e = el('button', k === this.tab ? 'on' : '', n); e.style.setProperty('--c', PAGE[k] || { photo: '#8fd8e2', comic: '#ffb79a', cup: '#ffe08a' }[k]); e.onclick = () => { snd.whoosh(.35); this.show(k); }; return e; })); const P = $('aPage'); P.style.setProperty('--c', PAGE[this.tab] || { photo: '#8fd8e2', comic: '#ffb79a', cup: '#ffe08a' }[this.tab]); P.scrollTop = 0; P.className = 'pg ' + this.tab; P.replaceChildren(); this[TEAMS[this.tab] ? 'team' : this.tab](P);
+    const { $, show, snd } = this.io; if (tab) this.tab = tab; show('album'); const [a, b] = this.book.count(); $('aN').textContent = `貼紙 ${a}／${b}`; const T = [...['gale',...RIVALS].map(id=>[id,TEAMS[id].short]), ['photo', '照片'], ['comic', '漫畫'], ['cup', '獎盃']]; $('aTab').replaceChildren(...T.map(([k, n]) => { const e = el('button', k === this.tab ? 'on' : '', n); e.style.setProperty('--c', PAGE[k] || { photo: '#8fd8e2', comic: '#ffb79a', cup: '#ffe08a' }[k]); e.onclick = () => { snd.whoosh(.35); this.show(k); }; return e; })); const P = $('aPage'); P.style.setProperty('--c', PAGE[this.tab] || { photo: '#8fd8e2', comic: '#ffb79a', cup: '#ffe08a' }[this.tab]); P.scrollTop = 0; P.className = 'pg ' + this.tab; P.replaceChildren(); this[TEAMS[this.tab] ? 'team' : this.tab](P);
   }
   team(P) {
     const id = this.tab, T = TEAMS[id], L = crew(id), h = el('div', 'tt'); h.append(el('b', '', T.name), el('span', '', T.tag || '海風吹到哪裡，球就打到哪裡')); const g = el('div', 'grid'); L.forEach((k, i) => { const p = PLAYERS[k], ok = this.book.has(k), b = el('button', 'stk' + (ok ? '' : ' no') + (p.star ? ' star' : '')), q = el('span', 'pi'); b.style.setProperty('--r', ((i * 47) % 9 - 4) * .7 + 'deg'); q.append(face(k)); b.append(q, el('b', '', ok ? p.name : '？'), el('em', '', p.no)); if (ok) { const n = signs(k).length, m = (this.io.save.d.got[k] || []).length, s = el('i', 'pr'); s.style.setProperty('--p', Math.round(m / n * 100) + '%'); b.append(s); b.onclick = () => { this.io.snd.card(.8); this.open(k); }; } g.append(b); }); P.append(h, g); if (id !== 'gale' && L.some(k => !this.book.has(k))) P.append(el('p', 'hint', '跟她們比賽就會拿到貼紙，贏了拿三張。'));
