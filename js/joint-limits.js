@@ -157,6 +157,42 @@ export function fitWrist(c,j,trial){
   rotate(c,h,h+3,fix);
   return true;
 }
+// A legal range of motion is far too large for a wrist carrying load.
+// Constrain the palm in its own plane *after* positional IK. Keep the
+// twist and rotate all the fingers about the wrist. Degrees are measured
+// from a straight forearm. The second pass is idempotent for contact IK.
+export function braceWrist(c,j,flex,side){
+  const h=j+2, sd=j===7?1:-1;
+  inv.copy(c.wq[h].normalize()).invert();
+  local.subVectors(c.wp[h],c.wp[h-1]).normalize().applyQuaternion(inv);
+  const f=sd*local.x;
+  if(f>Math.cos(Math.min(side,flex)*D))return false;
+  const bend=Math.atan2(local.y,f), dev=-Math.asin(Math.max(-1,Math.min(1,local.z)));
+  const x=Math.max(-flex*D,Math.min(flex*D,bend));
+  const d=Math.max(-side*D,Math.min(side*D,dev)),co=Math.cos(d);
+  if(Math.abs(d-dev)+Math.abs(x-bend)<eps)return false;
+  target.set(sd*co*Math.cos(x),co*Math.sin(x),-Math.sin(d));
+  fix.setFromUnitVectors(target,local).premultiply(c.wq[h]).multiply(inv);
+  rotate(c,h,h+3,fix);
+  return true;
+}
+// Carry the hand with the moving forearm. Limit only the *relative*
+// change across frames: a hard swing can still go through at full speed.
+// Starting from an eased world quaternion instead can turn the palm over
+// as the elbow passes through vertical in the follow-through.
+export function carryPalm(c,j,rate){
+  const h=j+2,prev=c.endPose?.[h],old=c.foreAxis?.[h];
+  if(!prev||!old||!(c.dtc>=0&&c.dtc<.11))return false;
+  axis.subVectors(c.wp[h],c.wp[h-1]).normalize();
+  const hand=c.wq[h].normalize();
+  goal.setFromUnitVectors(old,axis).multiply(prev).normalize();
+  const arc=goal.angleTo(hand),limit=c.dtc*rate;
+  if(arc<limit+eps)return false;
+  goal.slerp(hand,limit/arc);
+  fix.copy(goal).multiply(inv.copy(hand).invert());
+  rotate(c,h,h+3,fix);
+  return true;
+}
 // Humeral elevation with scapular rotation is free up to vertical.
 // A backwards reach cannot curl past the back, nor cross behind the
 // opposite shoulder. Use a cone so a raised blocking arm has no yaw pole.
@@ -248,6 +284,57 @@ function plantedFlex(c,j,bound,sd,R){
   }
   return false;
 }
+// Intersect the hip's playing arc with the floor. Clipping lateral
+// abduction in pelvis space can otherwise lower a planted knee again
+// when the pelvis is nearly parallel to the floor. Move on the thigh
+// sphere, carrying the shin and ankle, never changing segment length.
+const vertical=V();
+function floorArc(c,j,sd,f,s,R){
+  const p=c.wp,L=p[j].distanceTo(p[j+1]);
+  const required=(.0702*c.scale-p[j].y)/L;
+  const n=vertical.set(0,1,0).applyQuaternion(inv);
+  const x=sd*n.x;
+  const depth=t=>-n.y*Math.cos(t)+n.z*Math.sin(t);
+  if(x*Math.sin(s)+Math.cos(s)*depth(f)>=required)return false;
+  let best=-2,bf=f,bs=s;
+  const probe=(v,r)=>{
+    if(v<R.hip[0]-eps||v>R.hip[1]+eps||r<R.hipSide[0]-eps||r>R.hipSide[1]+eps)return;
+    const dot=Math.cos(r)*Math.cos(s)*Math.cos(v-f)+Math.sin(r)*Math.sin(s);
+    if(dot>best){best=dot;bf=v;bs=r;}
+  };
+  // Closest point on the intersection circle.
+  local.set(sd*Math.sin(s),-Math.cos(s)*Math.cos(f),Math.cos(s)*Math.sin(f));
+  target.copy(local).addScaledVector(n,-n.dot(local));
+  if(target.lengthSq()>eps && required<1){
+    target.setLength(Math.sqrt(Math.max(0,1-required*required))).addScaledVector(n,required);
+    probe(Math.atan2(target.z,-target.y),Math.asin(Math.max(-1,Math.min(1,target.x*sd))));
+  }
+  // If that point is outside the joint range, test both ends of
+  // the feasible arc at each of its four boundaries.
+  if(best<-1){
+    for(const r of R.hipSide){
+      const size=Math.hypot(n.y,n.z)*Math.cos(r);
+      const center=Math.atan2(n.z,-n.y);
+      const ratio=(required-x*Math.sin(r))/size;
+      if(Math.abs(ratio)<=1)for(const sign of [-1,1]){
+        const angle=center+sign*Math.acos(ratio);
+        probe(Math.atan2(Math.sin(angle),Math.cos(angle)),r);
+      }
+    }
+    for(const v of R.hip){
+      const z=depth(v), center=Math.atan2(x,z), ratio=required/Math.hypot(x,z);
+      if(Math.abs(ratio)<=1)for(const sign of [-1,1]){
+        const angle=center+sign*Math.acos(ratio);
+        probe(v,Math.atan2(Math.sin(angle),Math.cos(angle)));
+      }
+    }
+  }
+  if(best<-1)return false;
+  const co=Math.cos(bs);
+  local.set(sd*Math.sin(bs),-co*Math.cos(bf),co*Math.sin(bf));
+  rotate(c,j,j+3,fix.setFromUnitVectors(a,local.applyQuaternion(c.wq[0])));
+  return true;
+}
 function thigh(c,j) {
   const R=c.arcs||ROM;
   const sd=j===20?1:-1;
@@ -258,6 +345,7 @@ function thigh(c,j) {
   // half-plane. Continue over the front instead of flipping at +/- pi.
   const f=flex<-.5*Math.PI && local.y>-.35*local.z?R.hip[1]:cap(flex,R.hip);
   const s=cap(side,R.hipSide);
+  if(c.recoverLeg && c.wp[j].y<.61*c.scale && floorArc(c,j,sd,f,s,R))return;
   if(Math.abs(f-flex)+Math.abs(s-side)<eps)return;
   if(c.recoverLeg==='platform' && flex>f && plantedFlex(c,j,f-.0001,sd,R))return;
   const co=Math.cos(s);
@@ -339,7 +427,16 @@ export function finishJoints(c) {
   for(let j=7;j<=14;j+=7){
     if(upper(c,j))changed=true;
     if(hinge(c,j))changed=true;
-    if(settle(c,j+2,c.freeHand && c.wp[j+2].y>.205*c.scale,
+    if(c.gather){
+      if(braceWrist(c,j,40,23))changed=true;
+    }else if(c.handsOnBall && !(c.ballTurn && c.handsOnBall===3)){
+      const serve=!!(c.handsOnBall & (j===7?1:2));
+      if(!serve && carryPalm(c,j,14))changed=true;
+      if(braceWrist(c,j,serve?40:28,serve?22:16))changed=true;
+    }else if(c.resting && c.wp[j+2].y>.192*c.scale){
+      if(carryPalm(c,j,13))changed=true;
+      if(braceWrist(c,j,24,13))changed=true;
+    }else if(settle(c,j+2,c.freeHand && c.wp[j+2].y>.205*c.scale,
       15+14*(c.arcWeight||0)))changed=true;
     if(fitWrist(c,j))changed=true;
   }
@@ -347,6 +444,8 @@ export function finishJoints(c) {
     c.clearGrip(0,true,true);
     c.clearPlatform();
   }
+  const axes=c.foreAxis??=[];
+  for(let h=9;h<=16;h+=7)(axes[h]??=V()).subVectors(c.wp[h],c.wp[h-1]).normalize();
   remember(c,9);
   remember(c,16);
 }
@@ -425,3 +524,4 @@ export function twistSkin(c){
     twistArm(c,i,sd,previous,budget);
   }
 }
+export {upper as fitShoulder};

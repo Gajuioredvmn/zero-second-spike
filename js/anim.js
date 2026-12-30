@@ -1,5 +1,5 @@
 import {segseg} from './figure.js';
-import {actionArc,fitAnkle,fitWrist,minReach} from './joint-limits.js';
+import {actionArc,braceWrist,carryPalm,fitAnkle,fitShoulder,fitWrist,minReach} from './joint-limits.js';
 import {approachPose,attackSteps} from './approach.js';
 import {drawPose,driveSwing,finishFlight,instep,touchBall} from './ink7.js'
 // Player animation. The movement itself is real human motion (see motion.js); this file decides which clip plays when,
@@ -164,7 +164,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.attackRun=null; this.c.runwayZ=0; this.setRead=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.attackRun=null; this.c.runwayZ=0; this.setRead=null; this.takeoff=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -874,7 +874,7 @@ export class Animator {
       const N = V(-sd*.91,.16,-.36).normalize().applyQuaternion(q);
       const at = V(sd*.079,.020+dy,.086).multiplyScalar(c.scale*c.headFit)
         .applyQuaternion(q).add(c.wp[5]).addScaledVector(N,-.011*c.scale).addScaledVector(F,-.076*c.scale);
-      if (w < 1) at.addScaledVector(V(sd*.13,.025,.215).applyQuaternion(c.wq[3]),c.scale*(1-w));
+      if (w < 1) at.addScaledVector(V(sd*.095,.025,.215).applyQuaternion(c.wq[3]),c.scale*(1-w));
       this.bend(j,j+1,j+2,at,null,w);
       this.setHand(sd,F,N,w,.14);
     }
@@ -1111,6 +1111,18 @@ export class Animator {
         if (S.ik) S.ik.p = read.point;
         const arc = d < 0 ? ss(Math.min(-.10,t0-tc),-.02,d) : 1 - ss(.025,Math.max(.19,tL-tc),d);
         W.w = lerp(W.w, arc, read.carry);
+      }
+      // A last-instant change to a dink advances tc. The player can
+      // change the angle of her hand without teleporting her hips to
+      // the newly sampled point on the set.
+      if(this.court && A.k==='hit' && S.warp && !A.decoy && !A.none){
+        const W=S.warp;
+        let q=this.takeoff;
+        if(q?.act!==A)q=this.takeoff={act:A,pos:V().copy(W.p),at:t};
+        if(t<q.at || t-q.at>.125)q.pos.copy(W.p);
+        else q.pos.lerp(W.p,1-Math.exp(-18*(t-q.at)));
+        q.at=t;
+        W.p=q.pos;
       }
     }
     this.exM = d > -.09 ? 1 : 3; if (t > tL) S.look = .7; if (t < tL + .1) this.flair(S, A, M, ct, t);
@@ -1428,8 +1440,9 @@ export class Animator {
     target.sub(grip).add(c.wp[h]);
     const elbow=V(sd*1.13,-.14,-.38).applyQuaternion(c.wq[3]);
     this.bend(h-2,h-1,h,target,elbow,w,{dir:elbow});
-    if(w>.93)for(let i=0;i<6;i++){
-      if(!fitWrist(c,h-2))break;
+    if(w<=.93)braceWrist(c,h-2,33,19);
+    else for(let i=0;i<8;i++){
+      if(!braceWrist(c,h-2,33,19) && !fitWrist(c,h-2))break;
       c.handPieces(k);
       const at=grip.lerpVectors(tips[8],tips[14],.5);
       const offset=c.hemPoint(sd,V()).addScaledVector(forward,c.scale*.001).sub(at);
@@ -1722,8 +1735,8 @@ export class Animator {
       const reach = v3.subVectors(W.p, shoulder);
       reach.x -= x + p.vx * lead;
       reach.z -= z + p.vz * lead;
-      if (spike) reach.addScaledVector(fz, K.tip ? -.084 : -.113);
-      reach.y -= spike ? (K.tip ? .188 : .112) * this.s : .14;
+      if (spike) reach.addScaledVector(fz,-.113);
+      reach.y -= spike ? .112 * this.s : .14;
       const arm = (this.Lua + this.Lfa) * (dive ? .964 + .031 * this.defence : .975 + .021 * this.power);
       const extra = clamp(reach.length() - arm, 0, spike ? .28 : .52);
       reach.setLength(extra * W.w);
@@ -1758,7 +1771,7 @@ export class Animator {
       reach.setLength(extra * W.w);
       x += reach.x; y = reach.y; z += reach.z;
     }
-    if(this.court && !K.tip && (spike || K.k==='plat'||K.k==='set')){
+    if(this.court && (spike || K.k==='plat'||K.k==='set')){
       // Place the centre of mass behind the contact before planting the
       // feet. A short pass does not require folding the elbows into the ribs.
       const pass=K.k==='plat', set=K.k==='set'
@@ -2263,11 +2276,20 @@ export class Animator {
       c.wp[9].distanceTo(c.wp[16]) < .058 * c.scale;
     if (!locked && c.clearChest()) c.clearGrip(dt, receiving, true);
     if (this.court && S.ik?.k==='set' && S.ik.p && W) this.setWindow(S.ik,W);
+    if(this.court && air && S.ik?.k==='hit' && S.ik.tip && this.sw && !this.sw.skipInk)
+      this.softTouch(S.ik,this.sw);
     if(this.court && air && S.ik?.k==='blk' && S.ik.w>.1 && this.airA?.wallHand)
       this.sealBlock(S.ik,t);
     else if(this.court && air && this.airA?.k==='blk' && this.airA.lane)
       this.holdLane(this.airA.lane,t);
-    if (this.court) this.finishWrists(dt, receiving, locked);
+    if (this.court) {
+      this.finishWrists(dt, receiving, locked);
+      if(locked){
+        if(S.ik.k==='plat')this.alignPass(1);
+        else this.settleGrip();
+      }
+      this.playingHands(t,air);
+    }
     // Keep the last fraction of a long reach on the ball after wrist
     // damping. Carry the airborne rig, never scale the striking arm.
     const strike=S.ik;
@@ -2326,6 +2348,7 @@ export class Animator {
       this.bankHistory=this.finalArms;
       this.finalArms=previous;
       if(c.slideCentre){
+        if(strike?.k==='slide')this.slidePalm(strike,t-p.act.tc);
         const at=c.slideCentre;
         const edge=touchBall(at,c,{type:'recv',style:'dive',pos:at,p},BALL_R);
         const pivot=V().subVectors(at,edge).clampLength(0,.085);
@@ -2336,10 +2359,24 @@ export class Animator {
           const start=c.saveHand?14:7;
           const lift=clamp(pivot.y,Math.max(-.028,.067*s-c.wp[start+2].y),.028);
           for(let i=start;i<=start+5;i++)c.wp[i].y+=lift;
+        }else if(strike?.k==='slide' && strike.w>.8 && pivot.y<0){
+          // A damped open hand can have a few millimetres of air below
+          // it. Use that room before the ball rebounds. Carry the elbow
+          // with the palm so the wrist never has to kink to fill the gap.
+          const k=strike.h==='R'?1:0, j=k?14:7;
+          const mesh=c.handPieces(k);
+          let low=Math.min(c.wp[j+1].y-.037*s,c.wp[j+2].y-.024*s);
+          for(let i=0;i<mesh.a.length;i++)
+            low=Math.min(low,Math.min(mesh.a[i].y,mesh.b[i].y)-mesh.r[i]);
+          const drop=Math.min(-pivot.y,.012,low-.002);
+          if(drop>0)for(let i=j;i<=j+5;i++)c.wp[i].y-=drop;
         }
         pivot.y=0;
         for(const v of c.wp)v.add(pivot);
       }else if(c.passCentre){
+        // Banking the forearms can undo the wrist correction for a frame.
+        // Refit the closed grip before anchoring both arms to the ball.
+        if(c.joined>.70 && this.settleGrip(32))c.clearPlatform();
         const shift=touchBall(c.passCentre,c,{type:'recv',style:'plat',pos:c.passCentre,p},BALL_R);
         const pivot=V().subVectors(c.passCentre,shift).clampLength(0,.14);
         for(let i=0;i<40;i++)c.wp[i].add(pivot);
@@ -2363,6 +2400,12 @@ export class Animator {
     }
     if(this.grip?.turn && !this.grip.action)this.fitDribble();
     if(this.court && p.on && m && !m.hold){
+      if(S.ik?.k==='slide')this.slidePalm(S.ik,t-p.act.tc);
+      if(S.ik?.k==='dive' && c.joined>.28 && S.ik.w<.965 &&
+          Math.min(c.wp[9].y,c.wp[16].y)>.10*c.scale && S.ik.h==='LR') {
+        this.saveReach();
+        this.alignPass(ss(.28,.84,c.joined)*(1-ss(.875,.965,S.ik.w)));
+      }
       this.braceLanding();
       const support=p.act.k==='recv' && !S.ik && Math.min(c.wp[9].y,c.wp[16].y)<.27*c.scale;
       if(S.ik?.k==='dive' || S.ik?.k==='slide' || support || this.floorArms)this.landArms(dt,S.ik,support);
@@ -2380,9 +2423,31 @@ export class Animator {
     // The ball can be long gone by the time the last few per cent of a
     // passing clip release. The same applies to the free hand after a hit.
     const out=!!(S.ik?.k==='plat' && t>p.act.tc+.032 && c.wp[9].distanceToSquared(c.wp[16])>.012);
+    // After the receiver leans into a lateral pass the wrist damper
+    // can put the inner elbow on the wrong side of a still-closed grip.
+    if(this.court && S.ik?.k==='plat' && c.joined>.60 && S.ik.w<.93 &&
+        c.wp[9].distanceTo(c.wp[16])<.098*c.scale &&
+        Math.min(c.wp[9].y,c.wp[16].y)>.19*c.scale){
+      this.saveReach();
+      this.alignPass(ss(.60,.87,c.joined)*(1-ss(.68,.93,S.ik.w)));
+    }
     const committed=S.ik && S.ik.w>.12 && !out || c.cushion || S.kick || S.hold || this.grip;
     c.freeHand=!!(p.on && m && !m.hold && m.state!=='point' && !committed &&
       (!p.air || this.sw?.d>.15) && (c.joined<.08 || out));
+    if(this.court && this.sw && this.sw.d>-.48 && this.sw.d<.415){
+      c.freeHand=false;
+      this.playingHands(t,air);
+    }
+    // A change of assignment leaves a free palm following the old
+    // action in world space. Track its forearm until the next contact.
+    c.resting=!!(this.court && p.on && m && !m.hold && m.state!=='point' &&
+      !this.hemReach && !S.hold && !this.grip && !S.cp?.pat &&
+      !(this.sw && this.sw.d>-.48 && this.sw.d<.415) &&
+      !(air && this.airA?.k==='blk') && (c.freeHand || (!S.ik && !c.joined && !c.cushion)));
+    c.gather=!!(this.court && !m?.hold && p.on && S.ik?.k==='set' && !this.grip);
+    c.handsOnBall=this.grip ? (this.grip.twoHanded && this.grip.turn>.3 && !this.grip.action ? 3 :
+      this.grip.hand===9?1:2) : 0;
+    c.ballTurn=!!S.turnBall;
     c.upload(); this.finishServe(ball,t); this.mi.rt = faceDt > 1e-4 ? Math.min(8, rdt / faceDt) : 1; this.face(t, faceDt);
   }
 
@@ -2742,7 +2807,7 @@ export class Animator {
     const waiting=!this.S.missedDig && a.k==='recv' && a.style==='leave' && a.p && !a.none &&
       this.m?.beat?.who===p && t<a.tc && t>a.tc-.29;
     const pass=K?.k==='plat', dive=K?.k==='slide'||K?.k==='dive';
-    const hit=K?.k==='hit' && air && !K.tip;
+    const hit=K?.k==='hit' && air && this.sw && !this.sw.skipInk;
     const active=K?.p && W && (pass||dive||hit) && K.w>.25 && !c.kick;
     const previous=this.readLine;
     // Ease back from a ball deliberately left out, too. Never invent a
@@ -2800,7 +2865,7 @@ export class Animator {
     // Lock a real airborne swing to its palm tangent at full contact,
     // easing in and out between samples. Leave missed swings and
     // decoys alone. The serve keeps its separate approach correction.
-    const strike=hit && this.airA?.k==='hit' && this.sw && !this.sw.skipInk;
+    const strike=hit && this.airA?.k==='hit';
     const reach=hit?(strike ? 1 : ss(.58,.75,range)):dive?ss(.98,1.34,range):0;
     const weight=reach*ss(.58,1,K?.w||0)*ss(-.071,-.012,W?.d||0)*(1-ss(.018,.079,W?.d||0));
     if(!judge && !weight)return;
@@ -2849,6 +2914,7 @@ export class Animator {
     // Work with the wrist we can draw. Banking the fist first and
     // then clamping it would shift the pads on a high lateral reach.
     if(K.fist)fitWrist(c,j);
+    this.slidePalm(K,d);
     const hand=c.handPieces(k);
     let surface, best=-Infinity;
     const axis=V(), separation=V();
@@ -3017,6 +3083,90 @@ export class Animator {
       c.wq[j-1].premultiply(q);
     }
   }
+  // The wrap and fist must move as a unit. Clamp the two forearms
+  // against one shared orientation, never force a thumb through its
+  // opposite palm. Translate the whole arm by the small pivot offset.
+  turnGrip(rot,mid){
+    const c=this.c,w=c.wp;
+    for(const j of [7,14]){
+      const offset=w[j+2].clone().sub(mid).applyQuaternion(rot).add(mid).sub(w[j+2]);
+      w[j].add(offset);
+      w[j+1].add(offset);
+      for(let i=j+2;i<=j+5;i++) {
+        w[i].sub(mid).applyQuaternion(rot).add(mid);
+        c.wq[i].premultiply(rot);
+      }
+    }
+  }
+  // A two-arm dig comes together with the elbows below the plane
+  // through both shoulders and the grip. Roll each elbow around the
+  // shoulder-to-wrist line, keeping both bone lengths and the wrapped
+  // fingers. Leave the ball contact pose to the surface solver.
+  alignPass(u){
+    const c=this.c,w=c.wp;
+    const forward=V().addVectors(w[9],w[16]).sub(w[7]).sub(w[14]).normalize();
+    const across=V().subVectors(w[7],w[14]);
+    across.addScaledVector(forward,-across.dot(forward)).normalize();
+    if(across.lengthSq()<.5)return;
+    const down=V().crossVectors(across,forward).normalize();
+    const mid=V().lerpVectors(w[7],w[14],.5);
+    const dir=V(),goal=V(),axis=V(),q=Q(),test=V();
+    for(const j of [7,14]){
+      const h=j+2,sd=j===7?1:-1;
+      axis.subVectors(w[h],w[j]).normalize();
+      dir.subVectors(w[j+1],w[j]);
+      dir.addScaledVector(axis,-dir.dot(axis));
+      goal.copy(down).addScaledVector(across,-sd*.095);
+      goal.addScaledVector(axis,-goal.dot(axis));
+      const a=Math.atan2(test.crossVectors(dir,goal).dot(axis),dir.dot(goal));
+      const elbow=w[j+1].clone();
+      for(let arc=u*a;Math.abs(arc)>.005;arc*=.65){
+        q.setFromAxisAngle(axis,arc);
+        w[j+1].subVectors(elbow,w[j]).applyQuaternion(q).add(w[j]);
+        if(w[j+1].y>.045*c.scale && test.subVectors(w[j+1],mid).dot(across)*sd>.041*c.scale){
+          c.wq[j].premultiply(q);
+          c.wq[j+1].premultiply(q);
+          break;
+        }
+        w[j+1].copy(elbow);
+      }
+    }
+    this.settleGrip(35);
+    c.clearPlatform();
+  }
+  settleGrip(deg=37){
+    const c=this.c, w=c.wp;
+    const limit=deg*D2R, threshold=Math.cos(limit);
+    const rot=Q(), axis=V(), palm=V(), turn=Q();
+    for(let pass=0;pass<4;pass++){
+      let ok=true;
+      for(const h of [9,16]){
+        axis.subVectors(w[h],w[h-1]).normalize();
+        palm.set(h===9?1:-1,0,0).applyQuaternion(c.wq[h]).applyQuaternion(rot);
+        if(axis.dot(palm)>=threshold)continue;
+        const angle=axis.angleTo(palm);
+        turn.setFromUnitVectors(palm,axis).slerp(ONE,limit/angle);
+        rot.premultiply(turn);
+        ok=false;
+      }
+      if(ok)break;
+    }
+    if(rot.w>.99999999)return;
+    if(fitWrist(c,7,rot)||fitWrist(c,14,rot)){
+      // Use the largest shared correction the more constrained wrist
+      // allows. Never rotate one hand away from the other.
+      let lo=0,hi=1;
+      for(let i=0;i<7;i++){
+        const f=.5*(lo+hi);
+        turn.copy(ONE).slerp(rot,f);
+        if(fitWrist(c,7,turn)||fitWrist(c,14,turn))hi=f;else lo=f;
+      }
+      if(!lo)return false;
+      rot.slerp(ONE,1-lo);
+    }
+    this.turnGrip(rot,V().lerpVectors(w[9],w[16],.5));
+    return true;
+  }
   divePlatform(point, d, strength) {
     const c=this.c, w=c.wp, p=this.p;
     const aim=this.passImpulse(point,d);
@@ -3036,32 +3186,38 @@ export class Animator {
       const mid=V().lerpVectors(w[9],w[16],.5);
       const roll=Q().setFromUnitVectors(along,flat.normalize());
       const rot=Q().slerp(roll,Math.min(.92,.54/(roll.angleTo(ONE)||1))*blend);
-      // Turn the clasp as one piece. Back off at the first wrist limit
-      // before locating the contact, so neither hand slips during impact.
-      if(fitWrist(c,7,rot)||fitWrist(c,14,rot)){
+      const palm=V(),fore=V(), cos=Math.cos(47*D2R);
+      const safe=()=>{
+        for(const h of [9,16]){
+          fore.subVectors(w[h],w[h-1]).normalize();
+          palm.set(h===9?1:-1,0,0).applyQuaternion(c.wq[h]).applyQuaternion(rot);
+          if(fore.dot(palm)<cos || fitWrist(c,h-2,rot))return false;
+        }
+        return true;
+      };
+      if(!safe()){
         const full=rot.clone();
         let lo=0,hi=1;
         for(let i=0;i<9;i++){
-          const mid=(lo+hi)*.5;
-          rot.identity().slerp(full,mid);
-          if(fitWrist(c,7,rot)||fitWrist(c,14,rot))hi=mid;else lo=mid;
+          const t=(lo+hi)*.5;
+          rot.identity().slerp(full,t);
+          if(safe())lo=t;else hi=t;
         }
         rot.identity().slerp(full,lo);
       }
-      for(const j of [7,14]){
-        // Turn around the shared grip. Share the few millimetres of
-        // wrist travel with the elbow and shoulder, preserving length.
-        const offset=w[j+2].clone().sub(mid).applyQuaternion(rot).add(mid).sub(w[j+2]);
-        w[j].add(offset);
-        w[j+1].add(offset);
-        for(let i=j+2;i<=j+5;i++) {
-          w[i].sub(mid).applyQuaternion(rot).add(mid);
-          c.wq[i].premultiply(rot);
-        }
-      }
+      this.turnGrip(rot,mid);
     }
     const reach=aim ? .29 : .19;
     const delta=this.diveOffset(target,aim,reach).multiplyScalar(blend);
+    // The best contact facet can move from one sleeve to a thumb and
+    // back on successive frames of the chase. Aim for the shared wrist
+    // centre first. Resolve the exact skin normal at the actual touch.
+    if(aim && d<-.004){
+      const fore=V().lerpVectors(w[9],w[16],.5);
+      const track=target.clone().sub(fore).addScaledVector(aim,-(BALL_R+.034*c.scale));
+      track.clampLength(0,reach).multiplyScalar(blend);
+      delta.lerp(track,ss(.004,.023,-d));
+    }
     if(!aim && delta.lengthSq()<1e-10)return;
     this.saveReach();
     const from=V().subVectors(w[3],w[0]);
@@ -3103,7 +3259,8 @@ export class Animator {
     const c=this.c,w=c.wp,e={p:this.p,type:'recv',pos:target,style:'dive'};
     let surface=touchBall(target,c,e,BALL_R);
     if(aim) {
-      const score=b=>b.normal ? b.normal.dot(aim)-1.1*target.distanceToSquared(b)-.10*target.distanceTo(b) : -2;
+      const score=b=>b.normal ? b.normal.dot(aim)-1.1*target.distanceToSquared(b)-.10*target.distanceTo(b)
+        -1.5*Math.max(0,.34-b.normal.y)-1.1*Math.max(0,.32+b.normal.z*this.p.s) : -2;
       let best=score(surface);
       const probe=pos=>{
         if(pos.distanceToSquared(target)>(reach+.045)**2)return;
@@ -3115,6 +3272,7 @@ export class Animator {
       };
       const radius=BALL_R+.034*c.scale+.0005;
       const side=aim.clone().setY(.21).normalize();
+      const high=aim.clone().setY(.98).normalize();
       for(const j of [8,15]){
         const wrist=w[j+1],tangent=V().subVectors(wrist,w[j]).normalize();
         const across=aim.clone().addScaledVector(tangent,-aim.dot(tangent)).normalize();
@@ -3127,7 +3285,7 @@ export class Animator {
         // On a very low scoop the ball can graze the thumb side of
         // the fist. Check both edges of the palm as well as the knuckles.
         const hand=c.handPieces(j===8?0:1);
-        for(const n of [aim,side])for(const i of [0,3,13,15,18]){
+        for(const n of [aim,high,side])for(const i of [0,1,2,3,4,7,12,13,15,18]){
           probe(hand.b[i].clone().addScaledVector(n,BALL_R+hand.r[i]+.0005));
         }
       }
@@ -3286,9 +3444,20 @@ export class Animator {
       if (min < .004) c.shift(h-2, V(0,.004-min,0));
     }
   }
-  // At the end of a dive, split the platform into two supports. The
-  // last arm damper can carry a hand through the parquet even after the
-  // ball and IK target have gone. Only the drawing sees this correction.
+  // A save travels on the knuckles or on the back of an open hand.
+  // The wrist extends only as the heel of the hand takes body weight.
+  slidePalm(K,d){
+    const c=this.c,j=K.h==='R'?14:7;
+    if(!Number.isFinite(d))return;
+    // An arriving flat hand is already aimed at the ball. Once the
+    // impact is over, roll off the fingertips and transfer to the heel.
+    if(d<=.016)return;
+    const u=ss(.020,.185,d);
+    const down=1-ss(.060,.17,c.wp[j+2].y/c.scale);
+    carryPalm(c,j,14);
+    braceWrist(c,j,23+11*down+u*(7+9*down),12+4*u);
+  }
+  // At the end of a dive, split the platform into two supports.
   // A sliding hand is also the landing support. The floor can move it
   // after contact IK ran. Use the last visible wrist relative to its own
   // shoulder, including the frame when the hand releases the platform.
@@ -3298,6 +3467,8 @@ export class Animator {
     const history=this.floorArms??=[7,14].map(j=>({
       pos:V().subVectors(w[j+2],w[j]),vel:V(),delta:V()
     }));
+    const linked=K?.k==='dive' && K.h==='LR' && c.joined>.38;
+    const span=linked ? V().subVectors(w[9],w[16]) : null;
     let moved=false;
     for(const k of [0,1]){
       const j=k?14:7,h=history[k],delta=h.delta.subVectors(w[j+2],w[j]).sub(h.pos);
@@ -3328,8 +3499,18 @@ export class Animator {
     const blocked=!this.armsClear();
     if(moved || release || blocked){
       this.saveReach();
-      if(blocked && !moved)c.clearChest();
+      // The forearms share one platform. Once the fingers close,
+      // move the pair clear of the kit together. Independently
+      // turning an elbow here can pry open the opposite thumb.
+      if(blocked && !moved && !linked)c.clearChest();
       if(moved || blocked)this.braceLanding();
+      if(linked && moved){
+        span.sub(w[9]).add(w[16]).multiplyScalar(.5);
+        for(const j of [7,14]){
+          for(let b=j;b<=j+5;b++)w[b].add(span);
+          span.negate();
+        }
+      }
       if(release){
         const grip=c.gripGap;
         c.clearGrip(dt,true,true);
@@ -3462,6 +3643,24 @@ export class Animator {
           v.set(lerp(v.x,x,ground),lerp(v.y,y,ground),lerp(v.z,z||0,ground),v.w*(1-ground));
         }
       }
+      if(K?.k==='slide' && K.h===(k?'R':'L'))this.slidePalm(K,this.m.t-this.p.act.tc);
+      // After a pancake the *other* palm lands as the chest comes
+      // forward. Let that free shoulder take the last centimetres of
+      // weight without shifting the saving wrist or bending the elbow.
+      if(!joined && K?.k==='slide' && !K.fist && !K.h.includes(k?'R':'L')){
+        const age=this.m.t-this.p.act.tc;
+        const load=ss(.030,.094,age)*(1-ss(.140,.216,age));
+        if(load>0 && hand.y<.11*s){
+          c.curl();
+          feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
+          const mesh=c.handPieces(k);
+          let low=hand.y-.024*s;
+          for(let i=0;i<mesh.a.length;i++)
+            low=Math.min(low,Math.min(mesh.a[i].y,mesh.b[i].y)-mesh.r[i]);
+          const d=load*clamp(low-.003,0,Math.min(.029*s,w[h-1].y-.038*s));
+          if(d>0)for(let i=h-2;i<=h+3;i++)w[i].y-=d;
+        }
+      }
       return clearance(k);
     };
     const left=low(0), right=low(1);
@@ -3478,7 +3677,10 @@ export class Animator {
         const rising=act.k==='hit' && !air && this.m.t<act.tc && rise<.021*s;
         const seated=act.style==='sit' && rise<.013 &&
           this.finalArms?.[j===7?0:1].velocity.lengthSq()<1e-8;
-        const brace=!K && !joined && (rising || seated);
+        // At the bottom of a slide let the shoulder absorb the last
+        // centimetre. A separate lift at the wrist reverses the reaching
+        // hand exactly as the ball hits it (also during hit-stop).
+        const brace=!joined && (playing && this.m.t>this.p.act.tc+.016 && rise<.029*s || !K && (rising || seated));
         if(brace){
           for(let i=j;i<=j+5;i++)w[i].y+=rise;
         }else c.shift(j,V(0,rise,0));
@@ -3490,7 +3692,7 @@ export class Animator {
       for(let pass=0;pass<4;pass++){
         const dir=V(sd,0,0).applyQuaternion(q[h]);
         const fore=V().subVectors(w[h],w[h-1]).normalize();
-        const angle=dir.angleTo(fore),limit=64*D2R;
+        const angle=dir.angleTo(fore),limit=(K?.k==='slide'?48:64)*D2R;
         if(angle<limit+.0001)break;
         this.saveReach();
         const rot=Q().slerp(Q().setFromUnitVectors(dir,fore),1-limit/angle);
@@ -4593,7 +4795,12 @@ export class Animator {
         go(sd, wrist, weight, out.addScaledVector(fw, -.85).addScaledVector(Y, -.7));
       }
     }
-    c.joined = K && (K.k === 'plat' || K.k === 'dive') && K.h.length > 1 ? Math.max(K.w, K.j || 0) * (1 - ss(.42, .70, c.wp[9].distanceTo(c.wp[16]) / s)) : 0; if (c.joined > .02) this.clasp(c.joined, K.k); /* the hands come together well before the ball is there (j), from wherever the arms are */
+    // The dive clip spreads the arms while the chest drops. Once the
+    // fingers meet, don't reopen the grip just before the contact.
+    const keep=K?.k==='dive'?.155*ss(.54,.93,K.j||0):0;
+    c.joined=K && (K.k==='plat'||K.k==='dive') && K.h.length>1 ?
+      Math.max(K.w,K.j||0)*(1-ss(.42,.70,c.wp[9].distanceTo(c.wp[16])/s-keep)):0;
+    if(c.joined>.02)this.clasp(c.joined,K.k);
   }
   // The grip of every forearm pass: one hand is a fist, the other is wrapped round it, the thumbs lie side by side on top and point ahead and down (the wrists are pressed down).
   // Where the two hands sit against each other was worked out on the real fingers (CLASP), so the wrists are brought exactly there first.
@@ -4612,6 +4819,50 @@ export class Animator {
     for (const q of [1, -1]) { const u = q > 0 ? 7 : 14, f = u + 1, h = u + 2, rel = q4.copy(c.wq[f]).invert().multiply(c.wq[h]), pole = kind === 'dive' ? V().copy(left).multiplyScalar(q).setY(.3) : V(0, -1, 0).addScaledVector(left, q * .4); this.bend(u, f, h, V().copy(mid).addScaledVector(off, q), pole, w); c.wq[h].copy(c.wq[f]).multiply(rel); }
     this.setHand(1, tr(G.L.F), tr(G.L.P), w, 'pwrap'); this.setHand(-1, tr(G.R.F), tr(G.R.P), w, 'pfist');
   }
+  // A dink is guided by the finger pads from below and behind the ball.
+  // Leave the elbow a little room and reach up before the fingers follow.
+  softTouch(K,o) {
+    const weight=ss(-.105,-.020,o.d)*(1-ss(.019,.110,o.d));
+    if(!weight||!K.p)return;
+    const {p,c}=this,k=o.sd<0?1:0,j=k?14:7,sd=(k?1:-1)*p.s;
+    const yaw=clamp(Math.atan2(-p.s*Math.sin(this.yaw),-p.s*Math.cos(this.yaw)),-.3,.3);
+    const aim=V(-p.s*Math.sin(yaw),.58,-p.s*Math.cos(yaw)).normalize();
+    const base=c.wp[j];
+    const fingers=V(clamp((K.p.x-base.x)*.85,-.32,.32),1,-.22*p.s).normalize();
+    const pole=V(sd*.64,-.32,p.s*.91);
+    const goal=V().copy(K.p).addScaledVector(fingers,-.149*c.scale).addScaledVector(aim,-BALL_R-.009*c.scale);
+    const reach=base.distanceTo(c.wp[j+1])+c.wp[j+1].distanceTo(c.wp[j+2]);
+    this.saveReach();
+    const delta=V().subVectors(goal,base);
+    const diff=Math.max(0,delta.length()-.985*reach);
+    if(diff>0){
+      delta.setLength(Math.min(.030,diff)*weight);
+      for(const v of c.wp)v.add(delta);
+    }
+    this.bend(j,j+1,j+2,goal,null,weight,{dir:pole});
+    this.setHand(o.sd,fingers,aim,weight,'soft');
+    c.curl();
+    feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
+    // Roll the fingertip pads towards the panel by opening the elbow.
+    // Leave only a small residual for the reach of the airborne body.
+    const closest=V();
+    for(let pass=0;pass<=6;pass++){
+      carryPalm(c,j,15);
+      braceWrist(c,j,12,8);
+      const mesh=c.handPieces(k);
+      let max=-Infinity;
+      for(let i=0;i<mesh.a.length;i++){
+        const pt=mesh.a[i].dot(aim)>mesh.b[i].dot(aim)?mesh.a[i]:mesh.b[i];
+        const d=pt.dot(aim)+mesh.r[i];
+        if(d>max){max=d;closest.copy(pt).addScaledVector(aim,mesh.r[i]+BALL_R+.0005);}
+      }
+      delta.subVectors(K.p,closest).multiplyScalar(weight);
+      if(pass===6 || delta.lengthSq()<.00000025)break;
+      c.shift(j,delta.clampLength(0,.036));
+    }
+    delta.clampLength(0,.013*weight);
+    for(const v of c.wp)v.add(delta);
+  }
   // The free blocker keeps her lane. Above the wall, press forward
   // instead of stretching through a lob. At a seam keep some width
   // for the other player's palm. Sweep a capsule along the crossing,
@@ -4626,7 +4877,12 @@ export class Animator {
       const j=k?14:7, h=c.wp[j+2];
       if(h.x<Math.min(a.x,z.x)-.42 || h.x>Math.max(a.x,z.x)+.42 || h.y<Math.min(a.y,z.y)-.36)continue;
       const home=h.clone();
-      for(let step=0;step<5;step++) {
+      for(let step=0;step<6;step++) {
+        // Evaluate the gap with the same palm that reaches the screen.
+        // A wrist angled away from the lane can otherwise straighten
+        // back across the path when its last rotation is damped.
+        carryPalm(c,j,14);
+        braceWrist(c,j,14,9);
         let gap=.007;
         const hand=c.handPieces(k);
         for(let i=0;i<hand.a.length;i++){
@@ -4650,7 +4906,7 @@ export class Animator {
   }
   // Solve the last centimetres after the pose filters and wrist limits.
   // Use the outer capsules of this player's actual bent fingers. Never
-  // move a player, stretch an arm or move the gameplay ball at the whistle.
+  // change the simulation position, arm lengths or ball during contact.
   sealBlock(K,t) {
     const c=this.c, p=this.p, a=this.airA, point=K.p;
     const d=t-a.bt, w=ss(-.115,-.023,d)*(1-ss(.041,.127,d));
@@ -4658,26 +4914,46 @@ export class Animator {
     this.saveReach();
     const v=V(), axis=V(), delta=V(), normal=V();
     const front=V(0,0,p.s);
+    // Even with a two-hand read only the near hand seals the ball.
+    // Commit to a side once, so a drift over centre cannot swap arms.
+    if(this.wallRead?.a!==a) {
+      const right=K.h.length===1 ? K.h==='R' : (point.x-p.x)*p.s>=0;
+      this.wallRead={a,k:right?1:0};
+    }
     for(const k of [0,1]) {
-      const active=K.h.includes(k?'R':'L');
+      const active=k===this.wallRead.k;
       const j=k?14:7, side=(k?1:-1)*p.s;
-      if(active) {
-        // Keep the far elbow outside the sleeve when pressing down
-        // on a low ball, particularly during a cross-body reach.
-        const fold=ss(.40,.13,point.y-c.wp[j].y);
-        const dir=V(side*(.82+.39*fold),-.86+.66*fold,p.s*(.48-.78*fold));
-        const sink=ss(.23,.0,point.y-c.wp[j].y);
-        const target=V(point.x+(K.h.length>1?side*.097:0),
-                       point.y-(.079+.058*sink)*c.scale, (.052+.041*fold+.065*sink)*p.s);
-        this.bend(j,j+1,j+2,target,null,w,{dir});
-        const rise=clamp((point.y-c.wp[j].y)/.5,0,1);
-        const fingers=V(.050*side,1,-p.s*(.31+.13*rise)).normalize();
-        this.setHand(k?-1:1,fingers,front.clone().negate(),w,'five');
+      const shoulder=c.wp[j], elbow=c.wp[j+1];
+      const reach=shoulder.distanceTo(elbow)+elbow.distanceTo(c.wp[j+2]);
+      // Reach obliquely across the tape; the elbow trails the wrist.
+      // Slide the contact up the fingers according to the actual span,
+      // rather than forcing every height to meet one spot on the palm.
+      const aim=V().subVectors(point,shoulder);
+      // Keep the elbow on its own side when the ball arrives low.
+      // A fixed back/down pole becomes parallel to the reach there and
+      // can flip the elbow in front of the face in one frame.
+      const low=1-ss(.24,.43,aim.y/c.scale);
+      const dir=V(side*(.23+.12*low),-.15-.85*low,p.s*(1.05-.52*low));
+      const along=V(aim.x*.70,Math.max(.24,aim.y+.043),Math.min(-.13,aim.z*p.s-.05)*p.s).normalize();
+      const palm=front.clone().negate().addScaledVector(along,p.s*along.z).normalize();
+      const target=V().copy(point).addScaledVector(palm,-BALL_R-.016*c.scale);
+      const pad=clamp(target.distanceTo(shoulder)-reach*.971,(.067-.01*low)*c.scale,.146*c.scale);
+      target.addScaledVector(along,-pad);
+      if(!active){
+        target.set(shoulder.x+side*.032+clamp((point.x-p.x)*.39,-.16,.16),
+          shoulder.y+reach*.90,p.s*.055);
       }
-      // A tall player's second hand can reach the outside of the
-      // ball too. Let that hand give, without pulling it into contact.
-      for(let pass=0;pass<6;pass++){
-        fitWrist(c,j);
+      this.bend(j,j+1,j+2,target,null,w,{dir});
+      const fingers=V().subVectors(c.wp[j+2],elbow).normalize();
+      fingers.lerp(active?along:V(side*.060,1,-p.s*.45).normalize(),.52).normalize();
+      this.setHand(k?-1:1,fingers,front.clone().negate(),w,'five');
+      // Include the blocking pose's finger spread, not the previous
+      // frame's curls (e.g. just released a two-hand set).
+      c.curl();
+      feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
+      for(let pass=0;pass<8;pass++){
+        carryPalm(c,j,14);
+        braceWrist(c,j,14+30*(1-w),9+11*(1-w));
         const hand=c.handPieces(k);
         let gap=9;
         for(let i=0;i<hand.a.length;i++){
@@ -4686,6 +4962,22 @@ export class Animator {
           delta.addScaledVector(axis,clamp(-delta.dot(axis)/(axis.lengthSq()||1),0,1));
           const g=delta.length()-hand.r[i]-BALL_R;
           if(g<gap){gap=g;normal.copy(delta);}
+        }
+        // The sleeve is thicker than the palm. A low block can leave
+        // it in front of the hand. Move the wrist back along the fingers
+        // and close the shoulder-elbow triangle again until there is room
+        // to meet the ball on the palm, without bending the wrist.
+        if(active && pass<5 && w>.3){
+          const h=c.wp[j+2];
+          axis.subVectors(h,elbow).normalize();
+          delta.subVectors(point,h);
+          const along=delta.dot(axis);
+          const sleeve=delta.addScaledVector(axis,Math.max(0,-along)).length()-.034*c.scale-BALL_R;
+          if(sleeve-gap<.005 && along<.135*c.scale){
+            v.set(k?-1:1,0,0).applyQuaternion(c.wq[j+2]);
+            c.shift(j,v.multiplyScalar(-w*Math.min(.020,(.005+gap-sleeve)*1.65)));
+            continue;
+          }
         }
         if(Math.abs(gap-.0005)<.0001 || (!active && gap>=0))break;
         if(active && gap<0 && point.y<c.wp[j].y+.20 && normal.dot(front)<.09)
@@ -4701,12 +4993,15 @@ export class Animator {
   // as a unit. Preserve the wrist trajectory and do not move the ball.
   meetBlock(K,t) {
     const phase=t-this.airA.bt;
-    const w=ss(-.058,-.017,phase)*(1-ss(.014,.074,phase));
+    const w=ss(-.058,-.017,phase)*(1-ss(.036,.086,phase));
     if(!w)return;
     const c=this.c, point=K.p;
     // The brake changes the forearm axis. Check both wrists against the
     // new axes before sampling, exactly as upload() will do for skinning.
-    for(const j of [7,14])fitWrist(c,j);
+    for(const j of [7,14]){
+      fitShoulder(c,j);
+      fitWrist(c,j);
+    }
     const contact=touchBall(point,c,{p:this.p,type:'block',pos:point},BALL_R);
     const surface=displayBall(contact,[c]);
     const offset=V().subVectors(point,surface);
@@ -4724,8 +5019,36 @@ export class Animator {
     const lag=cue?.play==='blk' ? cue.motion[3]*.34 : 0;
     const apex=this.air0.t0+this.airL*.5;
     const d=t-apex, lift=S.arms;
+    // A tall middle does not need her maximum jump to meet a low,
+    // steep ball. Read the set at take-off. Scale the drawn jump from
+    // the floor, never the sim, and never snap down on a late touch.
+    if(this.jumpRead?.a!==a){
+      const hit=m?.hit, pc=m?.blk?.o?.pc, top=p.heightAt(apex);
+      let netY=Infinity;
+      if(pc && !hit?.tip){
+        const depth=Math.abs(pc.z), target=hit?.target;
+        // Interpolate height along the line to the intended landing
+        // point, plus the downward arc. A short target near the tape
+        // asks for a lower wall than a drive to the deep corner.
+        const travel=depth+Math.abs(target?.z??6.8), u=depth/travel;
+        const span=Math.hypot(travel,(target?.x??0)-pc.x);
+        const lift=11.0*u*(1-u)*(span/23)**2;
+        netY=Math.max(NET+BALL_R+.05,lerp(pc.y,BALL_R,u)+lift);
+      }
+      const trim=clamp(p.reach+top-netY-.083,0,.211*this.c.scale);
+      this.jumpRead={a,trim:Math.min(.43,trim/Math.max(.01,top))};
+    }
+    this.c.root.y-=Math.max(0,p.y)*this.jumpRead.trim;
     const clear=ss(NET+.02,NET+.27,(p.reach??p.d.h*1.165)+p.y);
     const over=ss(-.19,.005,d-lag)*(1-ss(.065,.218,d))*lift*clear;
+    // A power hit sets the backward velocity before the simulation
+    // integrates this frame. At the instant of impact keep the near
+    // shoulder at the net. Feed that first step into the recoil once
+    // the palm has released, also on a slow-motion contact freeze.
+    if(p.blown>=this.air0.t0 && t>=p.blown && t-p.blown<.134){
+      if(this.wallKick?.a!==a)this.wallKick={a,dz:p.vz*clamp(this.dt_,0,.059)};
+      this.c.root.z-=this.wallKick.dz*(1-ss(.023,.134,t-p.blown));
+    }
     // The reach is a prediction. Only the confirmed contact starts
     // the shoulder reaction, even after the next defender is assigned.
     const age=a.contact ? t-a.contact.t : -Infinity;
@@ -4752,7 +5075,7 @@ export class Animator {
     this.c.q[4].premultiply(q1.setFromAxisAngle(X,-.093*brace));
     S.wall={over,give,snap,roll:.26*over-.69*give+.37*snap};
   }
-  // A wall: two arms straight up out of lifted shoulders, hands open, a little longer than nature made them.
+  // Reach above the tape with lifted shoulders and open hands.
   tower(k,t) {
     // Open on the way up, close the seam at the apex and withdraw
     // vertically. No sideways drift at the wrist on a held frame.
@@ -4774,7 +5097,11 @@ export class Animator {
       const pole=left.clone().multiplyScalar(sd).addScaledVector(fw,.35);
       const tg=V().copy(c.wp[u]).addScaledVector(d,(l1+l2)*.995).lerp(c.wp[h],1-k);
       this.bend(u,f,h,tg,pole,1);
-      const x=.11*k;
+      // Extra reach belongs only to a full stretch. Keep normal segment
+      // lengths when the ball is low and the elbow needs room to open.
+      const pt=this.airA?.bt!=null && this.airA.bp;
+      const fit=pt ? ss(.55,.68,c.wp[u].distanceTo(pt)/c.scale) : 1;
+      const x=.11*k*(1-(1-fit)*ss(-.130,-.048,phase));
       c.wp[f].addScaledVector(d,l1*x);
       c.wp[h].addScaledVector(d,(l1+l2)*x);
       c.wq[h].copy(c.wq[f]).multiply(rel);
@@ -4783,7 +5110,30 @@ export class Animator {
       this.setHand(sd,fingers,palm,k,'five');
     }
   }
-  // The hand that hits: open and firm all through the swing. Before the ball it is laid back a little, at the ball it stands in line with the forearm, after it it folds over the top.
+  // The reach pass may have moved an elbow under an already posed
+  // palm. Re-align to the solved forearm, leaving the wrist path alone.
+  playingHands(t,air){
+    const c=this.c, a=this.airA, o=this.sw;
+    if(this.S.ik?.k==='slide')this.slidePalm(this.S.ik,t-this.p.act.tc);
+    if(air && a?.k==='blk' && this.air0){
+      const d=t-(a.bt??a.lane?.tn??(this.air0.t0+this.airL*.5));
+      const w=ss(-.42,-.14,d)*(1-ss(.15,.385,d));
+      if(w>0)for(const j of [7,14]){
+        carryPalm(c,j,14);
+        braceWrist(c,j,14+18*(1-w),9+7*(1-w));
+      }
+    }else if(o) {
+      const d=o.d,w=ss(-.48,-.21,d)*(1-ss(.18,.415,d));
+      if(!w)return;
+      const j=o.sd>0?7:14;
+      const release=ss(.008,.103,d), load=1-ss(-.19,-.033,d);
+      carryPalm(c,j,15);
+      carryPalm(c,21-j,12);
+      braceWrist(c,j,12+12*release+8*load+12*(1-w),8+4*release+7*(1-w));
+      braceWrist(c,21-j,20+14*(1-w),11+7*(1-w));
+    }
+  }
+  // Lay the palm back before the hit, straighten and follow over the ball.
   swingHand() {
     const o = this.sw; if (!o) return; const d = o.d, open = ss(-.80, -.50, d) * (1 - ss(.18, .36, d)); if (open < .01) return; const c = this.c, sd = o.sd, f = sd > 0 ? 8 : 15, h = f + 1;
     const a = v1.copy(c.wp[h]).sub(c.wp[f]).normalize(), fz = v2.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), lat = v3.crossVectors(a, fz); const wo = ss(-.24, -.10, d) * (1 - ss(.12, .28, d)) * ss(.25, .5, lat.length()); lat.normalize();

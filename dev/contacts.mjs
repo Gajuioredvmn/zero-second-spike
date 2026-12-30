@@ -11,6 +11,7 @@ globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
 const braids=process.env.BRAIDS ? await import('./braids.mjs') : null;
+const wristsInPlay=process.env.WRISTS ? await import('./court-wrists.mjs') : null;
 const audit=process.env.JOINTS ? await import('./joint-limits.mjs') : null;
 import { BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
@@ -220,6 +221,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
       if (holds) for(const e of m.ev) if(e.p===q && (e.type==='recv'||e.type==='shank')) a.absorb(e,m.t);
       a.update(m.t, m.t - t, dt, m, m.ball);
       audit?.verifyJoints(a,m);
+      wristsInPlay?.inspectWrists(a,m,seed,n);
       braids?.checkBraids(a.c,[q.key,q.act.k,seed,n].join('/'));
       checkHands(a, m.t, inWindow);
       checkChest(a.c);
@@ -244,6 +246,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
   }
   assert(m.over);
 }
+wristsInPlay?.wristReport();
 for (const [kind, gaps] of Object.entries(stats)) {
   gaps.sort((a, b) => a - b);
   if(kind==='block' && !gaps.length && !process.env.BLOCKS)continue;
