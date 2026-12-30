@@ -1167,7 +1167,11 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   // stroke turns its inside faces into black spikes along the leg.
   if(!hair && aX.x==21. && position.y>.65)
     px*=.26+.74*smoothstep(.0,.029,position.y-.779-.040*smoothstep(.042,.184,abs(position.x)));
-  px*=hair?(aX.x<7.5?.17+.21*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
+  // A hidden return on the thigh folds back inside the shorts.
+  // Recess its ink in depth only. Keep the silhouette in screen space,
+  // even with the legs crossed or a hard crease at the edge of the cuff.
+  float lip=!hair && aX.x==20. ? .061*smoothstep(.60,.72,position.y)*(1.-smoothstep(.82,.90,position.y)) : 0.;
+  px*=hair?(aX.x<7.5?.17+.21*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+lip+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
 void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);

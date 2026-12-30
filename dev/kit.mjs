@@ -115,7 +115,7 @@ c.upload();
 if(c.court){
   const depth=c.fit.x, rest=c.restFit, y=c.wp[2].y;
   assert.equal(depth,courtDepth(look));
-  const larger=new Set(['ace','han','i_cannon','b_cannon','b_wall','c_queen','c_spark']);
+  const larger=new Set(['ace','han','i_cannon','b_cannon','b_wall','c_queen','c_spark','p_ridge','p_peak']);
   const lineup=Object.keys(PLAYERS).sort((a,b)=>lookOf(a).chestDepth-lookOf(b).chestDepth);
   let prev=0;
   for (const key of lineup) {
