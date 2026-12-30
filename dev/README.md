@@ -32,6 +32,11 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 
 | 指令 | 用途 |
 |---|---|
+| `FULL=1 node dev/serve-stance.mjs` | 59 位球員分別從兩邊走到發球線，檢查收步、站定屈膝、踩地、換人和按下發球的第一步 |
+| `FULL=1 node dev/service-habits.mjs` | 檢查四人的轉球握法、兩側拍球和跳發、飄球中斷拍球時的球速、手腕與球掌間距 |
+| `node dev/block-contact.mjs` | 檢查攔網高度、橫向可及範圍、雙人攔網間隙、擦手和漏過後的接球 |
+| `WRISTS=1 JOINTS=1 EIGHT=1 ALL=1 BLOCKS=1 CHARGE=auto MAX_GAP_MM=2 FPS=30 N=7 node dev/contacts.mjs` | 對戰七支球隊，逐幀量腕角和觸球距離。加入 `BENCH=1` 可檢查替補上場 |
+| `FULL=1 node dev/kit-view.mjs` | 檢查手機動作頁全部球員的逐格播放、碰撞線和四種網前回合 |
 | `node dev/smoke.mjs` | 整場比賽跑過一遍，看有沒有錯誤 |
 | `node dev/play.mjs <腳本.js> 412 915` | 用無頭瀏覽器開遊戲、停住時鐘，跑一段腳本拍照 |
 | `node dev/play.mjs dev/extra/titlehand.js 412 915` | 標題畫面每個鏡頭＋手部特寫 |
