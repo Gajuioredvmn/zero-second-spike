@@ -147,7 +147,8 @@ class Extra {
 // ---------------- who they are ----------------
 const man = { eye: -.17, eyeH: -.10, jaw: .085, w: .03, chin: .010, nose: .004, mw: .22, ear: .25 }, lad = { eye: -.08, eyeH: -.06, jaw: .05, w: .02, chin: .006, mw: .12 }, shoes = ['#f4f4f4', '#5a6478', '#ffffff'], DK = '#2a2d38';
 const kit = (a, b, c, pants, pat, s = shoes) => ({ k: [a, b, c, DK, pants, pants, DK, DK], s, pat });
-const TRACK = { gale: ['#22336f', '#ff4a30', '#ffffff', '#22336f'], iron: ['#ffc21a', '#2b2d34', '#2b2d34', '#2b2d34'], bolt: ['#6d3bea', '#d9ff3a', '#d9ff3a', '#2e1570'], crown: ['#a3132c', '#ffd36b', '#ffd36b', '#33070f'] };
+const TRACK = { gale: ['#22336f', '#ff4a30', '#ffffff', '#22336f'], iron: ['#ffc21a', '#2b2d34', '#2b2d34', '#2b2d34'], bolt: ['#6d3bea', '#d9ff3a', '#d9ff3a', '#2e1570'], tide:['#074e59','#8dffce','#fff','#073343'], beat:['#be3022','#fff0be','#471e34','#471e34'],
+  pine:['#215133','#f4d07c','#fff','#0c2630'], flare:['#2045b8','#f9a2df','#fff','#101c4b'], crown: ['#a3132c', '#ffd36b', '#ffd36b', '#33070f'] };
 // [hair style, skin, hair, eyes, shape, height, extras]
 const FACE = {
   boss: ['slick', '#eec09a', ['#3b2a26', '#5a4038', '#a07c68', '#2b2f3a'], ['#1f1712', '#5c412c', '#c09468'], { eyeH: -.09, jaw: .016, tilt: .045, chin: .003 }, 1.71, { brow: .12, line: .02 }], lady: ['tuck', '#f8dcc8', ['#2e2430', '#43343f', '#7c6674', '#ffffff'], ['#241a18', '#6a4c3c', '#cca088'], { eyeH: -.10, jaw: .015, tilt: .05, chin: .003 }, 1.68, { brow: .08 }],

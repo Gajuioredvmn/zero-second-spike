@@ -18,6 +18,64 @@ const KIND = {
   bolt: { P: [[0, .80, 0], [.47, .98, .02], [-.47, .98, .02], [.20, .42, 0], [-.20, .42, 0], [0, 1.42, 0]], face: [0, 1.08, .66, .50], fz: () => .362, make(b) {
     const K = '#e6b982', V = '#6d3bea', L = '#d9ff3a'; b.rbox(0, .95, 0, .88, .94, .70, .035, K); b.rbox(0, 1.405, 0, .17, .05, .715, .015, V); b.rbox(0, .95, -.345, .17, .955, .03, .012, V); b.rbox(0, .56, 0, .895, .10, .715, .02, V); b.rbox(0, .675, .350, .30, .17, .016, .006, '#ffffff'); for (const [x, w] of [[-.10, .012], [-.075, .022], [-.045, .010], [-.02, .020]]) b.box(x, .675, .3595, w, .11, .002, '#2a1a2a'); b.box(.075, .70, .3595, .10, .018, .002, '#6d3bea'); b.box(.075, .665, .3595, .10, .018, .002, '#c9bcf0'); for (const s of [-1, 1]) { const g = new THREE.Shape(); g.moveTo(.02, .11); g.lineTo(-.06, -.015); g.lineTo(-.005, -.015); g.lineTo(-.03, -.11); g.lineTo(.065, .025); g.lineTo(.008, .025); g.lineTo(.055, .11); const e = new THREE.ExtrudeGeometry(g, { depth: .015, bevelEnabled: false }); b.add(e, new THREE.Matrix4().makeRotationY(s * Math.PI / 2).setPosition(s * .442, .98, 0), V); } limb(b, this.P, V, '#ffffff', V, L); for (const [k, s] of [[3, 1], [4, -1]]) { b.on(k); for (const i of [0, 1]) b.ball(s * (.36 + i * .05), .16 + i * .06, -.02 - i * .03, .09, '#ffffff', .35, .55, 1.1, E(.5, 0, 0)); }
     b.on(5); for (const s of [-1, 1]) b.rbox(s * .40, 1.52, 0, .035, .25, .62, .012, '#d9a86c', E(0, 0, -s * .75)); const z = new THREE.Shape(); z.moveTo(.05, .42); z.lineTo(-.17, .02); z.lineTo(-.02, .02); z.lineTo(-.08, -.10); z.lineTo(.18, .20); z.lineTo(.03, .20); z.lineTo(.15, .42); b.add(new THREE.ExtrudeGeometry(z, { depth: .06, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 2 }), new THREE.Matrix4().setPosition(0, 1.47, -.03), L); } },
+  // A harbour seal with a sailor hat.
+  tide: { P:[[0,.80,0],[.47,.92,.03],[-.47,.92,.03],[.19,.42,0],[-.19,.42,0],[0,1.43,0]],
+    face:[0,1.02,.65,.52], fz:(x,y)=>.46*Math.sqrt(Math.max(.04,1-(x/.55)**2-((y-.93)/.58)**2))+.014,
+    make(b){
+      const teal='#087881',cream='#fff9de';
+      b.ball(0,.93,0,1,cream,.55,.58,.46,null,30);
+      b.cyl(0,.59,0,.47,.095,teal,.45,26);
+      b.rbox(0,.51,.43,.19,.22,.07,.028,'#ff7b59',E(.12,0,.72));
+      limb(b,this.P,cream,cream,teal,'#58d7b5');
+      b.on(5);
+      b.cyl(0,1.46,0,.34,.22,teal,.41,28);
+      b.cyl(0,1.56,0,.374,.059,cream,.374,28);
+      b.ball(0,1.52,.322,.065,'#ffc733',1,1,.52);
+    }},
+  // A portable speaker with a dancing pair of headphones.
+  beat: { P:[[0,.80,0],[.49,.9,0],[-.49,.9,0],[.22,.4,0],[-.22,.4,0],[0,1.36,-.05]],
+    face:[0,1.04,.78,.53],fz:()=>.345,
+    make(b){
+      const red='#fa5e29',ink='#451a35',w='#fff0be';
+      b.rbox(0,.91,0,.94,1.03,.58,.11,red);
+      b.rbox(0,1.04,.296,.84,.585,.09,.045,w);
+      for(const i of [-1,1]){
+        b.ball(.26*i,.575,.28,.121,ink,1,1,.27);
+        b.ball(.26*i,.575,.316,.061,'#ffb628',1,1,.26);
+      }
+      limb(b,this.P,ink,red,ink,w);
+      b.on(5);
+      const band=new THREE.TorusGeometry(.53,.047,8,30,Math.PI);
+      b.add(band,new THREE.Matrix4().setPosition(0,1.09,-.027),ink);
+      for(const i of [-1,1])b.rbox(.533*i,1.11,0,.13,.29,.32,.055,ink);
+    }},
+  // A little forester with leaves on its cap.
+  pine: { P:[[0,.8,0],[.45,.93,0],[-.45,.93,0],[.2,.4,0],[-.2,.4,0],[0,1.32,0]],
+    face:[0,.94,.68,.53],fz:(x,y)=>Math.sqrt(Math.max(.02,.47*.47-x*x))+.012,
+    make(b){
+      const green='#1c6742',light='#76bf53',wood='#ffcf83';
+      b.cyl(0,.88,0,.47,.94,wood,.47,30);
+      b.cyl(0,.51,0,.49,.22,green,.49,28);
+      limb(b,this.P,wood,green,wood,green);
+      b.on(5);
+      b.ball(0,1.34,0,.54,green,1,.46,1,null,26);
+      b.cyl(0,1.31,.14,.48,.045,light,.45,26);
+      for(const i of [-1,1]) b.ball(.116*i,1.64,.02,.18,light,.55,1,.46,E(0,0,-i*.88));
+    }},
+  // A blue camera and its tilting flash.
+  flare: { P:[[0,.8,0],[.51,.92,0],[-.51,.92,0],[.2,.46,0],[-.2,.46,0],[0,1.39,0]],
+    face:[0,.99,.70,.57], fz:()=>.419,
+    make(b){
+      const blue='#2557bc',w='#e1f8ff',pink='#ff98c1';
+      b.rbox(0,.93,0,1.04,.96,.56,.105,blue);
+      b.cyl(0,.99,.315,.422,.13,pink,.42,32,E(1.571,0,0));
+      b.cyl(0,.99,.388,.377,.052,w,.377,32,E(1.571,0,0));
+      b.rbox(-.365,1.404,0,.144,.075,.22,.028,pink);
+      limb(b,this.P,blue,w,blue,pink);
+      b.on(5);
+      b.rbox(0,1.48,0,.45,.26,.27,.06,'#202e69');
+      b.rbox(0,1.50,.145,.36,.153,.045,.018,w);
+    }},
   crown: { P: [[0, .80, 0], [.48, .96, .03], [-.48, .96, .03], [.20, .40, 0], [-.20, .40, 0], [0, 1.18, -.42]], face: [0, .86, .70, .48], fz: (x, y) => .49 * Math.sqrt(Math.max(.05, 1 - (x / .56) ** 2)) * (1 - .10 * ((y - .86) / .3) ** 2) + .012, make(b) {
     const Rr = '#c5304a', G = '#ffd36b', I = '#fff6e6'; const pr = [[0, .36], [.36, .36], [.47, .42], [.53, .58], [.545, .80], [.535, 1.02], [.50, 1.14], [0, 1.15]].map(p => new THREE.Vector2(...p)), L = new THREE.LatheGeometry(pr, 36); b.add(L, new THREE.Matrix4().makeScale(1, 1, .92), I); b.cyl(0, 1.135, 0, .528, .06, G, .515, 36); b.cyl(0, .435, 0, .478, .05, Rr, .492, 36); b.ball(0, 1.13, 0, .45, '#ffffff', 1, .20, .90, null, 22); for (let i = 0; i < 16; i++) b.ball(Math.sin(i * 2.4) * .33 * Math.sqrt(i / 16), 1.205 - .05 * (i / 16), Math.cos(i * 2.4) * .30 * Math.sqrt(i / 16), .045, '#ffffff', 1.3, .7, .9, null, 8); b.rbox(0, .50, .455, .26, .11, .05, .02, '#5a0b1b', E(.12, 0, 0)); for (const x of [-.07, 0, .07]) b.ball(x, .50, .485, .020, x ? G : '#7be0a0'); limb(b, this.P, Rr, G, Rr, G);
     b.on(5); const q = [[.50, 1.17], [.49, 1.25], [.40, 1.36], [.22, 1.43], [0, 1.45]].map(p => new THREE.Vector2(...p)); b.add(new THREE.LatheGeometry(q, 36), new THREE.Matrix4().makeScale(1, 1, .92), Rr); b.cyl(0, 1.172, 0, .505, .014, I, .505, 36); b.cyl(0, 1.475, 0, .205, .10, G, .235, 28); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; b.cyl(Math.sin(a) * .215, 1.585, Math.cos(a) * .215, .062, .15, G, .004, 8); b.ball(Math.sin(a) * .222, 1.672, Math.cos(a) * .222, .030, i % 2 ? '#ffffff' : '#ff6a7e'); } } },

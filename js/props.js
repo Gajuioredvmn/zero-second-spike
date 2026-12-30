@@ -129,7 +129,8 @@ export function spareBalls(list, R, first=0) {
 }
 export const BALLC = `vec3 p=normalize(vL), a=abs(p); int ax=a.x>a.y?(a.x>a.z?0:2):(a.y>a.z?1:2); float u,v; if(ax==0){u=p.y/a.x;v=p.z/a.x;} else if(ax==1){u=p.z/a.y;v=p.x/a.y;} else {u=p.x/a.z;v=p.y/a.z;} float b=u+.18*sin(v*2.2); float st=(b+1.)*1.5; float k=floor(st); float ln=min(abs(st-1.),abs(st-2.)); float ed=1.-max(abs(u),abs(v)); vec3 A=vec3(1.,.985,.93),B=vec3(1.,.36,.22),D=vec3(.16,.33,.78); vec3 c=k<.5?A:k<1.5?B:D; if(ax==1) c=k<.5?D:k<1.5?A:B; float f=fwidth(st)*.7; float seam=max(1.-smoothstep(.035-f*.5,.035+f,ln),1.-smoothstep(.030-f*.5,.030+f,ed)); float nl=dot(normalize(vN),uLight), lit=smoothstep(-.16,-.08,nl); c=mix(c,c*vec3(.55,.50,.60),seam*.65); c=mix(c*vec3(.80,.80,.92),c,lit);`;
 
-export const TEAMC = t => ({ gale: ['#ff6a4f', '#22336f', '#ffffff', '#ff3b1f'], iron: ['#ffc83a', '#2f323b', '#ffffff', '#ffc21a'], bolt: ['#7a4bf0', '#2e1570', '#d9ff3a', '#6d3bea'], crown: ['#c5304a', '#4a0a18', '#ffd36b', '#ad1731'] }[t.id] || ['#ff6a4f', '#22336f', '#ffffff', '#ff3b1f']);
+export const TEAMC = t => ({ gale: ['#ff6a4f', '#22336f', '#ffffff', '#ff3b1f'], iron: ['#ffc83a', '#2f323b', '#ffffff', '#ffc21a'], bolt: ['#7a4bf0', '#2e1570', '#d9ff3a', '#6d3bea'], tide:['#13a79c','#073343','#8dffce','#087881'], beat:['#fb6a36','#471e34','#fff0be','#ee5428'],
+  pine:['#36995b','#0c2630','#f4d07c','#215133'], flare:['#4078ed','#101c4b','#f9a2df','#2045b8'], crown: ['#c5304a', '#4a0a18', '#ffd36b', '#ad1731'] }[t.id] || ['#ff6a4f', '#22336f', '#ffffff', '#ff3b1f']);
 export const BENCH = { x: -8.9, z: i => 3.55 + i * .74, n: 7 }, TABLE = { x: -8.7, seat: [-9.55, [-1.05, .05, 1.15]] }, TVCAM = [8.65, 9.2], CART = [[9.1, 13.4], [9.1, -13.4]];
 export function courtProps(home, away, R) {
   const b = new Builder(), G = new THREE.Group(), S = [], M = '#aebfcc', W = '#ffffff';

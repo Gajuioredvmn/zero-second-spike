@@ -2,6 +2,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { shared, roofLight } from './figure.js';
 import { col, GL, propMat, canvas, Builder, courtProps } from './props.js';
+import { marks } from './fan-art.js';
 import { NET, BALL_R } from './config.js';
 import { Stands, DECKS, deckHeight, crowdNow, ROWS, X0, Z0, DX, DY, Y0, rowY, FAR, FARZ, AISLE, AISLEZ, TOP } from './stands.js';
 
@@ -23,6 +24,26 @@ const COURTS = {
     court:'#849fe4', attack:'#6684d4', wood:'#f4dec6', paint:'#6339d5', trim:'#d6f741', light:'#a7fffb',
     sky:'#6657b2', horizon:'#ffb8bb', ceiling:'#e3e3fc', frame:'#6562a3',
     stripe:'abs(fract(.48*p.y-.33*abs(2.*r-1.))-.5)-.087'
+  },
+  tide: {
+    court:'#51bcb9', attack:'#298b94', wood:'#ffe2ae', paint:'#05787e', trim:'#92ffda', light:'#bffff9',
+    sky:'#458fc7', horizon:'#e4ffff', ceiling:'#d9eff1', frame:'#306474',
+    stripe:'abs(fract(.62*p.y-.14*sin(r*6.28))-.5)-.12'
+  },
+  beat: {
+    court:'#508bb4', attack:'#316f9a', wood:'#f8ce91', paint:'#d73d21', trim:'#ffe9a9', light:'#ffb186',
+    sky:'#ff8976', horizon:'#fff0b8', ceiling:'#fff2e4', frame:'#995067',
+    stripe:'max(abs(fract(.94*p.y)-.5)-.14,abs(2.*r-1.)-.65+.30*sin(5.*p.y))'
+  },
+  pine: {
+    court:'#419596', attack:'#236e72', wood:'#efd2a5', paint:'#195535', trim:'#ffd780', light:'#fff8cc',
+    sky:'#699cc0', horizon:'#fff8c8', ceiling:'#f2f1da', frame:'#365948',
+    stripe:'abs(fract(.86*p.y+.57*abs(2.*r-1.))-.5)-.115'
+  },
+  flare: {
+    court:'#619fde', attack:'#426fc3', wood:'#f7dfc7', paint:'#2545b9', trim:'#ffadd3', light:'#a3eeff',
+    sky:'#465bba', horizon:'#f2e3ff', ceiling:'#e2edff', frame:'#465998',
+    stripe:'abs(fract(.72*p.y+.72*r)-.5)-.061'
   },
   crown: {
     court:'#5399ac', attack:'#347d97', wood:'#efbe90', paint:'#9a1836', trim:'#ffd16b', light:'#fff1b3',
@@ -452,6 +473,34 @@ export class Arena {
             path(pts.map(([x,y])=>[x,y+.30]),.072,trim);
             path(pts.map(([x,y])=>[x,y-.36]),.047,light);
           }
+        }else if(this.host.id==='tide'){
+          // Suspended yards and a pair of sails over each end stand.
+          for(let j=0;j<3;j++){
+            const x=1.3+j*5;
+            path([[x,6.18],[x,9],[x+4.45,6.18],[x,6.18]],.125,paint);
+            path([[x+.6,6.65],[x+.6,8.12],[x+3.12,6.65]],.086,trim);
+            b.box(sign*(x+2.22),6,z,4.9,.095,.12,light);
+          }
+        }else if(this.host.id==='beat'){
+          for(let j=0;j<19;j++){
+            const x=1.39+.79*j, height=.53+1.94*Math.abs(Math.sin(.7*j+.5));
+            b.box(sign*x,7.4,z,.47,height,.18,paint);
+            b.box(sign*x,7.4+height/2+.19,z,.47,.15,.18,j%2?light:trim);
+          }
+          path([[1.25,5.9],[16,5.9]],.095,trim);
+        }else if(this.host.id==='pine'){
+          for(let j=0;j<4;j++){
+            const x=1.26+j*3.74,h=j%2?8.33:9.05;
+            path([[x,6.04],[x+1.87,h],[x+3.74,6.04]],.21,paint);
+            path([[x+.6,6.04],[x+1.87,h-.89],[x+3.14,6.04]],.087,trim);
+            b.box(sign*(x+1.87),6.38,z,.15,1.03,.13,light);
+          }
+        }else if(this.host.id==='flare'){
+          for(let j=0;j<13;j++){
+            const x=1.32+j*1.08;
+            path([[x,6.24],[x+1.77,8.65]],j%3?.075:.2,[light,trim,paint][j%3]);
+            path([[x,6.24],[x+.73,6.24]],.078,light);
+          }
         }else{
           for(let i=0;i<4;i++){
             const x=1.37+i*3.72, pts=[[x,5.05],[x,7.27]];
@@ -500,6 +549,10 @@ export class Arena {
         fill('M-133 -159 H229 L130 154 H-234Z',paint,white,15);
         fill('M72 -223 H215 L44 -30 H178 L-167 215 L-44 39 H-163Z',trim,ink,15);
         fill('M-235 -76 H-114 L-143 -38 H-249Z',white);
+      }else if(this.host.id!=='crown'){
+        fill('M0 -223A223 223 0 1 1 -.01 -223Z',paint,white,18);
+        c.scale(4.13,4.13); c.fillStyle=trim;
+        c.fill(new Path2D(marks[this.host.id]),'evenodd');
       }else{
         fill('M-200 -181 L0 -221 L200 -181 V17 Q193 157 0 225 Q-193 157 -200 17Z',paint,trim,20);
         fill('M-161 -105 L-66 -38 L0 -154 L66 -38 L161 -105 L119 51 H-119Z M-113 72 H113 V104 H-113Z',trim);
@@ -978,7 +1031,9 @@ export class Arena {
     const A=this.away, ab=A.id==='iron'?'#ffffff':A.col.main, af=A.id==='iron'?'#2b2d34':A.col.acc;
     ban('颶風過境 一球不留', 15.075,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
     ban('全力以赴 飛到最後',-15.075,7.5,7.6,Math.PI/2,'#ffffff','#ff5a3c');
-    ban(A.id==='iron'?'鐵壁當前 寸步不讓':A.id==='bolt'?'快過閃電 使命必達':'王座只有一個', 15.075,-7.5,7.6,-Math.PI/2,ab,af);
+    const motto={iron:'鐵壁當前 寸步不讓', bolt:'快過閃電 使命必達', crown:'王座只有一個',
+      tide:'球不落地 碧潮再起', beat:'節拍一起 全場跟上', pine:'青岳加油 穩住每一分', flare:'極光發球 全場應援'};
+    ban(motto[A.id]||A.name, 15.075,-7.5,7.6,-Math.PI/2,ab,af);
     ban(A.name,-15.075,-7.5,7.6,Math.PI/2,ab,af);
     this.insignia();
     const {paint,trim}=this.venue;

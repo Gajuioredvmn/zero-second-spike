@@ -10,7 +10,10 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b
 export const TONE = {
   recv: ['#0b3a78', '#1f86d6', '#56c2f5', '#f2fbff', '#08204a'], dive: ['#06264f', '#1565c0', '#38b6ff', '#eefaff', '#041634'], set: ['#f7b733', '#ffe9a6', '#fff6d6', '#ffffff', '#f08a24'], jump: ['#c9341a', '#ff8a3c', '#ffc35a', '#fff3dc', '#7a1a10'],
   hit: ['#7a1020', '#ff4a2b', '#ffb03a', '#fff1d8', '#2a0a18'], block: ['#0e1433', '#31418f', '#ff5436', '#f4f6ff', '#070a1c'], read: ['#083b4c', '#118ab2', '#7be0f0', '#ffffff', '#04222e'], serve: ['#7a1020', '#ff5a36', '#ffc35a', '#fff1d8', '#2a0a18'], whip: ['#0f6f86', '#2aa9bd', '#7fd6dc', '#f4fdff', '#123a5c'],
-  iron: ['#201a10', '#6b5320', '#ffc53a', '#fff2cc', '#0a0805'], bolt: ['#1d1046', '#5a34c8', '#a98bf5', '#f3edff', '#0d0626'], crown: ['#330a18', '#94203c', '#ee8296', '#ffeef1', '#160309'],
+  iron: ['#201a10', '#6b5320', '#ffc53a', '#fff2cc', '#0a0805'], bolt: ['#1d1046', '#5a34c8', '#a98bf5', '#f3edff', '#0d0626'], tide:['#032e41','#0b7571','#54d5c3','#eafffb','#031322'],
+  beat:['#521c21','#be3623','#ffa36a','#ffffdb','#280813'],
+  pine:['#18351e','#226037','#7ec584','#fff9c6','#06180b'],
+  flare:['#162054','#2352dc','#84afff','#fff0f8','#090826'], crown: ['#330a18', '#94203c', '#ee8296', '#ffeef1', '#160309'],
 };
 
 export class Focus {

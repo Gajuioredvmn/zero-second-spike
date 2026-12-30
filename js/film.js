@@ -9,7 +9,7 @@ import { photoBeat } from './encore.js';
 import { cardOf, MINE, PAIRS, LOSS, FAULT } from './own.js';
 import { SCENES, mirror } from './team.js';
 
-export const PAGE = { gale: '#ff6a4d', iron: '#f5b01c', bolt: '#8d63f2', crown: '#d63a57' };
+export const PAGE = { gale: '#ff6a4d', iron: '#f5b01c', bolt: '#8d63f2', tide:'#18ac9d', beat:'#ff894c', pine:'#51a367', flare:'#5180f7', crown: '#d63a57' };
 const $_ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // cards with a raised hand worth a close look, cards that hide the eyes, cameras that can follow somebody who runs, team scenes for the last point of a match
 const FISTS = new Set(['sky', 'pull', 'hero', 'lasso', 'bigwave', 'verdict']), MASKED = new Set(['peekaboo', 'scope', 'thanks', 'sweat', 'archer']), ROAM = new Set(['lifted', 'tripod', 'low', 'spiral', 'wideeye', 'floorin', 'handheld', 'pendulum']), GRAND = new Set(['jumpall', 'mosh', 'stackLow', 'present', 'carousel', 'dance']);
@@ -17,7 +17,7 @@ const FISTS = new Set(['sky', 'pull', 'hero', 'lasso', 'bigwave', 'verdict']), M
 const HANDS = { eyes: .02, snap3: .05, above: .03, profile: .03, selfie: .4, plunge: .6, crane: .6, ring: .5, heli: .5, reveal: .6, shoulder: .6, number: .6, half: .7, spiral: .6 }, LATE = { reveal: .80, shoulder: .55, number: 1.15, ring: .55, netside: .30, heli: .35, swoop: .30 };
 // what the court camera does behind a page
 const UNDER = { splash: { a: [-20, -12], r: [3.0, 2.6], y: [1.3, 1.4], f: [1.6, 1.35], b: .52, k: 3 }, strips: { a: [30, 22], r: [3.0, 2.6], y: [1.3, 1.4], f: [1.6, 1.35], b: .52, k: 3 }, twins: { a: [-30, -20], r: [3.1, 2.7], y: [1.3, 1.4], f: [1.6, 1.4], b: .52, k: 3 }, photo: { a: [16, -14], r: [6.4, 5.6], y: [2.4, 2.1], f: [4.8, 4.3], b: 2.5, k: 3 }, diagonal: { a: [-24, 10], r: [7.2, 6.4], y: [2.7, 2.4], f: [5.4, 4.9], b: 2.8, k: 3 }, number: { a: [14, 20], r: [3.0, 2.6], y: [1.3, 1.4], f: [1.6, 1.35], b: .52, k: 3 } };
-const HOT = { gale: '#ff3b1f', iron: '#f09a00', bolt: '#7a45ea', crown: '#c81f42' }, KIND = { L: '強攻', R: '強攻', Q: '快攻', P: '後排攻擊', D: '二次球', SV: '發球' };
+const HOT = { gale: '#ff3b1f', iron: '#f09a00', bolt: '#7a45ea', tide:'#007b76', beat:'#e14c24', pine:'#226136', flare:'#234cd4', crown: '#c81f42' }, KIND = { L: '強攻', R: '強攻', Q: '快攻', P: '後排攻擊', D: '二次球', SV: '發球' };
 
 // The first big point gets a personal gesture instead of a shared pose.
 // These use the same deck as ordinary celebrations, so they cannot repeat.

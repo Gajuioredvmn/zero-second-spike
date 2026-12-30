@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { Arena } from '../js/arena.js';
 import { PLAN, League } from '../js/league.js';
-import { TEAMS } from '../js/config.js';
+import { TEAMS, RIVALS } from '../js/config.js';
 import { Stands } from '../js/stands.js';
 import { Builder } from '../js/props.js';
 
-const season={day:0}, league=new League({d:{lg:season}});
+const season={day:0,format:8}, league=new League({d:{lg:season}});
 const ids=[];
 for(const day of PLAN.keys()){
   season.day=day;
@@ -16,9 +16,10 @@ for(const day of PLAN.keys()){
   assert.equal(Arena.hostFor(rival,{drill:'dig'},season,PLAN),'gale');
   assert.equal(Arena.hostFor(rival,{demo:true},season,PLAN),'gale');
 }
-assert.deepEqual(ids,['gale','gale','gale','iron','bolt','crown']);
+assert.equal(ids.filter(id=>id==='gale').length,7);
+assert.deepEqual(ids.filter(id=>id!=='gale').sort(),[...RIVALS].sort());
 for(const rank of [1,2]){
-  const final={day:6,rank};
+  const final={day:PLAN.length,rank};
   assert.equal(Arena.hostFor('bolt',{league:1,final:true},final,PLAN),rank===1?'gale':'bolt');
 }
 
@@ -57,4 +58,4 @@ for(const id of new Set(ids)){
   assert(b.i.length/3<5200);
   for(let i=0;i<b.p.length;i+=3)assert(Math.abs(b.p[i])>16 || Math.abs(b.p[i+2])>22);
 }
-console.log('Six fixtures, single matches, finals, supporter sections, home scoring and roof clearance OK');
+console.log('Fourteen fixtures, single matches, finals, supporter sections, home scoring and roof clearance OK');
