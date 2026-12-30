@@ -69,9 +69,10 @@ for(const id of Object.keys(TEAMS)){
   strategies.add(JSON.stringify(m.backRow(0)));
 }
 assert.equal(strategies.size,8);
-// Play a full match through the regular input interface. Check low saves
-// against the surface which really made contact, including foot and fist.
-const m=new Match({human:0,away:'iron',level:'normal',seed:10,turn:1,cal:.04,target:2});
+// Exercise both low-save surfaces through the regular input interface.
+// With reachable blocks only, the two saves occur in different matches.
+async function checkSave(seed,expected) {
+const m=new Match({human:0,away:'iron',level:'normal',seed,turn:1,cal:.04,target:2});
 const rigs=new Map(), seen=new Set();
 for(let n=0;n<5000&&!m.over;n++){
   const b=m.beat,t=m.t;
@@ -107,4 +108,9 @@ for(let n=0;n<5000&&!m.over;n++){
   }
   m.ev.length=0;
 }
-assert(m.over && seen.has('foot') && seen.has('fist'));
+for(const a of rigs.values())a.c.free();
+assert(m.over,`match with seed ${seed} did not finish`);
+assert(seen.has(expected),`seed ${seed}: expected a ${expected} save, saw ${[...seen].join(',') || 'none'}`);
+}
+await checkSave(10,'foot');
+await checkSave(9,'fist');
