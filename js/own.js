@@ -502,7 +502,7 @@ const W = {
     credit: '0 hang hang p5 u-16 n6 @focus | .51 hip fl.D.soft:41 w-8 p0 n-3 @calm | 1.52 hi.u.one hip n5 u8 @smile | 2.22 fl.D.soft:44 hang u0 w0 @warm',
     rally: '0 fl.D.cup:44 hang d.052 p11 w8 @phew | .51 bf.T.soft bf.T.soft d.022 n7 @easy | 1.70 fl.D.cup:49 bf.i.one d0 p0 n-3 w-8 @warm | 2.53 hang hang n5 @easy',
     touch: '0 fl.d.flat:46 fl.d.flat:46 p7 w-8 @focus | .51 hi.u.one hip r-4 p0 n-4 @smile | 1.27 bf.T.soft bf.T.soft w8 r0 u-8 @easy | 2.13 hip fl.D.soft:41 u0 n5 @warm',
-    reset: '0 hip fl.D.soft:41 p3 n8 @relief | .51 bf.T.soft bf.T.soft n3 w8 u-8 @warm | 1.76 hi.u.one hip n0 w0 @calm | 2.59 dn.Y.soft hang p6 n5 @calm' },
+    reset: '0 hip fl.D.soft:41 p3 n8 @relief | .51 bf.T.soft bf.T.soft n3 w8 u-8 @warm | 1.76 hi.u.one fl.D.soft:45 n0 w0 @calm | 2.59 dn.Y.soft hang p6 n5 @calm' },
   f_lux:    { keep: ['thumb','excited','bigwave'], // 唐心
     catchlight: '0 fl.D.cup:44 fl.D.cup:44 w-19 d.08 @oh | .27 bf.i.fist fl.D.cup:44 w6 d0 @grin | .58 fh.u.ok hang u14 w16 @bold | 1.09 hi.T.open hang ~wave1x2.5 n-5 @open | 2.16 bf.u.thumb hang n4 @smile',
     credit: '0 hang hang p5 u34 n6 @focus | .26 fl.f.fist:40 bf.T.open w17 p0 n-3 @open | 1.27 hi.T.five bf.u.ok n5 u-17 @grin | 2.22 fl.D.soft:44 hang u0 w0 @warm',
