@@ -151,12 +151,13 @@ for(const [key,team] of [['setter',0],['i_violet',1],['ace',0],['i_cannon',1],['
     assert.equal(toss,3,key);
     assert(free>.16 && catchGap<.004,key+' toss');
   }
-  if(key!=='setter'){
+  if(['i_cannon','lefty'].includes(key)){
     console.log('drive',key,coast,open,stop,driveGap,velocity);
     assert(rub>=28 && hi-lo>6*Math.PI && velocity>27,key+' seam');
     assert(coast>10 && open>6 && stop>5,key+' release and catch');
     assert(gapMax<.006 && driveGap<.006,key+' grip');
   }
+  else assert.equal(rub,0,key+' unexpected spin');
   assert(peak<10,key+' premature launch');
   c.free();
 }
@@ -164,9 +165,9 @@ for(const [key,team] of [['setter',0],['i_violet',1],['ace',0],['i_cannon',1],['
 // Project the displayed ball, including the waist-to-floor travel that
 // doesn't exist in m.ball. Check both baselines and both phone orientations.
 for(const [key,team,tense,round,spins] of [
-  ['i_goggle',1,true,6,true], ['i_wave',1,true,5,false],
+  ['i_goggle',1,true,6,false], ['i_wave',1,true,5,false],
   ['i_cannon',1,true,4,false], ['i_cannon',1,false,5,true],
-  ['ace',0,true,4,true], ['lefty',0,true,4,true]
+  ['ace',0,true,4,false], ['lefty',0,true,4,true]
 ]){
   const m=prepare(key,team,tense),p=m.server,dt=1/30;
   m.rally=round;
@@ -221,8 +222,7 @@ for(const [key,team,tense,round,spins] of [
 
 // Sample the deformed fingers through every opening roll. The support
 // palm must stay on the ball while the other hand releases and catches.
-for(const key of ['i_goggle','lefty','i_violet','b_cannon','c_goggle',
-   'ace','i_cannon','c_queen','han','b_shadow','c_violet']){
+for(const key of ['i_cannon','lefty','c_queen','f_dawn']){
   const team=key.includes('_')?1:0;
   const m=prepare(key,team), p=m.server, dt=1/60;
   p.x=p.goal.x;p.z=p.goal.z;p.yaw=team?0:Math.PI;p.act.opening=true;m.rally=0;
@@ -248,10 +248,8 @@ for(const key of ['i_goggle','lefty','i_violet','b_cannon','c_goggle',
     low=Math.min(low,dy);high=Math.max(high,dy);
   }
   assert(spin>28 && error<.004,key+' spin contact error '+error);
-  if(key==='b_cannon')assert(lift>.22,'above brow');
-  if(key==='i_goggle')assert(lift>-.275 && lift<-.19,'ball below glasses');
+  if(key==='f_dawn')assert(lift>-.275 && lift<-.19,'ball below eyes');
   if(key==='lefty')assert(high>.21 && low>-.01,'left above right');
-  if(key==='i_violet')assert(high>.055 && low<-.055,'alternating hands');
   console.log(key,'spin grip error mm',(error*1000).toFixed(2));
   c.free();
 }

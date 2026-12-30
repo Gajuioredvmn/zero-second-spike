@@ -54,11 +54,11 @@ function stroke(an, { c, side, u, sd }) {
 // Each scorer answers the same teammate differently. Use the same arm
 // on the court and in a mirrored celebration.
 const answers={
-  brush:['quick','elegant','i_violet','i_libero','b_wave','b_libero','c_giant'],
-  push:['ace','i_cannon','i_wall','b_wall','c_violet'],
-  tease:['libero','xia','tang','i_wave','b_spark','b_cannon'],
-  salute:['setter','i_goggle','c_goggle','c_libero'],
-  pose:['lefty','han','b_shadow','b_violet','c_queen','c_spark']
+  brush:['quick','elegant','i_violet','i_libero','b_wave','b_libero','c_giant','t_reef','t_rill','r_echo','p_ash','p_leaf','f_prism'],
+  push:['ace','i_cannon','i_wall','b_wall','c_violet','t_wake','r_brass','r_bass','p_ridge','p_peak','p_grove','f_dawn'],
+  tease:['libero','xia','tang','i_wave','b_spark','b_cannon','t_bank','r_tempo','r_sync','r_swing','r_click','f_arc','f_lux'],
+  salute:['setter','i_goggle','c_goggle','c_libero','t_chart','t_pearl','p_stem','p_moss','f_lens','f_halo'],
+  pose:['lefty','han','b_shadow','b_violet','c_queen','c_spark','t_sail','f_glint']
 };
 const reply=Object.fromEntries(Object.entries(answers).flatMap(([style,keys])=>keys.map(k=>[k,style])));
 function brush(x,u) {

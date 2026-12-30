@@ -9,7 +9,7 @@ import { pointSmile } from '../js/mimic.js';
 
 const keys=Object.keys(PLAYERS);
 const unique=(items)=>new Set(items.map(item=>JSON.stringify(item))).size;
-assert.equal(keys.length,31);
+assert.equal(keys.length,59);
 let total=0;
 for(const [index,key] of keys.entries()) {
   const cards=MINE[key].map(cardOf);

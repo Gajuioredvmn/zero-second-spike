@@ -41,7 +41,35 @@ export const SERVE_ROUTINES={
   c_goggle: routine(1,'high', [.74,.62],    'plan','trace','think',   -1),
   c_violet: routine(2,'lead', [.66,.59],    'dust','brace','grit',     1),
   c_spark:  routine(1,'hip',  [.63],        'okay','feint','smirk',   -1),
-  c_libero: routine(0,'lead', [],           'plan','scan','focus',     1)
+  c_libero: routine(0,'lead', [],           'plan','scan','focus',     1),
+  t_chart:  routine(0,'lead',[],'plan','scan','think',-1),
+  t_wake:   routine(2,'lead',[.66,.61],'knuckle','brace','bold',1),
+  t_reef:   routine(0,'high',[.81],'think','scan','calm',1),
+  t_sail:   routine(1,'hip',[.72,.63],'stretchfingers','trace','cool',-1),
+  t_rill:   routine(0,'lead',[],'tuck','breathe','easy',1),
+  t_bank:   routine(1,'lead',[.56,.57,.59],'snaps','spring','grin',1),
+  t_pearl:  routine(1,'hip',[.64],'hello','feint','open',-1),
+  r_tempo:  routine(0,'hip',[.69,.58],'drum','count','think',1),
+  r_brass:  routine(2,'hip',[.66,.58],'dust','brace','grit',-1),
+  r_sync:   routine(1,'lead',[.58,.55],'snaps','spring','smirk',1),
+  r_echo:   routine(0,'high',[],'hum','breathe','warm',-1),
+  r_swing:  routine(1,'hip',[.62,.74],'okay','feint','smile',-1),
+  r_bass:   routine(0,'lead',[.78],'reachup','scan','calm',1),
+  r_click:  routine(2,'hip',[.61,.60],'stretchfingers','count','bold',1),
+  p_stem:   routine(0,'high',[],'plan','scan','think',-1),
+  p_ridge:  routine(2,'lead',[.68,.63],'knuckle','spring','burn',1),
+  p_ash:    routine(0,'high',[.84],'tuck','breathe','easy',1),
+  p_peak:   routine(2,'hip',[.69,.60,.57],'dust','sight','bold',-1),
+  p_leaf:   routine(1,'lead',[.69],'hello','trace','warm',1),
+  p_grove:  routine(1,'high',[.72,.69],'reachup','brace','focus',1),
+  p_moss:   routine(0,'hip',[.76],'think','scan','focus',-1),
+  f_lens:   routine(0,'high',[.71],'think','sight','think',1),
+  f_dawn:   routine(1,'lead',[.73,.66],'stretchfingers','sight','focus',1),
+  f_arc:    routine(0,'hip',[.58,.59,.60],'snaps','count','grin',-1),
+  f_glint:  routine(2,'high',[.76,.67],'knuckle','brace','cool',1),
+  f_prism:  routine(0,'lead',[],'fringe','trace','easy',-1),
+  f_halo:   routine(1,'high',[.79],'hum','breathe','calm',-1),
+  f_lux:    routine(2,'lead',[.60,.56],'hello','spring','open',1),
 };
 
 const smooth=(a,b,x)=>{
@@ -61,15 +89,45 @@ const preference = {
   b_shadow:[1,0,3], b_wave:[0,1,2], b_spark:[1,1,1], b_violet:[1,0,2],
   b_cannon:[2,1,1], b_wall:[2,1,2], b_libero:[1,1,2],
   c_shadow:[1,0,3], c_queen:[2,1,2], c_giant:[0,2,3], c_goggle:[1,0,3],
-  c_violet:[2,1,1], c_spark:[1,2,2], c_libero:[0,1,3]
+  c_violet:[2,1,1], c_spark:[1,2,2], c_libero:[0,1,3],
+  t_chart:  [0,0,3],
+  t_wake:   [2,1,1],
+  t_reef:   [2,0,3],
+  t_sail:   [1,0,1],
+  t_rill:   [0,1,3],
+  t_bank:   [1,1,2],
+  t_pearl:  [1,2,1],
+  r_tempo:  [1,0,3],
+  r_brass:  [2,2,1],
+  r_sync:   [1,1,2],
+  r_echo:   [0,1,3],
+  r_swing:  [1,2,2],
+  r_bass:   [2,0,2],
+  r_click:  [1,1,1],
+  p_stem:   [0,0,3],
+  p_ridge:  [2,1,1],
+  p_ash:    [0,2,3],
+  p_peak:   [2,2,1],
+  p_leaf:   [0,1,2],
+  p_grove:  [2,0,2],
+  p_moss:   [1,0,3],
+  f_lens:   [1,0,3],
+  f_dawn:   [1,1,2],
+  f_arc:    [0,1,1],
+  f_glint:  [2,0,1],
+  f_prism:  [0,1,3],
+  f_halo:   [0,2,3],
+  f_lux:    [1,2,1],
 };
 // A low toss belongs to the walk, the seam check to the baseline.
 // These are habits, not a second lottery at each frame of the clip.
 const carryToss={setter:.20,elegant:.25,quick:.30,tang:.31,i_wave:.28,i_violet:.22,
-  b_wave:.23,b_spark:.32,b_shadow:.20,c_spark:.30,c_shadow:.22,c_giant:.24};
-const spinTime={ace:.74,lefty:.85,han:.74,i_cannon:.74,i_goggle:.85,i_violet:.85,
-  b_shadow:.85,b_cannon:.74,c_queen:.74,c_goggle:.85,c_violet:.74};
-const highRebound=new Set(['ace','han','i_cannon','i_wave','b_cannon','c_queen','c_spark']);
+  b_wave:.23,b_spark:.32,b_shadow:.20,c_spark:.30,c_shadow:.22,c_giant:.24,
+  t_chart:.22, t_rill:.26, t_bank:.31, t_pearl:.28, r_sync:.24, r_echo:.20, r_swing:.29, p_ash:.23, p_leaf:.24, f_arc:.28, f_prism:.26, f_lux:.30};
+// This is a particular grip, never an automatic flourish for captains or
+// the starting setter. Every other server goes into her own first cue.
+const spinTime={lefty:.85, i_cannon:.74, c_queen:.74, f_dawn:.85};
+const highRebound=new Set(['ace','han','i_cannon','i_wave','b_cannon','c_queen','c_spark','t_wake','r_brass','p_ridge','p_peak','f_glint']);
 const memory=new WeakMap();
 export function rememberPoint(m,e) {
   const prev=memory.get(m);
@@ -235,7 +293,7 @@ function rollBall(S,t,duration,sd,opening,key){
   S.cp.tw=0;
   S.cp.roll=0;
   switch(key){
-    case 'i_goggle': // Inspect a seam just below the eyes.
+    case 'f_dawn': // Inspect the seam close to the face before floating it.
       ball.height=1.235+.152*raise;
       ball.reach=.378-.061*raise;
       ball.exchange=across*pose;
@@ -252,72 +310,12 @@ function rollBall(S,t,duration,sd,opening,key){
       ball.tilt=.26;
       S.cp.roll=sd*3*pose;
       break;
-    case 'han': // Quiet waist-high turn with the eyes already up.
-      ball.height=1.225-.131*pose;
-      ball.reach=.36;
-      ball.stack=.81*pose;
-      ball.slide=across*.54*pose;
-      ball.tilt=.38;
-      S.cp.nod=4*load;
-      S.look=.37;
-      break;
-    case 'i_violet': // A small alternating roll on each side of the ribs.
-      ball.height=1.215+.05*raise;
-      ball.exchange=-.77*pose*Math.cos(3*Math.PI*smooth(-.09,1,u));
-      ball.lane=.055*ball.exchange;
-      ball.tilt=.59;
-      S.cp.nod=7*pose;
-      break;
-    case 'b_shadow': // Draw it across the centreline, glance up early.
-      ball.height=1.24+.113*raise;
-      ball.lane=(.128-.22*smooth(-.08,.87,u))*pose;
-      ball.exchange=.79*across*pose;
-      ball.tilt=1.25;
-      ball.watch=.84+.15*pulse(u,-.28,.04,.32,.6);
-      S.cp.nod=5*load;
-      break;
-    case 'b_cannon': // Both hands carry the spinning ball above the brow.
-      ball.height=1.235+.575*pulse(u,-.25,.40,.95,1.59);
-      ball.reach=.39-.035*raise;
-      ball.exchange=across*pose;
-      ball.overhead=pulse(u,.01,.44,.98,1.59);
-      ball.tilt=.81;
-      ball.watch=.84+.16*pulse(u,-.29,.02,1.27,1.6);
-      S.cp.nod=-9*ball.overhead;
-      S.pitch-=6*raise;
-      S.look=.87;
-      break;
     case 'c_queen': // Lift out in front and present the ball at full reach.
       ball.height=1.21+.165*raise;
       ball.reach=.347+.108*raise;
       ball.tilt=.22;
       S.pitch-=4*pose;
       S.cp.nod=-4*raise;
-      break;
-    case 'c_goggle': // Bring one seam beside the cheek, then look down court.
-      ball.height=1.23+.201*raise;
-      ball.reach=.353;
-      ball.lane=.138*raise;
-      ball.exchange=.83*pose*(across-.42*pulse(u,.63,.82,.95,1.18));
-      ball.tilt=.77;
-      ball.watch=.84+.159*sense;
-      S.cp.nod=3*pose;
-      S.cp.roll=-5*raise;
-      break;
-    case 'c_violet': // A short diagonal chop and a firm two-handed check.
-      ball.height=1.23+.133*load-.052*follow;
-      ball.lane=.056*(load-follow);
-      ball.stack=.73*pose;
-      ball.slide=across*pose;
-      ball.skew=sd*.49;
-      S.cp.roll=-sd*4*load;
-      break;
-    case 'ace':
-      ball.height=1.205-.072*load+.091*follow;
-      ball.lane=.059*follow;
-      ball.tilt=.29;
-      S.cp.tw=sd*(4*load-5*follow);
-      S.cp.roll=-sd*3*follow;
       break;
   }
 }
@@ -415,7 +413,7 @@ export function prepareServe(anim,S,dt) {
   // Decide once on the way out. Let the lens approach the hands
   // before the flick, including the opening serve.
   a.spin??=m && !m.fast && !m.hasty && !m.opt?.drill &&
-    (p.act.opening || m.rally>0 && (p.key==='i_goggle' || (m.rally+p.d.no)%3!==0))
+    (p.act.opening || m.rally>0 && ((m.rally+p.d.no)%3!==0))
     ? spinTime[p.key] || 0 : 0;
   S.spinPlan=a.spin;
   // A paused frame must keep the exact same contact and indentation.

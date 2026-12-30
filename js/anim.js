@@ -45,7 +45,12 @@ const TEMPER = {
   shy: { idle: ['calm', 'shy', 'easy'], ready: ['focus', 'worry', 'bold'], hit: ['kiai', 'yah', 'yah'], joy: ['shy', 'warm', 'laugh', 'star'], star: ['star', 'shy', 'laugh'], sad: ['teary', 'sad', 'sorry'], err: ['shock', 'teary', 'sorry'], run: 'hurry', sat: 'teary' },
   prank: { idle: ['cocky', 'grin', 'tongue'], ready: ['cocky', 'smirk', 'burn'], hit: ['roar', 'yah', 'haha'], joy: ['haha', 'cocky', 'wink', 'tongue', 'grin'], star: ['haha', 'cocky', 'tongue', 'wink'], sad: ['pout', 'tch', 'blank'], err: ['blank', 'haha', 'sorry'], run: 'cocky', gave: 'tongue', sat: 'haha' },
 };
-const NATURE = { ace: 'hot', setter: 'clever', quick: 'sunny', lefty: 'cool', elegant: 'gentle', tower: 'stoic', libero: 'sunny', xia: 'sunny', han: 'cool', tang: 'prank', i_goggle: 'clever', i_cannon: 'fierce', i_wall: 'fierce', i_violet: 'gentle', i_wave: 'sunny', i_giant: 'stoic', i_libero: 'shy', b_shadow: 'cool', b_wave: 'dreamy', b_spark: 'prank', b_violet: 'queen', b_cannon: 'sunny', b_wall: 'hot', b_libero: 'shy', c_shadow: 'stoic', c_queen: 'queen', c_giant: 'dreamy', c_goggle: 'clever', c_violet: 'fierce', c_spark: 'cool', c_libero: 'clever', referee: 'stoic' };
+const NATURE = { ace: 'hot', setter: 'clever', quick: 'sunny', lefty: 'cool', elegant: 'gentle', tower: 'stoic', libero: 'sunny', xia: 'sunny', han: 'cool', tang: 'prank', i_goggle: 'clever', i_cannon: 'fierce', i_wall: 'fierce', i_violet: 'gentle', i_wave: 'sunny', i_giant: 'stoic', i_libero: 'shy', b_shadow: 'cool', b_wave: 'dreamy', b_spark: 'prank', b_violet: 'queen', b_cannon: 'sunny', b_wall: 'hot', b_libero: 'shy', c_shadow: 'stoic', c_queen: 'queen', c_giant: 'dreamy', c_goggle: 'clever', c_violet: 'fierce', c_spark: 'cool', c_libero: 'clever', referee: 'stoic',
+  t_chart: 'clever', t_wake: 'hot', t_reef: 'gentle', t_sail: 'cool', t_rill: 'gentle', t_bank: 'sunny', t_pearl: 'sunny',
+  r_tempo: 'clever', r_brass: 'fierce', r_sync: 'prank', r_echo: 'shy', r_swing: 'sunny', r_bass: 'stoic', r_click: 'hot',
+  p_stem: 'stoic', p_ridge: 'hot', p_ash: 'dreamy', p_peak: 'fierce', p_leaf: 'gentle', p_grove: 'cool', p_moss: 'clever',
+  f_lens: 'clever', f_dawn: 'queen', f_arc: 'sunny', f_glint: 'stoic', f_prism: 'gentle', f_halo: 'dreamy', f_lux: 'prank',
+};
 
 // Favourite gestures while listening, tempo, knee bend, supporting
 // hand at the waist, and how she answers a call.
@@ -363,7 +368,7 @@ export class Animator {
   arrive(act,S) {
     const p=this.p, i=(!p.act.still ? p.act.v : null) ?? p.slotNow ?? p.d.no;
     const side=(i+(p.team||0))%2?1:-1;
-    const phase=this.t*(.86+.03*(p.d.no%7))+(i*1.71+(p.team||0)*.43)%3.72;
+    const phase=this.t*(.86+.03*(p.d.no%7))+(i*1.71+(p.team||0)*.43)%3.72 + (WAY[p.key]?.r[4] ?? 0)*12;
     act(i%3===0?'idle1':'idle2',phase,{half:.22,look:0,stand:true,yaw:p.yaw});
     const face=warmUp(p,phase,side,this.left,this.seed,S);
     this.cardE=[face,face];
@@ -4064,7 +4069,11 @@ export class Animator {
     const g=this.grip;
     if(!g) return;
     const c=this.c, q=c.wq[g.hand], s=this.s, pos=g.center;
-    pos.copy(c.wp[g.hand]).add(V(g.side*.067*s,-BALL_R+(.009*g.carry-.004)*s,0).applyQuaternion(q));
+    // Start slightly inside the supporting palm. displayBall resolves the
+    // actual curled fingers before the release offset is used for flight.
+    // A fixed clearance can leave daylight as the thumb opens on pickup.
+    pos.copy(c.wp[g.hand]).add(V(g.side*.067*s,-BALL_R+(.005*g.carry)*s,0).applyQuaternion(q));
+    if (!g.turn && g.release<=0) pos.copy(displayBall(pos,[c]));
     if(g.turn && !g.action){
       pos.lerp(g.target,ss(.18,1,g.turn));
       if(g.fall>0)pos.y=BALL_R+(g.target.y-BALL_R)*(1-g.fall);

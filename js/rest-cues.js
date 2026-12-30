@@ -39,7 +39,35 @@ const routines = {
   c_goggle:  ['count','windup',  'measure','show'],
   c_violet:  ['release','windup','route','mark'],
   c_spark:   ['press','measure', 'wall','measure'],
-  c_libero:  ['dig','count',     'route','cover']
+  c_libero:  ['dig','count',     'route','cover'],
+  t_chart:  ['set','route','route','show'],
+  t_wake:   ['windup','dig','press','route'],
+  t_reef:   ['wall','mark','mark','cover'],
+  t_sail:   ['release','spring','cover','measure'],
+  t_rill:   ['dig','reach','cover','release'],
+  t_bank:   ['spring','reach','mark','route'],
+  t_pearl:  ['dig','shake','cover','show'],
+  r_tempo:  ['set','shake','count','route'],
+  r_brass:  ['windup','wall','mark','release'],
+  r_sync:   ['spring','mark','route','cover'],
+  r_echo:   ['reach','show','mark','show'],
+  r_swing:  ['shake','reach','route','show'],
+  r_bass:   ['wall','count','cover','mark'],
+  r_click:  ['dig','release','show','cover'],
+  p_stem:   ['set','reach','route','measure'],
+  p_ridge:  ['press','windup','release','route'],
+  p_ash:    ['reach','measure','wall','mark'],
+  p_peak:   ['windup','reach','press','mark'],
+  p_leaf:   ['shake','press','show','cover'],
+  p_grove:  ['wall','spring','press','route'],
+  p_moss:   ['cover','count','route','mark'],
+  f_lens:   ['count','measure','route','count'],
+  f_dawn:   ['measure','windup','mark','release'],
+  f_arc:    ['spring','release','show','route'],
+  f_glint:  ['press','release','mark','measure'],
+  f_prism:  ['release','mark','show','cover'],
+  f_halo:   ['wall','measure','mark','cover'],
+  f_lux:    ['cover','spring','show','measure'],
 };
 
 // Borrow the actual arm and hand shapes. Play these on a longer arc than
@@ -91,12 +119,16 @@ const readyArm={
 };
 const lowTarget=move=>readyArm[move]||readyArm.reset;
 
-// The four starting attackers all warm the hitting arm. Give the
+// The opening players all warm the hitting arm. Give the
 // face-off its own first beat to keep the two panels from mirroring.
 const openers={
   ace:      ['windup','press'],   // roll the hitting shoulder
   i_cannon: ['spring','windup'],  // load both legs
   b_wave:   ['reach','release'],  // loosen one forearm
+  t_wake:   ['shake','windup'],
+  r_tempo:  ['set','press'],
+  p_peak:   ['press','reach'],
+  f_dawn:   ['release','spring'],
   c_queen:  ['measure','shake']   // drop the shoulders, flex the fingers
 };
 

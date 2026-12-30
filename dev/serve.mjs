@@ -159,7 +159,7 @@ for(const [turn,button,fps,wait,expected,opponent] of [
 import { HABIT } from '../js/own.js';
 import { prepareServe, SERVE_ROUTINES } from '../js/serve-routines.js';
 assert.deepEqual(Object.keys(SERVE_ROUTINES),Object.keys(PLAYERS));
-assert.equal(new Set(Object.values(SERVE_ROUTINES).map(r=>JSON.stringify(r))).size,31);
+assert.equal(new Set(Object.values(SERVE_ROUTINES).map(r=>JSON.stringify(r))).size,59);
 // One complete floor sample for every dribble, even on slower devices.
 // Freezing on a floor sample must preserve both phase and hand pressure.
 for(const fps of [15,20,24,30,60,120]) for(const [key,r] of Object.entries(SERVE_ROUTINES)) {
@@ -222,4 +222,4 @@ for(const [key,d] of Object.entries(PLAYERS)){
   c.free();
 }
 assert(peak<10,'discontinuous carry');
-console.log('31 preparations',walk,'walking /',stand,'stationary bounces, top speed',peak.toFixed(2));
+console.log('59 preparations',walk,'walking /',stand,'stationary bounces, top speed',peak.toFixed(2));

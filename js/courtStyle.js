@@ -347,4 +347,200 @@ export const COURT_STYLE = {
       hand(n,(tight(s)?4:6)*line-2*join,-3*line,-2*line+4.6*join,-.21*line,.2*join);
       hand(f,3*check-2*join,2*check-3*join,4.6*join,.13*check,.2*join);
     }),
+  t_chart:  style('落點一明朗就抬手叫後排。',
+    [1,.7,-4,.1,.4,-.8,3,.2], (s,t,n,f,b)=>{
+      const read=beat(t,.22,.25), show=beat(t,.65,.42), rear=attack(s);
+      body(b,read,2*read,-show,5*read-4*show,1.2*read,-2*show,read,11*read-6*show);
+      hand(n,3*show,(rear?8:4)*show,5*show,.16*show,-.19*show);
+      hand(f,-read,-3*show,-2*show,.12*read,.2*show);
+    }),
+  t_wake:   style('救球後退到三米線再起跑。',
+    [2,-2,3,.3,1.7,-3,4,.5], (s,t,n,f,b)=>{
+      const dip=beat(t,.18,.34), retreat=beat(t,.45,.34), push=beat(t,.77,.36);
+      body(b,5*dip-1.5*retreat,6*dip+4*push,2*retreat,-7*dip+6*push,-2*retreat+push,-3*push,3*push-3*retreat,4*retreat);
+      hand(n,4*dip,attack(s)?6*push:-5*dip,3*dip-6*retreat+5*push,-.13*dip,.18*push);
+      hand(f,2*retreat,3*retreat,-6*push+5*dip,.19*push,.12*retreat);
+    }),
+  t_reef:   style('併攔前先側頭看隊友。',
+    [1.8,.8,2,.3,1.6,1.5,1,.1], (s,t,n,f,b)=>{
+      const listen=beat(t,.22,.34), follow=beat(t,.43,.36), seal=beat(t,.74,.40), up=wall(s);
+      body(b,3*follow,1.5*seal,3*listen-2*seal,6*follow,3*follow,-2*seal,1.2*seal,-12*listen+3*seal);
+      hand(n,4*follow-2*seal,(up?7:3)*seal,4*seal,.24*seal,-.14*listen);
+      hand(f,3*listen-1.4*seal,2*listen+4*seal,5*seal,.16*follow,.18*seal);
+    }),
+  t_sail:   style('左臂留到最後才拉開。',
+    [1.1,2,5,.2,2.1,-1.8,-4,.5], (s,t,n,f,b)=>{
+      const angle=beat(t,.25,.36), hold=beat(t,.56,.44), left=beat(t,.79,.24), go=attack(s);
+      body(b,1.6*angle,3*left,3*hold,8*hold-6*left,2*angle+left,2*angle-4*hold,1.5*left,8*angle-2*left);
+      hand(n,2*angle,4*hold,6*hold-left,.19*hold,.15*left);
+      hand(f,-hold+4*left,2*hold+(go?6:2)*left,2*angle-(go?7:2)*left,-.21*left,-.11*hold);
+    }),
+  t_rill:   style('側移時把雙手留在膝前。',
+    [1.4,1.3,2,.2,1.5,.8,3,.2], (s,t,n,f,b)=>{
+      const side=beat(t,.35,.39), palms=beat(t,.61,.47), sink=low(s)?5:2;
+      body(b,sink*side,5*side,2*palms,3*side-2*palms,3.3*side,-4*palms,3*palms,6*side);
+      hand(n,-2*palms,-5*side,4*palms,.19*palms,.15*side);
+      hand(f,2*side-2*palms,-4*palms,4*side+palms,.16*side,.25*palms);
+    }),
+  t_bank:   style('墊兩個小步搶短球。',
+    [.5,2.3,-1,.7,1.2,1.4,-3,.5], (s,t,n,f,b)=>{
+      const one=beat(t,.18,.19), two=beat(t,.43,.23), rise=beat(t,.7,.31);
+      body(b,2.3*one+2.9*two-1.2*rise,3*two-rise,2*one-3*two,-5*one+5*two,one+1.8*two,-3*rise,one+two+rise,-4*one+6*two);
+      hand(n,2*one+3*rise,wall(s)?7*rise:4*rise-3*two,4*two-2*one,.12*two,.17*rise);
+      hand(f,2*two,-3*one+2*rise,5*one-3*two,-.13*one,.22*two);
+    }),
+  t_pearl:  style('救起球就回頭找下一個落點。',
+    [2.2,2.1,5,.3,2.4,.4,4,.2], (s,t,n,f,b)=>{
+      const scoop=beat(t,.32,.38), turn=beat(t,.63,.34), next=beat(t,.82,.29);
+      body(b,5.3*scoop,7*scoop-2*next,3*scoop-3*turn,6*scoop-7*turn,4*scoop-2*next,-3*scoop,3.2*scoop,-11*turn+3*next);
+      hand(n,3*scoop-2*turn,-5*scoop+3*turn,6*scoop,.22*scoop,-.17*next);
+      hand(f,3*turn,-3*scoop,5*scoop-5*turn,.2*scoop,.19*turn);
+    }),
+  r_tempo:  style('看著右翼把球留在網前。',
+    [.7,.5,-5,.2,.8,-1.1,5,.4], (s,t,n,f,b)=>{
+      const fake=beat(t,.21,.25), pause=beat(t,.49,.31), release=beat(t,.67,.21);
+      body(b,2.1*fake-release,4*pause-2*release,-2*fake+release,-7*fake+8*release,1.7*fake-2*release,2*pause-4*release,fake+2*release,-11*fake-4*pause+6*release);
+      hand(n,2*fake-2*pause,3*fake+(attack(s)?7:3)*release,4*pause-2*release,.23*release,-.18*pause);
+      hand(f,2*pause,5*pause-3*release,2*fake+4*release,.14*fake,.18*release);
+    }),
+  r_brass:  style('退到邊線展肩再切回來。',
+    [2.6,-1.5,4,.6,2,-2.3,6,.4], (s,t,n,f,b)=>{
+      const open=beat(t,.29,.38), cut=beat(t,.64,.42), call=attack(s);
+      body(b,3*open+2*cut,5*cut-2*open,-3*open+3*cut,8*open-10*cut,-3*open+3*cut,-4*open,4*cut-2*open,5*open-4*cut);
+      hand(n,6*open-2*cut,3*open+(call?5:2)*cut,-4*open+6*cut,.18*open,.21*cut);
+      hand(f,5*open,-4*cut,4*open-6*cut,-.15*cut,.23*open);
+    }),
+  r_sync:   style('一傳未落就用碎步對點。',
+    [.2,2.2,-3,.4,.9,1.6,-1,.8], (s,t,n,f,b)=>{
+      const tap=beat(t,.16,.16), step=beat(t,.36,.18), launch=beat(t,.56,.35);
+      body(b,2*tap+2.6*step-launch,5*step-2*launch,-2*tap+step,4*tap-4*step,1.6*tap-1.1*step,-3*launch,2.7*step+launch,3*tap-5*step);
+      hand(n,-tap+3*step,5*launch-3*tap,5*tap-3*step+2*launch,.19*step,.13*tap);
+      hand(f,3*tap,wall(s)?7*launch:3*launch,5*step-4*tap,-.15*tap,.17*launch);
+    }),
+  r_echo:   style('舉對做完掩護就轉身補位。',
+    [1.5,1.3,5,.3,1.7,-.5,4,.2], (s,t,n,f,b)=>{
+      const draw=beat(t,.28,.38), check=beat(t,.52,.32), slide=beat(t,.81,.36);
+      body(b,1.5*draw+3*slide,4*slide,3*check,-8*draw+7*slide,2*draw-2.5*slide,2*slide-3*draw,2*draw-slide,8*check-4*slide);
+      hand(n,3*draw,attack(s)?6*draw-4*slide:-3*slide,4*check,-.17*check,.16*slide);
+      hand(f,2*slide,-2*draw-3*slide,5*slide-3*draw,.2*slide,.1*draw);
+    }),
+  r_swing:  style('斜著進場，揮臂前才收力。',
+    [2,2.3,6,.6,.6,-1.8,-5,.4], (s,t,n,f,b)=>{
+      const arc=beat(t,.38,.45), cut=beat(t,.68,.28), tip=beat(t,.81,.25);
+      body(b,3*arc-tip,4*cut,-4*arc+3*tip,-8*arc+8*cut,3*arc-1.5*cut,-3*arc+2*tip,2.5*cut,5*arc-8*tip);
+      hand(n,4*arc-3*tip,5*arc-2*cut,5*cut-4*tip,.23*tip,.22*cut);
+      hand(f,4*cut,-2*arc+2*tip,4*arc-5*cut,-.19*cut,-.19*tip);
+    }),
+  r_bass:   style('雙腳先停好，掌根壓過網。',
+    [1.6,.4,0,.1,1.6,.4,0,.1], (s,t,n,f,b)=>{
+      const plant=beat(t,.26,.33), palms=beat(t,.53,.31), press=beat(t,.72,.32), up=wall(s);
+      body(b,3*plant,3*press,-plant,3*plant-2*press,1.4*plant,-4*palms,2.2*press,4*plant);
+      hand(n,2*plant,(up?7:2)*palms,5*press,.21*press,-.16*palms);
+      hand(f,2*plant,(up?6:2)*palms,4*press+plant,.25*press,-.16*palms);
+    }),
+  r_click:  style('先側跨再把雙臂併住。',
+    [2.6,.8,4,.3,2,.1,5,.4], (s,t,n,f,b)=>{
+      const step=beat(t,.23,.3), join=beat(t,.49,.31), next=beat(t,.69,.31);
+      body(b,3*step+2*join,6*join,4*step-next,-6*step+5*join,4*step+join,-3*join,2.2*join,7*step-3*next);
+      hand(n,4*step-3*join,-3*step-2*join,6*join,.23*step,.2*join);
+      hand(f,2*step-3*next,-4*join,4*next+2*join,.21*join,.23*next);
+    }),
+  p_stem:   style('藏住肩線最後背舉。',
+    [.6,.8,-4,.2,1.2,-.7,3,.2], (s,t,n,f,b)=>{
+      const scan=beat(t,.27,.38), back=beat(t,.62,.27), hide=beat(t,.75,.28);
+      body(b,2*scan-back,2*scan-3*hide,-2*scan,2*scan-5*hide,scan-1.8*back,-4*back,1.2*scan,12*scan-7*back);
+      hand(n,-2*hide,attack(s)?7*back:2*scan,4*scan-3*hide,.18*back,-.17*hide);
+      hand(f,-scan,5*hide,3*scan-4*hide,-.16*scan,.24*back);
+    }),
+  p_ridge:  style('最後一步向前踩得很深。',
+    [2.1,3.2,3,.6,1.4,-1.8,6,.3], (s,t,n,f,b)=>{
+      const load=beat(t,.24,.37), plant=beat(t,.53,.28), climb=beat(t,.75,.35);
+      body(b,3*load+3*plant-2*climb,4*load+3*plant,-3*plant,5*load-6*climb,2*load+2*plant,-4*climb,4*plant,6*load-4*plant);
+      hand(n,2*plant,5*climb-4*plant,5*climb-3*load,.17*load,.2*plant);
+      hand(f,3*plant,2*load-3*plant,-6*plant+2*climb,.16*plant,-.21*climb);
+    }),
+  p_ash:    style('盯著二傳抬手才跟跳。',
+    [1.8,-.4,-1,.2,1.4,-.2,1,.1], (s,t,n,f,b)=>{
+      const watch=beat(t,.33,.48), gather=beat(t,.6,.32), late=beat(t,.81,.25);
+      body(b,3.1*gather-1.2*late,2*gather-late,1.5*watch,4*watch-2*gather,2.1*gather,-3*watch-2*late,1.5*late,8*watch-4*gather);
+      hand(n,-gather,(wall(s)?7:4)*late-2*gather,4*late,.2*late,-.16*watch);
+      hand(f,2*watch,6*late-gather,4*late,.19*late,.1*gather);
+    }),
+  p_peak:   style('左手拉滿，從右翼沿線打。',
+    [2.3,1.5,5,.4,2.4,-2.7,3,.6], (s,t,n,f,b)=>{
+      const hold=beat(t,.34,.51), guide=beat(t,.56,.39), left=beat(t,.8,.24), go=attack(s);
+      body(b,2.7*hold+left,3*hold-2*guide,4*guide-3*left,8*guide-7*left,3*guide,-4*guide,2*left,6*hold-3*left);
+      hand(n,4*guide,go?7*guide:-2*hold,6*guide-2*left,.16*hold,.18*guide);
+      hand(f,1.3*hold+5*left,go?5*left:-3*left,4*hold-(go?7:3)*left,-.24*left,.2*hold);
+    }),
+  p_leaf:   style('攻手落地前先貼過去保護。',
+    [.6,1.7,1,.2,1.2,1.2,3,.4], (s,t,n,f,b)=>{
+      const shadow=beat(t,.24,.32), pad=beat(t,.49,.36), meet=beat(t,.73,.34);
+      body(b,2*shadow+3.1*pad,5*pad+meet,-3*shadow+2*pad,-4*shadow+5*pad,2*pad,2*shadow-3*meet,2*pad+meet,7*shadow-5*pad);
+      hand(n,4*shadow-2*pad,-3*pad,3*shadow+4*meet,.17*shadow,.18*meet);
+      hand(f,3*pad-2*meet,-4*meet,3*pad+3*meet,.22*pad,.2*shadow);
+    }),
+  p_grove:  style('橫移後把外側手轉回場內。',
+    [2.3,.4,2,.1,1.8,.1,-1,.2], (s,t,n,f,b)=>{
+      const cross=beat(t,.26,.35), seal=beat(t,.53,.29), palm=beat(t,.76,.34), up=wall(s);
+      body(b,2*cross+2*seal,3*palm,2*cross-2*seal,5*cross-6*seal,3*cross+seal,-4*seal,2*palm,5*cross-4*seal);
+      hand(n,5*cross-3*palm,(up?6:2)*seal,5*palm,-.23*palm,-.24*palm);
+      hand(f,2*seal,(up?5:2)*seal,4*palm,.17*palm,.2*cross);
+    }),
+  p_moss:   style('貼著防線看球過攔網。',
+    [1.8,1.4,3,.3,2.5,.2,6,.2], (s,t,n,f,b)=>{
+      const watch=beat(t,.32,.44), sink=beat(t,.57,.42), carry=beat(t,.79,.28);
+      body(b,5*sink+watch,6*sink,-3*watch+2*carry,4*watch-3*carry,2.6*sink,-5*watch,3*sink,9*watch-2*carry);
+      hand(n,3*watch-2*carry,-4*sink,5*sink,.15*watch,-.14*carry);
+      hand(f,2*watch-carry,-3*sink+carry,4*sink+carry,.21*sink,.19*carry);
+    }),
+  f_lens:   style('盯著兩個接球員的交界。',
+    [.7,.1,-5,.1,1.2,-.5,-3,.3], (s,t,n,f,b)=>{
+      const left=beat(t,.2,.21), right=beat(t,.46,.22), reach=beat(t,.69,.32);
+      body(b,left+right,2*reach,left-right,4*left-6*right,1.5*right,-2*reach,1.8*reach,11*left-10*right);
+      hand(n,2*left,2*left+(attack(s)?6:2)*reach,3*right+2*reach,.15*reach,.19*right);
+      hand(f,2*right,2*right+4*reach,4*left+reach,-.21*left,.17*reach);
+    }),
+  f_dawn:   style('拋球前先把球縫對準目標。',
+    [2.1,2.3,-5,.4,1.8,-1.8,5,.6], (s,t,n,f,b)=>{
+      const aim=beat(t,.24,.32), toss=beat(t,.48,.33), fold=beat(t,.73,.3);
+      body(b,2*aim-toss+3*fold,3*fold,-3*toss+4*fold,7*aim-8*fold,2*toss+fold,-4*toss,3*fold,-7*aim+4*fold);
+      hand(n,-aim+3*toss,6*toss-3*fold,5*aim-3*fold,-.21*fold,.17*aim);
+      hand(f,3*aim,3*aim-4*fold,2*aim-6*toss+4*fold,.2*toss,-.18*fold);
+    }),
+  f_arc:    style('快攻前先用指尖報拍。',
+    [1,2.2,1,.6,.4,1.6,3,.7], (s,t,n,f,b)=>{
+      const count=beat(t,.18,.23), call=beat(t,.41,.25), cut=beat(t,.62,.31);
+      body(b,1.8*count+2.2*call-cut,3*call-cut,-2*count+2*cut,-3*count+5*cut,1.5*count+cut,-3*call,2.4*cut,-4*count+7*call);
+      hand(n,3*call,6*call-2*cut,5*count+2*call,.23*count,-.19*call);
+      hand(f,3*count,-3*count+4*cut,5*cut-4*call,.14*call,.21*cut);
+    }),
+  f_glint:  style('高拋後兩臂拉到身後助跑。',
+    [2,2.4,5,.5,1.6,-2,4,.2], (s,t,n,f,b)=>{
+      const read=beat(t,.26,.34), swing=beat(t,.5,.38), rise=beat(t,.73,.37), go=attack(s);
+      body(b,2*read+3*swing-rise,5*swing-3*rise,-2*swing,4*read-6*rise,2*read+rise,-4*rise,3*swing,-5*read+6*swing);
+      hand(n,4*swing,5*rise-4*swing,(go?-6:-2)*swing+5*rise,-.19*swing,.22*rise);
+      hand(f,3*swing,4*rise-3*swing,(go?-7:2)*swing+3*rise,.18*rise,.16*swing);
+    }),
+  f_prism:  style('左肩先藏起來再變手腕。',
+    [1.6,1.7,6,.3,1.1,-1.8,-3,.5], (s,t,n,f,b)=>{
+      const hide=beat(t,.3,.44), open=beat(t,.59,.28), turn=beat(t,.74,.28);
+      body(b,2*hide+2*turn,3*turn,2*hide-3*open,-6*hide+8*open,3.2*open,-3*open,2.3*turn,-6*hide+7*turn);
+      hand(n,-hide+5*open,4*open,5*open-2*turn,.21*open,-.21*turn);
+      hand(f,-2*hide+4*turn,3*turn-hide,4*hide-5*open,-.24*turn,.24*turn);
+    }),
+  f_halo:   style('邊移位邊數攻手的腳步。',
+    [1.8,.4,-1,.1,1.1,-.7,3,.2], (s,t,n,f,b)=>{
+      const track=beat(t,.23,.34), measure=beat(t,.47,.31), close=beat(t,.71,.36);
+      body(b,measure+2*close,3*close,2*track,5*track-4*close,2*measure+close,-3*measure,2*close,10*track-5*measure);
+      hand(n,3*track-2*close,(wall(s)?7:3)*close,3*measure+close,.21*measure,-.2*close);
+      hand(f,2*measure,4*close+measure,3*close,.17*close,.14*track);
+    }),
+  f_lux:    style('腳先走，低手從身側兜回來。',
+    [2.5,2.1,4,.5,1.5,.6,5,.4], (s,t,n,f,b)=>{
+      const step=beat(t,.16,.22), scoop=beat(t,.4,.32), pull=beat(t,.64,.34);
+      body(b,2*step+4*scoop,5*scoop+2*step,3*scoop-3*pull,6*step-7*pull,3.8*step+2*scoop,-4*pull,2.5*scoop,6*step-4*pull);
+      hand(n,6*scoop-3*pull,-5*scoop+3*pull,4*scoop+pull,-.18*step,.23*pull);
+      hand(f,3*step-2*pull,-3*scoop+2*pull,5*pull,.19*scoop,.21*pull);
+    }),
 };

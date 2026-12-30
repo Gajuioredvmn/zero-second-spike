@@ -90,8 +90,8 @@ for (const key in PLAYERS) {
     }
   }
 }
-assert.equal(bearings.size,31);
-assert.equal(greetings.size,31);
-assert.equal(poses.size, 31);
-assert.equal(pairs.size, 124);
+assert.equal(bearings.size,59);
+assert.equal(greetings.size,59);
+assert.equal(poses.size, 59);
+assert.equal(pairs.size, 236);
 console.log(poses.size, 'introductions,', pairs.size, 'photo sequences, 17 points per player OK');

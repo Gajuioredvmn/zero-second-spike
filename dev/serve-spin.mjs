@@ -79,8 +79,8 @@ for(const [key,d] of Object.entries(PLAYERS))for(const fps of [15,20,30,60]){
   if(fps===30)habits.add(JSON.stringify(path));
   tested++;
 }
-assert.equal(players.size,11);
-assert.equal(habits.size,11,'two servers using the same hand path');
+assert.deepEqual(players,new Set(['i_cannon','lefty','c_queen','f_dawn']));
+assert.equal(habits.size,players.size,'two servers using the same hand path');
 
 // An interrupted spin has no closing slap. Resuming in mid-swipe joins
 // the sound where the ball is now, without playing the attack twice.

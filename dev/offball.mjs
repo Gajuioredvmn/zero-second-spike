@@ -87,7 +87,7 @@ for(const key of players){
   assert.equal(geometry.size,clips.length,key);
   profiles.add(path(playsBySituation.take[0],key,'take').map(n=>Math.round(n*100)).join());
 }
-assert.equal(profiles.size,31);
+assert.equal(profiles.size,59);
 
 // A freeze, an interruption, a short flight or a jump in the clock cannot
 // turn a fragment into an entire move. Neither can a new ball on the same lane.

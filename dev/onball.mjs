@@ -50,7 +50,7 @@ for(const key of Object.keys(PLAYERS)) {
   assert.deepEqual(early,pattern[10].slice(0,62));
   assert.deepEqual(early,run(key,{k:'hit',run:true,decoy:true}).slice(0,62));
 }
-assert.equal(players.size,31);
+assert.equal(players.size,59);
 assert.deepEqual(used,new Set(Object.keys(onBallNames)));
 for(const flag of [{ik:{w:.1}},{hold:true},{solo:{}},{kick:{}},{exchange:{}},{cp:{}}]){
   const a={k:'set',t0:0,tc:.8},p={key:'setter',d:PLAYERS.setter,act:a,on:true};
