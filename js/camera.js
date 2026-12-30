@@ -493,10 +493,18 @@ export class Director {
     }
     const bow=w.bow;
     if(!bow)return null;
-    const out=!h && shot?.p===bow.hit.p && shot.kind==='spike' &&
+    // A spike and a roof can resolve in one update. The display
+    // still shows the attacking hand before the ball reaches the wall.
+    const palm=b.contact && b.impact==='attack' && b.charge>0;
+    const out=!h && shot?.p===bow.hit.p && (shot.kind==='spike' || palm) &&
       shot.t>=bow.hit.th-.18 && bow.hit.charge>0;
-    const strike=out && !m.offBlock && m.freeze>0;
-    const k=charging ? ss(.026,.75,charging)*ss(.36,.09,h.th-m.t) :
+    // The match clock stays put for the last displayed contact even
+    // when the real-time countdown has just crossed zero. Drive the
+    // departure from the moving ball, never the wall clock alone.
+    if(out && bow.meet==null && (m.freeze>0 || b.contact || this.fx.holdImpact))
+      bow.meet=m.t;
+    const strike=out && (palm || !m.offBlock && m.t===bow.meet);
+    const k=charging ? ss(.026,.75,charging)*ss(.43,.13,h.th-m.t) :
       strike ? ss(.08,1,bow.hit.charge) : 0;
     bow.w+=(k-bow.w)*(1-Math.exp(-step*(k>bow.w?12:10)));
     if(bow.w<.001){
@@ -505,17 +513,16 @@ export class Director {
     }
     // Hold the contact at the centre during a signature orbit. Its
     // handoff starts when the base camera is in control again.
-    if(out && bow.contact==null)bow.contact=m.rt;
-    if(out && !this.fx.holdImpact && bow.launch==null)bow.launch=m.rt;
+    if(out && !strike && !this.fx.holdImpact && bow.launch==null)bow.launch=m.rt;
     const elapsed=out && bow.launch!=null ? m.rt-bow.launch : 0;
-    bow.brake=strike ? bow.w*ss(.099,.052,m.rt-bow.contact) : 0;
-    bow.lead=ss(.07,.216,elapsed)*ss(.69,.47,elapsed);
+    bow.brake=strike ? ss(.16,.89,bow.w) : 0;
+    bow.lead=out && bow.launch!=null ? ss(.57,.35,elapsed) : 0;
     const C=bow.hit.pc, side=bow.side;
     // Tilt up past the playing arm. Keep the tape and defending
     // fingertips behind the contact, and the elbow below it.
-    const base=side*lerp(1.42,1.02,tall);
+    const base=side*lerp(1.34,1.02,tall);
     // The outgoing line only exists once the strike has been judged.
-    const advance=out ? ss(.064,.223,elapsed) : 0;
+    const advance=out ? ss(0,.147,elapsed) : 0;
     const slope=advance ? clamp(-(m.ball.vx||0)/Math.max(5,-m.ball.vz||0),-.82,.82) : 0;
     // A sharp cross can go almost parallel to the net. Crossing
     // behind the hand too early makes the ball outrun the pan.
@@ -828,15 +835,29 @@ export class Director {
     m4.lookAt(cam.position,look,UP);
     w.heading.setFromRotationMatrix(m4);
     const spin=a.q.angleTo(w.heading);
-    const max=step*(1-.89*brake)*Math.min(2.32,(read ? .87 : .68)+.32*zoom+1.12*headroom+(chase ? .5 : 0)+.73*pull+1.49*speedOut);
+    const max=step*(1-.993*brake)*Math.min(2.32,(read ? .87 : .68)+.32*zoom+1.12*headroom+(chase ? .5 : 0)+.73*pull+1.49*speedOut);
     cam.quaternion.copy(a.q).slerp(w.heading,Math.min(1-Math.exp(-(8+10*pull+16*speedOut)*step),max/Math.max(1e-6,spin)));
+    // A late contact at either pin may first appear off centre. Give
+    // the hand breathing room without swinging past it and back.
+    if(brake && cam.aspect<1.1){
+      const c=v1.copy(b).sub(cam.position).applyQuaternion(qA.copy(cam.quaternion).invert());
+      const tx=cam.aspect*Math.tan(cam.fov*Math.PI/360);
+      const across=m.offBlock ? 0 : ss(12,20,Math.abs(m.ball.vx));
+      const middle=Math.atan(.105*tx);
+      // A narrow phone needs extra space for a sharp cross-court exit.
+      const room=.13+.105*ss(.51,.38,cam.aspect);
+      const centre=room*tx*across*Math.sign(m.ball.vx);
+      const yaw=Math.atan2(c.x,-c.z);
+      const extra=clamp(yaw+centre,-middle,middle)-centre;
+      cam.rotateY(-clamp((yaw-extra)*brake*(1-Math.exp(-25*step)),-1.9*step,1.9*step));
+    }
     const narrow=ss(.53,.375,cam.aspect);
     const squeeze=h ? 1 : guard ? .64 : .4+.57*driveIn;
     const takeoff=read ? ss(1.1,3.8,Math.abs(target.x-b.x)) : 0;
     const room=Math.max(7*tall*takeoff,5.7*(1+narrowShot)*cross);
     const nominal=lerp(41,63,tall)+narrow*8+headroom*7+Math.max(room,10.4*width)-zoom*(10+6*tall)*squeeze-w.bump*1.8;
     const base=lerp(nominal,Math.min(nominal,lerp(39,57,tall)+narrow*8),wall);
-    const tight=lerp(base,Math.min(base,lerp(38,49,tall)+7*narrow),pull)+speedOut*(3+5*tall);
+    const tight=lerp(base,Math.min(base,lerp(36,49,tall)+7*narrow),pull)+speedOut*(3+5*tall);
     const horizontal=lerp(tight,Math.max(tight,Math.min(need,86)),reserve);
     const lens=lerp(horizontal,Math.max(horizontal,floorLens),fullStep);
     cam.fov=a.f+(1-.92*brake)*clamp((lens-a.f)*(1-Math.exp(-4*step)),-21*step,29*step);

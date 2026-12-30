@@ -78,13 +78,46 @@ function shot(fps,aspect,wing,mode){
   const path=b.path=Path.to(2,contact,v(-wing*1.68,BALL_R,-s*6.45),.61);
   b.vx=path.v0.x;b.vz=path.v0.z;
   const start=cam.position.clone();
+  let first;
   for(let i=0;i*dt<stop;i++){
     m.freeze=stop-i*dt;m.rt+=dt;
     sample(contact);
-    if(charged && i*dt<.045)assert(cam.position.distanceTo(start)<.13,label+' sliding at contact');
+    if(charged){
+      if(i*dt<.045)assert(cam.position.distanceTo(start)<.13,label+' sliding at contact');
+      const frame=projectLens(contact.clone().project(cam),cam);
+      first??=frame;
+      assert.equal(d.coverage.bow.lead,0,label+' early chase');
+      assert(Math.abs(frame.y-first.y)<.05,label+' vertical drift');
+    }
   }
   m.freeze=0;
+  if(charged){
+    // Match.update crosses zero one tick before it advances m.t.
+    // The last frozen picture is still a contact, even at 20 Hz.
+    m.rt+=dt;
+    const last=cam.quaternion.clone();
+    sample(contact);
+    assert.equal(d.coverage.bow.lead,0,label+' false launch at zero');
+    assert(last.angleTo(cam.quaternion)<.005,label+' last frozen frame snap');
+  }
   const size=1/(cam.position.distanceTo(contact)*Math.tan(cam.fov*Math.PI/360));
+  if(charged){
+    // Even when the result is already a roof, the same-tick display
+    // ball is still in the hitter's palm until the transfer begins.
+    m.offBlock=p;
+    m.attackInfo.kind='stuff';
+    Object.assign(b,{contact:true,impact:'attack',charge:1});
+    const last=cam.quaternion.clone();
+    sample(contact);
+    assert(d.coverage.bow.brake>.95,label+' skipped palm before block');
+    assert.equal(d.coverage.bow.lead,0,label+' chased the block early');
+    assert(last.angleTo(cam.quaternion)<.005,label+' moved to the wall early');
+    m.offBlock=null;
+    m.attackInfo.kind='spike';
+    b.contact=false;
+    b.impact=null;
+    b.charge=0;
+  }
   if(mode==='roof'){
     const touch=v(contact.x-.35*wing,2.84,-.105);
     m.t=2.06;m.attackInfo.kind='stuff';m.lastTouch=wall[0];m.offBlock=p;
@@ -99,6 +132,7 @@ function shot(fps,aspect,wing,mode){
   for(let i=1;i*dt<=(mode==='roof'?.4:.61);i++){
     m.rt+=dt;m.t=b.path.t0+i*dt;
     sample(b.path.at(m.t,v()));
+    if(charged && i===1)assert(d.coverage.bow.lead>.9,label+' late departure');
   }
   if(mode==='roof')assert(cam.position.z<7,label+' fled the net');
   assert.deepEqual([m.rng.s,m.fun.s,m.routes.s],rng);
