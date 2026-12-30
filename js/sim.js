@@ -739,6 +739,8 @@ export class Match {
     const [width,wing,deep]={
       gale:[2.9,5.9,7.5], iron:[3.22,6.46,7.88],
       bolt:[2.54,5.18,7.08], crown:[2.82,5.87,7.42],
+      tide:[3.09,6.76,8.06], beat:[2.67,5.33,7.81],
+      pine:[3.36,6.14,7.31], flare:[2.78,5.62,7.22],
     }[id];
     const lean=id==='crown' && guess ? clamp(guess.x*s*.2,-.58,.58) : 0;
     return [['BL',-width+lean,wing],['BM',lean,deep],['BR',width+lean,wing]];
@@ -774,6 +776,10 @@ export class Match {
         lane[1]*=.90;
       }
       if (tm.id==='crown' && right) lane[1]=clamp(lane[1]+sg*.26,-3.75,3.75);
+      if (tm.id==='tide') lane[2]=Math.min(8.32,lane[2]+(lane[0]===f.BL?.64:.39));
+      if (tm.id==='beat' && lane[0]!==f.BM) lane[2]=Math.max(3.6,lane[2]-.56);
+      if (tm.id==='pine' && lane[0]!==f.BM) lane[1]=clamp(lane[1]*1.09,-3.76,3.76);
+      if (tm.id==='flare') lane[1]=clamp(lane[1]*.91+sg*.17,-3.5,3.5);
     }
     if (cover) {
       // Release one defender into the pocket. The ground she leaves
