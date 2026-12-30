@@ -1,3 +1,4 @@
+import {RIVALS} from '../js/config.js';
 // Run with node dev/dive-platform.mjs. Short slides and waist-high deflections.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -21,7 +22,7 @@ const seen=new Set();
 const reserves=['setter','xia','han','tang','elegant','tower'];
 const full=new Set(['setter','tower','lefty','libero','i_goggle']);
 const cases=[[.72,.72],[.76,.4],[.92,.4],[.85,.72],[1.54,.4]];
-for(const [away,six] of [['iron'],['bolt'],['crown'],['iron',reserves]]){
+for(const [away,six] of [...RIVALS.map(k=>[k]),['iron',reserves]]){
   const match=new Match({human:0,seed:1,level:'normal',away,six,target:3});
   for(const p of match.players){
     if(seen.has(p.key))continue;

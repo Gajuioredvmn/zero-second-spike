@@ -1,3 +1,4 @@
+import {RIVALS} from '../js/config.js';
 // node dev/rescue.mjs — actual rig, controlled late crossovers and misses.
 // For full match contact and arm-length checks see contacts.mjs and longreach.mjs.
 import assert from 'node:assert/strict';
@@ -105,7 +106,7 @@ console.log('Crossover, foot lanes, floor, rolling platform and',misses,'misses 
 // alone and a frozen impact, including the reserve players.
 const checked=new Set();
 const reserves=['setter','xia','han','tang','elegant','tower'];
-for(const [away,six] of [['iron'],['bolt'],['crown'],['iron',reserves]]){
+for(const [away,six] of [...RIVALS.map(k=>[k]),['iron',reserves]]){
   const match=new Match({human:0,seed:1,level:'normal',away,six,target:3});
   for(const player of match.players){
     if(checked.has(player.key))continue;

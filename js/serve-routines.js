@@ -295,7 +295,7 @@ function rollBall(S,t,duration,sd,opening,key){
   switch(key){
     case 'f_dawn': // Inspect the seam close to the face before floating it.
       ball.height=1.235+.152*raise;
-      ball.reach=.378-.061*raise;
+      ball.reach=.378-.011*raise;
       ball.exchange=across*pose;
       ball.tilt=.99;
       ball.watch=.84+.158*sense;
@@ -312,7 +312,7 @@ function rollBall(S,t,duration,sd,opening,key){
       break;
     case 'c_queen': // Lift out in front and present the ball at full reach.
       ball.height=1.21+.165*raise;
-      ball.reach=.347+.108*raise;
+      ball.reach=.347+.082*raise;
       ball.tilt=.22;
       S.pitch-=4*pose;
       S.cp.nod=-4*raise;

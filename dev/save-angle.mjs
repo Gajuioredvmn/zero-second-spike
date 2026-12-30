@@ -1,3 +1,4 @@
+import {RIVALS} from '../js/config.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as THREE from '../js/vendor/three.module.min.js';
@@ -39,7 +40,7 @@ function check(c,p,point,aim,h){
 }
 let n=0;
  const seen=new Set();
- for(const [away,six] of [['iron'],['bolt'],['crown'],['iron',['setter','xia','han','tang','elegant','tower']]]){
+ for(const [away,six] of [...RIVALS.map(k=>[k]),['iron',['setter','xia','han','tang','elegant','tower']]]){
  const m=new Match({human:0,seed:1,level:'normal',away,six,target:3});
  for(const p of m.players){
    if(seen.has(p.key))continue;

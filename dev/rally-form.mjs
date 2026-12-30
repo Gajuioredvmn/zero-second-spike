@@ -79,4 +79,4 @@ for(const key of Object.keys(PLAYERS)){
   assert(before && before===after,key+' changed form on sitting down');
   assert.equal(rig.formBook.dig.count,1);
 }
-console.log('31 hard passes carry one choice through the seated recovery');
+console.log(Object.keys(PLAYERS).length,'hard passes carry one choice through the seated recovery');

@@ -1,3 +1,4 @@
+import {RIVALS} from '../js/config.js';
 // node dev/attack-steps.mjs [--all]
 // Exercise actual set selection first and then the drawn skeleton at game speed.
 import assert from 'node:assert/strict';
@@ -96,7 +97,7 @@ const tests=[
 ];
 let approaches=0,frames=0;
 const reserves=['setter','xia','han','tang','elegant','tower'];
-for(const [away,six] of [['iron'],['crown'],['bolt'],['iron',reserves]]){
+for(const [away,six] of [...RIVALS.map(k=>[k]),['iron',reserves]]){
   const m=new Match({seed:252,human:0,away,six,level:'normal',turn:0});
   const v=m.ball;
   for(const p of m.players){

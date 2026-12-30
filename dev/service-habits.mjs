@@ -228,9 +228,10 @@ for(const key of ['i_cannon','lefty','c_queen','f_dawn']){
   p.x=p.goal.x;p.z=p.goal.z;p.yaw=team?0:Math.PI;p.act.opening=true;m.rally=0;
   const a=await make(m),c=a.c,sc=a.s*c.headFit;
   let error=0, lift=-Infinity, low=0,high=0, spin=0;
-  for(let n=0;n<66;n++){
+  for(let n=0;n<150;n++){
     m.update(dt); a.update(m.t,dt,dt,m,m.ball);
     const turn=a.S.turnBall,b=a.serveBall;
+    if(turn)assert(a.armsClear(),key+' elbow through shirt at '+n);
     if(!turn || !b || a.S.dribW<.99)continue;
     if(turn.speed>0)spin++;
     const head=new THREE.Vector3(0,.122*sc,-.002*a.s).applyQuaternion(c.wq[5]).add(c.wp[5]);

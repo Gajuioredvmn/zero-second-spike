@@ -1,3 +1,4 @@
+import {ROM, minReach, trunk, finishJoints, twistSkin} from './joint-limits.js';
 import { LOOKS } from './looks.js';
 // Everybody on court: one clean body, one living face, and hair built lock by lock. Drawn as cel animation: one clear shadow tone, thin coloured lines,
 // every colour edge computed from the shape itself, so it stays sharp however close the camera gets.
@@ -2376,6 +2377,7 @@ export class Character {
 
   // forward kinematics: bind pose has every bone unrotated, so a bone's world matrix is just R and its pivot
   fk() {
+    if(this.court) trunk(this);
     const s = this.scale; for (let i = 0; i < 40; i++) { const p = this.par[i], wq = this.wq[i], wp = this.wp[i]; if (p < 0) { wq.copy(this.rootQ).multiply(this.q[0]); wp.copy(this.hip).applyQuaternion(this.rootQ).add(this.root); } else { wq.copy(this.wq[p]).multiply(this.q[i]); wp.copy(this.off[i]).multiplyScalar(s).applyQuaternion(this.wq[p]).add(this.wp[p]); } }
   }
   fkFrom(i0) { const s = this.scale; for (let i = i0; i < 40; i++) { const p = this.par[i]; if (p < 0) continue; this.wq[i].copy(this.wq[p]).multiply(this.q[i]); this.wp[i].copy(this.off[i]).multiplyScalar(s).applyQuaternion(this.wq[p]).add(this.wp[p]); } }
@@ -2595,7 +2597,7 @@ export class Character {
   }
   // moves the wrist of an arm (7 left, 14 right) by d: the elbow opens or folds in the plane it is in, the hand keeps the way it points
   shift(a, d) {
-    const S = this.wp[a], E = this.wp[a + 1], H = this.wp[a + 2], l1 = E.distanceTo(S), l2 = H.distanceTo(E), n = fA.copy(H).add(d).sub(S); let L = n.length(); if (L < 1e-6) return; n.divideScalar(L); L = clampN(L, Math.abs(l1 - l2) + .02, (l1 + l2) * .9985);
+    const S = this.wp[a], E = this.wp[a + 1], H = this.wp[a + 2], l1 = E.distanceTo(S), l2 = H.distanceTo(E), n = fA.copy(H).add(d).sub(S); let L = n.length(); if (L < 1e-6) return; n.divideScalar(L); L = clampN(L, minReach(a,l1,l2), (l1 + l2) * .9985);
     const pl = fB.copy(E).sub(S); pl.addScaledVector(n, -pl.dot(n)); if (pl.lengthSq() < 1e-8) { pl.set(0, -1, 0); pl.addScaledVector(n, -pl.dot(n)); } pl.normalize(); const ca = clampN((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1), sa = Math.sqrt(1 - ca * ca), nE = fC.copy(S).addScaledVector(n, ca * l1).addScaledVector(pl, sa * l1), nH = fD.copy(S).addScaledVector(n, L);
     qa.setFromUnitVectors(fE.copy(E).sub(S).normalize(), fF.copy(nE).sub(S).normalize()); this.wq[a].premultiply(qa); fE.copy(H).sub(E).normalize(); qa.setFromUnitVectors(fE, fF.copy(nH).sub(nE).normalize()); this.wq[a + 1].premultiply(qa); fE.copy(nH).sub(H); E.copy(nE); for (let b = a + 2; b <= a + 5; b++) this.wp[b].add(fE);
   }
@@ -3159,8 +3161,9 @@ export class Character {
   }
 
   upload() {
+    if(this.court) { finishJoints(this); twistSkin(this); }
     const B = this.B, s = this.scale; for (let i = 0; i < 8; i++) { const [a, b] = HALF[i], q = this.wq[40 + i]; q.copy(this.wq[a]).slerp(this.wq[b], .5); this.wp[40 + i].copy(this.wp[b]); this.bind[40 + i].copy(this.bind[b]); }
-    for (let i = 0; i < 2; i++) { const f = i ? 15 : 8, h = f + 1; qa.copy(this.wq[f]).invert().multiply(this.wq[h]); const L = this.twl = this.twl || [0, 0]; let a = Math.atan2(qa.x, qa.w) * 2; if (a > Math.PI) a -= TAU2; else if (a < -Math.PI) a += TAU2; if (a - L[i] > Math.PI && a - TAU2 > -3.6) a -= TAU2; else if (L[i] - a > Math.PI && a + TAU2 < 3.6) a += TAU2; L[i] = a; qb.set(Math.sin(a * .25), 0, 0, Math.cos(a * .25)); this.wq[48 + i].copy(this.wq[f]).multiply(qb); if (Math.abs(a) > .9) { const e = (Math.abs(a) - .9) * Math.sign(a) * .12; qb.set(Math.sin(e), 0, 0, Math.cos(e)); (this.fk0 = this.fk0 || [Q(), Q()])[i].copy(this.wq[f]); this.wq[f].multiply(qb); this.fkB = (this.fkB || 0) | 1 << i; } this.wp[48 + i].copy(this.wp[f]); this.bind[48 + i].copy(this.bind[f]); } // the forearm turns along with the hand
+    if(!this.court) for (let i = 0; i < 2; i++) { const f = i ? 15 : 8, h = f + 1; qa.copy(this.wq[f]).invert().multiply(this.wq[h]); const L = this.twl = this.twl || [0, 0]; let a = Math.atan2(qa.x, qa.w) * 2; if (a > Math.PI) a -= TAU2; else if (a < -Math.PI) a += TAU2; if (a - L[i] > Math.PI && a - TAU2 > -3.6) a -= TAU2; else if (L[i] - a > Math.PI && a + TAU2 < 3.6) a += TAU2; L[i] = a; qb.set(Math.sin(a * .25), 0, 0, Math.cos(a * .25)); this.wq[48 + i].copy(this.wq[f]).multiply(qb); if (Math.abs(a) > .9) { const e = (Math.abs(a) - .9) * Math.sign(a) * .12; qb.set(Math.sin(e), 0, 0, Math.cos(e)); (this.fk0 = this.fk0 || [Q(), Q()])[i].copy(this.wq[f]); this.wq[f].multiply(qb); this.fkB = (this.fkB || 0) | 1 << i; } this.wp[48 + i].copy(this.wp[f]); this.bind[48 + i].copy(this.bind[f]); } // the forearm turns along with the hand
     for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const radial = (i === 5 || (i >= 28 && i < 36)) ? s * this.headFit : s; const sx = radial * armScale(i, this.m.h.fit), a = (1 - yy - zz) * sx, bb = (xy - wz) * radial, c = (xz + wy) * radial, d = (xy + wz) * sx, e = (1 - xx - zz) * radial, f = (yz - wx) * radial, g = (xz - wy) * sx, h = (yz + wx) * radial, k = (1 - xx - yy) * radial; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
     if (this.court) { this.shoulderSkin(); this.floorBounds(); }
     if (this.fkB) { for (let i = 0; i < 2; i++) if (this.fkB >> i & 1) this.wq[i ? 15 : 8].copy(this.fk0[i]); this.fkB = 0; } // only the drawing sees the turned forearm
@@ -3169,7 +3172,14 @@ export class Character {
   // Fingers do not hang on bones of their own: how far the hand as a whole is closed (two bones) and what each finger does by itself (fg) come together here.
   curl() {
     const U = this.u.uFg.value; for (const [sd, h, o] of [[1, 9, 0], [-1, 16, 5]]) { const inv = qa.copy(this.wq[h]).invert(), a = zTurn(qb.copy(inv).multiply(this.wq[h + 1])) * -sd, b = zTurn(qc.copy(this.wq[h + 1]).invert().multiply(this.wq[h + 2])) * -sd, x = t1.set(1, 0, 0).applyQuaternion(qb.copy(inv).multiply(this.wq[h + 3])), d = -sd * Math.asin(clampN(x.y, -1, 1)), r = Math.atan2(-sd * x.z, x.x);
-      for (let i = 0; i < 4; i++) { const g = this.fg[o + i], y = clampN(g.y + b, -.12, 2.02); U[o + i].set(clampN(g.x + a, -.42, 1.62), y, g.z, LAST(y) + g.w); } { const g = this.fg[o + 4], y = clampN(g.y + .45 * b, TH.ipMin, 1.45); U[o + 4].set(clampN(g.x + .30 * a, -.30, TH.mcpMax), y, g.z, 0); } const v = root(r, d, this.fg[o + 4].z); U[10 + (o ? 1 : 0)].set(v[0], v[1], v[2], 0); }
+      // Curl and spread use the same pose for skin, collision and replay.
+      for (let i = 0; i < 4; i++) {
+        const g=this.fg[o+i], y=clampN(g.y+b,...ROM.middle);
+        U[o+i].set(clampN(g.x+a,...ROM.knuckle),y,clampN(g.z,...ROM.spread),clampN(LAST(y)+g.w,...ROM.tip));
+      }
+      const g=this.fg[o+4];
+      U[o+4].set(clampN(g.x+.30*a,...ROM.thumb),clampN(g.y+.45*b,...ROM.thumbTip),g.z,0);
+      const v = root(r, d, this.fg[o + 4].z); U[10 + (o ? 1 : 0)].set(v[0], v[1], v[2], 0); }
   }
 }
 let _blank; const blank = () => _blank = _blank || (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; })();

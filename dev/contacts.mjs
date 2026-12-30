@@ -10,10 +10,11 @@ import { observe } from '../js/rally-response.js';
 globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))) });
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
+const audit=process.env.JOINTS ? await import('./joint-limits.mjs') : null;
 import { BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
 import { Charge } from '../js/charge.js';
-import { Match } from '../js/sim.js';
+import { Match, RNG } from '../js/sim.js';
 import { touchBall } from '../js/ink7.js';
 
 // N=3 FPS=60 node dev/contacts.mjs. This samples the rig near contacts,
@@ -63,7 +64,8 @@ let grips = 0, gripGap = Infinity, reversal = 0, maxSpan = 0, platforms = 0;
 // the distance to the nearest surface, which can hide a split grip.
 let linkedDives=0, diveSpan=0;
 const wrists = new WeakMap();
-function checkHands(a, time) {
+let freeReversal=0;
+function checkHands(a, time, inWindow) {
   const c = a.c;
   if (a.S.ik?.k==='dive' && a.S.ik.h==='LR' && a.S.ik.w>.99 && c.joined>.99) {
     const width=c.wp[7].distanceTo(c.wp[14])/c.scale;
@@ -93,11 +95,16 @@ function checkHands(a, time) {
     if (prev && time - prev.time < .06) {
       delta.subVectors(relative, prev.relative);
       if (delta.dot(prev.delta) < -.6 * delta.length() * prev.delta.length()) {
-        if(process.env.TRACE&&Math.min(delta.length(),prev.delta.length())>reversal) console.log("turn",a.p.key,time,a.p.act.k,a.S.ik?.k,j,delta.length()*1000,prev.delta.length()*1000,c.joined);
-        reversal = Math.max(reversal, Math.min(delta.length(), prev.delta.length()));
+        // Only consecutive samples in the touch window have the same continuity
+        // contract as the default test. Free arm beats deliberately change direction.
+        const touch=inWindow && prev.inWindow && prev.lastInWindow;
+        const turn=Math.min(delta.length(), prev.delta.length());
+        if(process.env.TRACE&&turn>(touch?reversal:freeReversal)) console.log(touch?'turn':'idleTurn',a.p.key,time,a.p.act.k,a.S.ik?.k,j,delta.length()*1000,prev.delta.length()*1000,c.joined);
+        if(touch) reversal=Math.max(reversal,turn);
+        else freeReversal=Math.max(freeReversal,turn);
       }
     }
-    wrists.set(hand, { relative, delta, time });
+    wrists.set(hand, { relative, delta, time, inWindow, lastInWindow:prev?.inWindow });
   }
 }
 const bodySegments = [[0, 2, .125], [2, 4, .125], [4, 5, .05], [7, 8, .042], [14, 15, .042],
@@ -130,7 +137,12 @@ function checkDisplay(c) {
 }
 
 for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
-  const away = ['iron', 'bolt', 'crown'][(seed - 1) % 3];
+  // Reproduce breathing, idle habits and the random pose offset as well
+  // as the trajectory. The match has independent simulation RNGs.
+  const poses=new RNG(7300+seed+Number(process.env.VARIANT||0));
+  Math.random=()=>poses.next();
+  const teams = process.env.EIGHT ? ['iron','bolt','crown','tide','beat','pine','flare'] : ['iron','bolt','crown'];
+  const away = process.env.AWAY || teams[(seed - 1) % teams.length];
   const m = new Match({ human: 0, seed, level: 'normal', away, target: 3 });
   m.pauseLen = .1;
   const controller=new Charge((b,sub,power,aim,assisted)=>{
@@ -162,7 +174,8 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
     for (const e of events) active.set(e.p, m.t + .25);
     const players = [];
     for (const q of m.players) {
-      if (!(Math.abs(m.t - q.act.tc) < .76 || m.t < active.get(q))) continue;
+      const inWindow = Math.abs(m.t - q.act.tc) < .76 || m.t < active.get(q);
+      if (!process.env.ALL && !inWindow) continue;
       if (!rig.has(q)) {
         const look = lookOf(q.key);
         const c = new Character(await loadModel(look.style), look, kit, { height: q.d.h });
@@ -175,7 +188,8 @@ for (let seed = 1; seed <= Number(process.env.N || 3); seed++) {
       const a = rig.get(q);
       if (holds) for(const e of m.ev) if(e.p===q && (e.type==='recv'||e.type==='shank')) a.absorb(e,m.t);
       a.update(m.t, m.t - t, dt, m, m.ball);
-      checkHands(a, m.t);
+      audit?.verifyJoints(a,m);
+      checkHands(a, m.t, inWindow);
       checkChest(a.c);
       players.push(a.c);
       for (const e of events) if (e.p === q) {
@@ -204,6 +218,7 @@ for (const [kind, gaps] of Object.entries(stats)) {
   console.log(kind,raw.length,'simulation min/median/max mm',raw[0],raw[raw.length>>1],raw.at(-1));
   console.log(kind, gaps.length, 'display min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
 }
+audit?.summary();
 console.log('Visual samples', checked, 'minimum gap mm', worst * 1000);
 assert(checked && worst >= 0);
 console.log('Joined frames', grips, 'minimum gap mm', gripGap * 1000, 'league wrist reversal mm', reversal * 1000);
@@ -213,6 +228,8 @@ console.log('Full platforms', platforms, 'maximum wrist span (mm)', maxSpan * 10
 assert(platforms > 0);
 
 console.log('Chest overlap mm', chestMax*1000, 'samples >3mm', chestFrames);
+if(process.env.ALL)console.log('Off-ball wrist reversal mm',freeReversal*1000);
+assert(freeReversal <= .05);
 assert(reversal < .0001);
 assert.equal(chestFrames, 0);
 assert.equal(chestMax, 0);

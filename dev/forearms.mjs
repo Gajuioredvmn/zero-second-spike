@@ -1,3 +1,4 @@
+import {RIVALS} from '../js/config.js';
 // node dev/forearms.mjs — sample both forearms against the original pass
 // and the displayed ball. A perfect display gap can hide a moving ball.
 import assert from 'node:assert/strict';
@@ -120,7 +121,7 @@ function check(m, p, c, side, { how, x, z, y, speed = 0, next, overshoot = 0, ba
 
 const reserves = ['setter','xia','han','tang','elegant','tower'];
 const seen = new Set();
-for (const [away,six] of [['iron'],['bolt'],['crown'],['iron',reserves]]) {
+for (const [away,six] of [...RIVALS.map(k=>[k]),['iron',reserves]]) {
   const m = new Match({ human:0, seed:1, level:'normal', away, six, target:3 });
   for (const p of m.players) {
     if (seen.has(p.key)) continue;
