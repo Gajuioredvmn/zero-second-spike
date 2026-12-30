@@ -9,6 +9,7 @@ import {lookOf} from '../js/looks.js';
 import {Animator} from '../js/anim.js';
 import {Match} from '../js/sim.js';
 import {PLAYERS} from '../js/config.js';
+import {teamOf} from '../js/album.js';
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 THREE.TextureLoader.prototype.load=(url,done)=>done(new THREE.Texture());
 await loadMotion();
@@ -17,10 +18,10 @@ const fps=Number(process.env.FPS||30),dt=1/fps;
 let tested=0, most=0;
 async function lane(key){
   const d=PLAYERS[key];
-  const away={b:'bolt',i:'iron',c:'crown'}[key.split('_')[0]]||'iron';
+  const team=teamOf(key), away=team==='gale'?'iron':team;
   const m=new Match({seed:79,level:'normal',human:0,turn:1,away,target:11});
   // Reserves can replace a starter without changing the normal run solver.
-  const p=m.players.find(q=>q.key===key) || m.teams[away==='iron'&&!key.startsWith('i_')?0:1].rot[0];
+  const p=m.players.find(q=>q.key===key) || m.teams[team==='gale'?0:1].rot[0];
   p.key=key; p.d=d; p.spd=4.6+1.8*d.spd;
   const look=lookOf(key);
   const rig=new Character(await loadModel(look.style),look,kit,{height:d.h});

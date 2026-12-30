@@ -11,6 +11,7 @@ import { SIGNATURE } from '../js/arts.js';
 import { FORM } from '../js/ink7.js';
 import { MOODS } from '../js/mimic.js';
 import { PLAYERS } from '../js/config.js';
+import { teamOf } from '../js/album.js';
 
 const V=(...v)=>new THREE.Vector3(...v);
 // Keep a moving elbow and wrist readable, and remove every ghost at
@@ -281,8 +282,9 @@ for (const [key,d] of Object.entries(PLAYERS)) {
   const path=[s.play,...s.motion].join('/');
   assert(!motions.has(path),key);
   motions.add(path);
-  const q={key,d,team:key.includes('_')?1:0,act:{k:s.play}};
-  g.away=({i:"iron",b:"bolt",c:"crown"})[key[0]];
+  const team=teamOf(key);
+  const q={key,d,team:team==='gale'?0:1,act:{k:s.play}};
+  g.away=q.team ? team : 'iron';
   g.ch.set(q,{court:true});
   if(s.play==='hit') {
     for (const [W,H] of [[360,800],[844,390]]) {
