@@ -29,8 +29,8 @@ const dt = 1 / Number(process.env.FPS || 60);
 const limit = Number(process.env.MAX_GAP_MM ?? Infinity);
 const continuous=process.env.CHARGE==='auto';
 const holds=continuous || process.env.CHARGE==='1';
-const stats = { recv: [], set: [], attack: [] };
-const simulation = { recv: [], set: [], attack: [] };
+const stats = { recv: [], set: [], attack: [], block: [] };
+const simulation = { recv: [], set: [], attack: [], block: [] };
 if (holds) { stats.serve=[]; simulation.serve=[]; }
 const p = new THREE.Vector3(), u = p.clone(), v = p.clone();
 function gap(a, b, r) {
@@ -50,6 +50,12 @@ function measure(c, e, visual) {
   }
   if(c.kick && e.type==='recv') dist.push(gap(c.wp[c.kick],c.wp[c.kick+1],.045*c.scale));
   const distance = Math.min(...dist) * 1000;
+  if(e.type==='block'){
+    // A correct final image alone could hide a ball pulled off its path.
+    const shift=1000*p.distanceTo(e.pos);
+    assert(Math.abs(distance)<=5 && shift<=5,
+      `${e.p.key} block ${e.result} ${visual?'display':'path'} gap ${distance.toFixed(2)} mm shift ${shift.toFixed(2)} mm`);
+  }
   if (visual) assert(distance <= limit,
     `${e.p.key} ${e.type} ${e.style || ''} gap ${distance.toFixed(3)} mm exceeds ${limit} mm`);
   const mm = Math.round(distance);
@@ -174,6 +180,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
   },()=>{});
   const rig = new Map(), active = new Map();
   for (let n = 0; !m.over && n * dt < 500; n++) {
+    if(m.state==='timeout')m.resume();
     const b = m.beat, t = m.t;
     if (m.state === 'serveWait' && m.serving === 0) m.press('hit');
     const auto=continuous && m.state==='set' && m.hit?.p.team===0 && !m.hit.swung &&
@@ -197,7 +204,8 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
     for (const e of events) active.set(e.p, m.t + .25);
     const players = [];
     for (const q of m.players) {
-      const inWindow = Math.abs(m.t - q.act.tc) < .76 || m.t < active.get(q);
+      const inWindow = Math.abs(m.t - q.act.tc) < .76 || m.t < active.get(q) ||
+        q.act.k==='blk' && (q.air || Math.abs(q.act.tj-m.t)<.12);
       if (!process.env.ALL && !inWindow) continue;
       if (!rig.has(q)) {
         const look = lookOf(q.key);
@@ -238,7 +246,8 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
 }
 for (const [kind, gaps] of Object.entries(stats)) {
   gaps.sort((a, b) => a - b);
-  assert(gaps.length > 0);
+  if(kind==='block' && !gaps.length && !process.env.BLOCKS)continue;
+  assert(gaps.length > 0,kind);
   const raw=simulation[kind].sort((a,b)=>a-b);
   console.log(kind,raw.length,'simulation min/median/max mm',raw[0],raw[raw.length>>1],raw.at(-1));
   console.log(kind, gaps.length, 'display min/median/max mm', gaps[0], gaps[gaps.length >> 1], gaps.at(-1));
