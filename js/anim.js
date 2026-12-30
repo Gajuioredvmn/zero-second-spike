@@ -4088,7 +4088,8 @@ export class Animator {
     return true;
   }
   legs(t, dt, S, air, path) {
-    const c = this.c, s = this.s, p = this.p, [F0, F1] = this.feet; let need = 0; { const sT = S.loco ? S.ss : 1; this.sv = this.sv === undefined ? sT : this.sv + (sT - this.sv) * (1 - Math.exp(-13 * dt)); if (S.loco) { const k = this.sx === undefined ? 1 : 1 - Math.exp(-16 * dt); this.sx = lerp(this.sx || 0, S.dx, k); this.sz = lerp(this.sz || 0, S.dz, k); } else if (this.sx === undefined) this.sx = this.sz = 0; } /* stride length changes smoothly from one gait to the next */ const stand = S.stand && !air; this.fold = (this.fold || 0) + ((S.loco ? 1 : 0) - (this.fold || 0)) * (1 - Math.exp(-(S.loco ? 30 : 7) * dt));
+    const serving=!!(S.prep && S.stand && !S.carry && !air && !path);
+    const c = this.c, s = this.s, p = this.p, [F0, F1] = this.feet; let need = serving?-.13*s:0; { const sT = S.loco ? S.ss : 1; this.sv = this.sv === undefined ? sT : this.sv + (sT - this.sv) * (1 - Math.exp(-13 * dt)); if (S.loco) { const k = this.sx === undefined ? 1 : 1 - Math.exp(-16 * dt); this.sx = lerp(this.sx || 0, S.dx, k); this.sz = lerp(this.sz || 0, S.dz, k); } else if (this.sx === undefined) this.sx = this.sz = 0; } /* stride length changes smoothly from one gait to the next */ const stand = S.stand && !air; this.fold = (this.fold || 0) + ((S.loco ? 1 : 0) - (this.fold || 0)) * (1 - Math.exp(-(S.loco ? 30 : 7) * dt));
     for (const f of this.feet) {
       if(path) {
         need=Math.max(need,this.strideFoot(f,path));
@@ -4134,7 +4135,18 @@ export class Animator {
       q.premultiply(q1.setFromAxisAngle(Y, f.dy)); if (f.kn > .01) q.multiply(q1.setFromAxisAngle(X, 66 * D2R * f.kn)); let y = lerp(ty, this.toeH, f.cw) + f.up; const off = v3.copy(c.off[f.toe]).multiplyScalar(s).applyQuaternion(q), ground = p.y < .6 && !S.nofoot || y < this.toeH ? 1 : 0; let ay = y - off.y; if (ground || S.nofoot) { const lift = Math.max(0, this.toeH * .9 - y, this.ank * .92 - ay); ay += lift; }
       const g = v4.set(tx + f.ox - off.x, ay, tz + f.oz - off.z), hip = c.wp[f.th], dx = g.x - hip.x, dz = g.z - hip.z, mx = this.leg * .997, dh = Math.sqrt(dx * dx + dz * dz); { const mn = this.leg * lerp(.30, .46, this.fold) * (S.nofoot ? 0 : ss(.42, .64, (hip.y - p.y) / this.leg)); if (dh < mn) g.y = Math.min(g.y, hip.y - Math.sqrt(mn * mn - dh * dh)); } /* a running leg never folds up completely */ if (f.cw > .3 && dh < mx) need = Math.max(need, hip.y - (g.y + Math.sqrt(mx * mx - dh * dh))); f.g = (f.g || V()).copy(g); f.q = (f.q || Q()).copy(q);
     }
-    this.pdy += (clamp(this.pdy + need, 0, (S.loco ? .045 : .13) * s) * (air ? 0 : 1) - this.pdy) * (air ? 1 - Math.exp(-16 * dt) : need > 0 ? 1 - Math.exp(-30 * dt) : 1 - Math.exp(-6 * dt)); if (need <= 0 && this.pdy < .002) this.pdy = 0;
+    // A wide last stride can lower the pelvis. As the feet come back
+    // under the server, keep the *signed* support height of the longer
+    // leg. Never accumulate the old downward correction while waiting.
+    if(serving){
+      const desired=clamp(this.pdy+need,-.006*s,.050*s);
+      const decay=1-Math.exp(-10*dt);
+      this.pdy+=clamp((desired-this.pdy)*decay,-.43*s*dt,.37*s*dt);
+    }else{
+      const desired=air?0:clamp(this.pdy+need,0,(S.loco?.045:.13)*s);
+      this.pdy+=(desired-this.pdy)*(1-Math.exp(-(air?16:need>0?30:6)*dt));
+      if(need<=0 && Math.abs(this.pdy)<.002)this.pdy=0;
+    }
     if (S.prep && stand) {
       // After a half turn, the planted running toes can still point away
       // from the net. Let the ankle pivot before the thighs would cross.

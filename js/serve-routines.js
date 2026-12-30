@@ -480,7 +480,9 @@ export function prepareServe(anim,S,dt) {
   const turn=S.dribW||0;
   if(S.stroke){
     S.pitch+=9*S.stroke.push;
-    S.drop+=.041*S.stroke.push;
+    // At the line the shoulder drives the bounce. Save the deep
+    // transfer of body weight for the approach and takeoff.
+    S.drop+=.002*S.stroke.push;
   }
   const cp=S.cp={};
   const beat=pulse(t,.09,.54,.90,1.54), late=pulse(t,.52,1.04,1.46,2.11);
@@ -498,18 +500,18 @@ export function prepareServe(anim,S,dt) {
   prep.line=.7*line*(late-.55*breathe);
   prep.lift=(.12+.43*breathe)*(1-turn);
   prep.reach=.029*late;
-  S.drop+=.021*turn+.014*late;
+  S.drop+=.001*turn+.0008*late;
   switch(r.settle) {
     case 'brace':
       cp.tw=sd*12*(beat-.45*late); cp.pitch+=6*beat;
-      S.drop+=.035*beat; prep.wide=.031*beat;
+      S.drop+=.002*beat; prep.wide=.031*beat;
       break;
     case 'count':
       cp.nod+=4.6*beat*Math.sin(15*t);
       prep.line+=line*1.75*beat; prep.reach+=.056*beat;
       break;
     case 'spring':
-      S.drop+=.048*(pulse(t,.06,.26,.30,.49)+.7*pulse(t,.44,.65,.69,.90));
+      S.drop+=.003*(pulse(t,.06,.26,.30,.49)+.7*pulse(t,.44,.65,.69,.90));
       cp.tilt=-sd*6*late; cp.shift-=sd*.037*beat;
       break;
     case 'trace':
