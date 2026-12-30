@@ -4458,20 +4458,37 @@ export class Animator {
       turn=(g.turn||0)*(1-ss(0,.85,lift));
       if(release<0) S.hold=1;
     }
-    const angle=lerp(.23,g.gripAngle??.23,turn);
+    // On a low rebound approach from the outside of the rising ball.
+    // Twisting from palm down to palm up through its centre would push
+    // the ball to the opposite side of the fingers for a single frame.
+    const gather=tossing && release<0 ? g.gather : 0;
+    const ready=g.readyWrist??s, rise=(g.target.y-ready)/s;
+    const scoop=gather*ss(-.40,-.07,rise)*(1-ss(-.055,.22,rise));
+    const angle=lerp(lerp(.23,g.gripAngle??.23,turn),1.69,scoop);
     const palm=side.clone().multiplyScalar(-Math.sin(angle)).setY(Math.cos(angle));
     const wrist=g.target.clone().addScaledVector(fore,-.069*s).addScaledVector(palm,-BALL_R-.012*s);
     wrist.y-=(g.target.y-BALL_R)*(S.stroke?.hand||0);
+    if(gather){
+      // Wait for the rebound at the height of the previous dribble.
+      const floor=Math.min(1.075*s,ready)-.013*s;
+      wrist.y+=gather*Math.max(0,floor-wrist.y);
+      wrist.addScaledVector(side,.028*s*scoop);
+    }
     if(g.twoHanded && turn) {
       const other=sd>0?14:7;
       const opposite=palm.clone().reflect(side);
       const at=wrist.clone().addScaledVector(side,-2*wrist.clone().sub(g.target).dot(side));
+      // Clear the spinning palm by its release gap as the other hand
+      // takes the weight. Mirroring both wrists can pinch the ball.
+      if(tossing)at.addScaledVector(side,-.038*s);
       const out=side.clone().multiplyScalar(-.69).addScaledVector(fore,-.68).setY(-.85);
       this.bend(other,other+1,other+2,at,out,turn,{dir:out});
       this.setHand(-sd,fore,opposite,turn,'cradle');
     }
     const pole=side.clone().multiplyScalar(.58).addScaledVector(fore,-.84).setY(-.87);
-    const weight=1-ss(.008,.15,release);
+    // Keep the tossing arm high for the first stride, then flow into
+    // the backswing. The ball still leaves on the input clock.
+    const weight=1-ss(.004,.25,release);
     g.release=release;
     if(weight===0) return;
     const rel=Q().copy(c.wq[j+1]).invert().multiply(c.wq[j+2]);
@@ -4561,9 +4578,10 @@ export class Animator {
       const k=sd>0?0:1;
       feel(c.u.uFg.value,k*5,c.bind[9],c.pts[k]);
       const axis=V(), diff=V(), normal=V();
-      const passes=turn?5:S.press>.55?12:7;
+      const passes=turn?14:S.press>.55?12:7;
       for(let j=0;j<passes;j++){
-        if(!turn)braceWrist(c,h-2,S.stroke?32:40,S.stroke?17:22);
+        if(turn)braceWrist(c,h-2,37,22);
+        else braceWrist(c,h-2,S.stroke?32:40,S.stroke?17:22);
         fitWrist(c,h-2);
         const hand=c.handPieces(k);
         let gap=Infinity;
@@ -4614,6 +4632,21 @@ export class Animator {
         const extra=ss(.85,.16,pos.y)*g.lead;
         pos.x+=Math.sin(this.yaw)*extra;
         pos.z+=Math.cos(this.yaw)*extra;
+      }
+    }
+    if(!g.action){
+      g.readyWrist=c.wp[g.hand].y;
+      // fitDribble can move both wrists after finishWrists. A serve
+      // pressed mid-spin must continue from the visible grip. Include
+      // the last correction in the step already measured for this frame.
+      if(g.twoHanded && this.finalArms){
+        for(let k=0;k<2;k++){
+          const j=k?14:7,h=this.finalArms[k];
+          const visible=h.delta.subVectors(c.wp[j+2],c.wp[j]);
+          if(this.dt_>0)h.velocity.add(visible).sub(h.position);
+          h.position.copy(visible);
+          h.pole.subVectors(c.wp[j+1],c.wp[j]);
+        }
       }
     }
     if(g.action){

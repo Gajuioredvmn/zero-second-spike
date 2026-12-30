@@ -222,13 +222,14 @@ for(const [key,team,tense,round,spins] of [
 
 // Sample the deformed fingers through every opening roll. The support
 // palm must stay on the ball while the other hand releases and catches.
-for(const key of ['i_cannon','lefty','c_queen','f_dawn']){
+async function inspectSpin(key,fps){
+  let maxWrist=0;
   const team=key.includes('_')?1:0;
-  const m=prepare(key,team), p=m.server, dt=1/60;
+  const m=prepare(key,team), p=m.server, dt=1/fps;
   p.x=p.goal.x;p.z=p.goal.z;p.yaw=team?0:Math.PI;p.act.opening=true;m.rally=0;
   const a=await make(m),c=a.c,sc=a.s*c.headFit;
   let error=0, lift=-Infinity, low=0,high=0, spin=0;
-  for(let n=0;n<150;n++){
+  for(let n=0;n<fps*2.5;n++){
     m.update(dt); a.update(m.t,dt,dt,m,m.ball);
     const turn=a.S.turnBall,b=a.serveBall;
     if(turn)assert(a.armsClear(),key+' elbow through shirt at '+n);
@@ -240,7 +241,9 @@ for(const key of ['i_cannon','lefty','c_queen','f_dawn']){
     for(const [sd,h,k] of [[1,9,0],[-1,16,1]]){
       const arm=new THREE.Vector3().subVectors(c.wp[h],c.wp[h-1]);
       const tan=new THREE.Vector3(sd,0,0).applyQuaternion(c.wq[h]);
-      assert(arm.angleTo(tan)<1.26,key+' bent wrist');
+      const angle=arm.angleTo(tan)*180/Math.PI;
+      maxWrist=Math.max(maxWrist,angle);
+      assert(angle<43,key+' bent wrist '+h+' at '+n+'/'+fps+' angle '+angle);
       const target=sd===turn.hand?.038*turn.release:0;
       error=Math.max(error,Math.abs(gap(c,k,b)-target));
       assert(gap(c,k,head)+BALL_R>.124*sc+.035,key+' hand in face');
@@ -248,12 +251,15 @@ for(const key of ['i_cannon','lefty','c_queen','f_dawn']){
     const dy=c.wp[9].y-c.wp[16].y;
     low=Math.min(low,dy);high=Math.max(high,dy);
   }
-  assert(spin>28 && error<.004,key+' spin contact error '+error);
+  assert(spin>.46*fps && error<.002,key+' spin contact error '+error);
   if(key==='f_dawn')assert(lift>-.275 && lift<-.19,'ball below eyes');
   if(key==='lefty')assert(high>.21 && low>-.01,'left above right');
-  console.log(key,'spin grip error mm',(error*1000).toFixed(2));
+  console.log(key,fps,'spin grip error mm',(error*1000).toFixed(2),'wrist angle',maxWrist.toFixed(2));
   c.free();
 }
+
+for(const key of ['i_cannon','lefty','c_queen','f_dawn'])
+  for(const fps of process.env.FULL?[20,24,30,60,120]:[60])await inspectSpin(key,fps);
 
 // Force both emotional contexts through the real preference table. Some
 // players deliberately never use a hard bounce. Check every player who
@@ -305,3 +311,79 @@ if(process.env.FULL){
   assert(active.size>50&&high>0&&both>0&&single>0);
   console.log('Power bounce',active.size,'servers',frames,'max gap mm',worst*1000,'max wrist angle',maxTurn);
 }
+
+// Interrupt an actual dribble or spin with each service button. Merely
+// checking the idle pose and final strike misses a wrist snapping through
+// the rebound or the spare hand ejecting the ball for a single frame.
+async function interruptServe(key,team,fps,delay,button){
+  const m=new Match({human:team,seed:79,level:'normal',away:'iron',turn:1,target:11});
+  m.serving=team;
+  m.placeForServe(true);
+  const p=m.server;
+  p.key=key;p.d=PLAYERS[key];p.yaw=team?0:Math.PI;
+  m.rally=4;
+  const spinning=['i_cannon','c_queen','f_dawn','lefty'].includes(key);
+  if(spinning)p.act.opening=true;
+  const a=await make(m),c=a.c,k=+a.left,h=k?16:9;
+  const id=[key,team,fps,delay,button].join('/'),dt=1/fps;
+  const ball=new THREE.Vector3(),palm=ball.clone(),last=ball.clone();
+  let wait=0,rel=null,close=Infinity,top=0,swing=0,startHeight=Infinity;
+  let lastRise=0,reverse=0;
+  const jump=button==='hit';
+  try{
+    for(let n=0;n<fps*5;n++){
+      if(m.state==='serveWait' && ++wait===delay+1){
+        if(!delay&&spinning)assert(a.S.turnBall,id+' spin');
+        startHeight=ball.y;
+        m.press(button);
+        assert.equal(p.act.style,jump?'jump':'float',id);
+        rel=p.act.rel;
+        assert(Math.abs(rel-m.t-(jump?.20:.34))<1e-8,id+' release timing');
+      }
+      const t=m.t;
+      m.update(dt);
+      a.update(m.t,m.t-t,dt,m,m.ball);
+      const centre=a.serveBall;
+      assert(centre && centre.y>=BALL_R-1e-6,id+' missing ball '+n);
+      palm.subVectors(c.wp[h],c.wp[h-2]);
+      if(rel!=null){
+        const lag=m.t-rel;
+        top=Math.max(top,ball.distanceTo(centre)/dt);
+        const rise=centre.y-ball.y;
+        if(lastRise*rise<0)reverse=Math.max(reverse,Math.min(Math.abs(rise),Math.abs(lastRise)));
+        lastRise=rise;
+        if(lag>=-.068&&lag<=0)close=Math.min(close,Math.abs(gap(c,k,centre)));
+        if(lag>dt*.45)swing=Math.max(swing,last.distanceTo(palm)/dt);
+        if(lag>.30)break;
+      }
+      last.copy(palm);ball.copy(centre);m.ev.length=0;
+    }
+    assert(rel!=null && close<.002,id+' toss grip '+close);
+    assert(top<11,id+' ball discontinuity '+top);
+    assert(reverse<.028,id+' bouncing between hands '+reverse);
+    assert(swing<6.5,id+' abrupt backswing '+swing);
+    return {top,swing,startHeight};
+  }finally{c.free();}
+}
+
+let peakThrow=0,peakSwing=0,interrupts=0,atFloor=0;
+const starts=[
+  ['ace',0,30,[0,12,15,18]], ['ace',1,60,[28,30]], ['quick',1,30,[12]],
+  ['lefty',0,60,[0]], ['f_dawn',1,30,[0]], ['t_sail',1,24,[10]]
+];
+if(process.env.FULL){
+  starts.push(['ace',0,20,[8,10]],['ace',1,24,[12]],['ace',0,120,[56,58,60]]);
+  for(const key of ['lefty','i_cannon','c_queen','f_dawn']){
+    starts.push([key,0,120,[0,1]],[key,1,60,[0,4,12]]);
+  }
+}
+for(const [key,team,fps,delays] of starts){
+  for(const delay of delays)for(const button of ['hit','tip']){
+    const {top,swing,startHeight}=await interruptServe(key,team,fps,delay,button);
+    peakThrow=Math.max(peakThrow,top);peakSwing=Math.max(peakSwing,swing);
+    if(startHeight<=BALL_R+.001)atFloor++;
+    interrupts++;
+  }
+}
+assert(atFloor>=2,'missing rebound at floor level');
+console.log('Interrupted serves',interrupts,'from floor',atFloor,'peak m/s',peakThrow,peakSwing);

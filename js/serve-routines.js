@@ -357,8 +357,11 @@ function dribble(S,t,beats,n,dt,hard=false) {
       const fall=hard ? q*(delta<0 ? .79+.21*q : .11+.89*q) : q*(.20+.80*q);
       // Follow the shell through compression. A hard drive moves a
       // quarter of the way to the floor before the fingertips release.
-      const follow=Math.max(0,fall-(hard?.265:.16));
-      const span=hard?.105:.18;
+      // On a quiet bounce release earlier. Beyond arm's reach the hand
+      // would otherwise chase an imaginary sphere towards the floor,
+      // then snap sideways as the nearest finger changes.
+      const follow=Math.max(0,fall-(hard?.265:.102));
+      const span=hard?.105:.099;
       const hand=fall-follow+span*(1-Math.exp(-follow/span));
       const drive=hard ? pulse(t,-.028,.099,down,down+.23) : pulse(t,-.05,.15,.21,d-.055);
       const load=pulse(t,-.25,-.055,.015,.17)+smooth(d-.16,d,t);
