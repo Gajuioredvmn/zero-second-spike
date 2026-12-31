@@ -44,7 +44,37 @@
 8. **花 Meshy 點數前要先得到使用者同意。** 已核准並使用兩批 Motion Swift，共 40 + 27 次，每次 3 點，合計 201 點。
 9. 對使用者一律用**繁體中文**說明。
 
-## 1. 現在的狀態（6.2）
+## 1. 現在的狀態
+
+### 1-0 7.0 改了什麼（2026-12-31，Claude）
+
+**7.0 換掉了操作和很多畫面。開工前先看這一段，後面 6.x 的說明如果和這裡不一樣，以這裡為準。**
+
+- **操作改成一根手指點一下**：`js/onehand.js`（規則，掛在 `Match` 上）和 `js/touch.js`（按鈕和旁邊的字）。以前的紅藍金圈、`dev.press()`、節拍按法都不用了。測試改用 `dev/bot/` 的模擬玩家（`uibot.mjs`）。
+- **即時出手**：球要等按下去才會出手。搆得到的時間由球落下的速度和她的起跳高度算出來（`deadline()`），過了就是失誤。
+- **助跑由慢到快**：`js/sim.js` 的 `movePlayer()`，最後一步最快。
+- **修好一個 7.0 開發中的錯誤**：`onehand.js` 的 `turn()` 曾經蓋掉 `Match.turn()`，讓所有人都不會轉身，現在改名 `slide()`。`onehand.js` 裡的函式名稱請不要和 `sim.js` 重複。
+- **升級系統**：`js/growth.js`（經驗、三條路線、招式、搭檔、設施，存在 `save.d.rpg`）、`js/locker.js`（更衣室頁面、結算畫面的經驗條）。招式的規則在 `js/sim.js`、`js/onehand.js` 的 `command()`、`offers()`、`play2()`、`shotAt()`。
+- **過場重做**：`js/cinema.js` 取代 `js/comic.js` 原本的播放畫面（`comic.js` 只剩下畫單張圖和合照）。內容在 `js/stories.js`：九篇故事加十個隊友事件。每篇標明要演哪一球（`act`），播放時用比賽引擎重演那一球。
+- **比賽鏡頭**：`js/heat.js` 是得分那一球的鏡頭（正面、地板、追球）和攔網封殺的鏡頭，接在 `js/camera.js` 的 `this.heat`。只在球已經確定落地時才接手，不會擋住玩家要按的時候。
+- **介面**：`ui.css` 是新的頁面樣式，`js/home.js` 是開始畫面（球網上的布條是下一場聯賽，球場六個位置是六個選單）。`index.html` 裡原本的比賽介面樣式沒有動。
+- 人物和場館的檔案（`looks.js`、`figure.js`、`anim.js`、`arena.js` 等）這一版都沒有改。`js/camera.js`、`js/smash.js`、`js/title.js` 有小改動。
+
+檔案分工加上這些：`js/onehand.js`、`js/touch.js`、`js/growth.js`、`js/locker.js`、`js/home.js`、`js/cinema.js`、`js/stories.js`、`js/heat.js`、`js/elbow.js`、`ui.css`、`dev/bot/` 歸 Claude。
+
+檢查指令：
+
+| 指令 | 檢查什麼 | 通過的樣子 |
+|---|---|---|
+| `node dev/bot/rules.mjs` | 不按就不會碰到球；每一次觸球離球多遠 | 三個難度都是「碰到球 0」「沒按卻出手 0」 |
+| `node dev/bot/bal.mjs 6 iron easy,normal,hard novice,plain,mid,master` | 難度 | 輕鬆：新手也能贏；普通：中等以上贏；地獄：只有高手贏 |
+| `node dev/bot/grow.mjs 8 normal iron` | 升級的影響、每一招有沒有用 | 沒有 `NaN`，學得越多分數越高 |
+| `node dev/play.mjs dev/extra/season.js 412 915` | 從主選單按真的按鈕，打完一季 | 最後有「冠軍」，錯誤是 `[]` |
+| `ID=open node dev/play.mjs dev/extra/films.js 412 915` | 拍一篇故事或事件（`ID` 是 `js/stories.js` 裡的代號），圖在 `/tmp/f1_*.jpg` | 用眼睛看 |
+
+第 7 節裡用 `dev.press()` 的舊檢查（`endtest.js`、`fullrun.js`、`lgflow.js`、`nopress.js`、`nopics.js`、`comics.js`、`cineall.js`）是給 6.x 操作用的，7.0 不適用。
+
+### 1-1 6.2 以前
 
 - 遊戲可以完整打完一場、打完一整季聯賽（`node dev/smoke.mjs`、`dev/endtest.js`、`dev/extra/lgflow.js` 都通過）。
 - 6.0 多了：聯賽（六輪＋冠軍戰）、排先發、暫停與換人、練習場三個小遊戲、九篇四格漫畫、圖鑑與相簿、三位替補球員（夏以安 `xia`、韓青 `han`、唐果 `tang`）。

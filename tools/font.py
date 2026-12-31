@@ -6,7 +6,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.cu2quPen import Cu2QuPen
-R='/home/claude/volley/game/'; txt=''.join(open(f,encoding='utf8').read() for f in glob.glob(R+'js/*.js')+[R+'index.html']); use=set(re.findall(r'[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]',txt))|set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?！？：:%.,-・「」、。（） ')
+R='/home/claude/volley/game/'; txt=''.join(open(f,encoding='utf8').read() for f in glob.glob(R+'js/*.js')+[R+'index.html']); use=set(re.findall(r'[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]',txt))|set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+!?！？：:%.,-・「」、。（） ')
 src={}; upm=None
 for f in sorted(glob.glob('/tmp/fonts/node_modules/@fontsource/dela-gothic-one/files/*400-normal.woff2')):
     t=TTFont(f); upm=t['head'].unitsPerEm; cm=t.getBestCmap(); gs=t.getGlyphSet()
@@ -52,5 +52,5 @@ for ch in sorted(use):
     else: miss.append(ch); continue
     names.append(n); cmap[ord(ch)]=n; gl[n]=g; met[n]=(w,0)
 fb=FontBuilder(U,isTTF=True); fb.setupGlyphOrder(names); fb.setupCharacterMap(cmap); fb.setupGlyf(gl); fb.setupHorizontalMetrics({k:(v[0],getattr(gl[k],'xMin',0) or 0) for k,v in met.items()}); fb.setupHorizontalHeader(ascent=asc,descent=desc); fb.setupNameTable(dict(familyName='Vb',styleName='Regular')); fb.setupOS2(sTypoAscender=asc,sTypoDescender=desc,usWinAscent=asc,usWinDescent=-desc); fb.setupPost(); f=fb.font; f.flavor='woff2'; f.save(R+'assets/vb.woff2')
-n=TTFont('/home/claude/volley/node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2'); from fontTools import subset; o=subset.Options(); o.flavor='woff2'; s=subset.Subsetter(o); s.populate(text='0123456789:VS .,-/'); s.subset(n); n.flavor='woff2'; n.save(R+'assets/vn.woff2')
+n=TTFont('/home/claude/volley/node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2'); from fontTools import subset; o=subset.Options(); o.flavor='woff2'; s=subset.Subsetter(o); s.populate(text='0123456789:VS .,-/+'); s.subset(n); n.flavor='woff2'; n.save(R+'assets/vn.woff2')
 import os; print('glyphs',len(names),'missing',''.join(miss),os.path.getsize(R+'assets/vb.woff2')//1024,'KB',os.path.getsize(R+'assets/vn.woff2')//1024,'KB')
