@@ -120,7 +120,7 @@ export const WAY = {
 // Between plays: preferred impulse, two alternatives and seconds between
 // starts. The player keeps her own clock across changes of ball ownership.
 // These modulate the existing stance, not the match or the animation queue.
-const RHYTHM = {
+export const RHYTHM = {
   ace:      ['roll',    'dip',     'loose',   3.34],
   setter:   ['look',    'fingers', 'rock',    3.67],
   quick:    ['dip',     'loose',   'look',    2.87],

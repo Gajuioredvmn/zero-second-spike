@@ -28,7 +28,7 @@ export class Locker {
   }
   hero() {
     const G = this.G, k = this.k, p = PLAYERS[k], a = G.at(k), n = G.points(k), H = el('div', 'gH'), t = el('div', 'gHt'); H.style.setProperty('--c', SP_COL[k]); H.append(el('i', 'gNo', p.no));
-    const bar = el('div', 'gX'), f = el('i'); f.style.width = Math.round((a.top ? 1 : a.xp / a.need) * 100) + '%'; bar.append(f); const lv = el('p', 'gL'); lv.append(el('b', '', a.lv), '級', el('small', '', a.top ? '練到頂了' : `再 ${a.need - a.xp} 經驗升級`)); t.append(el('h3', '', p.name), el('small', 'gP', p.pos), lv, bar, el('span', 'gN' + (n ? ' on' : ''), n ? `還有 ${n} 點可以學` : '點數用完了')); H.append(t);
+    const bar = el('div', 'gX'), f = el('i'); f.style.width = Math.round((a.top ? 1 : a.xp / a.need) * 100) + '%'; bar.append(f); const lv = el('p', 'gL'); lv.append(el('b', '', a.lv), '級', el('small', '', a.top ? '練到頂了' : `再 ${a.need - a.xp} 經驗升級`)); t.append(el('h3', '', p.name), el('small', 'gP', p.pos), lv, bar, el('span', 'gN' + (n ? ' on' : ''), n ? `還有 ${n} 點可以學` : '點數用完了')); if ((G.d.got[k] || []).length) { const b = el('button', 'gRe', '重練'); b.onclick = () => this.again(); t.append(b); } H.append(t);
     this.pic(k).then(c => { if (H.isConnected && !H.querySelector('canvas')) { const q = document.createElement('canvas'); q.width = c.width; q.height = c.height; q.getContext('2d').drawImage(c, 0, 0); H.append(q); } }).catch(() => {}); return H;
   }
   pic(k) { if (!this.pics[k]) { const [s, f, yaw] = POSE[k]; this.pics[k] = this.io.pic({ k, yaw, s, f, at: [0, 1.6, 3], fr: [.02, 1.45, .80] }, 236, 190); this.pics[k].catch(() => { delete this.pics[k]; }); } return this.pics[k]; }
@@ -39,6 +39,10 @@ export class Locker {
     const G = this.G, k = this.k, B = el('div', 'gI'); if (!this.sel) for (const r in ROUTES) { const i = G.next(k, r); if (G.can(k, r, i)) { this.sel = [r, i]; break; } } if (!this.sel) { const r = Object.keys(ROUTES).find(q => G.next(k, q) >= 0) || 'body'; this.sel = [r, Math.max(0, G.next(k, r))]; }
     const [r, i] = this.sel, s = route(k, r)[i], got = G.has(k, s.id), nx = G.next(k, r) === i, tx = el('div', 'gIt'); tx.append(el('h4', '', s.v ? `${s.n} +${Math.round(s.v * 100)}` : s.n), el('p', '', s.v ? s.t + '。' : s.t)); if (s.id === 'cmd') tx.append(el('small', '', '學會以後，它會出現在按鈕旁邊。')); if (s.id === 'duo') { const q = PLAYERS[PARTNER[k]].name; tx.append(el('small', '', G.has(PARTNER[k], 'duo') ? `${q}已經學會了` : `${q}還沒學`)); } B.append(tx);
     if (got) B.append(el('span', 'gOk', '學會了')); else { const c = G.can(k, r, i), b = el('button', 'go' + (c ? '' : ' no'), c ? `學！${s.cost} 點` : nx ? `要 ${s.cost} 點` : '先學前面'); b.disabled = !c; if (c) b.onclick = () => this.learn(r, i); B.append(b); } return B;
+  }
+  // back to the start: asked once, on the spot
+  again() {
+    const { snd } = this.io, k = this.k, n = this.G.spent(k), B = this.io.$('gBody').querySelector('.gI'); snd.card(.6); B.replaceChildren(); const t = el('div', 'gIt'); t.append(el('h4', '', '全部重練'), el('p', '', `${PLAYERS[k].name}學過的會清掉，${n} 點全部拿回來，再重新選。`)); const a = el('button', 'go', '重練'), b = el('button', 'go alt', '不要'), r = el('div', 'gRw'); a.onclick = () => { this.G.again(k); this.sel = null; snd.start(); snd.boom?.(.5); this.draw(); }; b.onclick = () => { snd.tap(); this.draw(); }; r.append(b, a); B.append(t, r); B.scrollIntoView({ block: 'nearest' });
   }
   learn(r, i) {
     const { snd } = this.io, k = this.k, s = this.G.learn(k, r, i); if (!s) return; snd.start(); const n = this.G.next(k, r); this.sel = [r, i]; this.draw(); const C = this.io.$('gBody').querySelectorAll('.gC')[Object.keys(ROUTES).indexOf(r)], b = C.querySelectorAll('.nd')[i]; b.classList.add('slap'); snd.stamp?.(4); navigator.vibrate?.([24, 30, 40]); if (s.big) { snd.boom?.(.6); const D = this.io.$('gBody').querySelector('.gD'); D.classList.add('jolt'); }

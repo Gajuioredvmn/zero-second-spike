@@ -157,7 +157,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #res h1{font:400 clamp(58px,20cqmin,120px)/.98 var(--b);color:var(--coral);-webkit-text-stroke-width:16px;transform:rotate(-3deg)}#res .big{font:400 clamp(36px,12cqmin,70px)/1 var(--n)}
 #res table{border-collapse:collapse;font:700 15px/1.3 var(--t)}#res td{padding:4px 16px 4px 0;border-bottom:1.5px solid rgba(27,42,92,.14)}#res td b{font:400 21px/1 var(--n);color:var(--coral)}
 /* small portraits, all cut from one picture */
-.fc{display:block;aspect-ratio:5/6;background:url(assets/faces.webp?roster=59) 0 0/800% 800% no-repeat}
+.fc{display:block;aspect-ratio:5/6;background:url(assets/faces.webp?roster=59) 0 0/800% 800% no-repeat}.fc.tf{background:url(assets/faces2.webp) 0 0/600% 300% no-repeat}
 /* the coach's board: a sheet of white steel, a marker, and a magnet for everybody */
 .tb{--tray:104px;position:relative;width:100%;height:100%;background:linear-gradient(158deg,#fff,#f6fafc 55%,#e6f0f5);border-radius:15px;box-shadow:inset 0 0 0 7px #ccd8e0,inset 0 0 0 8.5px #94a9b7,inset 0 3px 14px 9px rgba(20,48,92,.10),var(--soft)}
 .tb .ct{position:absolute;left:17px;top:15px;width:calc(100% - 34px);height:calc(100% - var(--tray) - 20px);overflow:visible;opacity:.92}
@@ -447,7 +447,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <div id="hud" class="hide">
     <div id="pulse"></div>
     <div id="score"><div id="sA" class="side"><b>0</b><span></span></div><div id="sB" class="side"><b>0</b><span></span></div></div>
-    <div id="mp" class="hide"></div>
+    <div id="tGoal" class="hide"></div><div id="mp" class="hide"></div>
     <div id="dr" class="hide"><b id="drV">0</b><div><span id="drN"></span><span id="drL"></span></div></div>
     <div id="opts"></div>
     <div id="stamps"></div>
@@ -465,6 +465,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   </div>
   <div id="rep" class="hide">重播</div>
   <div id="vs" class="scr hide"></div>
+  <div id="town" class="hide">
+    <div id="tPad"></div><div id="tIcons"></div>
+    <div id="tWay" class="hide"><i></i><span></span></div>
+    <div id="tStick"><i></i></div>
+    <h2 id="tPlace"></h2>
+    <button id="tQuest"></button>
+    <div id="tTop"><button id="tMapB" aria-label="地圖"></button><button id="tMenuB" aria-label="選單"></button></div>
+    <button id="tAct" class="tA hide"></button>
+    <div id="tBox" class="hide"></div>
+    <div id="tCard" class="hide"></div>
+    <div id="tMap" class="hide"></div>
+  </div>
   <div id="title" class="scr hide">
     <h1 id="logo" aria-label="零秒扣殺"><span class="up"><b>零</b><b>秒</b><br><b>扣</b><b>殺</b></span><i class="cutl"></i></h1><span class="sub">企業女子排球聯賽</span><div id="tStar"></div>
     <button class="back hide" id="turn" style="left:auto">橫著玩</button>

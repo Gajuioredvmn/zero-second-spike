@@ -43,7 +43,8 @@ export function route(k, r) { // r: body, move, pair. Every step: id, name, word
 }
 export const ROUTES = { body: '能力', move: '招式', pair: '搭檔' };
 const START = { ace: ['art'] }; // the captain brings hers along
-export const TOP = 18, need = lv => 50 + 14 * lv; // experience from level lv to the next
+// All the steps of one player cost 17. At the top she has 12 points, and at most 3 more from beating new teams in the town: nobody can learn everything, so everybody becomes somebody.
+export const TOP = 12, PLUS = 3, need = lv => 60 + 28 * lv; // experience from level lv to the next
 
 export const ROOMS = {
   gym:    { n: '重訓室', t: ['練完就回家', '經驗多 15%', '經驗多 30%', '經驗多 50%'], v: [0, .15, .30, .50] },
@@ -56,12 +57,16 @@ export const PRICE = [150, 350, 700];
 export const foeGrowth = (season = 0) => { const s = Math.min(5, Math.max(0, season)); return s ? { pow: .014 * s, jump: .012 * s, rec: .014 * s, spd: .012 * s, n: null } : null; };
 
 export class Growth {
-  constructor(save) { this.save = save; const d = save.d; if (!d.rpg || typeof d.rpg !== 'object') d.rpg = {}; const R = this.d = d.rpg; R.xp = R.xp || {}; R.got = R.got || {}; R.room = { gym: 0, film: 0, lounge: 0, ...R.room }; R.money = R.money || 0; R.ev = R.ev || {}; }
+  constructor(save) { this.save = save; const d = save.d; if (!d.rpg || typeof d.rpg !== 'object') d.rpg = {}; const R = this.d = d.rpg; R.xp = R.xp || {}; R.got = R.got || {}; R.room = { gym: 0, film: 0, lounge: 0, ...R.room }; R.money = R.money || 0; R.ev = R.ev || {}; R.plus = R.plus || {}; this.back = HOME.filter(k => this.points(k) < 0); for (const k of this.back) delete R.got[k]; if (this.back.length) save.put(); } // whoever learned more than there is to learn now gets all her points back
   // level, how far into it, and how much it takes
   at(k, xp = this.d.xp[k] || 0) { let lv = 1; while (lv < TOP && xp >= need(lv)) { xp -= need(lv); lv++; } return { lv, xp: lv >= TOP ? 0 : xp, need: need(lv), top: lv >= TOP }; }
   has(k, id) { return (START[k] || []).includes(id) || (this.d.got[k] || []).includes(id); }
   spent(k) { const all = ['body', 'move', 'pair'].flatMap(r => route(k, r)); return (this.d.got[k] || []).reduce((s, id) => s + (all.find(q => q.id === id)?.cost || 0), 0); }
-  points(k) { return this.at(k).lv - this.spent(k); }
+  points(k) { return this.at(k).lv + (this.d.plus[k] || 0) - this.spent(k); }
+  // one point more, from a win that taught her something; answers whether there was room for it
+  extra(k) { if (!HOME.includes(k) || (this.d.plus[k] || 0) >= PLUS) return false; this.d.plus[k] = (this.d.plus[k] || 0) + 1; this.save.put(); return true; }
+  // everything back to the start, all points in her hand again
+  again(k) { if (!(this.d.got[k] || []).length) return false; delete this.d.got[k]; this.save.put(); return true; }
   // which step of a route comes next (its index), or -1
   next(k, r) { return route(k, r).findIndex(s => !this.has(k, s.id)); }
   can(k, r, i) { const s = route(k, r)[i]; return !!s && this.next(k, r) === i && this.points(k) >= s.cost; }

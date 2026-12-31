@@ -3,4 +3,6 @@ export const ORDER = 'setter ace quick lefty elegant tower libero xia han tang i
 const C = 8, R = Math.ceil(ORDER.length / C);
 export const facePos = key => { const i = ORDER.indexOf(key), c = i % C, r = Math.floor(i / C); return i < 0 ? '' : `${(c / (C - 1) * 100).toFixed(3)}% ${(r / (R - 1) * 100).toFixed(3)}%`; };
 // an element that shows her face; size and frame come from the style sheet
-export function face(key, cls = '') { const e = document.createElement('i'); e.className = 'fc ' + cls; e.dataset.k = key; e.style.backgroundPosition = facePos(key); return e; }
+// the people of the town have a picture of their own (assets/faces2.webp, six across, three down)
+const TOWN = 's_mei s_yue s_chun s_mai s_ayu s_hua s_lan s_feng s_qing s_ru s_dan s_ke s_die s_shan s_wen s_sha s_hai s_bo'.split(' ');
+export function face(key, cls = '') { const e = document.createElement('i'), t = TOWN.indexOf(key); e.className = 'fc ' + (t < 0 ? '' : 'tf ') + cls; e.dataset.k = key; e.style.backgroundPosition = t < 0 ? facePos(key) : `${t % 6 * 20}% ${(t / 6 | 0) * 50}%`; return e; }

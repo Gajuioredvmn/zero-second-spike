@@ -44,7 +44,7 @@ export class Path {
 
 // how she feels today moves everything she can do a little: 1 a great day, -1 tired
 const shaped = (d, f) => { const o = { ...d, form: f }; for (const k of ['pow', 'jump', 'spd', 'rec', 'blk', 'srv']) o[k] = clamp(d[k] + f * .055, .05, 1); return o; };
-class Player {
+export class Player {
   constructor(key, team, role, form = 0, up = null) {
     let d = form ? shaped(PLAYERS[key], form) : PLAYERS[key]; if (up) { d = { ...d }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) if (up[k]) d[k] = Math.min(1.2, d[k] + up[k]); } this.n = up?.n || null; this.u = up?.n ? up : { pow: 0, jump: 0, rec: 0, spd: 0 }; /* what she has trained, on top of what she was born with */ Object.assign(this, { key, team, role, d, s: team ? -1 : 1 });
     this.d0 = d; this.near = 0; this.body();
@@ -87,7 +87,7 @@ export class Match {
   makeTeam(id, i) {
     const T = TEAMS[id], roles = ['S', 'OH', 'MB', 'OPP', 'OH', 'MB'], tm = { id, T, i, s: i ? -1 : 1, ai: T.ai || { time: .06, read: .18, move: 1.05, rec: .68, smart: .6, adapt: .5, dig: .58, blkTime: .05, w: { L: 1.1, Q: 1, R: .9, P: .7 }, tempo: 1, srv: .65, tip: .12 } };
     if (i === 1 && this.human !== null) { const L = LEVELS[this.opt.level], a = tm.ai; tm.ai = { ...a, time: a.time * L.time, read: a.read + L.read, dig: a.dig + L.dig, rec: Math.min(.96, a.rec + L.rec), blkTime: a.blkTime * L.blk, smart: clamp(a.smart + L.smart, .1, .96), adapt: clamp(a.adapt * L.learn, 0, 1), combo: (a.combo || 0) * L.combo, zero: (a.zero || 0) * L.combo, aim: clamp((a.aim ?? .55) + L.aim, .1, 1), move: a.move * L.move, pow: L.pow }; }
-    const F = i ? {} : this.opt.form || {}, turn = i ? 0 : this.opt.turn || 0; tm.rot = (!i && this.opt.six || T.six).map((k, n) => { const p = new Player(k, i, roles[n], F[k], i ? this.opt.foeUp : this.opt.up?.[k]); p.slot = (n + 6 - turn) % 6 + 1; return p; });
+    const F = i ? {} : this.opt.form || {}, turn = i ? 0 : this.opt.turn || 0; tm.rot = ((i ? this.opt.foeSix : this.opt.six) || T.six).map((k, n) => { const p = new Player(k, i, roles[n], F[k], i ? this.opt.foeUp : this.opt.up?.[k]); p.slot = (n + 6 - turn) % 6 + 1; return p; });
     tm.lib = new Player(T.libero, i, 'L', F[T.libero], i ? this.opt.foeUp : this.opt.up?.[T.libero]); tm.all = [...tm.rot, tm.lib]; if (!i) this.nearby(tm); return tm;
   }
 
@@ -740,7 +740,7 @@ export class Match {
       bolt:[2.54,5.18,7.08], crown:[2.82,5.87,7.42],
       tide:[3.09,6.76,8.06], beat:[2.67,5.33,7.81],
       pine:[3.36,6.14,7.31], flare:[2.78,5.62,7.22],
-    }[id];
+    }[id] || [2.9,5.9,7.5];
     const lean=id==='crown' && guess ? clamp(guess.x*s*.2,-.58,.58) : 0;
     return [['BL',-width+lean,wing],['BM',lean,deep],['BR',width+lean,wing]];
   }
@@ -838,7 +838,7 @@ export class Match {
   point(win, why, info) {
     this.loose = null; this.cv = null; this.sel = null; this.half = 0; for (const k of ['ball', 'jump', 'hit', 'choose', 'appr', 'fake', 'setjump']) this.cancel(k); this.beat = null; this.hit = null; this.dig = null; this.setPlan = null; this.tsWant = 1; this.skip = false;
     this.lastWin = win; this.score[win]++; this.streak[win]++; this.streak[1 - win] = 0; this.stats.rallies.push(this.cross); const by = (why === 'kill' || why === 'ace' || why === 'tool') ? info.p : why === 'stuff' ? this.lastBlocker() : null; if (why === 'kill' || why === 'tool') this.stats.kills[win]++; if (why === 'ace') this.stats.aces[win]++; if (!by) this.stats.errors[1 - win]++; else by.kills = (by.kills || 0) + 1;
-    const a = this.score[0], b = this.score[1], T = this.opt.target; this.over = (Math.max(a, b) >= T && Math.abs(a - b) >= 2) || Math.max(a, b) >= this.opt.cap; this.state = 'point'; this.stT = this.t; this.stR = this.rt;
+    const a = this.score[0], b = this.score[1], T = this.opt.target; this.over = this.finish ? this.finish(win, why, info) : (Math.max(a, b) >= T && Math.abs(a - b) >= 2) || Math.max(a, b) >= this.opt.cap; this.state = 'point'; this.stT = this.t; this.stR = this.rt;
     if (info?.p && win === this.human && win === info.p.team && (this.bond[info.p.key] || 0) >= 3 && !info.special) this.feed(.12); if (info?.p && OPT.includes(info.opt)) this.brain[info.p.team].result(info.opt, win === info.p.team);
     const hero = by && by.team === win ? by : this.teams[win].rot[0], sd = win ? -1 : 1, hx = clamp(hero.x, -3.0, 3.0), hz = sd * clamp(Math.abs(hero.z), 2.2, 6.2); this.heroAt = { x: hx, z: hz }; // the team closes in behind and beside the scorer, so everybody's face is toward the camera
     const mates = this.players.filter(p => p.on && p.team === win && p !== hero).map(p => ({ p, a: Math.atan2(p.x - hx, (p.z - hz) * sd) })).sort((a, b) => a.a - b.a), spots = [-2.62, -1.98, 3.14, 1.98, 2.62, 0].slice(0, mates.length).sort((a, b) => a - b); const spot = new Map(mates.map((q, i) => { const a = spots[i]; q.p.sa = a; return [q.p, { x: hx, z: hz }]; })); this.spot = spot; this.widen(0);
