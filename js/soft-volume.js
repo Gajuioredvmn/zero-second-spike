@@ -60,9 +60,9 @@ export class SoftVolume {
     this.damping=(.71-.10*size-.13*soft+.08*hold)*Math.sqrt(this.k);
     this.recovery=(251-61*size)*(1-.21*soft+.13*hold);
     this.release=(.81-.14*soft+.08*hold)*Math.sqrt(this.recovery);
-    this.sway=(.018+.009*size)*this.elasticity;
-    this.lift=(.017+.010*size)*this.elasticity;
-    this.reach=(.018+.010*size)*this.elasticity;
+    this.sway=clamp((.031+.017*size)*this.elasticity,.018,.045);
+    this.lift=clamp((.020+.009*size)*this.elasticity,.013,.033);
+    this.reach=clamp((.017+.009*size)*this.elasticity,.012,.03);
   }
 
   // External contacts are evaluated at the intended pose, before the
@@ -112,10 +112,10 @@ export class SoftVolume {
       // A velocity change excites the free surface even when the torso
       // is upright. Keep the impulse integral constant across frame rates.
       // Horizontal travel can continue after the upper body has turned.
-      const depth=g.z+.64*bound(force.z,2.4)*f;
+      const depth=g.z+.79*bound(force.z,2.4)*f;
       l.target.set(
-        .019*k*(g.x+.78*bound(force.x,2.8)*f)+l.sign*.009*k*Math.max(0,-g.z),
-        .013*k*(1+g.y+.80*bound(force.y,3.4)*f)+.21*travel,
+        .019*k*g.x+.115*bound(force.x,2.8)*f*this.elasticity+l.sign*.009*k*Math.max(0,-g.z),
+        .013*k*(1+g.y)+.030*bound(force.y,3.4)*f*this.elasticity+.21*travel,
         .019*k*depth-.29*travel
       );
       this.contacts(c,l,travel,landing);
@@ -139,7 +139,7 @@ export class SoftVolume {
           // The underband restrains vertical motion. The forward and
           // lateral modes return on distinct paths after a landing.
           extra.subVectors(l.target,l.move).addScaledVector(delta,-l.sign);
-          l.rate.x=(l.rate.x+.81*step*extra.x)*loss;
+          l.rate.x=(l.rate.x+.94*step*extra.x)*loss;
           l.rate.y=(l.rate.y+step*extra.y)*loss;
           l.rate.z=(l.rate.z+1.28*step*extra.z)*loss;
           l.move.addScaledVector(l.rate,h);
@@ -290,28 +290,44 @@ export class SoftVolume {
 // probe independent of the high/low LOD and the width of a particular
 // player's armhole. The same smooth weights are differentiated below.
 function warp(f,x,y,z,out){
-  const w=smooth(z,.045,.139)*(1-smooth(Math.abs(x),.119,.187))*
-    smooth(y,1.102,1.222)*(1-smooth(y,1.300,1.401));
+  const w=smooth(z,.035,.139)*(1-smooth(Math.abs(x),.084,.195))*
+    smooth(y,1.055,1.232)*(1-smooth(y,1.263,1.378));
   const l=smooth(x,-.052,.052)*w, r=w-l;
   return out.set(
     l*(f[0]*x+f[1]*y+f[2]*z+f[3])+r*(f[12]*x+f[13]*y+f[14]*z+f[15]),
     l*(f[4]*x+f[5]*y+f[6]*z+f[7])+r*(f[16]*x+f[17]*y+f[18]*z+f[19]),
     l*(f[8]*x+f[9]*y+f[10]*z+f[11])+r*(f[20]*x+f[21]*y+f[22]*z+f[23]));
 }
-const displacement=V();
+const displacement=V(), probe=V(), residual=V();
+const dx=V(),dy=V(),dz=V(),cofactor=V();
 export function fitVolume(c,p,inverse=false){
   const {x,y,z}=p;
-  if(!c.volume || z<=.045 || y<=1.102 || y>=1.401 || Math.abs(x)>=.187)return p;
+  if(!c.volume || z<=.035 || y<=1.055 || y>=1.378 || Math.abs(x)>=.195)return p;
   const f=c.volume.field;
   warp(f,x,y,z,displacement);
   if(!inverse)return p.add(displacement);
-  for(let i=0;i<5;i++){
-    if(displacement.lengthSq()<1e-8)break;
-    const a=displacement.x,b=displacement.y,c0=displacement.z;
-    warp(f,x-displacement.x,y-displacement.y,z-displacement.z,displacement);
-    if(Math.abs(displacement.x-a)+Math.abs(displacement.y-b)+Math.abs(displacement.z-c0)<.00002)break;
+  // Small motions converge in one or two fixed-point steps. At the
+  // edge of the panel during a landing the derivative can approach one.
+  // Finish those probes in the local tangent frame, without allocating.
+  if(displacement.lengthSq()<1e-10)return p.sub(displacement);
+  probe.copy(p).sub(displacement);
+  for(let i=0;i<8;i++){
+    const a=probe.x,b=probe.y,d=probe.z;
+    warp(f,a,b,d,displacement);
+    residual.subVectors(probe,p).add(displacement);
+    if(residual.lengthSq()<1e-10)break;
+    if(i<3){probe.sub(residual);continue;}
+    const h=.00005;
+    warp(f,a+h,b,d,dx).sub(displacement).multiplyScalar(1/h); dx.x++;
+    warp(f,a,b+h,d,dy).sub(displacement).multiplyScalar(1/h); dy.y++;
+    warp(f,a,b,d+h,dz).sub(displacement).multiplyScalar(1/h); dz.z++;
+    const det=dx.dot(cofactor.crossVectors(dy,dz));
+    if(det<.025){probe.sub(residual);continue;}
+    probe.x-=residual.dot(cofactor)/det;
+    probe.y-=residual.dot(cofactor.crossVectors(dz,dx))/det;
+    probe.z-=residual.dot(cofactor.crossVectors(dx,dy))/det;
   }
-  return p.sub(displacement);
+  return p.copy(probe);
 }
 
 export const SOFT_VERTEX = /* glsl */`
@@ -320,9 +336,9 @@ uniform vec4 uVolume[6];
 // The cofactor of the full Jacobian also includes the derivatives of
 // the fixed edges and left/right interpolation at the sternum.
 void softFit(inout vec3 p, inout vec3 n){
-  if(p.z<=.045 || p.y<=1.102 || p.y>=1.401 || abs(p.x)>=.187)return;
-  vec4 span=vec4(.068,.120,.101,.094);
-  vec4 u=clamp(vec4(.187-abs(p.x),p.y-1.102,1.401-p.y,p.z-.045)/span,0.,1.);
+  if(p.z<=.035 || p.y<=1.055 || p.y>=1.378 || abs(p.x)>=.195)return;
+  vec4 span=vec4(.111,.177,.115,.104);
+  vec4 u=clamp(vec4(.195-abs(p.x),p.y-1.055,1.378-p.y,p.z-.035)/span,0.,1.);
   vec4 w=u*u*(3.-2.*u), dw=6.*u*(1.-u)/span;
   float m=w.x*w.y*w.z*w.w;
   vec3 dm=vec3(-sign(p.x)*dw.x*w.y*w.z*w.w,

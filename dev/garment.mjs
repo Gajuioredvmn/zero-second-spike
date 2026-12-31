@@ -7,6 +7,7 @@ import * as THREE from '../js/vendor/three.module.min.js';
 import { Character, loadModel } from '../js/figure.js';
 import { lookOf } from '../js/looks.js';
 import { PLAYERS } from '../js/config.js';
+import '../js/streetfolk.js';
 
 globalThis.fetch = async path => ({
   json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url)))
@@ -33,7 +34,9 @@ for(const key of keys){
  const skin=c.garment;
  assert(skin, key+' missing garment');
  profiles.add(skin);
- identities.add(skin.key);
+ // The cache is indexed first by the source mesh. Different base meshes
+ // in the street roster can legitimately have the same fit parameters.
+ identities.add(look.style+'/'+skin.key);
  for(const ring of [skin.shirt,skin.left,skin.right,skin.hip]){
    assert(ring.r.length>100 && ring.crest<.27 && ring.crest>.055,key+' bad contour');
    assert(ring.r.every(v=>v>0 && Number.isFinite(v)),key+' empty slice');

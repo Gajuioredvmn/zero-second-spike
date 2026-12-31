@@ -11,6 +11,7 @@ import {GROUPS,cleanEdit,saveEdit,savedEdit,headshot} from '../js/sculpt.js';
 import {loadMotion} from '../js/motion.js';
 import {StudioPose} from '../js/studio-view.js';
 import {fitVolume} from '../js/soft-volume.js';
+import {clothPoint,Surface} from './cloth-surface.mjs';
 
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 THREE.TextureLoader.prototype.load=(_,ok)=>ok(new THREE.Texture());
@@ -71,6 +72,39 @@ function checkField(c,id){
   assert(c.B.every(Number.isFinite),id+' bone');
   assert(c.face.pos.array.every(Number.isFinite),id+' expression');
 }
+// A volume-preserving displacement on either side can still fold a
+// triangle at a pinned edge. Check the actual panel through a full jump.
+function checkPanel(c,k){
+  const surface=new Surface(c),attr=c.layers[1][1].attributes;
+  const pa=[],pb=[],faces=[],idx=surface.indices;
+  const ids=surface.ids.filter(j=>attr.aX.getX(j)===28 &&
+    attr.position.getY(j)>1.05 && attr.position.getZ(j)>.035);
+  for(const j of ids){pa[j]=V();pb[j]=V();}
+  for(let j=0;j<idx.length;j+=3){
+    const a=idx[j],b=idx[j+1],d=idx[j+2];
+    if(pa[a] && pa[b] && pa[d])faces.push([a,b,d]);
+  }
+  assert(faces.length>0);
+  const x=V(),y=V(),n=V(),m=V();
+  const normal=(out,p,a,b,d)=>out.crossVectors(x.subVectors(p[b],p[a]),y.subVectors(p[d],p[a]));
+  for(const size of [0,100]){
+    c.refit(lookOf(k,{size,softness:size,tension:-size}));
+    const pose=new StudioPose(c,k);
+    for(const move of ['hop','turn','spike','block','run','pass']){
+      pose.play(move);
+      for(let frame=0;frame<120;frame++){
+        pose.step(1/60);
+        for(const j of ids)clothPoint(c,j,pb[j],attr,pa[j]);
+        for(const [a,b,d] of faces){
+          normal(n,pa,a,b,d);
+          if(n.lengthSq()<1e-13)continue;
+          normal(m,pb,a,b,d);
+          if(!(n.dot(m)>0))throw Error(`${k} ${size} ${move} frame ${frame} folded triangle ${a}/${b}/${d}`);
+        }
+      }
+    }
+  }
+}
 let far=0,contacts=0,i=0;
 for(const k of players){
   const base=lookOf(k,{}), model=await loadModel(base.style);
@@ -118,8 +152,10 @@ for(const k of players){
       far=Math.max(far,err);
     }
   }
+  if(k==='i_cannon'||process.env.PANELS==='all')checkPanel(c,k);
   c.free();
 }
+assert(far<.0005,'probe inverse error '+(1000*far)+' mm');
 assert.equal(JSON.stringify(PLAYERS),stats);
 assert.equal(JSON.stringify(TEAMS),teams);
 assert.equal(JSON.stringify(LOOKS),looks);

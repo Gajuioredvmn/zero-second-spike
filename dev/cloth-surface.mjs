@@ -4,7 +4,7 @@ import {Vector3,MathUtils,Triangle,Ray} from '../js/vendor/three.module.min.js';
 import {fitVolume} from '../js/soft-volume.js';
 const smooth=MathUtils.smoothstep;
 const tmp=new Vector3(), fabric=new Vector3();
-export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes){
+export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes,before){
   const {position,aX,aN,aW,aJ,aDrape}=vertex;
   const id=aX.getX(i), shirt=id>=28 && id<=30;
   const a=position.getX(i),b=position.getY(i),d=position.getZ(i);
@@ -33,6 +33,12 @@ export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes){
     y+=v*(c.support.y+(c.support.x-c.support.y)*smooth(a,-.062,.062));
     x+=a*(c.jerseyStretch(b,d)-1);
     z+=c.jerseyFront(a,b)*smooth(d,.015,.065);
+    // Isolate the soft deformation from bone rotations when testing for
+    // inside-out folds at the collar during a swing.
+    if(before){
+      before.set(x,y,z);
+      return fitVolume(c,out.copy(before));
+    }
     fitVolume(c,fabric.set(x,y,z));
     x=fabric.x;y=fabric.y;z=fabric.z;
   }
