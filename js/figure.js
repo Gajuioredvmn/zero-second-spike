@@ -365,9 +365,10 @@ float panelGrade(float d) {
   return smoothstep(.053,.070,d)+smoothstep(.070,.101,d);
 }
 uniform float uSpacing;
+float panelCentre(float grade) { return .078+.003*grade+uSpacing; }
 vec2 panelUV(vec2 xy, float grade, float rest) {
   vec2 span=vec2(.095+.003*grade,xy.y<rest ? .145 : .136);
-  return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(.078+.003*grade+uSpacing,rest))/span;
+  return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(panelCentre(grade),rest))/span;
 }
 `;
 const FIT = /* glsl */`
@@ -518,23 +519,26 @@ void fitJersey(inout vec3 p,inout vec3 n){
     // moved these vertices. Moving the peak again used to double the lift.
     float grade=panelGrade(uFit.x);
     vec2 uv=panelUV(position.xy,grade,uRest);
-    float t=dot(uv,uv), a=max(0.,1.-t);
-    // Let fabric bridge the centre seam differently from the round outer
-    // edge. Both slopes meet at u=0 and flatten at the pinned boundary.
-    // Ease into the collar earlier above the support. The underside
-    // carries more of the weight, with a longer return into the ribs.
-    vec2 k=vec2(.51+.95*a*a*a,1.40+1.15*t);
+    // One continuous sheet across the two supports. The inner knit
+    // spans the gap with horizontal tangents at both ends. The old
+    // independent caps hid the print behind a second silhouette.
+    float centre=panelCentre(grade);
+    float width2=centre*centre-.018*.018;
+    float bridge=max(0.,1.-position.x*position.x/width2);
+    float sag=mix(.26,.15,.5*grade);
+    float cover=1.-sag*bridge*bridge;
+    float outer=max(0.,uv.x);
+    float t=outer*outer+uv.y*uv.y, a=max(0.,1.-t);
     float upper=max(0.,uv.y);
-    float inner=min(uv.x,0.)*min(uv.x,0.);
-    float cap=1.+dot(vec2(inner,t-inner),k)-.765*upper*upper;
-    p.z+=d*a*a*cap;
+    float cap=1.+t*(1.40+1.15*t)-.765*upper*upper;
+    p.z+=d*a*a*cap*cover;
     float h=position.y<uRest ? .145 : .136;
     // Analytical negative gradient for both the fill and the ink pass.
-    float dk=1.15*(t-inner)-2.85*inner*a*a;
-    if(uv.x>=0.) k.x=k.y;
-    if(uv.y>0.) k.y-=.765;
-    vec2 gradient=2.*d*a*(2.*cap-a*(k+dk))*uv/vec2(.095+.003*grade,h);
+    vec2 slope=vec2(1.40+2.30*t);
+    if(uv.y>0.) slope.y-=.765;
+    vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(.095+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
+    gradient.x-=d*a*a*cap*4.*sag*bridge*position.x/width2;
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
     float expand=.084*smoothstep(.026,.085,position.z);
@@ -547,18 +551,19 @@ void fitJersey(inout vec3 p,inout vec3 n){
       softFit(p,n);
       knitMotion+=p.xy-before;
 #ifdef KIT_INK
-      // In a three-quarter view the lower return can hide half a digit.
-      // Wrap the print around a shallower rib plane, still on this mesh.
-      // Fade the correction away before the far seam or a profile view.
+      // A common sightline through the centre of the print keeps the
+      // name and digits on one plane as the camera turns. Rays to
+      // individual vertices used to shear the digits at grazing angles.
       if(position.z>.03 && abs(position.x)<.17){
         mat3 ribs=mat3(uB[6].xyz,uB[7].xyz,uB[8].xyz);
         vec3 eye=cameraPosition-vec3(uB[6].w,uB[7].w,uB[8].w);
-        vec3 ray=normalize((ribs*eye)/dot(uB[6].xyz,uB[6].xyz)-p);
-        float z=.117+.18*(p.y-1.162)+.25*uFit.x;
+        vec3 anchor=vec3(0.,1.216,.108+.50*uFit.x);
+        vec3 ray=normalize((ribs*eye)/dot(uB[6].xyz,uB[6].xyz)-anchor);
+        float z=.117+.15*(p.y-1.162)+.30*uFit.x;
         float relief=clamp(p.z-z,-.035,.086);
-        float slope=1.04*smoothstep(.23,.63,ray.z)/max(.45,ray.z);
+        float slope=1.03*smoothstep(.0,.32,ray.z)/max(.32,ray.z);
         float weight=(1.-smoothstep(.12,.17,abs(position.x)))*smoothstep(.03,.065,position.z);
-        knitMotion-=ray.xy*relief*slope*weight*vec2(1.,.92);
+        knitMotion-=ray.xy*relief*slope*weight*vec2(1.,.67);
         knitMotion.y+=weight*(.008-.007*smoothstep(1.227,1.263,p.y));
       }
 #endif
@@ -1234,7 +1239,19 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   // Recess its ink in depth only. Keep the silhouette in screen space,
   // even with the legs crossed or a hard crease at the edge of the cuff.
   float lip=!hair && aX.x==20. ? .061*smoothstep(.60,.72,position.y)*(1.-smoothstep(.82,.90,position.y)) : 0.;
-  px*=hair?(aX.x<7.5?.17+.21*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+lip+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
+  // At a grazing angle the near half of the cloth can silhouette
+  // against the *same* printed sheet. Recess that back-face stroke
+  // by the span between the supports. Leave the hem, straps, armhole
+  // and actual screen-space silhouette in place.
+  if(!hair && uRest>0. && aX.x==28.){
+    float w=smoothstep(.046,.096,position.z)*(1.-smoothstep(.075,.133,abs(position.x)));
+    lip+=.164*w*smoothstep(1.073,1.16,position.y)*(1.-smoothstep(1.31,1.37,position.y));
+  }
+  px*=hair?(aX.x<7.5?.17+.21*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.;
+  vec4 g=put(p,hair?.010:.004+waistBias()+lip+aX.z*.06/255.+(aX.y<8.?.02:.004));
+  g.xy+=d/uRes*px*2.*g.w;
+  vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g;
+}`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
 void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,pt>=28.?vBind.xy:vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
@@ -2914,11 +2931,11 @@ export class Character {
     const lo=this.restFit+Math.min(0,this.support.x,this.support.y);
     const hi=this.restFit+Math.max(0,this.support.x,this.support.y);
     const h=y<lo ? (y-lo)/.145 : y>hi ? (y-hi)/.136 : 0;
-    return this.panelDepth(h*h,0,Math.max(0,h));
+    return this.panelDepth(h*h,Math.max(0,h));
   }
-  panelDepth(t,inner=t,upper=0) {
+  panelDepth(t,upper=0) {
     const a=Math.max(0,1-t);
-    return this.fit.x*a*a*(1+inner*(.51+.95*a*a*a)+(t-inner)*(1.40+1.15*t)-.765*upper*upper);
+    return this.fit.x*a*a*(1+t*(1.40+1.15*t)-.765*upper*upper);
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -2968,10 +2985,12 @@ export class Character {
       return this.jerseyDepth(y)*Math.max(0,1-u*u)**2*(.81+3.95*u*u);
     }
     const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070)+THREE.MathUtils.smoothstep(this.fit.x,.070,.101);
-    const u=(Math.sqrt(x*x+.018**2)-.078-.003*grade-(this.look?.spacing||0))/(.095+.003*grade);
+    const centre=.078+.003*grade+(this.look?.spacing||0);
+    const bridge=Math.max(0,1-x*x/(centre*centre-.018**2));
+    const u=Math.max(0,(Math.sqrt(x*x+.018**2)-centre)/(.095+.003*grade));
     const v=(y-this.restFit)/(y<this.restFit ? .145 : .136);
     const t=u*u+v*v;
-    return this.panelDepth(t,Math.min(u,0)**2,Math.max(0,v));
+    return this.panelDepth(t,Math.max(0,v))*(1-(.26-.055*grade)*bridge*bridge);
   }
   // Lateral and front/rear multipliers in bind space, as in fitJersey.
   cutAt(y,out=this.section) {

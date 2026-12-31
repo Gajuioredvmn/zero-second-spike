@@ -143,8 +143,8 @@ if(c.court){
   assert(high>.027 && low<-.027, JSON.stringify({high,low}));
   assert(Math.abs(c.fit.y-rest)<.00001);
 }
-// Probe the actual tessellated front rather than just the displacement.
-// An already convex base mesh can cancel the relief between the crests.
+// Check the finished mesh. The knit spans the print across the two
+// supports and falls away at the sides, including on the low LOD.
 function frontSection(rig, px) {
   rig.view(px, true);
   const {index, attributes:{position, aX}} = rig.uniform.geometry;
@@ -171,7 +171,9 @@ function frontSection(rig, px) {
   for(const side of [-1,1]) {
     assert(raisedSection(rig,side)>.039,rig.look.style+' front collapsed in overhead pose at '+px+'px');
   }
-  return Math.min(z[1]-Math.max(z[0],z[2]),z[3]-Math.max(z[4],z[2]));
+  const seam=Math.max(Math.abs(z[1]-z[2]),Math.abs(z[3]-z[2]));
+  assert(seam<.006,rig.look.style+' front print folded at '+px+'px: '+seam);
+  return Math.min(z[1]-z[0],z[3]-z[4]);
 }
 // In the arms-up pose the upper spine bends about 14 degrees relative
 // to the chest. Sample two rows of the actual graded front panel. A tight
@@ -322,6 +324,13 @@ function checkProjection(rig,key) {
     }
   }
 }
+// Keep the print continuous when the front is raised at full depth.
+for(const space of [-100,0,100]){
+  const edit=lookOf('ace',{size:100,level:100,space,tension:-100,softness:100});
+  const rig=new Character(model,edit,kit);
+  for(const px of [110,1000])assert(frontSection(rig,px)>.012);
+  rig.free();
+}
 for(const key of Object.keys(PLAYERS)){
   const player=lookOf(key);
   const rig=new Character(await loadModel(player.style),player,kit);
@@ -370,13 +379,12 @@ for(const key of Object.keys(PLAYERS)){
   assert.equal(rig.jerseyFront(.076,rest),peak);
   assert(rig.jerseyDepth(rest+.018)>=peak);
   assert.equal(rig.jerseyFront(.076,1.41),0);
-  // A soft summit without filling in the centre seam. The local radius
-  // here is squared, exactly as in the normal calculation in the shader.
+  // The squared outer radius follows the same curve as the shader.
   assert(rig.panelDepth(.04)>.97*rig.fit.x);
-  assert(rig.panelDepth(.5)<.36*rig.fit.x);
+  assert(rig.panelDepth(.5)>.48*rig.fit.x);
+  assert(rig.panelDepth(.5,.5)<rig.panelDepth(.5));
   assert.equal(rig.panelDepth(1),0);
-  assert(rig.panelDepth(.5,0)>.48*rig.fit.x);
-  assert(Math.min(near,far)>.012, key+' front panel lost its two crests');
+  assert(Math.min(near,far)>.012, key+' front panel lost its outer curve');
   assert(Math.abs(near-far)<.002, key+' front panel popped across LOD');
   if(rig.court)checkProjection(rig,key);
   rig.free();
