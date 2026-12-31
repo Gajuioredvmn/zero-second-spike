@@ -4,9 +4,9 @@ import { G, BALL_R, HALF_W, HALF_L } from './config.js';
 
 const hyp = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const DRILLS = {
-  serve: { n: '發球命中', c: '#ff8a6b', how: '十顆球，推搖桿選落點，\n越靠近紅心，分數越高。\n紅鈕強力跳發，打中多一分。', unit: '分', medal: [16, 28, 40], say: 5 },
-  dig: { n: '連續接球', c: '#5fccd6', how: '對手一直扣過來，\n越來越快。\n掉三顆球就結束。', unit: '球', medal: [8, 16, 28], say: 6 },
-  set: { n: '托球節奏', c: '#ffcf4a', how: '誰的旗子在跳，\n就推搖桿選她，\n跟著拍子按。一共二十球。', unit: '分', medal: [26, 40, 52], say: 7 },
+  serve: { n: '發球命中', c: '#ff8a6b', how: '點「發」把球拋起來，\n到最高點時，\n直接點紅心。一共十球。', unit: '分', medal: [16, 28, 40], say: 5 },
+  dig: { n: '連續接球', c: '#5fccd6', how: '對手一直扣過來，\n圈圈滿了就點「接」。\n掉三顆球就結束。', unit: '球', medal: [8, 16, 28], say: 6 },
+  set: { n: '托球節奏', c: '#ffcf4a', how: '誰的名字在跳，\n球到手的那一刻\n就點她。一共二十球。', unit: '分', medal: [26, 40, 52], say: 7 },
 };
 export const medalOf = (k, s) => { const M = DRILLS[k].medal; return s >= M[2] ? 3 : s >= M[1] ? 2 : s >= M[0] ? 1 : 0; };
 // where the target lies: [to the right, from the net, radius, how far it wanders]

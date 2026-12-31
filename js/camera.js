@@ -112,7 +112,7 @@ export class Director {
     // follow target must not erase the wall or the hitter on the way down.
     // Still clear a body the lens actually enters, and keep replay framing.
     const rally=!this.free && this.sideOfPlay && (this.m.state==='set' || this.m.state==='pass');
-    for (const [p, ch] of this.ch) { if (!ch.group.visible) continue; let want = 1; if (p !== star && !(this.name === 'five' && !this.free && (p === this.o.a || p === this.o.b))) { let near = 9, los = 9, fg = false; const cl_ = this.name === 'cel' && !this.free && this.fit < 1.95, w0 = cl_ ? this.fit * this.cam.aspect * .5 : 0; for (const b of BODY) { const q = ch.wp[b], dx = q.x - c.x, dy = q.y - c.y, dz = q.z - c.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < near) near = d; if (!rally && star && (cine || STAR.has(this.name))) { const u = (dx * tx + dy * ty + dz * tz) / L2; if (u > .04 && u < .86) { const k = Math.sqrt(Math.max(0, d * d - u * u * L2)); if (k < los) los = k; if (cl_ && u < (ch.gone ? .90 : .82) && k < w0 * u + (ch.gone ? .22 : .10)) fg = true; } } } const was = !cut && ch.gone, lim = cine ? .25 : .20; const nl = this.name === 'five' || this.name === 'push' ? .45 : this.name === 'cel' ? .50 : 0; ch.gone = near < (was ? 1.06 : .82) + nl || los < (was ? lim + .10 : lim) || fg; /* nobody stands between the lens and a close picture of her */ want = ch.gone ? 0 : 1; if (this.name === 'grp' && !this.free && !this.o.keep) { const l_ = this.o.K.near || .55; ch.gone = near < (was ? l_ + .2 : l_); want = ch.gone ? 0 : 1; } else if (this.o.keep && !this.free) { let n_ = 9; for (const b of [0, 2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .36; want = ch.gone ? 0 : 1; } if ((this.name === 'cel' || this.name === 'grp') && !this.free && star && p.team !== star.team && this.fit && this.fit < 1.95) want = 0; /* a close picture is about her: the other side is not in the background with their backs to us */ } else { let n_ = 9; if (p === star && LIVE.has(this.name)) for (const b of [2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .62; want = ch.gone ? 0 : 1; } ch.fade(want, cut ? 9 : dt * (LIVE.has(this.name) ? 2.2 : 1)); }
+    for (const [p, ch] of this.ch) { if (!ch.group.visible) continue; let want = 1; if (p !== star && !(this.name === 'five' && !this.free && (p === this.o.a || p === this.o.b))) { let near = 9, los = 9, fg = false; const cl_ = this.name === 'cel' && !this.free && this.fit < 1.95, w0 = cl_ ? this.fit * this.cam.aspect * .5 : 0; for (const b of BODY) { const q = ch.wp[b], dx = q.x - c.x, dy = q.y - c.y, dz = q.z - c.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d < near) near = d; if (!rally && star && (cine || STAR.has(this.name))) { const u = (dx * tx + dy * ty + dz * tz) / L2; if (u > .04 && u < .86) { const k = Math.sqrt(Math.max(0, d * d - u * u * L2)); if (k < los) los = k; if (cl_ && u < (ch.gone ? .90 : .82) && k < w0 * u + (ch.gone ? .22 : .10)) fg = true; } } } const was = !cut && ch.gone, lim = cine ? .25 : .20; const nl = this.name === 'five' || this.name === 'push' ? .45 : this.name === 'cel' ? .50 : 0; ch.gone = near < (was ? 1.06 : .82) + nl || los < (was ? lim + .10 : lim) || fg; /* nobody stands between the lens and a close picture of her */ want = ch.gone ? 0 : 1; if (this.name === 'grp' && !this.free && !this.o.keep) { const l_ = this.o.K.near || .55; ch.gone = near < (was ? l_ + .2 : l_); want = ch.gone ? 0 : 1; } else if (this.o.keep && !this.free) { let n_ = 9; for (const b of [0, 2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .36; want = ch.gone ? 0 : 1; } if ((this.name === 'cel' || this.name === 'grp') && !this.free && star && p.team !== star.team && this.fit && this.fit < 1.95) want = 0; /* a close picture is about her: the other side is not in the background with their backs to us */ } else { let n_ = 9; if (p === star && LIVE.has(this.name)) for (const b of [2, 5]) n_ = Math.min(n_, ch.wp[b].distanceTo(c)); ch.gone = n_ < .62; want = ch.gone ? 0 : 1; } if (this.heat && p !== star && ch.wp[3].distanceTo(c) < (this.heatNear || 1.45)) { ch.gone = true; want = 0; } ch.fade(want, cut || this.heat ? 9 : dt * (LIVE.has(this.name) ? 2.2 : 1)); }
     if (posts) for (const q of posts) { const dx = q.x - c.x, dz = q.z - c.z, u = clamp((dx * tx + dz * tz) / (tx * tx + tz * tz + 1e-6), 0, 1), k = Math.hypot(dx - tx * u, dz - tz * u); q.m.visible = !((cine && u < .95 && k < q.r + .22) || Math.hypot(dx, dz) < 1.25 + q.r); if (q.also) q.also.visible = q.m.visible; }
   }
 
@@ -395,6 +395,8 @@ export class Director {
       this.level();
       if(this.track)this.track.q.copy(c.quaternion);
     }
+    this.setView(dt,tall,displayBall || b); this.airView(dt,tall,displayBall || b); this.saveView(dt,tall,displayBall || b);
+    if(this.heat && !this.heat(c,dt))this.heat=null; // heat.js: the lens of a great moment
     // The old camera no longer sees the same players once teams reset.
     if(this.heldPicture){
       this.fade=false;
@@ -403,6 +405,47 @@ export class Director {
     c.updateProjectionMatrix(); c.updateMatrixWorld();
   }
 
+  // The two moments that have to be read. Ours in the air: from behind her shoulder and a head above the tape you see her arm, their hands with the
+  // gaps between them, and the floor behind. Theirs in the air: over the heads of our own wall straight at her, big enough to see which way her
+  // shoulders turn. The place is fixed when it starts; only the way there is travelled.
+  airView(dt,tall,b){
+    const {m,cam:c}=this, h=m.hit, ours=h && h.p.team===0, able=m.human===0 && h && !h.float && !this.free && (!this.only || this.only==='square') && !m.over && (m.state==='set' || m.state==='toss') && !m.opt?.drill;
+    const live=able && (ours ? h.p.air || h.zero : h.opt!=='SV' && h.opt!=='D' && (m.cv || m.t>h.tj-.24));
+    if(live && this.air?.hit!==h) this.air={hit:h,w:this.air?.w||0,wv:this.air?.wv||0,ours,serve:h.opt==='SV'};
+    const A=this.air; if(!A)return;
+    const on=live || m.freeze>0 && A.ours && A.w>.5 && m.lastTouch===A.hit.p; this.ease(A,on?1:0,on?A.ours?13:6.5:A.ours?8:13,dt); if(!on && A.w<.004 || m.state==='point' && A.w<.3){this.air=null;return;}
+    const C=A.hit.pc, eye=v1, at=v2; let f;
+    if(!A.ours){ const x=C.x; eye.set(x*.80,2.72+.34*tall,3.35+.95*tall); at.set(x*.97,NET-.02,C.z); f=lerp(38,54,tall); }
+    else if(A.serve){ eye.set(C.x*.9+(A.hit.p.d.lefty?-.62:.62),2.62+.35*tall,C.z+3.05+.75*tall); at.set(C.x*.72,lerp(2.98,2.40,tall),C.z-4.2); f=lerp(52,64,tall); }
+    else { const deep=ss(1.4,2.1,Math.abs(C.z)); eye.set(C.x*.93+(A.hit.p.d.lefty?.34:-.34)*(Math.abs(C.x)>1.7?1:.6),NET+.98+.24*tall,C.z+2.75+.80*tall-.35*deep); at.set(C.x*.86,NET-.42-.12*tall,-1.15); f=lerp(47,64,tall); }
+    // The palm goes into the ball: the lens is pulled in along her arm for as long as the world stands still, and lets go with the ball.
+    const I=m.attackInfo, blow=A.ours && !A.serve && m.freeze>.03 && I && I.p===A.hit.p && I.kind==='spike' && I.hg==='p' && !I.art && !reduceMotion(); A.hot=A.hot||{w:0}; this.ease(A.hot,blow?1:0,blow?13:11,dt);
+    if(A.hot.w>.002){ const q=A.hot.w, hd=A.hit.p.d.lefty?-1:1; if(blow || !A.ball)A.ball=(A.ball||V()).copy(b); const B=A.ball; v3_.set(B.x+hd*.80,B.y-.30,B.z+.86+.10*tall); eye.lerp(v3_,q); v3_.set(B.x-hd*.13,B.y-.10,B.z+.02); at.lerp(v3_,q); f=lerp(f,lerp(36,58,tall),q); A.w=Math.max(A.w,q); }
+    const w=A.w; m4.lookAt(eye,at,UP); qA.setFromRotationMatrix(m4); c.position.lerp(eye,w); c.quaternion.slerp(qA,w); c.fov=lerp(c.fov,f,w);
+    if(on && A.hot.w<.01){ v3_.set(b.x,b.y+BALL_R,b.z).sub(c.position).applyQuaternion(qB.copy(c.quaternion).invert()); if(v3_.z<-.4){ const y=Math.atan(v3_.y/-v3_.z)*57.3+2.5, half=c.fov/2; if(y>half)c.fov+=clamp(y-half,0,A.ours?14:9)*2*(A.serve?1:w); } } // the set may still hang above the picture
+  }
+  // Our setter is under the ball: from the back court at eye height, near enough to know the faces. When the ball has left her hands the lens goes along with the one who runs up for it.
+  setView(dt,tall,b){
+    const {m,cam:c}=this, pl=m.setPlan, h=m.hit, run=m.state==='set' && h && h.p.team===0 && h.opt!=='D' && h.opt!=='SV' && !h.zero, up=run && h.p.air, live=m.human===0 && !this.free && (!this.only || this.only==='square') && !m.over && (!m.drill || m.drill.kind==='set') && (m.state==='pass' && pl && pl.i===0 && !pl.choice || run && !up);
+    const T=v3_, U=v1; if(live && !this.set_){ this.set_={w:0,wv:0,e:V(),a:V(),f:0,new:true}; } const A=this.set_; if(!A)return; const on=live || up && A.w>.3 || m.freeze>0 && A.w>.5; this.ease(A,on?1:0,on?6.5:7,dt); if(!on && A.w<.004 || m.state==='point' && A.w<.25){this.set_=null;return;}
+    if(live){ if(run){ const x=h.pc.x; U.set(x*.80,2.95+.25*tall,Math.max(h.p.z,h.pc.z)+4.3+1.4*tall); T.set(x*.90,2.25,h.pc.z); } else { const P=pl.tgt; U.set(P.x*.55,2.75+.30*tall,P.z+5.6+1.8*tall); T.set(P.x*.72,2.30,P.z-.6); }
+      if(A.new){A.new=false; A.e.copy(U); A.a.copy(T);} else { const k=1-Math.exp(-dt*(run?5.5:9)); A.e.lerp(U,k); A.a.lerp(T,k); } }
+    const w=A.w; m4.lookAt(A.e,A.a,UP); qA.setFromRotationMatrix(m4); let f=lerp(48,60,tall); v3_.set(b.x,b.y+BALL_R,b.z).sub(A.e).applyQuaternion(qB.copy(qA).invert()); if(v3_.z<-.4){ const y=Math.atan(v3_.y/-v3_.z)*114.6+6; A.f+=(clamp(y-f,0,22)-A.f)*(1-Math.exp(-dt*9)); } f+=A.f;
+    c.position.lerp(A.e,w); c.quaternion.slerp(qA,w); c.fov=lerp(c.fov,f,w);
+  }
+  // how much of a view is mixed in: starts softly, arrives softly
+  ease(A,to,k,dt){ const d=A.w-to, c=(A.wv||0)+k*d, e=Math.exp(-k*dt); A.w=clamp(to+(d+c*dt)*e,0,1); A.wv=((A.wv||0)-k*c*dt)*e; }
+  // The ball is coming to one of ours: always from behind her, so that she, the ball and the way it takes stay in the picture together.
+  saveView(dt,tall,b){
+    const {m,cam:c}=this, bt=m.beat, live=m.human===0 && bt && !bt.done && bt.kind==='recv' && bt.who?.act.p && !this.free && (!this.only || this.only==='square') && !this.air?.live, dig=m.drill?.kind==='dig';
+    if(live && this.save?.bt!==bt) this.save={bt,p:bt.who,P:V().copy(bt.who.act.p),w:this.save?.w||0,wv:this.save?.wv||0,side:dig?0:Math.sign(b.x-bt.who.act.p.x)||1,e:this.save?.e,a:this.save?.a};
+    const A=this.save; if(!A)return; const on=live || dig || m.freeze>0 && m.state!=='point' && A.w>.5 && m.lastTouch===A.p; if(live)A.P.copy(bt.who.act.p);
+    const near=live ? ss(1.15,.55,m.lesson?.first ? bt.ideal-m.t : m.realLeft(bt)) : 0; this.ease(A,on?dig?1:live?near:A.w:0,on?dig?6:13:7.5,dt); if(!on && A.w<.004 || m.state==='point' && A.w<.25){this.save=null;return;}
+    const P=A.P, eye=v1, at=v2, k=Math.min(1,Math.hypot(b.x-P.x,b.z-P.z)/9); eye.set(lerp(P.x,A.p.x,.35)*.94-A.side*.55,2.28+.52*tall,Math.min(12.4,Math.max(P.z,A.p.z)+3.15+1.0*tall)); at.copy(P); at.y=.95; at.lerp(b,.20+.18*k);
+    if(dig){ const j=1-Math.exp(-dt*6); if(!live){at.set(P.x*.6,1.7,P.z-4);} at.y=Math.min(at.y,2.6); if(!A.e){A.e=eye.clone();A.a=at.clone();} eye.copy(A.e.lerp(eye,j)); at.copy(A.a.lerp(at,j)); }
+    const w=A.w; m4.lookAt(eye,at,UP); qA.setFromRotationMatrix(m4); c.position.lerp(eye,w); c.quaternion.slerp(qA,w); let f=lerp(46,60,tall);
+    v3_.set(b.x,b.y,b.z).sub(eye).applyQuaternion(qB.copy(qA).invert()); if(v3_.z<-.3){ const y=Math.atan(Math.abs(v3_.y)/-v3_.z)*114.6+8, x=2*Math.atan(Math.abs(v3_.x)/-v3_.z/c.aspect*1.18)*57.3; f=clamp(Math.max(f,y,x),f,f+26); } c.fov=lerp(c.fov,f,w);
+  }
   contactView(dt,cut,tall,displayBall){
     const {m,cam:c}=this,b=m.ball;
     this.attackFrame(dt,tall,displayBall);

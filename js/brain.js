@@ -6,6 +6,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, hyp = Math.hypot, OPT = ['
 export class Brain {
   constructor(m, i) {
     this.m = m; this.i = i; this.all = { L: 1, Q: 1, R: 1, P: 1 }; this.after = {}; this.when = { good: {}, poor: {}, long: {} }; this.last = null; this.n = 0;
+    this.shots = [];
     this.reads = []; // Recent, visible digs, including the ones returned cleanly
     this.spots = []; // where their attacks came down, or would have
     this.touch = { near: [3, 2.4], far: [3, 1.8], left: [2, 1.5], right: [2, 1.5], short: [2, 1.5], deep: [2, 1.5] }; // how well they play a ball: [how many, how good]
@@ -20,7 +21,11 @@ export class Brain {
     const A = this.all; for (const o in A) A[o] *= .92; if (A[k] === undefined) return; A[k] += 1; const s = this.when[q < .55 ? 'poor' : cross >= 3 ? 'long' : 'good']; for (const o in s) s[o] *= .88; s[k] = (s[k] || 0) + 1;
     if (this.last) { const f = this.after[this.last] = this.after[this.last] || {}; for (const o in f) f[o] *= .85; f[k] = (f[k] || 0) + 1; } this.last = k; this.n++;
   }
-  sawBall(w, k, p, tip) { this.spots.push({ x: w.x, z: Math.abs(w.z), k, p, tip: !!tip }); if (this.spots.length > 24) this.spots.shift(); } // where one of their attacks was going
+  sawBall(w, k, p, tip, lane) { this.spots.push({ x: w.x, z: Math.abs(w.z), k, p, tip: !!tip }); if (this.spots.length > 24) this.spots.shift(); if (lane) { this.shots.push({ lane, p, d: Math.sign(w.x) }); if (this.shots.length > 12) this.shots.shift(); } } // where one of their attacks was going
+  // how their spikers like to finish: down the line, across, soft, or off the hands. The last ones count most, and this player's own twice.
+  habit(p) { const o = { line: .7, cross: .7, tip: .5, tool: .5 }; let n = 2.4, w = 1; for (let i = this.shots.length - 1; i >= 0; i--) { const s = this.shots[i], v = w * (s.p === p ? 1.5 : 1); o[s.lane] = (o[s.lane] ?? .3) + v; n += v; w *= .78; } for (const k in o) o[k] /= n; return o; }
+  laneGuess(p) { const o = this.habit(p), a = o.line, b = o.cross, m = this.shots.filter(s => s.p === p).slice(-2); return { k: a > b ? 'line' : 'cross', sure: clamp((Math.abs(a - b) - .06) * 2.2, 0, 1) * this.adapt, d: m.length && this.m.rng.chance(.5 + .4 * this.adapt) ? m[m.length - 1].d : 0 }; }
+  awaits(k) { return clamp(((this.habit()[k] ?? 0) - .34) * 2.3, 0, 1) * this.adapt; } // how ready their back row is for that one by now
   sawTouch(p, v, far, x, z) { // how they took one of ours (v: 0 lost .. 1 perfect)
     this.reads.push({x,z,quality:v});
     if(this.reads.length>5)this.reads.shift();
@@ -35,7 +40,7 @@ export class Brain {
   recall(k) { for (const o of OPT) this.all[o] = .6 + (k[o] || 0) * 6; this.n = 4; this.quiet = 1; }
   share() { const S = sum(this.all), o = {}; for (const k of OPT) o[k] = +(this.all[k] / S).toFixed(3); return o; }
   // a break in the match: they have talked about something else, and part of what looked like a habit is gone
-  forget(q = .5) { this.reads.length=0; for (const o in this.all) this.all[o] = 1 + (this.all[o] - 1) * q; for (const S of [this.when, this.after]) for (const k in S) for (const o in S[k]) S[k][o] *= q; for (const o of [this.won, this.lost]) for (const k in o) o[k] *= q; this.n = Math.floor(this.n * q); this.spots.splice(0, Math.ceil(this.spots.length * (1 - q))); this.srv = []; this.row = [null, 0]; this.said = {}; this.quiet = this.m.rally + 2; this.focus = 0; }
+  forget(q = .5) { this.reads.length=0; this.shots.splice(0, Math.ceil(this.shots.length * (1 - q))); for (const o in this.all) this.all[o] = 1 + (this.all[o] - 1) * q; for (const S of [this.when, this.after]) for (const k in S) for (const o in S[k]) S[k][o] *= q; for (const o of [this.won, this.lost]) for (const k in o) o[k] *= q; this.n = Math.floor(this.n * q); this.spots.splice(0, Math.ceil(this.spots.length * (1 - q))); this.srv = []; this.row = [null, 0]; this.said = {}; this.quiet = this.m.rally + 2; this.focus = 0; }
 
   // ---- expecting ----
   expect(q, cross, opt) { // how likely each of their hitters is this time

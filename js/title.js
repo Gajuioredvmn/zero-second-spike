@@ -25,10 +25,10 @@ export class Title {
   }
   resize(W, H) { this.W = W; this.H = H; this.fx.resize(W, H); this.frameUp(); }
   // leave room for the logo: the star stands right of centre, or in the upper half on a tall screen
-  frameUp() { const W = this.W, H = this.H; if (!W) return; if (W > H) this.cam.setViewOffset(W, H, -W * .185, -H * .02, W, H); else this.cam.setViewOffset(W, H, 0, H * .015, W, H); }
+  frameUp() { const W = this.W, H = this.H; if (!W) return; if (W > H) this.cam.setViewOffset(W, H, -W * .185, -H * .02, W, H); else this.cam.setViewOffset(W, H, 0, Math.max(H * .10, (H < 740 ? 306 : 372) - H * .36), W, H); }
   next() {
     this.i = (this.i + 1) % this.list.length; const S = this.now = this.list[this.i], m = this.m = this.match(); let n = 0; while (m.t < S.t - 1.5 && n++ < 9500) { m.update(HIDDEN); m.ev.length = 0; }
-    this.ch.clear(); this.an = new Map(); for (const c of this.body.values()) c.group.visible = false; for (const p of m.teams[0].all) { const c = this.body.get(p.key); this.ch.set(p, c); for (const h of c.chains) h.init = false; const a = new Animator(c, p); a.placeFeet(); this.an.set(p, a); } this.star = m.teams[0].all.find(p => p.key === S.k); const sees = () => { for (const [p, c] of this.ch) c.group.visible = p.on !== false; };
+    this.ch.clear(); this.an = new Map(); for (const c of this.body.values()) c.group.visible = false; for (const p of m.teams[0].all) { const c = this.body.get(p.key); this.ch.set(p, c); for (const h of c.chains) h.init = false; const a = new Animator(c, p); a.placeFeet(); this.an.set(p, a); } this.star = m.teams[0].all.find(p => p.key === S.k); this.on?.(S.k); const sees = () => { for (const [p, c] of this.ch) c.group.visible = p.on !== false; };
     this.dir = new Director(this.cam, m, this.fx, this.ch); this.dir.free = true; while (m.t < S.t - .20 && n++ < 9900) { this.sim(HIDDEN); m.ev.length = 0; } sees(); this.u = 0; this.cut = true; this.fx.flash = .9; this.sd = this.star.x > 0 ? -1 : 1; this.fx.trail.pts.length = 0; this.vb = V(m.ball.x, m.ball.y, m.ball.z);
   }
   sim(dt) { const m = this.m; m.update(dt); for (const p of m.teams[0].all) if (p.on !== false) this.an.get(p).update(m.t, dt, dt, m, m.ball); }

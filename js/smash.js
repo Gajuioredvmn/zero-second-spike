@@ -232,7 +232,7 @@ export class Smash {
     }
     this.normal=V(vel.x,vel.y,vel.z).normalize();
     this.force=clamp(Math.hypot(vel.x,vel.y,vel.z)/29,.66,.98);
-    this.g.ring.visible = false;
+    this.g.glint.visible = false;
     const L = (o.big || o.art) && LOOK[p.key];
     this.tone(L?.ink || (o.big ? 'gold' : p.team ? this.g.away : 'gale'), o.art ? L?.page : 0);
     const fx = this.g.fx;
@@ -318,10 +318,10 @@ export class Smash {
   // A compact reaction on a confirmed support play. Never claim a
   // slot in front of a decision, or carry an insert into the next one.
   reply() {
-    const {m,fx,ch,ring}=this.g;
+    const {m,fx,ch}=this.g;
     if (!m) return;
     const p=m.lastTouch, pending=m.beat && !m.beat.done;
-    const busy=this.on || pending || ring.visible || m.over || m.state==='point' || this.g.demo;
+    const busy=this.on || pending || m.over || m.state==='point' || this.g.demo;
     if (busy && this.glance && fx.panels[1]?.camFn===this.glance) fx.dropPanel(1,0);
     if (this.touch===p) return;
     this.touch=p;
@@ -362,9 +362,9 @@ export class Smash {
   // Use the displayed ball (it may be frozen behind the simulation) to
   // choose a free corner once. Yield rather than sliding across the play.
   frameGlance(cam) {
-    const {fx,m,display,ring}=this.g, panel=fx.panels[1];
+    const {fx,m,display}=this.g, panel=fx.panels[1];
     if (!panel?.camFn.glance || panel.l<=0) return;
-    if (m.beat && !m.beat.done || ring.visible) return fx.dropPanel(1,0);
+    if (m.beat && !m.beat.done) return fx.dropPanel(1,0);
     const pos=projectLens(V().copy(display || m.ball).project(cam),cam);
     const x=.5+.5*pos.x, y=.5+.5*pos.y;
     const margin=BALL_R/Math.max(.2,cam.position.distanceTo(display || m.ball))/
