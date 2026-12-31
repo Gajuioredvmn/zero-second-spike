@@ -29,7 +29,8 @@ export class Tale {
   get opened() { const C = this.C, L = this.done ? ['park', 'river', 'roof', 'hill', 'beach'] : [...(CHAPTERS[this.S.ch - 1]?.open || [])]; if (!this.done && (this.S.st >= 2 || !C.gate)) for (const a of C.open) if (!L.includes(a)) L.push(a); return L; }
   // the words at the top of the picture
   get quest() { const S = this.S, C = this.C; if (this.done) return ['冠軍', '隨時去球館，或在街上找人比賽']; const w = `第${CN[S.ch + 1]}章　${C.t}`; return [w, S.st <= 1 ? C.q1 || C.q2 : S.st === 2 ? C.q2 : `準備好了就去市民球館，對${TEAMS[C.rival].name}`]; }
-  title() { return this.done ? '第一名' : `第 ${this.rank} 名　第${CN[this.S.ch + 1]}章`; }
+  // for the banner on the title page
+  ticket() { const S = this.S; return { top: this.done ? '第 1 名' : `現在第 ${this.rank} 名`, main: S.ch || S.st ? '繼續故事' : '小鎮故事', sub: this.done ? '到處都有人想找我們打球' : S.ch || S.st ? this.quest[1] : '從最後一名開始，往上爬', foe: this.done ? null : this.C.rival }; }
 
   // ---------- coming in ----------
   async enter() {
@@ -53,7 +54,7 @@ export class Tale {
     if (!S.work[c] && S.st >= 1 && !(S.st === 1 && C.gate?.team === 'st_work')) { const w = WORK[c]; add({ id: 'w' + c, kind: 'talk', role: 'work', data: w, team: w.team, keys: [w.k], at: [-28.6, -4.3], yaw: -20, icon: 'gift', name: PLAYERS[w.k].name }); }
     if (!this.done) INFO[c].forEach((q, i) => { if ((S.info[c] || []).includes(i) || !inArea(q.at) || S.st < 1) return; add({ id: 'i' + c + '-' + i, kind: 'item', role: 'info', data: q, i, at: q.at, icon: 'info', name: q.n }); });
     add({ id: 'hall', kind: 'door', role: 'hall', at: HALL, r: 2.6, y: 3.4, icon: S.st >= 3 && !this.done ? 'main' : 'door', name: '市民球館' }); if (O.includes('roof') || S.ch === 3 && S.st >= 1) { add({ id: 'lift', kind: 'door', role: 'lift', at: OFFICE, r: 2.2, y: 3.0, icon: S.ch === 3 && S.st < 3 ? 'main' : 'door', name: '搭電梯上天台' }); add({ id: 'liftB', kind: 'door', role: 'liftB', at: LIFT, r: 2.0, y: 2.9, icon: 'door', name: '搭電梯下樓' }); }
-    W.people(L); W.goal = goal; this.banner(); T.table(this.table());
+    if (goal && goal[0] < 150 && W.hero?.p.x > 150) goal = LIFT; W.people(L); W.goal = goal; this.banner(); T.table(this.table()); if (S.st >= 1 && !S.tip) this.teach();
   }
   tri(id) { const T = TEAMS[id]; return [T.six[1], T.six[0], T.six[3]]; }
   courtNear(at) { let b = 'plaza', bd = 1e9; for (const k in COURTS) { const c = COURTS[k], d = Math.hypot(c.x - at[0], c.z - at[1]); if (d < bd && (k !== 'roof' || at[0] > 150)) { bd = d; b = k; } } return b; }
@@ -87,8 +88,8 @@ export class Tale {
     const pos = [W.hero.p.x, W.hero.p.z]; const L = [...W.us, ...g.L], us = this.line(S.trio, 'gale'), them = this.line(g.keys, g.team); const body = W.lend(L);
     const rec = S.n[g.team] = S.n[g.team] || { w: 0, l: 0 }, avg = S.trio.reduce((s, k) => s + this.io.growth.at(k).lv, 0) / 3, up = (.012 * (avg - 1) + .010 * S.ch + .012 * Math.min(6, rec.w)) * (g.role === 'gate' ? .6 : 1), u = up > .004 ? { pow: up, jump: up * .8, rec: up, spd: up * .8, n: null } : null;
     const r = await street(g.team, { town: W.town, court: g.court, goal: g.goal, us, them, up: u, body, level: this.io.save.d.lv, seed: (Date.now() ^ S.fights * 7919) >>> 0 }, won => this.pay(g, won, rec));
-    S.fights++; if (r.won) rec.w++; else rec.l++; if (r.won || r.quit) S.rest[g.team] = S.fights; const adv = !r.quit && (r.won || words.story) && (g.role === 'gate' || g.role === 'foe');
-    this.io.$('tCard').classList.add('hide'); W.back(L); W.mode = 'talk'; W.hero.p.x = pos[0]; W.hero.p.z = pos[1]; W.place(g); W.rest(W.hero, Math.atan2(g.at[0] - pos[0], g.at[1] - pos[1])); this.io.show('town'); if (r.quit) { W.hush(); W.calm = 4; } else { if (adv) { S.st = S.st === 1 ? 2 : 3; this.io.save.put(); } await W.say(r.won ? words.win : words.lose, g); }
+    if (!r.quit) { S.fights++; if (r.won) rec.w++; else rec.l++; } if (r.won) S.rest[g.team] = S.fights; const adv = !r.quit && (r.won || words.story) && (g.role === 'gate' || g.role === 'foe');
+    this.io.$('tCard').classList.add('hide'); W.back(L); W.mode = 'talk'; W.place(g); { const y = Math.atan2(g.at[0] - pos[0], g.at[1] - pos[1]); W.us.forEach((w, i) => { const s = i === 1 ? -1 : 1, q = i ? { x: pos[0] + Math.cos(y) * s * .95 - Math.sin(y) * .5, z: pos[1] - Math.sin(y) * s * .95 - Math.cos(y) * .5 } : { x: pos[0], z: pos[1] }; if (i) W.town.clear(q); w.p.x = q.x; w.p.z = q.z; W.rest(w, y); }); W.trail = [[pos[0], pos[1]]]; } this.io.show('town'); if (r.quit) { W.hush(); W.calm = 4; } else { if (adv) { S.st = S.st === 1 ? 2 : 3; this.io.save.put(); } await W.say(r.won ? words.win : words.lose, g); }
     W.calm = 3; if (adv) { this.refresh(); snd.fanfare?.(true); this.news(S.st === 2 && this.C.open.length ? AREAS.find(a => a.id === this.C.open.at(-1))?.n + '可以去了' : S.st === 3 ? '球館見' : ''); } else this.refresh(); this.keep();
   }
   // three names in the order the match wants them: who sets, who hits, and four who are not there
@@ -103,6 +104,8 @@ export class Tale {
   async on_info(g) { const S = this.S, c = Math.min(S.ch, 6), L = S.info[c] = S.info[c] || []; if (!L.includes(g.i)) L.push(g.i); this.io.snd.card(.7); await this.note(g.data.n, g.data.t, `看穿${TEAMS[this.C.rival].name}　${L.length} / 3`); this.keep(); this.refresh(); }
   // a sheet of paper with something on it
   note(h, t, s) { const { $, snd } = this.io, W = this.io.world, B = $('tCard'); W.mode = 'note'; W.ui(); return new Promise(r => { const p = el('div', 'nt'); p.append(el('h3', '', h), el('p', '', t), ...(s ? [el('small', '', s)] : [])); const b = el('button', 'go', '知道了'); b.onclick = () => { snd.tap(); B.classList.add('hide'); W.mode = 'walk'; W.calm = 1; W.ui(); r(); }; p.append(b); B.replaceChildren(p); B.className = 'ntC'; }); }
+  // the first steps: how to walk, and that the marks over people's heads mean something
+  teach() { const { $ } = this.io, W = this.io.world, h = W.hero.p, x = h.x, z = h.z; let e = $('tHint'); if (!e) { e = el('div'); e.id = 'tHint'; e.innerHTML = '<svg viewBox="0 0 64 64" fill="none" stroke="#1b2a5c" stroke-width="3.500" stroke-linejoin="round"><circle cx="32" cy="24" r="19" fill="rgba(255,255,255,.55)" stroke="#fff"/><path d="M29 60c-7-6-13-13-11-16 2-2 6 1 8 4V25c0-5 7-5 7 0v12c6-2 17 1 17 8 0 6-2 10-4 15z" fill="#ffe2cf"/></svg><p></p>'; $('town').append(e); } e.lastChild.textContent = '手指按住畫面滑動，就會走路'; e.classList.remove('hide'); clearInterval(this.tt); let n = 0; this.tt = setInterval(() => { if (!W.on || !W.hero) return; const d = Math.hypot(W.hero.p.x - x, W.hero.p.z - z); if (!n && d > 5) { n = 1; e.lastChild.textContent = '跟著黃色箭頭走，碰到人就能聊天或開打'; e.classList.add('two'); } if (n && ++n > 16 || W.mode !== 'walk') { clearInterval(this.tt); e.classList.add('hide'); if (n) { this.S.tip = 1; this.keep(); } } }, 400); }
   toast(L) { if (!L.length) return; const { $ } = this.io; let e = $('tToast'); if (!e) { e = el('div'); e.id = 'tToast'; $('town').append(e); } e.replaceChildren(...L.map(t => el('span', '', t))); e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); }
   news(t) { if (!t) return; const e = this.io.$('tPlace'); e.textContent = t; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); }
 
@@ -131,7 +134,7 @@ export class Tale {
 
   // ---------- the book in her pocket ----------
   async menu() {
-    const { save, growth, snd } = this.io, W = this.io.world; if (W.mode !== 'walk') return; const n = growth.open(), LV = { easy: '輕鬆', normal: '普通', hard: '困難' }; const v = await this.sheet('隊伍手冊', [['更衣室', n ? `有 ${n} 個人可以升級` : '看看大家學了什麼', 'up', n ? 'new' : ''], ['排先發', '決定哪六個人先上場', 'six'], [`難度：${LV[save.d.lv]}`, '點一下就換', 'lv'], [`聲音：${save.d.snd ? '開' : '關'}`, '', 'snd'], ['回標題畫面', '走到哪裡都會記住', 'home']], { x: '關上' });
+    const { save, growth, snd } = this.io, W = this.io.world; if (W.mode !== 'walk') return; const n = growth.open(), LV = { easy: '輕鬆', normal: '普通', hard: '地獄' }; const v = await this.sheet('隊伍手冊', [['更衣室', n ? `有 ${n} 個人可以升級` : '看看大家學了什麼', 'up', n ? 'new' : ''], ['排先發', '決定哪六個人先上場', 'six'], [`難度：${LV[save.d.lv]}`, '點一下就換', 'lv'], [`聲音：${save.d.snd ? '開' : '關'}`, '', 'snd'], ['回標題畫面', '走到哪裡都會記住', 'home']], { x: '關上' });
     if (v === 'up') { this.keep(); return this.io.locker(() => this.resume()); } if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'lv') { const L = ['easy', 'normal', 'hard']; save.d.lv = L[(L.indexOf(save.d.lv) + 1) % 3]; save.put(); return this.menu(); } if (v === 'snd') { this.io.sound(); return this.menu(); } if (v === 'home') { this.leave(); this.io.home(); }
   }
   map() {
@@ -145,5 +148,5 @@ export class Tale {
 }
 // what a street match was worth, on the page after it
 export function streetPage(R, g, won, W, next) {
-  const el_ = (t, c, x) => { const e = el(t, c, x); R.append(e); return e; }; R.replaceChildren(); R.classList.add('st'); el_('h1', '', won ? '達成！' : '差一點！'); el_('div', 'big', `${g.m.score[0]} : ${g.m.score[1]}`); el_('p', '', `${g.st.G.n}　${g.st.got} / ${g.st.G.need}`); if (W.plus.length) { const q = el_('div', 'pls'); q.append(...W.plus.map(k => face(k)), el('b', '', '每人多 1 點可以學')); } R.append(gainRow(W.L, W.cash)); const r = el('div', 'row'), b = el('button', 'go', '回鎮上'); b.onclick = next; r.append(b); R.append(r);
+  const el_ = (t, c, x) => { const e = el(t, c, x); R.append(e); return e; }; R.replaceChildren(); R.classList.add('town_'); el_('h1', '', won ? '達成！' : '差一點！'); el_('div', 'big', `${g.m.score[0]} : ${g.m.score[1]}`); el_('p', '', `${g.st.G.n}　${g.st.got} / ${g.st.G.need}`); if (W.plus.length) { const q = el_('div', 'pls'); q.append(...W.plus.map(k => face(k)), el('b', '', '每人多 1 點可以學')); } R.append(gainRow(W.L, W.cash)); const r = el('div', 'row'), b = el('button', 'go', '回鎮上'); b.onclick = next; r.append(b); R.append(r);
 }

@@ -157,7 +157,7 @@ class Game {
     if(this.ch.get(e.p)?.court && ['recv','set','attack','serve','block'].includes(e.type))
       this.inkMeet={...e,time:this.m.t};
     const m = this.m, fx = this.fx, d = this.dir, us = p => p && p.team === 0, demo = this.demo, A = this.arena; const cinema = (n, o = {}, c) => { if (!demo) d.shot(n, { force: true, ...o }, c || d.name === 'stuff'); };
-    if (e.type === 'point' && !demo && !e.over && !this.st) snd.announcePoint(e, this.away); if (e.type === 'goal') { this.goalUI(); snd.stamp?.(4); }
+    if (e.type === 'point' && !demo && !e.over && !this.st) snd.announcePoint(e, this.away); if (e.type === 'goal') { this.goalUI(); snd.stamp?.(4); } if (e.type === 'nogoal') this.later(1.5, () => { if (G_ === this && !this.ended) this.say(e.say, 2.4); });
     const active=this.an.get(e.p);
     if(active && e.type==='miss') active.missedDig=e.p.fell && m.t<e.p.down+.12 ? e.p.fell : e.p.act;
     active?.effort?.contact(e,active.left);
@@ -672,7 +672,7 @@ const lgp = new LeaguePage({ $, show, snd, squad, league, portrait, story, photo
 const six_ = () => { $('sixF').replaceChildren(...squad.six.map(k => face(k))); };
 $('lv').onclick = e => { const l = e.target.dataset.l; if (l) { save.d.lv = l; save.put(); openPick.mark(); snd.tap(); } };
 $('pBack').onclick = () => { snd.tap(); show('title'); }; let howFrom = 'title';
-home = new Home({ $, snd, league, growth, open: { bLg: () => { lgp.pickLv = false; lgp.show(); }, bGo: () => openPick(), bUp: () => locker.show(), bPr: () => openPrac(), bAl: () => { snd.more(); album.show('gale'); }, bSx: () => openSix('title'), bHow: () => { howFrom = 'title'; show('how'); } } }); $('hOk').onclick = () => { snd.tap(); show(howFrom); }; $('bStart').onclick = () => { snd.start(); snd.go(); startMatch(rival); }; $('turn').onclick = () => { wantLand = !wantLand; resize(); };
+home = new Home({ $, snd, growth, saga: () => tale().ticket(), open: { bLg: () => openTown(), bLe: () => { lgp.pickLv = false; lgp.show(); }, bGo: () => openPick(), bUp: () => locker.show(), bPr: () => openPrac(), bAl: () => { snd.more(); album.show('gale'); }, bHow: () => { howFrom = 'title'; show('how'); } } }); $('hOk').onclick = () => { snd.tap(); show(howFrom); }; $('bStart').onclick = () => { snd.start(); snd.go(); startMatch(rival); }; $('turn').onclick = () => { wantLand = !wantLand; resize(); };
 $('menuB').onclick = () => { snd.tap(); togglePause(); }; const askTime = () => { if (!G_ || G_.demo || paused || G_.stop || screen !== 'play') return; snd.start(); if (G_.m.askTimeout(0)) snd.go(); }; $('toB').onclick = askTime; $('huddle').addEventListener('pointerdown', e => { if (e.target.closest('.sheet')) return; G_?.hd.tap(); }); $('uGo').onclick = () => { snd.tap(); togglePause(); }; $('uHow').onclick = () => { howFrom = 'pause'; show('how'); }; $('uEnd').onclick = () => { const D = G_?.dr, L = G_?.o.league, X = G_?.o.street?.end || G_?.o.end; paused = false; if (X) { home.wipe(() => X({ quit: 1 })); return; } toTitle(); if (D) openPrac(); else if (L) lgp.show(); }; $('uSnd').onclick = () => { save.d.snd ^= 1; snd.setOn(!!save.d.snd); lbl(); save.put(); }; $('uMus').onclick = () => { save.d.mus ^= 1; snd.setMusic(!!save.d.mus); lbl(); save.put(); }; const lbl = () => { $('uSnd').textContent = '聲音：' + (save.d.snd ? '開' : '關'); $('uMus').textContent = '音樂：' + (save.d.mus ? '開' : '關'); }; snd.on = !!save.d.snd; snd.music = !!save.d.mus; lbl();
 function announcerButton() {
   snd.arenaVoice = save.d.paVoice !== 'male';
@@ -725,7 +725,7 @@ function podium(g, best) {
   }
 }
 function endMatch(g) {
-  if (g.st && !g.ended) return endStreet(g); $('res').classList.remove('st');
+  if (g.st && !g.ended) return endStreet(g); $('res').classList.remove('town_');
   if (g.ended) return; g.ended = true; g.repDone = null; g.fx.clearPanels(1); g.endRep();
   const m = g.m, win = m.score[0] > m.score[1], s = m.stats, k = {}; if (win) { save.d.won[g.away] = 1; save.put(); } let after = null; if (g.o.saga) squad.newDay(); else if (g.o.league) { after = league.done(m.score, m.teams[0].rot.map(p => p.key), m.brain[1].share()); } else squad.newDay(); // what the evening was worth: everybody gets something, the ones on the bench a little less, and whoever did something fine a little more
   const pay = (win ? 1 : .6) * ({ easy: 1, normal: 1.15, hard: 1.3 }[m.opt.level] || 1) * (g.o.final ? 1.5 : 1), got = {}; { const on = new Set([...m.teams[0].rot, m.teams[0].lib, ...(m.teams[0].off?.keys?.() || [])].map(p => p.key || p)); for (const k of HOME) got[k] = (on.has(k) ? 90 : 36) * pay + (g.xp[k] || 0); }

@@ -19,14 +19,14 @@ export const crew = id => [...TEAMS[id].six, TEAMS[id].libero, ...(TEAMS[id].ben
 // ---------------- what has been collected ----------------
 export class Book {
   constructor(save) { this.save = save; const d = save.d; d.got = d.got || {}; d.heard = d.heard || {}; d.stk = d.stk || {}; for (const r of RIVALS) if (!d.stk[r]) d.stk[r] = []; if (d.won) for (const r of RIVALS) if (d.won[r] && !d.stk[r].length) this.earn(r, true); }
-  has(k) { const t = teamOf(k); return t === 'gale' || this.save.d.stk[t].includes(k); }
+  has(k) { const t = teamOf(k); return t === 'gale' || !!this.save.d.stk[t]?.includes(k); }
   // a gesture somebody has shown after her own point, a line that has been heard
   saw(k, id) { if (!id.includes(':') || id.includes('~')) return; const L = this.save.d.got[k] = this.save.d.got[k] || []; if (!L.includes(id)) { L.push(id); this.dirty = 1; } }
   hear(n) { if (!this.save.d.heard[n]) { this.save.d.heard[n] = 1; this.dirty = 1; } }
   // stickers of the team that has just been played: three for a victory, one for trying; the stars come last
   earn(id, win) { const L = this.save.d.stk[id], left = crew(id).filter(k => !L.includes(k)).map(k => [Math.random() + (PLAYERS[k].star ? .55 : 0), k]).sort((a, b) => a[0] - b[0]).map(q => q[1]).slice(0, win ? 3 : 1); L.push(...left); this.save.put(); return left; }
   put() { if (this.dirty) { this.dirty = 0; this.save.put(); } }
-  count() { let a = 0, b = 0; for (const t in TEAMS) for (const k of crew(t)) { b++; if (this.has(k)) a++; } return [a, b]; }
+  count() { let a = 0, b = 0; for (const t of ['gale', ...RIVALS]) for (const k of crew(t)) { b++; if (this.has(k)) a++; } return [a, b]; }
 }
 
 // ---------------- photographs: small pictures, the newest first, as many as the browser lets us keep ----------------

@@ -27,6 +27,8 @@ export class Bot {
     if (bt !== this.bt) { this.bt = bt; this.err = this.g() * o.sig + o.bias; this.t0 = m.rt + .25 + this.r() * .2; this.skipB = this.r() < o.none; this.lane = null; this.did = 0; this.soonB = this.r() < o.soon; }
     if (this.skipB || this.did || bt.kind === 'jump') return;
     if (bt.kind === 'hit' && o.dir && this.lane === null && m.hit?.opt !== 'SV' && m.hit?.p.air && m.t - m.hit.p.air.t0 > .10) this.lane = this.r() < o.eye ? this.best(m.hit) : [[1, 0], [-1, 0], [0, 1], [0, -1]][this.r() * 4 | 0];
+    if (o.hit && bt.kind === 'hit' && this.lane && m.hit?.opt !== 'SV' && !this.fix) { this.fix = 1; if (this.r() < .9) this.lane = o.hit; }
+    if (bt.kind !== 'hit') this.fix = 0;
     if (bt.kind === 'set' && o.dir && this.lane === null) { const O = Object.entries(m.setPlan.opt).filter(e => e[1].ok).map(e => e[0]), k = this.o.only && O.includes(this.o.only) ? this.o.only : this.o.same ? O[0] : O[this.r() * O.length | 0]; this.lane = { L: [-1, 0], R: [1, 0], Q: [0, 1], P: [0, -1] }[k] || [0, 0]; }
     if (m.lesson?.first && bt.ideal - m.t < .19 ? (this.w8 = (this.w8 || 0) + dt) > .7 : this.soonB ? m.rt > this.t0 : -m.realLeft(bt) >= this.err - dt / 2) { this.did = 1; this.w8 = 0; if (!(bt.out && this.r() < .8)) { let w = this.lane && KEY[this.lane.join()]; if (o.cmd && this.r() < o.cmd) { if (bt.kind === 'set') { const O = Object.keys(m.offers()); if (O.length) w = O[this.r() * O.length | 0]; } else if (bt.kind === 'hit' && m.hit && m.command(m.hit.p, 'hit')) w = 'x'; else if (bt.kind === 'recv' && m.dig && m.command(m.dig.b?.p, 'recv') && m.dig.b.m + m.dig.b.dive < .3) w = 'x'; } this.tap(w); } }
   }

@@ -6,10 +6,10 @@ export const GOALS = {
   first: { n: '先得 3 分', how: '怎麼得分都可以。', short: '得分', T: 3, need: 3, ok: () => true },
   one:   { n: '一球定勝負', how: '只有一球，誰先掉球誰就輸。', short: '得分', T: 1, need: 1, ok: () => true },
   dig:   { n: '接起 3 顆扣球', how: '她們扣過來的，接起來就算一顆。發球不算。', short: '接起', T: 3, need: 3, dig: 1 },
-  tip:   { n: '用輕吊得 1 分', how: '扣球的時候，點下面的「輕吊」。', short: '輕吊', T: 3, need: 1, ok: (why, I) => I?.kind === 'tip' },
-  block: { n: '攔網得 1 分', how: '她們要扣的時候，先選邊守，看準了再攔。', short: '攔網', T: 3, need: 1, ok: why => why === 'stuff' },
-  tool:  { n: '打手出界得 1 分', how: '扣球的時候，點上面的「打手出界」。', short: '打手', T: 3, need: 1, ok: why => why === 'tool' },
-  kill:  { n: '扣球得 2 分', how: '要用扣的，輕吊和發球得分不算。', short: '扣球', T: 3, need: 2, ok: (why, I) => why === 'kill' && I?.kind !== 'tip' && !I?.serve },
+  tip:   { n: '用輕吊得 1 分', how: '扣球的時候，點下面的「輕吊」。', no: '要用「輕吊」得分才算', way: 'd', short: '輕吊', T: 3, need: 1, ok: (why, I) => I?.kind === 'tip' },
+  block: { n: '攔到 2 球', how: '她們扣的時候跳起來，手碰到球就算一球。', short: '攔到', T: 3, need: 2, blk: 1 },
+  tool:  { n: '打手出界得 1 分', how: '扣球的時候，點上面的「打手出界」。', no: '要「打手出界」才算', way: 'u', short: '打手', T: 3, need: 1, ok: why => why === 'tool' },
+  kill:  { n: '扣球得 2 分', how: '要用扣的，輕吊和發球得分不算。', no: '要用扣球得分才算', short: '扣球', T: 3, need: 2, ok: (why, I) => why === 'kill' && I?.kind !== 'tip' && !I?.serve },
 };
 const FAR = 70;
 
@@ -27,13 +27,13 @@ export class Street {
     m.readyBlock = (def, pl) => { RB(def, pl); const f = m.func(def), s = m.teams[def].s, wing = m.isHuman(def) ? 0 : (m.guess?.x || 0) * s; if (!f.S.air) { m.goL(f.S, 0, 6.2, f.S.spd * .85, { face: 'ball' }); m.act(f.S, 'ready'); } void wing; };
     m.planBlock = (def, pl, o) => { PB(def, pl, o); this.cover(def, o); };
     m.readyDefense = (i, _) => { RD(i, _); const f = m.func(i); for (const [p, x, d] of [[f.LF, -2.3, 4.6], [f.RF, 2.3, 4.6], [f.S, 0, 6.9]]) if (!p.air && p.act.k !== 'recv') { m.goL(p, x, d, p.spd * .85, { face: 'ball' }); m.act(p, 'ready'); } };
-    m.finish = (win, why, I) => this.over(win, why, I); m.emit = (k, o) => { if (o?.p?.ghost) return; if (k === 'recv' && this.G.dig && o.human && !this.done) { const I = m.dig?.info || m.attackInfo; if (!o.serve && I?.kind !== 'over') this.count(); } EM(k, o); };
-    { const OF = own('offers'); m.offers = (pl = m.setPlan) => { const F = OF(pl), O = pl?.opt || {}; if (F.x && O.Q?.p.ghost) F.x = null; if (F.z && (F.z.a.ghost || F.z.b.ghost)) F.z = null; return F; }; } m.matchPoint = () => this.done ? 0 : m.score[1] >= this.G.T - 1 ? 1 : this.G.need - this.got <= 1 && !this.G.dig && this.k !== 'tip' && this.k !== 'block' && this.k !== 'tool' ? 0 : -1;
+    m.finish = (win, why, I) => this.over(win, why, I); m.emit = (k, o) => { if (o?.p?.ghost) return; if (k === 'block' && this.G.blk && o.p?.team === 0 && !this.done) this.count(); if (k === 'recv' && this.G.dig && o.human && !this.done) { const I = m.dig?.info || m.attackInfo; if (!o.serve && I?.kind !== 'over') this.count(); } EM(k, o); };
+    { const OF = own('offers'); m.offers = (pl = m.setPlan) => { const F = OF(pl), O = pl?.opt || {}; if (F.x && O.Q?.p.ghost) F.x = null; if (F.z && (F.z.a.ghost || F.z.b.ghost)) F.z = null; return F; }; } m.matchPoint = () => this.done ? 0 : m.score[1] >= this.G.T - 1 ? 1 : this.G.need - this.got <= 1 && ['first', 'one', 'kill'].includes(this.k) ? 0 : -1;
     m.placeForServe(true);
   }
   get left() { return Math.max(0, this.G.need - this.got); }
   count() { this.got++; if (this.got >= this.G.need) this.done = true; this.m.ev.push({ type: 'goal', t: this.m.t, got: this.got, done: !!this.done }); }
-  over(win, why, I) { if (win === 0 && !this.G.dig && this.G.ok(why, I) && !this.done) this.count(); this.won = !!this.done; return this.won || this.m.score[1] >= this.G.T; }
+  over(win, why, I) { if (win === 0 && this.G.ok && !this.done) { if (this.G.ok(why, I)) this.count(); else if (this.G.no) this.m.ev.push({ type: 'nogoal', t: this.m.t, say: this.G.no }); } this.won = !!this.done; return this.won || this.m.score[1] >= this.G.T; }
   // one up, two behind her: the far one takes the short balls and the long line across, the setter what goes deep
   cover(def, o) {
     const m = this.m, f = m.func(def), s = m.teams[def].s, ax = o.pc.x * s, sg = ax > 0 ? 1 : -1, near = sg > 0 ? f.RF : f.LF, far = sg > 0 ? f.LF : f.RF, hum = m.isHuman(def), up = o.k !== 'D' && !near.air ? near : null;

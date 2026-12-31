@@ -51,6 +51,7 @@ export class Touch {
     if (M.id === 'set') { const k = { L: 'l', R: 'r', Q: 'u', P: 'd' }[m.setPlan?.suggested]; return M[k] && !M[k][2] ? k : ''; }
     if (M.id === 'cv' && h && !m.isHuman(h.p.team) && h.p.air && m.t - h.p.air.t0 > .05) { const y = h.p.act.dirYaw || 0; return Math.abs(y) < .07 ? '' : y < 0 ? 'l' : 'r'; }
     if (M.id === 'hit' && h) {
+      if (m.street?.G.way) return m.street.G.way; // the task of this street match says how
       const F = this.open; if (F?.h === h && m.t - F.t < .08) return F.k; const D_ = m.court(1).filter(p => p.act.k !== 'blk' && !p.air), c = ['l', 'r'].map(k => { const x = k === 'l' ? -1 : 1, w = m.shotAt(h, { x, y: 0 }); return [m.blockedAt(1, h, w) + (F?.h === h && F.k === k ? -.12 : 0) - .03 * Math.min(4, ...D_.map(p => Math.hypot(p.x - w.x, p.z - w.z))), k]; }).sort((a, b) => a[0] - b[0]);
       const near = D_.some(p => Math.abs(p.z) < 3.4 && Math.abs(p.x - h.pc.x) < 2.6), k = c[0][0] < .3 ? c[0][1] : near ? 'u' : 'd'; this.open = { h, t: m.t, k }; return k;
     }

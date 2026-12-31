@@ -14,7 +14,7 @@ const look = (key, style, skin, hair, eye, build, s, o = {}) => { LOOKS[key] = {
 
 // --- 公園晨練隊: up at six every morning. They hardly ever hit hard and hardly ever drop a ball ---
 pl('s_mei', '周美蘭', 6, 46, 1.62, '舉球', .44, .46, .62, .84, .30, .66); look('s_mei', 'cloud', '#f3cdae', ['#6a5a58', '#93807a', '#d8c8bc', '#ff8aa0'], ['#3a2116', '#8a5a34', '#f0c890'], .35, { jaw: .04, cheek: .003, eye: -.02, mw: .12, lip: .001 });
-pl('s_chun', '吳春香', 8, 49, 1.60, '後排', .52, .44, .58, .88, .28, .60); look('s_chun', 'neat', '#efc4a2', ['#4a3f44', '#6f6166', '#b5a6aa', '#ffd84a'], ['#2a1c10', '#7a5a34', '#e6c48a'], .5, { jaw: .06, cheek: .004, eye: -.03, tilt: -.05, mw: .14 });
+pl('s_chun', '黃春香', 8, 49, 1.60, '後排', .52, .44, .58, .88, .28, .60); look('s_chun', 'neat', '#efc4a2', ['#4a3f44', '#6f6166', '#b5a6aa', '#ffd84a'], ['#2a1c10', '#7a5a34', '#e6c48a'], .5, { jaw: .06, cheek: .004, eye: -.03, tilt: -.05, mw: .14 });
 pl('s_yue', '林月嬌', 3, 44, 1.66, '主攻', .64, .52, .60, .78, .42, .62); look('s_yue', 'shortpony', '#f6d2b6', ['#3a2a2a', '#6b4c46', '#b99488', '#62c06a'], ['#33221a', '#8a5f3c', '#edc48c'], .3, { jaw: .02, eye: .0, tilt: .04, mw: .08 });
 // --- 商店街聯隊: the baker, the fishmonger, the florist ---
 pl('s_ayu', '江阿玉', 1, 33, 1.72, '主攻', .80, .66, .66, .62, .60, .70); look('s_ayu', 'crop', '#e3b48c', ['#232a33', '#3d4854', '#97a6b4', '#3f8fe0'], ['#1a2a3a', '#3f6a94', '#a8d4f0'], .75, { jaw: .08, tilt: .06, stroke: .14, mw: .14 });
@@ -34,7 +34,7 @@ pl('s_die', '簡蝶', 3, 25, 1.69, '舉球', .58, .78, .92, .70, .42, .74); look
 pl('s_wen', '溫亞', 8, 30, 1.86, '攔中', .82, .78, .66, .50, .92, .58); look('s_wen', 'giant', '#e6b48c', ['#33261f', '#5c4636', '#b2967e', '#ff8a3c'], ['#2a1c10', '#8a6434', '#f2cc88'], .85, { jaw: .06, eye: .04, eyeH: -.06, mw: .04 });
 // --- 沙灘高手: they play on sand, barefoot, against the wind ---
 pl('s_hai', '海棠', 1, 28, 1.83, '主攻', .94, .92, .86, .76, .74, .88, { star: 1, sp: '浪頭重扣' }); look('s_hai', 'wave', '#c98e66', ['#8a6a44', '#c9a56c', '#f8e4b0', '#ff6a4f'], ['#123a4a', '#2f8fb4', '#aeeaf8'], .55, { jaw: .04, eye: .12, tilt: .09, stroke: .15, mw: .14 });
-pl('s_sha', '沙妮', 7, 26, 1.77, '舉球', .74, .86, .92, .84, .56, .82); look('s_sha', 'braidtail', '#bd8058', ['#1f1a1c', '#3a2e30', '#957c78', '#ffc832'], ['#2a1408', '#8f5424', '#f4bc7a'], .25, { eye: .10, tilt: .06, stroke: .13, mw: .10 });
+pl('s_sha', '沙莉', 7, 26, 1.77, '舉球', .74, .86, .92, .84, .56, .82); look('s_sha', 'braidtail', '#bd8058', ['#1f1a1c', '#3a2e30', '#957c78', '#ffc832'], ['#2a1408', '#8f5424', '#f4bc7a'], .25, { eye: .10, tilt: .06, stroke: .13, mw: .10 });
 pl('s_bo', '白浪', 5, 31, 1.80, '主攻', .88, .88, .88, .82, .70, .84); look('s_bo', 'slick', '#d6a078', ['#9a8f86', '#cfc6ba', '#fbf6ec', '#5fc3cf'], ['#1c3444', '#4f86a8', '#c4e6f6'], .45, { jaw: .02, eye: .04, eyeH: -.04, tilt: .10, stroke: .10, mw: .02 });
 
 const ai = o => ({ time: .070, read: .18, move: 1.06, rec: .66, smart: .5, adapt: .5, dig: .60, blkTime: .055, w: { L: 1.1, Q: 0, R: 1, P: 0 }, tempo: 1.04, srv: .6, tip: .14, wall: .3, combo: 0, aim: .5, ...o });
