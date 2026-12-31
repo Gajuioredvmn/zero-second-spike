@@ -1,4 +1,5 @@
 import {kitShell,outsideKit} from './garment.js';
+import {SoftVolume, SOFT_VERTEX, VOLUME_SIZE} from './soft-volume.js';
 import {ROM, minReach, trunk, finishJoints, twistSkin} from './joint-limits.js';
 import { LOOKS } from './looks.js';
 // Everybody on court: one clean body, one living face, and hair built lock by lock. Drawn as cel animation: one clear shadow tone, thin coloured lines,
@@ -362,6 +363,7 @@ vec2 panelUV(vec2 xy, float grade, float rest) {
 `;
 const FIT = /* glsl */`
 ${PROFILE}
+${SOFT_VERTEX}
 attribute vec4 aDrape;
 uniform vec3 uSweat;
 uniform float uBreath;
@@ -529,6 +531,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
     n.x/=1.+expand*b*b;
     n.y+=n.x*position.x*expand*4.*uv.y*b/h;
     n=normalize(n);
+    if(aX.x>=28. && aX.x<=30.)softFit(p,n);
     return;
   }
   float span=position.y<uFit.y ? .190 : .151;
@@ -553,7 +556,14 @@ vec3 deform(inout vec3 n){
   fing(p,n);
   p+=n*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.);
   fitJersey(p,n);
-  return skinP(p);
+  p=skinP(p);
+  // Resolve the final millimetres in world space, after the interpolated
+  // rib and shoulder pivots. Keep a smooth pressure patch on a dive.
+  if(p.y<.012 && uRest>0. && aX.x>=28. && aX.x<=30. && position.y>1.02){
+    float u=clamp((p.y+.008)/.020,0.,1.);
+    p.y=.002+.010*u*u;
+  }
+  return p;
 }
 #endif
 // Grazing angles can put a shirt fold and the surface beneath it
@@ -2333,6 +2343,7 @@ export class Character {
       skin.b*=.974-.102*wash;
     }
     this.u = {
+      uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
       uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
@@ -2377,6 +2388,10 @@ export class Character {
     if (this.layers) {
       this.uniform = mesh(this.layers[1][1], this.body.material, 3);
       this.garment=kitShell(this);
+      if(this.garment && this.depth){
+        this.volume=new SoftVolume(this);
+        this.u.uVolume.value=this.volume.field;
+      }
       this.mesh.add(this.uniform);
       // Keep the separate layers available for hand/hem fitting.
       this.farBody=mesh(this.lowTorso,this.body.material,3);
@@ -2889,6 +2904,7 @@ export class Character {
   }
   updateFit(dt) {
     if (!this.depth && !this.restFit) return;
+    if (dt<=.0001 && this.fitY!==null) return;
     // A supported, damped spring driven by vertical chest acceleration.
     // Project world down into the torso as the player leans forward.
     const y = this.wp[2].y / this.scale, q = this.wq[2];
@@ -2907,8 +2923,9 @@ export class Character {
     const x = this.wp[2].x / this.scale + .19 * (q.x*q.z + q.y*q.w);
     const z = this.wp[2].z / this.scale + .095 * (1 - 2*(q.x*q.x + q.y*q.y));
     const dx = x - this.sideX, dz = z - this.sideZ;
-    if (this.fitY === null || dt > .1 || Math.abs(y - this.fitY) > .25 ||
-        (this.restFit && dx*dx + dz*dz > .36)) {
+    const reset = this.fitY === null || dt > .1 || Math.abs(y - this.fitY) > .25 ||
+        (this.restFit && dx*dx + dz*dz > .36);
+    if (reset) {
       this.sideVX = this.sideVZ = this.drift = this.driftRate = 0;
       this.fitSpeed = this.fitOffset = this.fitRate = this.travel = 0;
       this.bankSpeed = this.bankOffset = this.bankRate = 0;
@@ -2974,6 +2991,7 @@ export class Character {
       const r = lift * (centre - this.shear);
       this.support.set(l, r);
       this.fit.set(this.depth, this.restFit + (l + r) * .5);
+      this.volume?.advance(this,dt,reset);
       return;
     }
     const travel = Math.min(1.35, .020 / (.37 * this.depth));

@@ -1,6 +1,7 @@
 // QA only. Evaluate the rendered high-detail garment without consulting
 // the collision profiles. Includes the shoulder bridge and the moving hem.
 import {Vector3,MathUtils,Triangle,Ray} from '../js/vendor/three.module.min.js';
+import {fitVolume} from '../js/soft-volume.js';
 const smooth=MathUtils.smoothstep;
 const tmp=new Vector3(), fabric=new Vector3();
 export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes){
@@ -32,6 +33,8 @@ export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes){
     y+=v*(c.support.y+(c.support.x-c.support.y)*smooth(a,-.062,.062));
     x+=a*(c.jerseyStretch(b,d)-1);
     z+=c.jerseyFront(a,b)*smooth(d,.015,.065);
+    fitVolume(c,fabric.set(x,y,z));
+    x=fabric.x;y=fabric.y;z=fabric.z;
   }
   if(id===21 && c.tug.y && b>.67){
     const side=Math.sign(c.tug.y);
@@ -52,6 +55,8 @@ export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes){
     tmp.set(B[q]*x+B[q+1]*y+B[q+2]*z+B[q+3],B[q+4]*x+B[q+5]*y+B[q+6]*z+B[q+7],B[q+8]*x+B[q+9]*y+B[q+10]*z+B[q+11]);
     out.addScaledVector(tmp,wt/255);
   }
+  if(out.y<.012 && shirt && c.restFit && b>1.02)
+    out.y=.002+.010*MathUtils.clamp((out.y+.008)/.020,0,1)**2;
   return out;
 }
 const tri=new Triangle(),ray=new Ray(),test=new Vector3(),diff=new Vector3();

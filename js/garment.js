@@ -2,6 +2,7 @@
 // deltas, tailoring and personal cut. All lengths here are unscaled metres.
 // The high detail cut is shared by the arena, close shots and both LODs.
 import {Vector3,Quaternion,MathUtils,Triangle} from './vendor/three.module.min.js';
+import {fitVolume} from './soft-volume.js';
 
 const V=()=>new Vector3(), smooth=MathUtils.smoothstep;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -439,6 +440,7 @@ function yokeHit(c,p,profile,r,out){
         const a=Math.abs(c.tug.x)*(1-smooth(t,.04,1))*smooth(v.az,.01,.065);
         surface.x+=a*side*.008;surface.y+=a*.012;surface.z+=a*.043;
       }
+      fitVolume(c,surface);
       if(v.rib)surface.lerp(aux.copy(surface).sub(c.bind[2]).applyQuaternion(q).add(ribPoint),v.rib);
       surface.addScaledVector(shift,v.strap);
       const d2=surface.distanceToSquared(pt);
@@ -505,7 +507,7 @@ function shirt(c,profile,r,braid){
   const ring=profile.shirt;
   const x=local.x,y=local.y,z=local.z;
   if(y<.84-r || y>ring.top+.069+r || Math.abs(x)>.234+r || z<-.197-r || z>.285+r)return;
-  sample.copy(local);
+  fitVolume(c,sample.copy(local),true);
   if(y>1.214 && Math.abs(x)>.031){
     ring.read(x,y,z);
     const f=ring.weight(ring.bridge);
