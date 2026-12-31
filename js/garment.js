@@ -337,7 +337,30 @@ function relative(c,p,j,out){
   return out.subVectors(p,c.wp[j]).applyQuaternion(inv.copy(c.wq[j]).invert())
     .multiplyScalar(1/c.scale).add(c.bind[j]);
 }
-const blendQ=new Quaternion();
+const blendQ=new Quaternion(),upperQ=new Quaternion();
+const chestPoint=V(),originUpper=V(),trial=V();
+// The front is pinned across both ribs (see closePanel). Inverting a
+// single spine bone puts a bent player's shirt behind the visible knit.
+// Solve the forward blend in the lower rib frame, then undo soft strain.
+function frontFrame(c,p){
+  const a=relative(c,p,2,chestPoint);
+  if(a.z<=.082 || a.y<=1.06 || a.y>=1.42 || Math.abs(a.x)>.201)return;
+  const anchor=relative(c,c.wp[3],2,originUpper);
+  upperQ.copy(inv).multiply(c.wq[3]);
+  sample.copy(a);
+  let t=0;
+  for(let i=0;i<3;i++){
+    t=clamp(.51+1.6*(sample.y-1.28),.24,.72);
+    trial.copy(sample).sub(c.bind[3]).applyQuaternion(upperQ).add(anchor).sub(sample);
+    sample.copy(a).addScaledVector(trial,-t);
+  }
+  const pin=smooth(sample.z,.086,.154)*smooth(sample.y,1.136,1.204)*
+    (1-smooth(sample.y,1.303,1.375))*(1-smooth(Math.abs(sample.x),.116,.16));
+  if(!pin)return;
+  local.lerp(sample,pin);
+  upperQ.copy(c.wq[2]).slerp(c.wq[3],t);
+  blendQ.slerp(upperQ,pin);
+}
 function ribs(c,p){
   const y=relative(c,p,2,local).y;
   const j=y<1.115 ? 0 : y<1.218 ? 1 : 2;
@@ -774,6 +797,7 @@ export function outsideKit(c,p,r,out,chestOnly=false,braid=false,legsOnly=false,
       if(pt.y<.987 || pt.y>1.485 || pt.z<-.128 || Math.abs(pt.x)>.226+r || pt.z>.311+r)return false;
     }
     ribs(c,p);
+    if(c.volume && local.z>.058 && local.y>1.025)frontFrame(c,p);
     if(chestOnly && (local.y<1.09 || local.y>1.36 || local.z<.005))return false;
     push.set(0,0,0);
     shirt(c,profile,r,braid);

@@ -1136,25 +1136,28 @@ void main(){
     alb=uSkin;
     c=mix(alb*tone,vec3(.30,.135,.178),.81*seam);
   }
-  // The cast and the thin edge of the inner jersey continue across
-  // the shoulder skin and the inset. Keep the z-buffer fully opaque.
+  // The underband continues from the cut edge onto the armhole return.
+  // Attach it to the body, rather than fading the fabric with camera yaw.
   if(uRest>0. && (part==20. || (part==29. && vDye>.5)) && y>1.24 && y<1.406) {
     float z=vBind.z, a=clamp(px,.0007,.005);
-    float front=smoothstep(-.006,.045,z)*(1.-smoothstep(.132,.181,ax));
-    float side=front*(1.-smoothstep(1.338,1.401,y));
-    float d=y-1.280-.40*(z-.024)-3.85*(z-.024)*(z-.024)-.027*stretch;
+    float front=smoothstep(-.048,.025,z)*(1.-smoothstep(.148,.168,ax));
+    float side=front*(1.-smoothstep(1.345,1.398,y));
+    float d=y-1.294-.26*z-4.85*z*z-.012*stretch;
     float tape=1.-smoothstep(-a,a,d);
-    float thread=1.-smoothstep(.0003,.0015+a,abs(d+.004));
-    vec3 lining=mix(uK[2],uK[0],.14)*.81+vec3(.057,.029,.059);
+    float thread=1.-smoothstep(.0003,.0014+a,abs(d+.0048));
+    vec3 lining=mix(uK[2]*.54,vec3(.106,.111,.194),.49);
     vec3 tint=mix(c,uSkin*vec3(.986,.941,.894),.84*smoothstep(.019,.069,z));
     float turn=z-.024-4.3*(y-1.316)*(y-1.316)+.17*(y-1.316);
     float brush=1.-smoothstep(.0004,.0022+a,abs(turn));
     float tip=smoothstep(1.286,1.315,y)*(1.-smoothstep(1.326,1.364,y));
     tint*=1.-vec3(.22,.32,.35)*tip*brush;
     tint*=1.-vec3(.13,.21,.20)*(1.-smoothstep(.0,.011,abs(d)));
-    tint=mix(tint,lining+thread*.064,tape*.95);
     c=mix(c,tint,peek*side);
-
+    float edge=1.-smoothstep(.0005,.008+a,abs(d-.001));
+    c*=1.-.28*edge*side;
+    float inset=part==29.?smoothstep(0.,.145,vUv.x):1.;
+    lining*=.71+.29*inset;
+    c=mix(c,lining+thread*vec3(.092,.098,.102)*inset,tape*side);
   }
   c=hallTint(c,vW);
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
@@ -1931,7 +1934,7 @@ function closePanel(kit) {
     const side=y>.919 && y<1.25 && Math.abs(p[i]+p[j])>.192 && Math.abs(p[i+1]-p[j+1])>.019;
     const shoulder=y>1.397 && Math.abs(p[i+2]-p[j+2])>.046;
     if (!(elbow || front || side || shoulder) ||
-        (p[i]-p[j])**2+(p[i+1]-p[j+1])**2+(p[i+2]-p[j+2])**2<.017**2) return 0;
+        (p[i]-p[j])**2+(p[i+1]-p[j+1])**2+(p[i+2]-p[j+2])**2<(front?.009:.017)**2) return 0;
     const v=nv+pairs.length;
     pairs.push([a,b]);
     edge.set(key,v);
@@ -2112,6 +2115,12 @@ function tailorKit(p, parts) {
       p[i+1]-=(.007+.032*pit)*turn-.014*(1-pit)*corner;
       p[i]-=Math.sign(x)*(.009*strap+.004*turn+.003*corner);
       p[i+2]+=Math.sign(z)*(.005*strap-.004*(1-pit)*corner);
+      // Turn the front binding up and back gradually. The flat strip
+      // on the source cut projected as a sharp shelf in side view.
+      const roll=smooth(z,.038,.091)*edge*band(y,1.308,.071);
+      p[i+1]+=.0035*pit*turn+.006*roll*smooth(y,1.309,1.348);
+      p[i+2]-=.0075*roll;
+      p[i]+=Math.sign(x)*.011*roll;
       // Round both ends of the U where the strap drops into the side seam.
       // Use the same falloff on the separate binding tube and the cut edge.
       const bend=band(y,1.295,.032)*band(Math.abs(z-.014),.065,.019)*edge;
