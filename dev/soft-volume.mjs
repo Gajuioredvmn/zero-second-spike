@@ -179,7 +179,7 @@ function response(c,fps){
   return spans;
 }
 dress({...player,no:10,style:2,build:1,h:174,sculpt:{size:100,level:100,tension:-100,softness:100}});
-const fit=lookOf('me'), probe=new Character(await loadModel(fit.style),fit,kit,{height:174});
+const fit=lookOf('me'), probe=new Character(await loadModel(fit.style),fit,kit,{height:PLAYERS.me.h});
 const base=response(probe,120);
 for(const hz of [24,30,60]){
   const span=response(probe,hz);
