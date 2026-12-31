@@ -324,7 +324,15 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
       else if(uPat<8.5){ float a=abs(fract(p.x*sd*11.5)-.5)/11.5-.0125,b=abs(fract(y*11.5)-.5)/11.5-.0125,w=aa(X_),v=aa(Y_); c=mix(c,uK[1],on(a,w)*.55); c=mix(c,uK[1],on(b,v)*.55); c=mix(c,uK[2],on(abs(a-.018)-.0012,w)*.6); c=mix(c,uK[2],on(abs(b-.018)-.0012,v)*.6); if(p.z>0.) c=mix(c,uK[3],on(abs(p.x)-.0009,w)*.7); }
       else { vec2 q=vec2(ax,y-1.215); float h=length(q-vec2(.024,.020))-.030; float k=max((q.x+abs(q.y+.0)*0.)*.75-(q.y+.052)*.72,q.y-.018); h=min(h,max(k,-q.y-.055)); if(p.z>0.) seam(c,h,uK[1],vec3(sx*.7,.7,0.),1.); } }
     else { float v=y-1.205-.95*ax; vec3 g=vec3(-.95*sx,1.,0.); seam(c,abs(v)-.012,uK[1],g,1.); seam(c,abs(v+.034)-.004,uK[1],g,1.); float f=1.02+.95*length(vec2(y-1.09,.025)),cs=cos(f),sn=sin(f),ds=ax*cs-abs(p.z-.002)*sn; seam(c,max(-ds,y-1.285),uK[2],vec3(cs*sx,0.,-sn*(p.z<0.?-1.:1.)),1.); }
-    if(uPat<3.5&&(ax<.150||y<1.27)){ vec2 q=vec2(p.x*sd,y-(sd>0.?1.196:1.205))/(sd>0.?.25:.31)+.5; if(q.x>.0&&q.x<1.&&q.y>0.&&q.y<1.&&abs(n.z)>.28){ vec2 k=vec2(sd*.5,1.)/(sd>0.?.25:.31); vec4 t=textureGrad(uPrint,vec2((q.x+(sd>0.?0.:1.))*.5,q.y),gX.xy*k,gY.xy*k); printCover=max(t.g,t.r); c=mix(c,uK[3],t.g); c=mix(c,uK[7],t.r); } }
+    if(uPat<3.5&&(ax<.150||y<1.27)){
+      vec2 ink=cutPanel && sd>0. ? uv : p.xy;
+      vec2 q=vec2(ink.x*sd,ink.y-(sd>0.?1.196:1.205))/(sd>0.?.25:.31)+.5;
+      if(q.x>.0&&q.x<1.&&q.y>0.&&q.y<1.&&abs(n.z)>.28){
+        vec2 k=vec2(sd*.5,1.)/(sd>0.?.25:.31);
+        vec4 t=textureGrad(uPrint,vec2((q.x+(sd>0.?0.:1.))*.5,q.y),gX.xy*k,gY.xy*k);
+        printCover=max(t.g,t.r); c=mix(c,uK[3],t.g); c=mix(c,uK[7],t.r);
+      }
+    }
     // The tailored kit has its own V binding and sewn armholes.
     if(cutPanel) return c;
     float nr=length(vec2(p.x/.074,(p.z+.008+.20*(y-1.42))/.0665)); seam(c,-.0135-(1.-nr)*.070,uK[2],vec3(p.x*12.8,0.,(p.z+.008+.20*(y-1.42))*15.8)/max(nr,.1),step(1.30,y)*step(ax,.12)); seam(c,(uPat<3.5?.223:.258)-(ax+.10*(y-1.39)),uK[2],X_,1.); seam(c,y-.876,uK[2],Y_,1.);
@@ -377,6 +385,7 @@ uniform float uRest;
 uniform float uDrift;
 uniform vec2 uSupport; // local left and right support travel in metres
 uniform vec2 uFit; // added front depth and height of the fullest section, metres
+vec2 knitMotion=vec2(0.);
 void fitJersey(inout vec3 p,inout vec3 n){
   // Pin the cloth near the side of the neckline or the shorts seam.
   // Keep the opposite side fixed, including the leg beneath the hem.
@@ -459,7 +468,8 @@ void fitJersey(inout vec3 p,inout vec3 n){
     // Same partition of unity as the two auxiliary bones in athlete.py.
     float side=smoothstep(-.062,.062,position.x);
     float travel=mix(uSupport.y,uSupport.x,side);
-    p.xy+=vec2(uDrift,travel)*mask;
+    knitMotion=vec2(uDrift,travel)*mask;
+    p.xy+=knitMotion;
     n=normalize(n+vec3(0.,travel*mask*3.*n.z,0.));
   }
   // The same three C1 curves shape the skin, shorts and shirt. Apply
@@ -532,7 +542,27 @@ void fitJersey(inout vec3 p,inout vec3 n){
     n.x/=1.+expand*b*b;
     n.y+=n.x*position.x*expand*4.*uv.y*b/h;
     n=normalize(n);
-    if(aX.x>=28. && aX.x<=30.)softFit(p,n);
+    if(aX.x>=28. && aX.x<=30.){
+      vec2 before=p.xy;
+      softFit(p,n);
+      knitMotion+=p.xy-before;
+#ifdef KIT_INK
+      // In a three-quarter view the lower return can hide half a digit.
+      // Wrap the print around a shallower rib plane, still on this mesh.
+      // Fade the correction away before the far seam or a profile view.
+      if(position.z>.03 && abs(position.x)<.17){
+        mat3 ribs=mat3(uB[6].xyz,uB[7].xyz,uB[8].xyz);
+        vec3 eye=cameraPosition-vec3(uB[6].w,uB[7].w,uB[8].w);
+        vec3 ray=normalize((ribs*eye)/dot(uB[6].xyz,uB[6].xyz)-p);
+        float z=.117+.18*(p.y-1.162)+.25*uFit.x;
+        float relief=clamp(p.z-z,-.035,.086);
+        float slope=1.04*smoothstep(.23,.63,ray.z)/max(.45,ray.z);
+        float weight=(1.-smoothstep(.12,.17,abs(position.x)))*smoothstep(.03,.065,position.z);
+        knitMotion-=ray.xy*relief*slope*weight*vec2(1.,.92);
+        knitMotion.y+=weight*(.008-.007*smoothstep(1.227,1.263,p.y));
+      }
+#endif
+    }
     return;
   }
   float span=position.y<uFit.y ? .190 : .151;
@@ -575,6 +605,7 @@ float waistBias(){
 }
 `;
 const VERT = /* glsl */`
+#define KIT_INK
 ${SKIN}
 ${FIT}
 ${SMEAR}
@@ -584,6 +615,10 @@ ${DEFORM}
 void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; // Hair needs its tangent. On the body use the rib axis, including in
   // replays, so a head turn cannot reveal or hide the side of the shirt.
   vT=hair?skinN(aT.xyz/127.):normalize(vec3(uB[9].x,uB[10].x,uB[11].x));
+  // The transfer is less elastic than the surrounding knit. Retain
+  // its bend around the ribs while resisting local stretch on impact.
+  // Keep the return's seam UVs and the back print unchanged.
+  if((aX.x==28. || aX.x==29.) && aT.w<=63.5)vUv=position.xy+.88*knitMotion;
   vDye=aT.w>63.5?1.:0.; vX=vec4(aX.x,aX.yzw/255.); gl_Position=put(p,aX.x>6.5&&aX.x<8.5?0.:aX.z*.06/255.+waistBias()); }`;
 // One brush treatment for athletes and spectators, in head bind space.
 export const HAIR_INK = /* glsl */`
@@ -658,7 +693,7 @@ float h1_(float n){ return fract(sin(n*91.7)*43758.5); }
 float n1_(float x){ float i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(h1_(i),h1_(i+1.),f); }
 ${COLOR}
 void main(){
-  gX=dFdx(vBind); gY=dFdy(vBind); float part=floor(vX.x+.5), px=max(length(dFdx(vBind)),length(dFdy(vBind)))*.75; vec3 N=normalize(vN), V=normalize(cameraPosition-vW); vec3 alb=dress(part,vBind,vN0,vUv,px); bool hair=part>6.5&&part<7.5, skin=part<.5||(part>11.5&&part<20.5), inner=part>9.5&&part<10.5;
+  gX=dFdx(vBind); gY=dFdy(vBind); float part=floor(vX.x+.5), px=max(length(dFdx(vBind)),length(dFdy(vBind)))*.75; vec3 N=normalize(vN), V=normalize(cameraPosition-vW); vec3 alb=dress(part,vBind,vN0,part==29. && vDye>.5?vBind.xy:vUv,px); bool hair=part>6.5&&part<7.5, skin=part<.5||(part>11.5&&part<20.5), inner=part>9.5&&part<10.5;
   float fr=1.-max(dot(N,V),0.), nl=dot(N,uLight), lit, sat, ax=abs(vBind.x), y=vBind.y; vec3 c; { float mx=max(alb.r,max(alb.g,alb.b)), mn=min(alb.r,min(alb.g,alb.b)); sat=(mx-mn)/max(mx,.001); }
   if(hair && uDraw>.5){
     // A flat base, including the scalp between locks. Retain the coloured
@@ -1202,7 +1237,7 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   px*=hair?(aX.x<7.5?.17+.21*aX.w/255.:.9*(aX.y<150.?clamp(uRes.y*projectionMatrix[1][1]/max(.001,c.w)*.0016/uDpr,.0,1.):1.)):aX.y/255.; vec4 g=put(p,hair?.010:.004+waistBias()+lip+aX.z*.06/255.+(aX.y<8.?.02:.004)); g.xy+=d/uRes*px*2.*g.w; vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g; }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
-void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
+void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,pt>=28.?vBind.xy:vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
   if(pt==7.)c=mix(a*.42,vec3(.153,.062,.100),.46);
   if(pt>=20.&&pt<=33.) c=mix(c,vec3(.184,.112,.164),pt==20.?.57:.65);
   c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
@@ -2127,6 +2162,11 @@ function tailorKit(p, parts) {
       p[i]+=Math.sign(x)*.003*bend;
       p[i+1]+=.0035*bend;
       p[i+2]-=Math.sign(z)*.003*bend;
+      // Round the inside of the armscye. A short, nearly level run
+      // between the front and return used to form a point in profile.
+      const arc=band(p[i+1],1.301,.047)*smooth(p[i+2],.059,.084)*edge;
+      p[i+2]-=Math.min(.008,.56*Math.max(0,p[i+2]-.071))*arc;
+      p[i]+=Math.sign(x)*.003*arc;
     }
     if(tag>=28 && tag<=30 && y>1.265 && z>.04) {
       // Recut the V through all three pieces, including the turned edge.
