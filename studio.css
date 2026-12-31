@@ -28,6 +28,10 @@
 #studio .st-mode{height:57px;justify-content:center;flex-direction:column;font-size:12px;gap:3px}
 #studio .st-rails svg{width:21px;height:21px}
 #studio .st-rails .st-freeze svg{width:18px;stroke-width:3.4}
+#studio .st-actions{width:min(350px,96%)}
+.st-actions>div{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:16px;overflow-y:auto}
+.st-action{height:clamp(40px,7cqh,56px);font-size:17px;background:#ecf3f9;border-radius:7px}
+.st-action[aria-pressed=true]{background:var(--sun)}
 .st-angles{position:absolute;top:calc(var(--canvas) - 58px);left:calc(50% - 116px);height:42px;width:232px;background:#132654f2;display:flex;align-items:center;justify-content:space-evenly;padding:4px 5px;color:white;border-radius:23px}
 .st-angles button{color:#fff;height:34px;min-width:55px;padding:0 9px;font-size:14px;border-radius:20px}
 #studio .st-angles button[aria-pressed=true]{color:var(--navy);background:var(--sun)}

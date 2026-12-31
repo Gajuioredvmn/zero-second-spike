@@ -12,7 +12,9 @@ const {smoothstep,clamp}=THREE.MathUtils, TAU=Math.PI*2;
 const V=()=>new THREE.Vector3();
 const quiet=new THREE.Quaternion();
 export const EXPRESSIONS=[['calm','自然'],['smile','微笑'],['focus','專注'],['laugh','大笑'],['wink','眨眼']];
-export const MOVES=[['idle2','站姿'],['run','跑步'],['spike','跳扣'],['block','攔網']];
+export const MOVES=[['idle2','站姿'],['run','跑步'],['hop','落地'],['pass','低接'],
+  ['spike','跳扣'],['block','攔網'],['turn','轉身'],['bend','前傾']];
+const X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
 
 // Use the same arm lengths, finger bends, chest contacts, eyelids and
 // secondary motion as the court. One-shots have a short neutral bridge.
@@ -31,6 +33,8 @@ export class StudioPose {
     this.previous=newPose();
     this.standing=newPose();
     this.pose=newPose();
+    this.turnQ=new THREE.Quaternion();
+    this.offsetQ=new THREE.Quaternion();
     c.view(1500,true);
     c.shadow.visible=false;
     c.group.visible=true;
@@ -45,7 +49,8 @@ export class StudioPose {
     const {a,c,move,pose}=this;
     this.t+=dt;
     this.phase+=dt;
-    const cl=CLIP[move], time=this.phase%(cl.dur+.72);
+    const study=move==='bend'||move==='turn';
+    const cl=CLIP[study?'idle2':move], time=this.phase%(cl.dur+(move==='hop'?1.3:.88));
     const t=cl.loop?this.phase:time;
     const idle=move==='idle2',run=move==='run';
     const jump=!cl.loop && t>cl.m.tk && t<cl.m.ld;
@@ -54,6 +59,22 @@ export class StudioPose {
     const speed=jump?4*(1-2*u)*(move==='spike'?.46:.38)/(cl.m.ld-cl.m.tk):0;
     const whip=move==='spike'?Math.exp(-(((t-cl.m.hit)/.115)**2)):0;
     sample(cl,t,pose,move==='spike' && a.left);
+    // A standing weight shift or a warm-up bow. Animate the skeleton
+    // only. All inertia and recovery are driven by the same court solver.
+    if(study){
+      const q=this.turnQ;
+      const rise=(t,start,duration)=>smoothstep(t,start,start+duration);
+      const time=t%3.5;
+      const forward=move==='bend';
+      const angle=forward?.99*(rise(time,.29,.73)-rise(time,1.63,.46)):
+        .63*(rise(time,.25,.48)-2*rise(time,.98,.59)+rise(time,1.91,.39));
+      for(let i=1;i<=4;i++){
+        q.fromArray(pose.q,i*4);
+        const weight=i===1?.33:i===2?.4:i===3?.27:forward?-.49:.14;
+        q.multiply(this.offsetQ.setFromAxisAngle(forward?X:Y,angle*weight)).toArray(pose.q,i*4);
+      }
+      if(forward)pose.p[2]-=.117*angle;
+    }
     if(!cl.loop){
       const join=smoothstep(t,0,.24)*(1-smoothstep(t,cl.dur-.25,cl.dur+.18));
       sample(CLIP.idle2,this.t,this.standing);
@@ -217,16 +238,17 @@ export class StudioView {
     this.spin+=(this.yaw-this.spin)*u;
     this.pitch+=(this.tilt-this.pitch)*u;
     const s=c.scale,idle=actor.move==='idle2',run=actor.move==='run';
+    const study=actor.move==='turn'||actor.move==='bend'||actor.move==='hop'||actor.move==='pass';
     const margin=Math.max(0,(76-height*.18)/height);
-    const center=idle?this.kit?-.046+.36*margin:.064+.38*margin:run?-.085:-.034;
+    const center=idle?this.kit?-.093+.36*margin:.064+.38*margin:run?-.109:-.034;
     this.aim.copy(c.wp[5]);this.aim.y+=center*s;
     if(!idle){
       this.aim.x*=.38;
-      this.aim.y=.55*this.aim.y+.45*s*(run?1.35:1.37);
+      this.aim.y=.55*this.aim.y+.45*s*(run?1.30:study?1.25:1.37);
       this.aim.z*=.55;
     }
     this.target.lerp(this.aim,idle?1:u);
-    const h=(idle?this.kit?.889:.508:run?1.19:1.97)*s/this.zoom;
+    const h=(idle?this.kit?.953:.508:run?1.19:study?(actor.move==='turn'?1.05:1.39):1.97)*s/this.zoom;
     const target=h/(2*Math.tan(cam.fov*Math.PI/360))*Math.max(1,(idle?.88:.78)*height/width);
     this.distance+=(target-this.distance)*u;
     const d=this.distance*Math.cos(this.pitch);

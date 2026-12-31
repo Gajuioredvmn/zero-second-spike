@@ -69,7 +69,7 @@ export function studio(io){
     compare.disabled=!has;
     const caption=el('mode'),freeze=el('freeze');
     const mode=view.kit?MOVES[action]:EXPRESSIONS[expression];
-    caption.innerHTML=svg(view.kit?'motion':'smile')+'<span>'+mode[1]+'</span>';
+    caption.innerHTML=svg(view.kit?'motion':'smile')+'<span>'+(view.kit&&!action?'試動作':mode[1])+'</span>';
     caption.setAttribute('aria-label',(view.kit?'試動作，':'試表情，')+mode[1]);
     freeze.innerHTML=svg(view.paused?'play':'pause');
     freeze.setAttribute('aria-label',view.paused?'繼續動作':'暫停動作');
@@ -187,7 +187,7 @@ export function studio(io){
   compare.onlostpointercapture=compare.onpointerup=compare.onpointercancel=compare.onblur=()=>compareTo(false);
   compare.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();compareTo(true);}};
   compare.onkeyup=()=>compareTo(false);
-  const angles=[0,.70,Math.PI/2];
+  const angles=[0,.56,Math.PI/2];
   each(root,'.st-angles button',(b,i)=>b.onclick=()=>view.orbit(angles[i]));
   const zoom=n=>view.zoom=Math.min(1.75,Math.max(.62,n));
   el('zoom').onclick=()=>zoom(view.zoom*1.16);
@@ -195,9 +195,22 @@ export function studio(io){
   el('mode').onclick=()=>{
     if(!view.actor)return;
     if(view.kit){
-      action=(action+1)%MOVES.length;
-      view.move(MOVES[action][0]);
-      view.actor.expression=action?'focus':'calm';
+      const box=openModal('試動作','st-actions');
+      const choices=document.createElement('div');
+      box.append(choices);
+      MOVES.forEach(([id,label],i)=>{
+        const option=btn(choices,'action',label);
+        option.dataset.action=id;
+        option.setAttribute('aria-pressed',action===i);
+        option.onclick=()=>{
+          action=i;
+          view.move(id);
+          view.actor.expression=id==='hop'?'smile':id==='idle2'||id==='bend'||id==='turn'?'calm':'focus';
+          closeModal();
+          update();
+        };
+      });
+      return;
     }else{
       expression=(expression+1)%EXPRESSIONS.length;
       view.actor.expression=EXPRESSIONS[expression][0];

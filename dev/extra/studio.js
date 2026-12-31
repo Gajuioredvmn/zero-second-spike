@@ -65,7 +65,23 @@ await press('.st-after');await tab('colour');await press('[data-colour=hairTone]
 await draw('colour');await saveNow();await press('.st-back');
 await press('.mkS button:nth-child(3)');await draw('kit-entry');
 await press('.mkFine');await whenReady();await step('size',82);await step('level',-22);
-await step('space',16);await step('tension',65);await draw('kit');
+await step('space',16);await step('tension',65);await step('softness',58);await draw('kit');
+await press('.st-mode');await press('[data-action=hop]');
+const moving=await p.evaluate(()=>{
+  const v=dev.studio.view,a=v.actor,c=v.c;
+  if(a.move!=='hop')return false;
+  let min=0,max=0;
+  for(let i=0;i<103;i++){
+    a.step(1/60);
+    min=Math.min(min,c.support.x);max=Math.max(max,c.support.x);
+  }
+  return max-min>.015&&c.look.softness===.58;
+});
+check(moving,'Jump preview');
+await press('.st-freeze');await draw('landed');
+check(await p.evaluate(()=>dev.studio.view.paused),'Freeze preview');
+await press('.st-mode');await press('[data-action=bend]');
+check(await p.evaluate(()=>!dev.studio.view.paused&&dev.studio.view.actor.move==='bend'),'Preview change');
 await saveNow();await press('.st-back');
 await press('.mkE .go:not(.alt)');await press('.tmH button:last-child');
 await press('.mkE .go:not(.alt)');
@@ -83,11 +99,12 @@ await press('.st-back');
 check(await p.evaluate(()=>dev.world.hero.c.look.tension===-.68),'Stale rig');
 await p.evaluate(()=>dev.startMatch('bolt',{quick:true,seed:38}).then(()=>true));
 const match=await p.evaluate(()=>{
-  const bodies=[...dev.g.ch].map(([p,c])=>[p.key,c.look.size,c.look.tension,!!c.volume]);
+  const bodies=[...dev.g.ch].map(([p,c])=>[p.key,c.look.size,c.look.tension,!!c.volume,c.look.softness]);
   return {bodies,squad:dev.save.d.me};
 });
 console.log('match',match.bodies);
 check(match.bodies.every(b=>b[3])&&match.bodies.some(b=>b[0]==='me'&&b[1]===.82&&b[2]===-.68),'Wrong match body');
+check(match.bodies.some(b=>b[0]==='me'&&b[4]===.58),'Lost softness');
 check(match.bodies.some(b=>b[0]==='i_goggle' && b[1]===-.17),'Wrong teammate body');
 await draw('game');
 check(!errors.length,errors.join(' / '));
