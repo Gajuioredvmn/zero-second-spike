@@ -1095,9 +1095,16 @@ export class Animator {
       if (A.done && elapsed>=0 && elapsed<.078 && this.crossing==null) this.crossing=elapsed;
       if (this.crossing!=null) elapsed-=this.crossing*(1-ss(this.crossing,.18,elapsed));
     }
+    // While the player still has the choice to swing, the beat moves
+    // A.swing ahead of "now". Let the elbow lead towards the set instead
+    // of asking a cocked arm to cover its full arc in the release frame.
+    // Keep the final palm strike, effects and follow-through for a hit.
+    const lead=this.court && A.k==='hit' && A.p && !A.decoy && !A.none &&
+      !A.whiff && !A.done && A.swing>t ? ss(-.119,-.008,t-tc_) : 0;
     const d = this.hitD = elapsed;
     this.sw = { d, sd: this.left ? 1 : -1, tip: !!A.tip, skipInk: !!(A.decoy || A.none || A.whiff) };
     if (!A.whiff && (A.swing !== undefined || d > 0)) S.ik = { h: this.left ? 'L' : 'R', w: ss(-.05, -.008, d) * (1 - ss(.017, .075, d)), k: 'hit', p: A.p, tip: A.tip };
+    if(lead && S.ik)S.ik.w=Math.max(S.ik.w,.79*lead);
     if (A.p && !A.decoy && !A.whiff) {
       // Take-off may change when a drifting set becomes reachable.
       // Follow the incoming trajectory from lift-off, and retain that
@@ -1376,7 +1383,10 @@ export class Animator {
     }
     const draw=ss(.26,.49,u), grip=ss(.18,.26,u)*(1-ss(.49,.585,u));
     h.set(.49*(1-draw),jump.side*grip,draw*ss(.62,.51,u),0);
-    this.hemReach=ss(0,.23,u)*(1-ss(.51,.66,u));
+    // Once the pinching fingers open, releaseHem owns the return arc.
+    // Blending a near-zero pinch into a running elbow flipped the pole
+    // and then restarted the wrist filter every frame.
+    this.hemReach=u<.585 ? ss(0,.23,u)*(1-ss(.51,.66,u)) : 0;
     jump.close=ss(.10,.22,u)*(1-ss(.50,.59,u));
   }
   hemGrip(){
@@ -1492,7 +1502,10 @@ export class Animator {
       this.hemHand=null;
       return;
     }
-    const w=1-ss(0,.15,h.time);
+    // Ease away from the hem before accelerating into the next approach.
+    // The thumb was on the fabric on the last frame, even if the new
+    // action is already a hit. Let the elbow lead the first two frames.
+    const w=1-ss(.028,.15,h.time);
     const to=h.at.clone().add(c.wp[j]),pole=V().subVectors(c.wp[j+1],c.wp[j]).lerp(h.elbow,w);
     pole.addScaledVector(v9.set(j===7?1:-1,0,0).applyQuaternion(c.wq[3]),.28*w*(1-w));
     this.bend(j,j+1,j+2,to,null,w,{dir:pole});
@@ -1746,7 +1759,12 @@ export class Animator {
         // Keep a two-arm dive behind the ball through the first frame
         // after contact. If the shoulders overrun the wrists, the elbows
         // fold into the shirt and the wrist brakes split the platform.
-        const height = shoulder.y - Math.max(.060, W.p.y - .146);
+        // A waist-high deflection belongs on a sloping platform. Lower
+        // the centre before reaching, so a tall player never has to
+        // fold both wrists under the ball to send it back to the net.
+        const load=ss(.25,.38,W.p.y)*ss(-.25,-.06,W.d)*(1-ss(.06,.18,W.d));
+        y-=.45*load*clamp(shoulder.y-W.p.y-.10,0,Math.max(0,L[0].y-.153*this.s));
+        const height = shoulder.y + y - Math.max(.060, W.p.y - .146);
         const ahead = Math.sqrt(Math.max(0, arm * arm * .87 - height * height)) + .03;
         const blend = ss(-.25, -.055, W.d) * (1 - ss(.04, .19, W.d));
         x += blend * clamp(W.p.x - shoulder.x - p.vx * lead - ahead * fz.x - x, -.28, .28);
@@ -1967,13 +1985,14 @@ export class Animator {
 
   update(t, dt, rdt, m, ball) {
     // The simulation can re-render a hit-stop with the same timestamp.
-    // Keep unrelated players on that drawing. Advancing their pose filters
-    // twice made the free arm snap back while the hitter was frozen.
+    // Hold the fitted contact through repeated renders, including an
+    // off-ball hitter still coming down. A new action, state transition,
+    // live serve or incoming impact can still replace that drawing.
     if(this.court && !dt && this.poseTime===t && !this.fresh && m && !m.hold &&
        this.poseAct===this.p.act && this.poseState===m.state &&
        (m.state==='set'||m.state==='pass'||m.state==='toss') &&
-       !this.p.air && !this.S.ik && !this.S.hold && !this.impact?.load &&
-       /^(ready|idle|blkReady)$/.test(this.p.act.k))return;
+       !this.S.hold && !this.impact?.load &&
+       (this.S.ik || /^(ready|idle|blkReady|hit|recv|blk|set)$/.test(this.p.act.k)))return;
     this.poseTime=t;
     this.poseAct=this.p.act;
     this.poseState=m?.state;
@@ -3123,7 +3142,11 @@ export class Animator {
       for(let arc=u*a;Math.abs(arc)>.005;arc*=.65){
         q.setFromAxisAngle(axis,arc);
         w[j+1].subVectors(elbow,w[j]).applyQuaternion(q).add(w[j]);
-        if(w[j+1].y>.045*c.scale && test.subVectors(w[j+1],mid).dot(across)*sd>.041*c.scale){
+        // On the way up from a dive both elbows can swivel into the
+        // jersey from opposite sides. Back off each arc independently
+        // while the two wrists keep their grip and contact position.
+        if(w[j+1].y>.045*c.scale && test.subVectors(w[j+1],mid).dot(across)*sd>.041*c.scale &&
+            this.armsClear(j)){
           c.wq[j].premultiply(q);
           c.wq[j+1].premultiply(q);
           break;
@@ -3267,8 +3290,14 @@ export class Animator {
         e.pos=pos;
         const b=touchBall(pos,c,e,BALL_R);
         if(!b.normal || target.distanceToSquared(b)>reach*reach || b.normal.y<.12)return;
-        const merit=score(b);
-        if(merit>best){surface=b;best=merit;}
+        if(score(b)<=best)return;
+        // Rolling from a sleeve onto the thumb can change the closest
+        // capsule. Score the normal where the ball actually settles.
+        e.pos=b;
+        const settled=touchBall(b,c,e,BALL_R);
+        if(!settled.normal||target.distanceToSquared(settled)>reach*reach)return;
+        const merit=score(settled);
+        if(merit>best){surface=settled;best=merit;}
       };
       const radius=BALL_R+.034*c.scale+.0005;
       const side=aim.clone().setY(.21).normalize();

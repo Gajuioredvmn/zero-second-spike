@@ -15,7 +15,7 @@ const wristsInPlay=process.env.WRISTS ? await import('./court-wrists.mjs') : nul
 const audit=process.env.JOINTS ? await import('./joint-limits.mjs') : null;
 import { BALL_R } from '../js/config.js';
 import { displayBall } from '../js/contact.js';
-import { Charge } from '../js/charge.js';
+import { Bot } from './bot/bot.mjs';
 import { Match, RNG } from '../js/sim.js';
 import { touchBall } from '../js/ink7.js';
 
@@ -23,16 +23,11 @@ import { touchBall } from '../js/ink7.js';
 // independently of the browser's camera, slow motion and ball squash.
 const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
 const dt = 1 / Number(process.env.FPS || 60);
-// CHARGE=1 drives the held controls through the same contact checks.
-// CHARGE=auto also holds through the jump and the contact window.
-// MAX_GAP_MM=2 CHARGE=auto N=3 FPS=30 also checks for a missed surface
-// (not just penetration), including the two-forearm save against Iron.
+// Use the match bot to drive the current input API through every contact.
+// MAX_GAP_MM=2 N=3 FPS=30 also checks for a missed surface.
 const limit = Number(process.env.MAX_GAP_MM ?? Infinity);
-const continuous=process.env.CHARGE==='auto';
-const holds=continuous || process.env.CHARGE==='1';
-const stats = { recv: [], set: [], attack: [], block: [] };
-const simulation = { recv: [], set: [], attack: [], block: [] };
-if (holds) { stats.serve=[]; simulation.serve=[]; }
+const stats = { serve: [], recv: [], set: [], attack: [], block: [] };
+const simulation = { serve: [], recv: [], set: [], attack: [], block: [] };
 const p = new THREE.Vector3(), u = p.clone(), v = p.clone();
 function gap(a, b, r) {
   u.subVectors(b, a);
@@ -67,7 +62,7 @@ function measure(c, e, visual) {
 
 let worst = Infinity, checked = 0;
 let grips = 0, gripGap = Infinity, reversal = 0, maxSpan = 0, platforms = 0;
-// N=16 CHARGE=auto FPS=30 exercises the crossover in match 8 and the
+// N=16 FPS=30 exercises the crossover in match 8 and the
 // low elbow clearance on the roll in match 15. Check the pose as well as
 // the distance to the nearest surface, which can hide a split grip.
 let linkedDives=0, diveSpan=0;
@@ -170,35 +165,18 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
   Math.random=()=>poses.next();
   const teams = process.env.EIGHT ? ['iron','bolt','crown','tide','beat','pine','flare'] : ['iron','bolt','crown'];
   const away = process.env.AWAY || teams[(seed - 1) % teams.length];
+  if(process.env.TRACE)console.log('Match',seed,away);
   // A second rotation covers the home bench while keeping all opponents
   // on their own side and their normal match AI.
   const six=process.env.BENCH ? ['setter','tang','quick','xia','ace','han'] : undefined;
   const m = new Match({ human: 0, seed, level:'normal',away,six,target:Number(process.env.POINTS||3) });
   m.pauseLen = .1;
-  const controller=new Charge((b,sub,power,aim,assisted)=>{
-    if(aim) Object.assign(m.stick,aim);
-    m.press(b,sub,power,assisted);
-  },()=>{});
+  const controller=new Bot(m,{sig:.041,eye:.90,blk:.66,seed});
   const rig = new Map(), active = new Map();
   for (let n = 0; !m.over && n * dt < 500; n++) {
     if(m.state==='timeout')m.resume();
-    const b = m.beat, t = m.t;
-    if (m.state === 'serveWait' && m.serving === 0) m.press('hit');
-    const auto=continuous && m.state==='set' && m.hit?.p.team===0 && !m.hit.swung &&
-      (controller.waiting(m) || b && (b.kind==='jump' || b.kind==='hit') && m.colour(b)!=='b');
-    if(auto) {
-      if(!controller.check(m) && !controller.run) controller.down(m,1,'hit',0,m.stick);
-    } else if (b && !b.done) {
-      const key=m.colour(b)==='b'?'tip':'hit', left=m.realLeft(b);
-      if(holds && !controller.check(m) && left>.23 &&
-        (b.kind==='hit' && key==='hit' || b.kind==='recv' && !b.out && !b.cover && m.dig?.spd>=16))
-        controller.down(m,1,key,0,m.stick);
-      if(left<=0) {
-        if(controller.hold) controller.up(m,1,0);
-        else m.press(key);
-      }
-    }
-    if(holds) controller.tick(m,dt);
+    const t = m.t;
+    controller.frame(dt);
     m.update(dt);
     for(const e of m.ev) observe(e,m);
     const events = m.ev.filter(e => Object.hasOwn(stats, e.type));
@@ -218,7 +196,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
         rig.set(q, a);
       }
       const a = rig.get(q);
-      if (holds) for(const e of m.ev) if(e.p===q && (e.type==='recv'||e.type==='shank')) a.absorb(e,m.t);
+      for(const e of m.ev) if(e.p===q && (e.type==='recv'||e.type==='shank')) a.absorb(e,m.t);
       a.update(m.t, m.t - t, dt, m, m.ball);
       audit?.verifyJoints(a,m);
       wristsInPlay?.inspectWrists(a,m,seed,n);
@@ -245,6 +223,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
     m.ev.length = 0;
   }
   assert(m.over);
+  if(process.env.TRACE)console.log('Final',seed,m.score,m.t);
 }
 wristsInPlay?.wristReport();
 for (const [kind, gaps] of Object.entries(stats)) {

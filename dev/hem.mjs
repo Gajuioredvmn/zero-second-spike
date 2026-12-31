@@ -11,6 +11,7 @@ globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
 import { Match } from '../js/sim.js';
+import { Bot } from './bot/bot.mjs';
 import { G } from '../js/config.js';
 
 // A celebration may raise both arms without an actual volleyball jump.
@@ -66,7 +67,8 @@ for(const act of [{k:'hit',tc:1.52},{k:'blk',tc:1.56},idle]){
 }
 
 // Play the first rally, keep the real pose, hand, and mesh for both jumpers.
-const dt=1/60, m=new Match({human:0,away:'iron',seed:1464,level:'normal',target:3});
+const dt=1/60, m=new Match({human:0,away:'iron',seed:16,level:'normal',target:3});
+const bot=new Bot(m,{sig:.01,eye:.93,blk:.99,seed:16});
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
 const rigs=[];
 for(const key of ['ace','i_wall']){
@@ -76,12 +78,11 @@ for(const key of ['ace','i_wall']){
   a.seed=.3; a.ph=0; a.placeFeet();
   rigs.push({a,c,p,top:0,grasp:[]});
 }
-for(let i=0;i<700 && m.t<9.33;i++) {
-  const b=m.beat,t=m.t;
-  if(m.state==='serveWait'&&!m.serving&&m.t-m.stT>.68)m.press('hit');
-  if(b&&!b.done&&m.t>=b.ideal-.008)m.press(m.colour(b)==='b'?'tip':'hit');
+for(let i=0;i<870 && m.t<9.95;i++) {
+  const t=m.t;
+  bot.frame(dt);
   m.update(dt);
-  for(const e of m.ev)observe(e,m);
+  for(const e of m.ev.splice(0))observe(e,m);
   if(m.t<6.9)continue;
   for(const rig of rigs) {
     const {a,c,p}=rig;
