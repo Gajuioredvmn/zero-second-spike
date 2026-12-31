@@ -12,8 +12,6 @@ const inv=Q(), invTop=Q(), axes=Q(), predicted=V();
 const POINTS=Array.from({length:8},V);
 const down=new Vector3(0,-1,0);
 const bound=(x,k)=>k*Math.tanh(x/k);
-const X=.069;
-const Y=1.265;
 export const VOLUME_SIZE=24;
 
 function side(sign){
@@ -41,10 +39,16 @@ function samples(c){
 export class SoftVolume {
   constructor(c){
     this.halves=[side(1),side(-1)];
-    this.points=samples(c);
-    this.field=new Float32Array(VOLUME_SIZE);
+    this.field=c.u.uVolume.value;
     this.ready=false;
-    const size=clamp((c.look.chestDepth-.005)/.044,0,1);
+    this.fit(c,true);
+  }
+  fit(c,remeasure){
+    if(remeasure)this.points=samples(c);
+    this.x=.069+(c.look.spacing||0);
+    this.y=1.265+(c.look.level||0);
+    const fit=clamp((c.look.chestDepth-.005)/.044,0,1), edit=c.look.size||0;
+    const size=fit+Math.abs(edit)*((edit>0?1:0)-fit);
     this.size=size;
     this.z=.095+.40*c.depth;
     this.elasticity=clamp(1-.24*(c.look.tension||0),.75,1.25);
@@ -77,8 +81,8 @@ export class SoftVolume {
     for(const l of this.halves){
       // Separate anchors mean a planted torso twist has opposite effects
       // on each side. Project velocity change, never position or camera yaw.
-      l.at.set(l.sign*X,Y,this.z).sub(c.bind[2]).applyQuaternion(q[2]).addScaledVector(w[2],1/s);
-      extra.set(l.sign*X,Y,this.z).sub(c.bind[3]).applyQuaternion(q[3]).addScaledVector(w[3],1/s);
+      l.at.set(l.sign*this.x,this.y,this.z).sub(c.bind[2]).applyQuaternion(q[2]).addScaledVector(w[2],1/s);
+      extra.set(l.sign*this.x,this.y,this.z).sub(c.bind[3]).applyQuaternion(q[3]).addScaledVector(w[3],1/s);
       l.at.lerp(extra,.43);
       delta.subVectors(l.at,l.last);
       if(reset || delta.lengthSq()>.33){
@@ -138,7 +142,7 @@ export class SoftVolume {
     const sign=l.sign;
     l.pressure.setScalar(0);
     l.contact=0;
-    const x=sign*X+c.u.uDrift.value, y=Y+travel;
+    const x=sign*this.x+c.u.uDrift.value, y=this.y+travel;
     const z=this.z;
     const reach=.014+.008*this.size;
     predicted.set(bound(l.move.x,.014),bound(l.move.y,.011),bound(l.move.z,reach));
@@ -240,7 +244,7 @@ export class SoftVolume {
     f[o+3]=tx-push*x;
     f[o+7]=ty-push*y;
     f[o+11]=dz-push*z;
-    for(let i=o;i<o+12;i+=4)f[i+3]-=f[i]*l.sign*X+f[i+1]*Y+f[i+2]*this.z;
+    for(let i=o;i<o+12;i+=4)f[i+3]-=f[i]*l.sign*this.x+f[i+1]*this.y+f[i+2]*this.z;
   }
 }
 

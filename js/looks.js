@@ -1,6 +1,7 @@
 // What everybody looks like: hair, eyes, skin, features, clothes. Drawing happens in figure.js.
 import * as THREE from './vendor/three.module.min.js';
 import { TEAMS, PLAYERS, byTeam } from './config.js';
+import {savedEdit,sculpt} from './sculpt.js';
 
 // hair: [base, tips, light, hair tie / ribbon / glasses, a dyed strand]  root: where along a lock the tip colour takes over  eye: [dark, middle, glow]
 // The outline, eyelid and brow are designed together. Widths and iris
@@ -110,12 +111,13 @@ const streetFit = {
   s_feng:.013, s_lan:.022, s_qing:.017, s_ru:.019, s_ke:.032, s_dan:.026,
   s_shan:.028, s_die:.016, s_wen:.037, s_hai:.025, s_sha:.023, s_bo:.030
 };
-export function lookOf(key) {
+export function lookOf(key,edit) {
   const l=LOOKS[key], q=l.shape||{}, player=!!PLAYERS[key];
   const shape=player ? q : {...q,eye:(q.eye||0)*.6+.09,eyeH:(q.eyeH||0)*.9+.03};
-  return {...l,chestDepth:l.chestDepth ?? streetFit[key],iris:player?q.iris:(l.iris||1)*1.025,shape,
+  const base={...l,chestDepth:l.chestDepth ?? streetFit[key],iris:player?q.iris:(l.iris||1)*1.025,shape,
     browW:player?q.stroke:(l.brow||0),lineW:(l.line||0)-(player ? .022 : 0),
     lashW:(l.lashw||0)-(player ? .032 : 0)};
+  return player?sculpt(base,edit??savedEdit(key)):base;
 }
 export const styleOf = key => LOOKS[key].style; export const isLibero = (team, key) => TEAMS[team].libero === key;
 export { PLAYERS };

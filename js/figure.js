@@ -356,9 +356,10 @@ const PROFILE = /* glsl */`
 float panelGrade(float d) {
   return smoothstep(.053,.070,d)+smoothstep(.070,.101,d);
 }
+uniform float uSpacing;
 vec2 panelUV(vec2 xy, float grade, float rest) {
   vec2 span=vec2(.095+.003*grade,xy.y<rest ? .145 : .136);
-  return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(.078+.003*grade,rest))/span;
+  return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(.078+.003*grade+uSpacing,rest))/span;
 }
 `;
 const FIT = /* glsl */`
@@ -2268,7 +2269,14 @@ export const detail = { hi: 355, lo: 310 }; // from this height on the screen ev
 // height, armholes and waist fixed across the two cuts of the jersey.
 function fullness(look) {
   const d = look.chestDepth || 0;
-  return d < .036 ? 0 : .60 + .40 * clampN((d-.036)/.013,0,1);
+  const base=d < .036 ? 0 : .60 + .40 * clampN((d-.036)/.013,0,1);
+  return sizeBlend(look,base,0,1);
+}
+// Vary the two components of the original grade continuously. Editing the
+// bust never crosses the pattern-size break at .036 or resizes the waist.
+function sizeBlend(look,base,min,max) {
+  const t=look.size||0;
+  return base+Math.abs(t)*((t>0?max:min)-base);
 }
 // Use each player's existing frame and jersey measurements. The two
 // factors are independent: a broad frame can have either cut of shirt.
@@ -2282,7 +2290,7 @@ export function courtCut(look) {
 const band=(y,centre,span)=>Math.max(0,1-((y-centre)/span)**2)**2;
 
 export function courtDepth(look) {
-  return look.chestDepth ? .051 + .365 * look.chestDepth + .032 * fullness(look) : 0;
+  return look.chestDepth ? sizeBlend(look,.051+.365*look.chestDepth,.040,.079)+.032*fullness(look) : 0;
 }
 export function supportedDepth(look) {
   // The outer jersey spans the supported bust. Grade its projection by
@@ -2320,7 +2328,7 @@ export class Character {
     this.depth = this.wide ? 0 : this.court ? courtDepth(look) : supportedDepth(look);
     this.fullness = this.court && this.depth ? fullness(look) : 0;
     // Bind-space centre of the contour. Only the weighted front moves.
-    this.fit = new THREE.Vector2(this.depth, this.court ? 1.282 - .18 * (this.depth - .032 * this.fullness) : 1.26 - .37 * this.depth);
+    this.fit = new THREE.Vector2(this.depth, this.court ? this.fittedHeight() : 1.26 - .37 * this.depth);
     this.restFit = this.court ? this.fit.y : 0;
     this.cut = this.court ? courtCut(look) : null;
     this.section = new THREE.Vector2();
@@ -2336,13 +2344,9 @@ export class Character {
     // A shared skin swatch keeps the face, fingers, ears, neck and
     // sleeves' cutouts in the same tonal range on the bright court.
     const skin=col(look.skin);
-    if(this.court){
-      const wash=THREE.MathUtils.smoothstep(skin.g,.42,.87);
-      skin.r*=.984-.024*wash;
-      skin.g*=.988-.063*wash;
-      skin.b*=.974-.102*wash;
-    }
+    this.tintSkin(skin);
     this.u = {
+      uSpacing: { value:look.spacing||0 },
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
@@ -2388,10 +2392,7 @@ export class Character {
     if (this.layers) {
       this.uniform = mesh(this.layers[1][1], this.body.material, 3);
       this.garment=kitShell(this);
-      if(this.garment && this.depth){
-        this.volume=new SoftVolume(this);
-        this.u.uVolume.value=this.volume.field;
-      }
+      if(this.garment && this.depth)this.volume=new SoftVolume(this);
       this.mesh.add(this.uniform);
       // Keep the separate layers available for hand/hem fitting.
       this.farBody=mesh(this.lowTorso,this.body.material,3);
@@ -2399,6 +2400,54 @@ export class Character {
       this.mesh.add(this.farBody);
     }
     this.line = new THREE.Group(); this.line.add(this.lineB, this.lineHair, this.lineF); this.group = new THREE.Group(); this.group.add(this.mesh, this.line, this.shadow); this.blink = 1 + Math.random() * 3; this.expr = { m: 0, e: 0 }; this.fd = 1; this.gH = model.geo; this.gL = model.low; this.gT = model.torso; this.px = 9999; this.seen = true;
+  }
+  fittedHeight() {
+    return 1.282-.18*(this.depth-.032*this.fullness)+(this.look.level||0);
+  }
+  // The editor uses the same player and the same material instances while
+  // adjusting a slider. Remeasure only if the shirt pattern has changed.
+  refit(look,drag=false) {
+    const before=this.look, H=look.hair, E=look.eye, u=this.fu, s=look.shape;
+    this.look=look;
+    if(Object.keys(s).some(k=>s[k]!==before.shape[k])){
+      this.face.refit(s);
+      u.uFeatures.value.set((s.nose||0)*1000,(s.lip||0)*1000,s.mw||0,.12-(s.stroke||0)*1.55);
+      u.uEy.value.z=look.browW||0;
+      u.uEP.value.x=look.iris||1;
+    }
+    if(H!==before.hair){
+      for(let i=0;i<3;i++)u.uH.value[i].set(H[i]);
+      u.uH.value[5].set(H[4]||H[0]);
+      u.uBrow.value.set(look.browc||H[0]);
+    }
+    if(E!==before.eye)for(let i=0;i<3;i++)u['uI'+i].value.set(E[i]);
+    if(look.skin!==before.skin)this.tintSkin(u.uSkin.value.set(look.skin));
+    if(!this.volume)return;
+    if(look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing){
+      this.depth=courtDepth(look);
+      this.fullness=fullness(look);
+      this.restFit=this.fittedHeight();
+      u.uRest.value=this.restFit;
+      u.uSpacing.value=look.spacing||0;
+      this.fit.set(this.depth,this.restFit+(this.support.x+this.support.y)*.5);
+      this.patternDirty=true;
+      this.volume.fit(this,false);
+    }else if(look.tension!==before.tension)this.volume.fit(this,false);
+    if(!drag)this.finishFit();
+  }
+  finishFit() {
+    if(!this.patternDirty)return;
+    this.garment=kitShell(this);
+    this.volume.fit(this,true);
+    this.patternDirty=false;
+  }
+  tintSkin(skin) {
+    if(this.court){
+      const wash=THREE.MathUtils.smoothstep(skin.g,.42,.87);
+      skin.r*=.984-.024*wash;
+      skin.g*=.988-.063*wash;
+      skin.b*=.974-.102*wash;
+    }
   }
   floorBounds() {
     const p=this.bind[1], b=this.B, sun=this.shadow.material.uniforms.uSun.value;
@@ -2883,7 +2932,7 @@ export class Character {
       return this.jerseyDepth(y)*Math.max(0,1-u*u)**2*(.81+3.95*u*u);
     }
     const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070)+THREE.MathUtils.smoothstep(this.fit.x,.070,.101);
-    const u=(Math.sqrt(x*x+.018**2)-.078-.003*grade)/(.095+.003*grade);
+    const u=(Math.sqrt(x*x+.018**2)-.078-.003*grade-this.u.uSpacing.value)/(.095+.003*grade);
     const v=(y-this.restFit)/(y<this.restFit ? .145 : .136);
     const t=u*u+v*v;
     return this.panelDepth(t,Math.min(u,0)**2,Math.max(0,v));
@@ -2946,8 +2995,9 @@ export class Character {
       this.bankSpeed = tiltSpeed;
       this.fitSpeed = speed;
       const steps = Math.ceil(dt * (this.restFit ? 240 : 120)), h = dt / steps;
-      const damping = this.restFit ? 22 - 2 * this.fullness : 30;
-      const stiffness = this.restFit ? 310 : 550;
+      const hold=this.look.tension||0;
+      const damping = this.restFit ? 22 - 2 * this.fullness + 6*hold : 30;
+      const stiffness = this.restFit ? 310+76*hold : 550;
       const bias = this.restFit ? Math.tanh(5*shoulders + 2.6*arms) : 0;
       for (let i = 0; i < steps; i++) {
         this.fitRate += ((target - this.fitOffset) * stiffness - damping * this.fitRate) * h;
@@ -2982,8 +3032,9 @@ export class Character {
     if (this.restFit) {
       // Limit displacement independently of frame rate. A fast landing
       // has more travel than a shoulder turn. Neither adds idle motion.
-      const lift = up * (.020 + .014 * this.fullness);
-      this.u.uDrift.value = (.011 + .004 * this.fullness) * Math.tanh(this.drift);
+      const ease=1-.21*(this.look.tension||0);
+      const lift = up * (.020 + .014 * this.fullness) * ease;
+      this.u.uDrift.value = (.011 + .004 * this.fullness) * ease * Math.tanh(this.drift);
       // Share the available travel between lift and shear. At full lift
       // the leading side can stop while the other side is still rising.
       const centre = this.travel * (1-Math.abs(this.shear));

@@ -87,7 +87,16 @@ export function reshape(s) {
 
 export class Face {
   constructor(F, shape = {}) {
-    this.F = F; const nv = F.nv, D = reshape(shape), P = F.P; this.P0 = new Float32Array(nv * 3); this.J = new Float32Array(nv * 9); const a = [0, 0, 0], b = [0, 0, 0], e = 6e-4;
+    this.F = F; const nv = F.nv; this.P0 = new Float32Array(nv * 3); this.J = new Float32Array(nv * 9);
+    this.refit(shape);
+    this.pos = new THREE.BufferAttribute(Float32Array.from(this.P0), 3).setUsage(THREE.DynamicDrawUsage); this.geo = new THREE.BufferGeometry(); this.geo.setAttribute('position', this.pos); for (const k in F.at) this.geo.setAttribute(k, F.at[k]); this.geo.setIndex(F.index); const R = F.h.rng, end = R.extra[0] + R.extra[1]; this.geo.setDrawRange(0, end); this.skinEnd = R.neck[0] + R.neck[1];
+    this.d = new Float32Array(nv * 3); this.w = {}; this.key = ''; this.eyes = []; this.gaze = [0, 0]; this.iris = 1;
+    this.ir = []; for (let i = 0; i < nv; i++) if (F.part[i] === PT.iris) this.ir.push(i);
+  }
+  // Edit the bind-space shape in place. Ink, skin and the expression
+  // controller retain their geometry, weights and gaze between changes.
+  refit(shape) {
+    const F=this.F,{nv,P}=F,D=reshape(shape),a=[0,0,0],b=[0,0,0],e=6e-4;
     for(let i=0;i<nv;i++) {
       const x=P[i*3], y=P[i*3+1], z=P[i*3+2], part=F.part[i];
       D(x,y,z,a,part);
@@ -97,12 +106,14 @@ export class Face {
         for(let r=0;r<3;r++)this.J[i*9+r*3+k]=Math.min(1.8,Math.max(-1,(b[r]-a[r])/e));
       }
     }
-    this.pos = new THREE.BufferAttribute(Float32Array.from(this.P0), 3).setUsage(THREE.DynamicDrawUsage); this.geo = new THREE.BufferGeometry(); this.geo.setAttribute('position', this.pos); for (const k in F.at) this.geo.setAttribute(k, F.at[k]); this.geo.setIndex(F.index); const R = F.h.rng, end = R.extra[0] + R.extra[1]; this.geo.setDrawRange(0, end); this.skinEnd = R.neck[0] + R.neck[1];
-    this.d = new Float32Array(nv * 3); this.w = {}; this.key = ''; this.eyes = []; this.gaze = [0, 0]; this.iris = 1;
-    const c = [0, 0, 0]; D(F.h.eye[0], F.h.eye[1], F.h.eye[2], c); this.eye = c.slice(); D(0, F.h.mouth[1], F.h.mouth[2], c); this.mouth = c.slice(); this.ir = []; for (let i = 0; i < nv; i++) if (F.part[i] === PT.iris) this.ir.push(i);
+    this.eye??=[0,0,0]; this.mouth??=[0,0,0];
+    D(F.h.eye[0],F.h.eye[1],F.h.eye[2],this.eye);
+    D(0,F.h.mouth[1],F.h.mouth[2],this.mouth);
+    if(this.pos)this.apply(this.active||{},this.gx,this.gy);
   }
   // w: { shape: weight | [right, left] }, gaze in metres on the eyeball
   apply(w, gx = 0, gy = 0) {
+    this.active=w; this.gx=gx; this.gy=gy;
     const F = this.F, d = this.d, S = F.side, n = F.nv; d.fill(0);
     for (const k in w) { const m = F.M[k]; if (!m) continue; let v = w[k], r, l; if (typeof v === 'number') r = l = v; else { r = v[0]; l = v[1]; } if (Math.abs(r) + Math.abs(l) < .003) continue; const id = m.id, q = m.d; if (r === l) for (let i = 0, j = 0; i < id.length; i++, j += 3) { const o = id[i] * 3; d[o] += q[j] * r; d[o + 1] += q[j + 1] * r; d[o + 2] += q[j + 2] * r; } else for (let i = 0, j = 0; i < id.length; i++, j += 3) { const vi = id[i], o = vi * 3, a = r + (l - r) * S[vi]; d[o] += q[j] * a; d[o + 1] += q[j + 1] * a; d[o + 2] += q[j + 2] * a; } }
     if (gx || gy) for (const i of this.ir) { const o = i * 3; d[o] += gx; d[o + 1] += gy; d[o + 2] -= (F.P[o] < 0 ? -gx : gx) * .30; } // the eyeball curves away to the side
