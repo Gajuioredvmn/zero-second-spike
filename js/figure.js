@@ -2995,7 +2995,7 @@ export class Character {
       this.bankSpeed = tiltSpeed;
       this.fitSpeed = speed;
       const steps = Math.ceil(dt * (this.restFit ? 240 : 120)), h = dt / steps;
-      const hold=this.look.tension||0;
+      const hold=this.look?.tension||0;
       const damping = this.restFit ? 22 - 2 * this.fullness + 6*hold : 30;
       const stiffness = this.restFit ? 310+76*hold : 550;
       const bias = this.restFit ? Math.tanh(5*shoulders + 2.6*arms) : 0;
@@ -3032,7 +3032,7 @@ export class Character {
     if (this.restFit) {
       // Limit displacement independently of frame rate. A fast landing
       // has more travel than a shoulder turn. Neither adds idle motion.
-      const ease=1-.21*(this.look.tension||0);
+      const ease=1-.21*(this.look?.tension||0);
       const lift = up * (.020 + .014 * this.fullness) * ease;
       this.u.uDrift.value = (.011 + .004 * this.fullness) * ease * Math.tanh(this.drift);
       // Share the available travel between lift and shear. At full lift
