@@ -892,6 +892,11 @@ void main(){
         // Carry the folds around the side seam in pattern space. Keep
         // the binding still and open the crease below the raised arm.
         float z=vBind.z;
+        // The knit is stretched over the upper front. The loose fabric
+        // drawing belongs at the waist and on the back only. Fade all
+        // three channels together, including the painted highlights.
+        float taut=smoothstep(1.048,1.177,y+.027*pull)*smoothstep(-.075,-.008,z);
+        marks*=1.-taut;
         float seam=smoothstep(.061,.125,ax)*(1.-smoothstep(.043,.109,abs(z)));
         float swing=foldY+.21*pull*z-.055*bias*vBind.x;
         float upper=swing-1.188+z*(.36-2.7*z);
@@ -901,7 +906,9 @@ void main(){
         float tuckLow=1.-smoothstep(-a,a,abs(lower)-.016*smoothstep(.0,.087,.11-abs(z-.017)));
         float gatherEdge=1.-smoothstep(.001,.009+a,abs(curl));
         float sideFold=(1.-.43*pull)*(.68*tuckTop+tuckLow+.72*gatherEdge);
-        float sideShadow=mix(.46+.25*edge,.005+.14*edge,flank);
+        float looseShadow=mix(.46+.25*edge,.005+.14*edge,flank);
+        float turn=1.-smoothstep(-.021,.098,z+.013*(1.-edge));
+        float sideShadow=mix(looseShadow,.33*turn,taut);
         float falloff=1.-.25*pull*gather;
         float value=max(sideShadow,marks.r*falloff*flank);
         vec3 dye=mix(alb*.856+vec3(.085,.044,.071),alb*vec3(.993,.984,.979),white);
@@ -933,30 +940,22 @@ void main(){
           paint=mix(paint,ink,(1.-smoothstep(.0003,.0022+a,tape))*.56);
           paint+=detail*vec3(.033,.031,.044)*(1.-smoothstep(.001,.003+a,abs(tape-.006)));
         }
-        float sideKnit=seam*smoothstep(.928,.969,y)*(1.-smoothstep(1.206,1.255,y));
+        float sideKnit=seam*smoothstep(.928,.969,y)*(1.-smoothstep(1.206,1.255,y))*(1.-taut);
         paint*=1.-.24*sideKnit*sideFold;
         paint+=sideKnit*(.92-.26*pull)*detail*(ridge+.72*rim)*vec3(.072,.068,.081);
-        // A short, tapered fold catches light below each raised panel.
-        // Draw in pattern space so the two sides follow the mesh once.
-        float span=(ax-.062)/.090;
-        float crease=y-uRest+.083-.037*span*span-.018*pull;
-        float taper=smoothstep(.018,.066,ax)*(1.-smoothstep(.096,.148,ax));
-        float shade=smoothstep(.054,.102,z)*taper*(1.-printCover);
-        float wash=smoothstep(-.032-a,-.006,crease)*(1.-smoothstep(-.003,.010+a,crease));
-        paint=mix(paint,halfTone,.58*shade*wash);
-        paint=mix(paint,ink,.144*shade*(1.-smoothstep(.0004,.002+a,abs(crease))));
-        // The centre spans both supports. Let the seam take up the slack
-        // towards the raised arm, in two tapered strokes clear of the print.
-        float dart=crease-.013-.25*(ax-.117)-.011*pull;
-        float fan=smoothstep(.071,.121,ax)*(1.-smoothstep(.128,.164,ax));
-        float dartMask=fan*smoothstep(.032,.095,z)*(1.-printCover);
-        float stretch=smoothstep(-.48,.71,pull);
-        float creaseEnd=1.-smoothstep(.0007,.006*fan+a,abs(dart));
-        paint=mix(paint,ink,(.12+.29*stretch)*dartMask*creaseEnd);
-        paint+=vec3(.052,.050,.054)*detail*dartMask*
-               (1.-smoothstep(.0007,.004+a,abs(dart-.006)));
-        float bowLight=1.-smoothstep(.001,.014+a,abs(crease-.025-.017*span));
-        paint+=vec3(.022,.014,.019)*shade*bowLight*(1.-.74*white);
+        // A single brushed half-tone turns under the fabric. Measure on
+        // the same graded panel as the vertex shader, so the transition
+        // travels with the cloth, even on a different cut or in replay.
+        vec2 panel=panelUV(vBind.xy,panelGrade(uFit.x),uRest);
+        float arc=panel.y+.48-.46*panel.x*max(panel.x,-.25)-.056*pull;
+        float across=smoothstep(.015,.086,z)*(1.-.88*printCover)*taut;
+        float under=(1.-smoothstep(-.025-5.*a,.078+5.*a,arc))
+                    *smoothstep(-.56,-.12,arc);
+        float thickness=smoothstep(.036,.103,uFit.x);
+        float join=.48+.52*smoothstep(.009,.070,ax);
+        paint=mix(paint,halfTone,across*join*(.27+.19*thickness)*under);
+        float wash=1.-smoothstep(.035,.82,dot(panel,panel));
+        paint+=vec3(.025,.019,.023)*wash*across*(1.-.65*white);
         c=paint;
       }
       if(part==31.){
@@ -1109,18 +1108,6 @@ void main(){
     vec3 base=mix(uSkin*(.66+.27*dye),vec3(.34,.37,.48),under);
     c=mix(c,base,reveal);
     c+=vec3(.98,.92,.81)*thin*through*(.04+.05*dye)*(1.-.82*uDraw);
-    // A short crescent of contact shadow shows through the light panel.
-    // Keep the number, the doubled binding and the back at full density.
-    if(uRest>0. && vDye<.5) {
-      float corner=smoothstep(.041,.092,vBind.z)*smoothstep(.057,.113,ax);
-      float arc=y-uRest+.078-.034*pow(abs(ax-.061)/.085,2.)-.022*stretch;
-      float lip=1.-smoothstep(.001,.005+.42*aa,abs(arc));
-      float facing=smoothstep(-.012,.014,arc)*(1.-smoothstep(.022,.086,arc));
-      float wash=peek*corner*(1.-printCover);
-      vec3 rim=mix(c*.65+vec3(.014,.007,.026),vec3(.47,.413,.541),dye*dye);
-      c=mix(c,rim,wash*(.42*lip+.26*facing));
-      c+=vec3(.031,.024,.026)*wash*(1.-smoothstep(.004,.023,abs(arc+.011)));
-    }
     if(uSweat.y>.025){
       // Work in pattern coordinates. A continuous wicking front grows
       // out from the neck, shoulder blades and side panels, never the print.
