@@ -1311,7 +1311,7 @@ void main(){
       *smoothstep(1.54,1.585,vBind.y)*(1.-smoothstep(1.62,1.69,vBind.y));
   #endif
   float part=floor(vPart+.5), px=max(length(dFdx(vBind.xy)),length(dFdy(vBind.xy)))*.75; vec4 ink=texture2D(uInkT,vUv); vec2 iq=(vUv-.5)/.25; float iw=length(fwidth(iq))*.75, hsv=texture2D(uHS,vec2(0.,1.)+vec2(1.,-1.)*(shadeAt-uHSr.xy)*uHSr.zw).r, uw=min(fwidth(vUv.x)*18.3+.004,.42); vec3 N=normalize(vN), V=normalize(cameraPosition-vW), c; float al=1., ax=abs(vBind.x), y=vBind.y;
-  if(uOver>0.&&(part<6.5||part>9.5)) discard; float shut=vBind.x<0.?uSh.x:uSh.y; if(part>4.5&&part<6.5&&shut>.86) discard;
+  float shut=vBind.x<0.?uSh.x:uSh.y; if(part>4.5&&part<6.5&&shut>.86) discard;
   if(part<3.5){ // skin
     vec3 alb=uSkin; float front=smoothstep(.03,.075,vBind.z)*step(part,.5); float bl=exp(-pow((ax-.053)/.0165,2.)-pow((y-1.5405)/.0085,2.))*front; alb=mix(alb,alb*vec3(1.,.77,.76),clamp(bl*(.13+uFx.x*.60),0.,.9)); alb=mix(alb,alb*vec3(1.,.86,.84),exp(-pow((ax-.050)/.027,2.)-pow((y-1.545)/.018,2.))*front*.16); alb=mix(alb,alb*vec3(1.,.74,.74),exp(-pow(ax/.0125,2.)-pow((y-1.5030)/.0052,2.))*front*.12); alb=mix(alb,alb*vec3(1.,.88,.86),exp(-pow(ax/.010,2.)-pow((y-1.541)/.010,2.))*front*.5);
     if(uFx.x>.45){ float s=(ax-.053)+(y-1.541)*.55; float h=abs(fract(s/.0062)-.5)*.0062-.0006; alb=mix(alb,alb*vec3(.93,.52,.52),on(max(h,max(abs(ax-.053)-.0125,abs(y-1.541)-.0042)),px)*smoothstep(.45,.7,uFx.x)*front); }
@@ -2350,6 +2350,17 @@ export function supportedDepth(look) {
   // player while leaving the collar, armholes and garment waist fixed.
   return look.chestDepth ? .026 + look.chestDepth * 1.25 : 0;
 }
+// Only lift the three ink layers over the fringe. Drawing the whole head
+// here used to put a second scalp in front of the hair and discard it per pixel.
+function fringeInk(face) {
+  const geo = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(face.geo.attributes)) geo.setAttribute(name, attr);
+  geo.setIndex(face.geo.index);
+  const {line, brow} = face.F.h.rng;
+  geo.setDrawRange(line[0], brow[0] + brow[1] - line[0]);
+  return geo;
+}
+
 export class Character {
   // look: { skin, hair:[base,tip,light,ribbon], root:[from,to], eye:[dark,mid,glow], iris, shape, brow, lash, build } ; kit: { k:[8 colours], s:[3 colours], pat, print }
   constructor(model, look, kit, opt = {}) {
@@ -2415,7 +2426,7 @@ export class Character {
     this.hairGeo = [model.lowHair, model.hair];
     this.lowTorso = model.lowTorso;
     this.body = mesh(this.layers?.[1][0] || model.torso || model.geo, mat(VERT, FRAG, this.u), 3); this.hair = mesh(model.hair || model.geo, mat(VERT, FRAG, this.u, { defines:{ HAIR_PASS:1 }, stencilWrite: true, stencilRef: 64, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }), 3.1); this.hair.visible = !!model.hair; this.skin = mesh(this.face.geo, mat(FVERT, FFRAG, this.fu, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }), 3.2);
-    this.over = mesh(this.face.geo, mat(FVERT, FFRAG, { ...this.fu, uLift: { value: .055 }, uOver: { value: 1 } }, { transparent: false, depthWrite: false, stencilWrite: true, stencilRef: 64, stencilFunc: THREE.EqualStencilFunc, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 3.4); // brows and lashes shimmer through the fringe, as in every cartoon
+    this.over = mesh(fringeInk(this.face), mat(FVERT, FFRAG, { ...this.fu, uLift: { value: .055 }, uOver: { value: 1 } }, { transparent: false, depthWrite: false, stencilWrite: true, stencilRef: 64, stencilFunc: THREE.EqualStencilFunc, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 3.4); // brows and lashes shimmer through the fringe, as in every cartoon
     this.lineHair = mesh(this.contours[1][1],mat(OVERT,OFRAG,this.u,{defines:{ HAIR_PASS:1 },side:THREE.BackSide}),4);
     this.lineB = mesh(this.contours[1][0], mat(OVERT, OFRAG, this.u, { side: THREE.BackSide }), 4); this.lineF = mesh(this.face.geo, mat(FOVERT, FOFRAG, this.fu, { side: THREE.BackSide }), 4);
     this.shadow = mesh(model.shadow || model.low, mat(SVERT, SFRAG, { ...shared, uB: this.u.uB, uSun: { value: V(.22, 1, .26) } }, { transparent: true, depthWrite: false, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1);
@@ -2525,7 +2536,14 @@ export class Character {
     }
   }
   // gives back what belongs to this figure alone
-  free() { this.contactShade?.material.dispose(); for (const k in this.face.F.at) this.face.geo.deleteAttribute(k); this.face.geo.setIndex(null); this.face.geo.dispose(); for (const o of [this.body, this.hair, this.skin, this.over, this.lineB, this.lineHair, this.lineF, this.shadow]) o.material.dispose(); }
+  free() {
+    this.contactShade?.material.dispose();
+    // The face owns the shared, animated attributes and the index buffer.
+    const ink = this.over.geometry;
+    for (const k of Object.keys(ink.attributes)) ink.deleteAttribute(k);
+    ink.setIndex(null);
+    ink.dispose();
+    for (const k in this.face.F.at) this.face.geo.deleteAttribute(k); this.face.geo.setIndex(null); this.face.geo.dispose(); for (const o of [this.body, this.hair, this.skin, this.over, this.lineB, this.lineHair, this.lineF, this.shadow]) o.material.dispose(); }
   // someone standing right in front of the lens melts away instead of filling the picture
   fade(want, dt) { const k = this.fd + (want - this.fd) * (1 - Math.exp(-dt * (want < this.fd ? 26 : 9))); this.fd = k > .985 ? 1 : k < .02 ? 0 : k; const t = this.fd < 1, v = this.fd > 0; if (this.body.material.transparent !== t) for (const o of [this.body, this.hair, this.lineB, this.lineHair, this.lineF]) o.material.transparent = t; this.mesh.visible = this.line.visible = v; this.u.uFade.value = this.fd; }
 

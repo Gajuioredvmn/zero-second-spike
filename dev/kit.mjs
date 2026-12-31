@@ -34,6 +34,11 @@ for (const px of [1000, 110, 900]) {
     }
   }
   assert(c.hair.visible && c.lineHair.visible);
+  const ink = c.over.geometry, { start, count } = ink.drawRange;
+  assert.equal(ink.attributes.position, c.skin.geometry.attributes.position);
+  const parts = new Set();
+  for (const i of ink.index.array.subarray(start,start+count)) parts.add(ink.attributes.aX.getX(i));
+  assert.deepEqual(parts, new Set([7,8,9]));
   assert.equal(body.index.count + shirt.index.count + hair.index.count, original.index.count);
   for (const g of [body,shirt,hair,c.lineB.geometry,c.lineHair.geometry]) {
     const hairPass=g===hair || g===c.lineHair.geometry;
