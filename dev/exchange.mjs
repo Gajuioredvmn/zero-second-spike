@@ -16,11 +16,14 @@ for(const [index,key] of keys.entries()) {
   assert(cards.length>100 && cards.every(Boolean) && unique(cards)===cards.length,key);
   total+=cards.length;
   assert.equal(unique(Array.from({length:100},(_,n)=>pointSmile(key,n))),100,key);
+  checkPair(key,keys[(index+1)%keys.length]);
+}
 
+function checkPair(key,partner){
   // Isolate the same pair to traverse its entire bank through the
   // scheduler. No variation should depend on a random pick or a blink.
   const member=(key,x)=>({key,x,y:0,z:2,yaw:0,vx:0,vz:0,team:0,on:true,act:{k:'ready'}});
-  const a=member(key,-1.5), b=member(keys[(index+1)%keys.length],1.5);
+  const a=member(key,-1.5), b=member(partner,1.5);
   const m={players:[a,b],score:[0,0],state:'preServe',serving:1};
   const used=[], faces=[], gestures=[];
   for(let i=0;i<100;i++) {
@@ -60,7 +63,7 @@ for(const seed of [1,79]) {
   const m=new Match({human:0,seed,level:'normal',away:'iron',target:3});
   const pairs=[new Set(),new Set()];
   for(let frame=0;frame<240;frame++) {
-    if(m.state==='serveWait' && m.serving===0) m.press('tip');
+    if(m.state==='serveWait' && m.serving===0){m.down(0,'d');m.up();}
     m.update(1/60);
     for(const p of m.players) {
       const e=exchangeAt(m,p,m.t);
@@ -97,3 +100,16 @@ for(const t of [1.37,1.65,2.23]) {
   }
 }
 assert.deepEqual(reactions,new Set(['joy','sad']));
+
+// Those aliases are added after the exchange module has loaded. Check
+// the real scheduler right through the wrap, including the first beat.
+await import('../js/streetfolk.js');
+const street=Object.keys(PLAYERS).filter(k=>!keys.includes(k));
+for(const key of street)checkPair(key,'setter');
+const {fresh,dress,NATURES}=await import('../js/career.js');
+for(const [nature,[voice]] of NATURES.entries()){
+  dress({...fresh(),nature});
+  assert.equal(ENCORE.me,ENCORE[voice]);
+  checkPair('me','setter');
+}
+console.log({street:street.length,personalities:NATURES.length});

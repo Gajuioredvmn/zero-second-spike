@@ -2,7 +2,10 @@
 // All clocks and selections belong to the animation layer, never to Match.
 import { ENCORE, encore } from './encore.js';
 
-const roster=Object.keys(ENCORE);
+// Career and street players inherit a non-enumerable repertoire. Resolve
+// the current repertoire, not the index of an alias in Object.keys().
+const roster=new Map(Object.values(ENCORE).map((cards,i)=>[cards,i]));
+const castIndex=key=>roster.get(ENCORE[key])??0;
 const conversations=new WeakMap();
 const ease=(a,b,x)=>{
   const t=Math.max(0,Math.min(1,(x-a)/(b-a)));
@@ -43,9 +46,9 @@ const listening=[
   {MTH_Fun:[.25,.14]}, {MTH_Small:.16,MTH_Fun:.22}
 ];
 export function exchangeFace(key,n,answer=false,listen=false) {
-  const id=roster.indexOf(key), i=(n*7+id)%12;
+  const id=castIndex(key), i=(n*7+id)%12;
   const j=(n+Math.floor(n/12)*4+id*3)%5;
-  return {...attentive[i],...(listen?listening[j]:words[j+(answer?5:0)]),CHEEK:.16+.3*id/roster.length};
+  return {...attentive[i],...(listen?listening[j]:words[j+(answer?5:0)]),CHEEK:.16+.3*id/roster.size};
 }
 
 // A coverage check uses the near hand only. Each player has ten
@@ -99,7 +102,7 @@ function soften(face,gain) {
 }
 
 function part(p,mate,reply,kind,plan) {
-  const key=p.key, id=roster.indexOf(key);
+  const key=p.key, id=castIndex(key);
   // A point reaction retains its existing paired hand card. Give those
   // glances their own counter so they never skip the next coverage sign.
   const series=kind==='ready'?plan.signs:plan.reactions;
