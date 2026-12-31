@@ -132,13 +132,14 @@ function checkLegs(c,player,n,seed) {
   }
 }
 let chestMax = 0, chestFrames = 0;
-function checkChest(c) {
+function checkChest(c,player,seed,frame,time) {
   const q = new THREE.Vector3(), push = new THREE.Vector3();
   for (const a of [7,14]) for (let i=3; i<=10; i++) {
     const j = i<=5 ? a : a+1, t = i<=5 ? i/5 : (i-5)/5;
     q.lerpVectors(c.wp[j], c.wp[j+1], t);
     if (c.outOf(q, c.armRadius(j,t), push, true)) {
-      if(process.env.TRACE && push.length()>chestMax)console.log("chest",c.look.style,a,i,push.length()*1000);
+      if(process.env.TRACE && push.length()>chestMax)
+        console.log("chest",player.key,a,i,push.length()*1000,"mm",seed,frame,time,player.act.k);
       chestMax = Math.max(chestMax, push.length());
       if (push.length()>.003) chestFrames++;
     }
@@ -202,7 +203,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
       wristsInPlay?.inspectWrists(a,m,seed,n);
       braids?.checkBraids(a.c,[q.key,q.act.k,seed,n].join('/'));
       checkHands(a, m.t, inWindow);
-      checkChest(a.c);
+      checkChest(a.c,q,seed,n,m.t);
       if(process.env.LEGS)checkLegs(a.c,q,n,seed);
       players.push(a.c);
       for (const e of events) if (e.p === q) {

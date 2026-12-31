@@ -1462,20 +1462,21 @@ export class Animator {
     this.hinge(sd,w);
     for(let i=1;i<=3;i++) this.one(h+i);
   }
+  // Re-fitting the palm to a prop or the hem can swing an elbow back
+  // through the jersey. Swivel around the fixed shoulder-to-wrist axis.
+  clearGripElbow(j,outward,step=.032){
+    if(this.armsClear(j))return true;
+    const w=this.c.wp, pole=V().subVectors(w[j+1],w[j]);
+    for(let n=0;n<10;n++){
+      pole.addScaledVector(outward,step);
+      this.bend(j,j+1,j+2,w[j+2],null,1,{dir:pole});
+      if(this.armsClear(j))return true;
+    }
+    return false;
+  }
   rememberHem(){
     const c=this.c,sd=this.kitJump.side,j=sd>0?7:14;
-    // Swivel about the shoulder-to-grip axis. The thumb stays on the
-    // binding even when the blocker is looking back across her shoulder.
-    if(!this.armsClear(j)){
-      const outward=v9.set(sd,0,0).applyQuaternion(c.wq[3]);
-      const pole=V().subVectors(c.wp[j+1],c.wp[j]);
-      for(let n=0;n<10;n++){
-        pole.addScaledVector(outward,.032);
-        this.bend(j,j+1,j+2,c.wp[j+2],null,1,{dir:pole});
-        if(this.armsClear(j))break;
-      }
-      if(!this.armsClear(j))c.clearChest();
-    }
+    if(!this.clearGripElbow(j,v9.set(sd,0,0).applyQuaternion(c.wq[3])))c.clearChest();
     if(this.hemReach<.1){this.hemHand=null;return}
     const h=this.hemHand??={at:V(),elbow:V(),hand:Q(),j};
     h.j=j;
@@ -2337,7 +2338,11 @@ export class Animator {
       let inner=Infinity;
       for(let i=0;i<15;i++) inner=Math.min(inner,side.dot(h.b[i])-offset-h.r[i]);
       const space = (this.seamWidth+.023*Math.abs(this.pull))*s-inner;
-      if(space>0) c.shift(this.left?7:14,side.multiplyScalar(this.seam*Math.min(.055,space)));
+      if(space>0){
+        const j=this.left?7:14;
+        c.shift(j,side.clone().multiplyScalar(this.seam*Math.min(.055,space)));
+        if(!this.clearGripElbow(j,side))c.clearChest();
+      }
     }
     const fabric = c.tug, relax = dt > .16 ? 0 : Math.exp(-dt*26);
     fabric.x = this.pull && this.atNeck ? this.pull : fabric.x*relax;
@@ -2562,11 +2567,12 @@ export class Animator {
     }
     c.matchPose=null;
   }
-  armsClear(only) {
+  armsClear(only,offset) {
     const c=this.c, probe=V(), push=V();
     for(const arm of only ? [only] : [7,14])for(let i=3;i<=10;i++){
       const j=i<=5?arm:arm+1, f=i<=5?i/5:(i-5)/5;
       probe.lerpVectors(c.wp[j],c.wp[j+1],f);
+      if(offset)probe.add(offset);
       if(c.outOf(probe,c.armRadius(j,f),push,true))return false;
     }
     return true;
@@ -3187,7 +3193,28 @@ export class Animator {
       if(!lo)return false;
       rot.slerp(ONE,1-lo);
     }
-    this.turnGrip(rot,V().lerpVectors(w[9],w[16],.5));
+    const mid=V().lerpVectors(w[9],w[16],.5);
+    // Turning the joined hands translates the two arms in opposite
+    // directions. A shared push cannot fix a pinch on both sides.
+    // Limit the turn before moving either arm, keeping the grip closed.
+    const offset=V();
+    const clear=q=>{
+      for(const j of [7,14]){
+        offset.subVectors(w[j+2],mid).applyQuaternion(q).add(mid).sub(w[j+2]);
+        if(!this.armsClear(j,offset))return false;
+      }
+      return true;
+    };
+    if(!clear(rot) && this.armsClear()){
+      let lo=0,hi=1;
+      for(let i=0;i<7;i++){
+        const f=(lo+hi)*.5;
+        if(clear(turn.copy(ONE).slerp(rot,f)))lo=f;else hi=f;
+      }
+      if(!lo)return false;
+      rot.slerp(ONE,1-lo);
+    }
+    this.turnGrip(rot,mid);
     return true;
   }
   divePlatform(point, d, strength) {
@@ -3517,6 +3544,10 @@ export class Animator {
       }else if(K?.k==='slide' && K.w<.25 && this.p.act.tc>this.m.t && delta.y < -7.5*dt){
         // Ease the downward reach with the shoulders before contact.
         delta.multiplyScalar(7.5*dt/-delta.y-1);
+      }else if(!K && !support && this.p.act.k==='ready' && delta.length()>5*dt){
+        // A covering player may abort a slide as a teammate takes it.
+        // Come back from the last visible wrist, not the unused floor pose.
+        delta.multiplyScalar(5*dt/delta.length()-1);
       }else continue;
       this.saveReach();
       c.shift(j,delta);
@@ -3563,7 +3594,7 @@ export class Animator {
       h.vel.subVectors(h.delta,h.pos);
       h.pos.copy(h.delta);
     }
-    if(this.S.missedDig) {
+    if(this.S.missedDig || moved && K?.k==='slide' && K.w<.25 && this.p.act.tc>this.m.t) {
       // Record the wrist after the floor raised it and before switching
       // back to a ready pose. The palm should leave from its visible spot.
       for(const k of [0,1]){
@@ -3571,6 +3602,11 @@ export class Animator {
         if(!track)continue;
         track.p.copy(history[k].pos);
         track.d.copy(history[k].vel);
+        if(this.finalArms && !this.S.missedDig){
+          const h=this.finalArms[k],j=k?14:7;
+          h.position.copy(track.p);h.velocity.copy(track.d);
+          h.pole.subVectors(w[j+1],w[j]);
+        }
       }
     }
     if(!landing&&!moved)this.floorArms=null;
@@ -4627,18 +4663,9 @@ export class Animator {
         this.bend(h-2,h-1,h,at,pole,1,{dir:pole});
         for(let k=h+1;k<=h+3;k++)this.one(k);
       }
-      // Spin high near the face, or stack one palm above the other.
-      // Clear the jersey by swivelling the elbow, keeping the grip still.
-      if(w>.95 && turn && !this.armsClear(h-2)){
-        const out=V().subVectors(c.wp[h-1],c.wp[h-2]);
-        for(let n=0;n<10;n++){
-          out.addScaledVector(side,.026);
-          this.bend(h-2,h-1,h,c.wp[h],null,1,{dir:out});
-          if(this.armsClear(h-2))break;
-        }
-      }
+      if(w>.95)this.clearGripElbow(h-2,side,.026);
     }
-    if(g.turn<.99)c.clearChest();
+    if(g.turn<.99 || !this.armsClear())c.clearChest();
   }
 
   finishServe(ball,t) {
