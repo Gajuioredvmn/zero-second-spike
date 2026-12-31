@@ -44,8 +44,9 @@ async function checkServer(key,team,fps,walk=true,delay=4.1,button='hit'){
   let stable=0,release=-1,prev;
   try{
     for(let n=0;n<(6+delay)*fps;n++){
-      if(release<0 && m.state==='serveWait' && m.t-m.stT>=delay){
-        release=n;m.press(button);
+      // First legal tap after the serve prompt. Down selects a float.
+      if(release<0 && m.state==='serveWait' && m.t-m.stT>=Math.max(.12,delay)){
+        release=n;m.down(0,button==='tip'?'d':null);m.up();
         assert.equal(m.state,'toss',id+' input');
         assert.equal(p.act.style,button==='hit'?'jump':'float',id+' style');
       }
