@@ -62,7 +62,9 @@ export class SoftVolume {
     this.k=181-21*size+8*hold-6*soft;
     this.damping=(.90-.07*size-.05*soft+.03*hold)*Math.sqrt(this.k);
     this.recovery=251-48*size-11*soft+9*hold;
-    this.release=(.96-.06*soft+.035*hold)*Math.sqrt(this.recovery);
+    // Dissipation during unloading determines the first rebound, separately
+    // from the swing excited by an accelerating torso.
+    this.release=(.994-.06*soft+.035*hold)*Math.sqrt(this.recovery);
     // The more compliant fits already get extra travel from the band.
     // Share the impulse between the two modes as that travel increases.
     const slack=clamp((this.elasticity-1)/.28,0,1);

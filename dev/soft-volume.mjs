@@ -156,7 +156,7 @@ function response(c,fps){
   }
   const ratio=-peak/loaded.x;
   assert(loaded.x<-.01 && loaded.z>.006,'bilateral squeeze '+loaded.toArray());
-  assert(delay>=.23 && delay<=.29 && ratio>=.17 && ratio<=.27,'release '+fps+' '+delay+' '+ratio);
+  assert(delay>=.24 && delay<=.28 && Math.abs(ratio-.21)<.01,'release '+fps+' '+delay+' '+ratio);
   assert(offset().length()<.0002,'residual after release');
   // Drive three cycles at 1.5 Hz. Last input crest is at 1.5 s.
   const spans=[];
