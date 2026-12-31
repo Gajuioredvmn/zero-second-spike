@@ -56,10 +56,18 @@ export class SoftVolume {
     const hold=c.look.tension||0, soft=c.look.softness||0;
     this.elasticity=clamp(1-.20*hold+.17*soft,.67,1.28);
     this.gain=(.84+.38*size)*this.elasticity;
-    this.k=(197-65*size)*(1+.19*hold-.24*soft);
-    this.damping=(.71-.10*size-.13*soft+.08*hold)*Math.sqrt(this.k);
-    this.recovery=(251-61*size)*(1-.21*soft+.13*hold);
-    this.release=(.81-.14*soft+.08*hold)*Math.sqrt(this.recovery);
+    // Increased compliance allows more travel, but the stretched cloth
+    // still carries the returning mass. Stacking all three sliders used
+    // to halve the stiffness and add two frames of lag at a reversal.
+    this.k=181-21*size+8*hold-6*soft;
+    this.damping=(.90-.07*size-.05*soft+.03*hold)*Math.sqrt(this.k);
+    this.recovery=251-48*size-11*soft+9*hold;
+    this.release=(.96-.06*soft+.035*hold)*Math.sqrt(this.recovery);
+    // The more compliant fits already get extra travel from the band.
+    // Share the impulse between the two modes as that travel increases.
+    const slack=clamp((this.elasticity-1)/.28,0,1);
+    this.lateral=(.119-.017*slack)*this.elasticity;
+    this.vertical=(.034-.010*slack)*this.elasticity;
     this.sway=clamp((.031+.017*size)*this.elasticity,.018,.045);
     this.lift=clamp((.020+.009*size)*this.elasticity,.013,.033);
     this.reach=clamp((.017+.009*size)*this.elasticity,.012,.03);
@@ -114,8 +122,8 @@ export class SoftVolume {
       // Horizontal travel can continue after the upper body has turned.
       const depth=g.z+.79*bound(force.z,2.4)*f;
       l.target.set(
-        .019*k*g.x+.115*bound(force.x,2.8)*f*this.elasticity+l.sign*.009*k*Math.max(0,-g.z),
-        .013*k*(1+g.y)+.030*bound(force.y,3.4)*f*this.elasticity+.21*travel,
+        .019*k*g.x+this.lateral*bound(force.x,2.8)*f+l.sign*.009*k*Math.max(0,-g.z),
+        .013*k*(1+g.y)+this.vertical*bound(force.y,3.4)*f+.11*travel,
         .019*k*depth-.29*travel
       );
       this.contacts(c,l,travel,landing);

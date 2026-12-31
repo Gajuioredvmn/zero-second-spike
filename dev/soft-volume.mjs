@@ -132,6 +132,60 @@ for(const [i] of STYLES.entries()){
   assert.equal(lookOf('me',{}).tension,undefined);
   await run('me');
 }
+// Fixed physical time, including at refresh rates that don't land on
+// the peak. Measure a point on the shirt, not the solver's spring.
+function response(c,fps){
+  const {volume:v}=c, dt=1/fps;
+  const sample=v.points.filter(p=>Math.abs(p.y-c.restFit)<.01)
+    .reduce((a,b)=>Math.abs(a.x-v.x)<Math.abs(b.x-v.x)?a:b);
+  const outer=V(sample.x,sample.y,sample.z);
+  function offset(){
+    const p=outer.clone();
+    p.x+=c.u.uDrift.value;p.y+=c.support.x;
+    return fitVolume(c,p).sub(outer);
+  }
+  neutral(c);press(c,true,1);press(c,true,-1);
+  hold(c,fps,dt);
+  const loaded=offset();
+  c.fk();
+  let peak=0, delay=0;
+  for(let j=1;j<=fps;j++){
+    hold(c,1,dt);
+    const x=offset().x;
+    if(x>peak){peak=x;delay=j*dt;}
+  }
+  const ratio=-peak/loaded.x;
+  assert(loaded.x<-.01 && loaded.z>.006,'bilateral squeeze '+loaded.toArray());
+  assert(delay>=.23 && delay<=.29 && ratio>=.17 && ratio<=.27,'release '+fps+' '+delay+' '+ratio);
+  assert(offset().length()<.0002,'residual after release');
+  // Drive three cycles at 1.5 Hz. Last input crest is at 1.5 s.
+  const spans=[];
+  for(const axis of ['x','y']){
+    neutral(c);
+    let high=-Infinity,low=Infinity,at;
+    for(let j=1;j<=fps*2;j++){
+      c.hip.copy(c.bind[0]).multiplyScalar(c.scale);
+      c.hip[axis]+=.022*c.scale*Math.sin(3*Math.PI*j*dt);
+      c.fk();hold(c,1,dt);
+      if(j*dt<=4/3)continue;
+      const n=offset()[axis];
+      if(n>high){high=n;at=j*dt;}
+      low=Math.min(low,n);
+    }
+    assert(at>1.59 && at<1.66,'reversal delay '+axis+' '+fps+' '+(at-1.5));
+    assert(high-low>.025,'missing travel '+axis);
+    spans.push(high-low);
+  }
+  return spans;
+}
+dress({...player,no:10,style:2,build:1,h:174,sculpt:{size:100,level:100,tension:-100,softness:100}});
+const fit=lookOf('me'), probe=new Character(await loadModel(fit.style),fit,kit,{height:174});
+const base=response(probe,120);
+for(const hz of [24,30,60]){
+  const span=response(probe,hz);
+  span.forEach((n,i)=>assert(Math.abs(n/base[i]-1)<.04,'travel varies with frame rate '+hz+' '+i));
+}
+probe.free();
 for(const [k,list] of metrics){
   const mm=x=>(1000*x).toFixed(3);
   console.log(k,mm(Math.min(...list)),mm(Math.max(...list)),'mm');
