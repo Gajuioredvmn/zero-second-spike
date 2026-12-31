@@ -103,10 +103,17 @@ export function dropPrints(team) { const n = TEAMS[team].short; for (const k in 
 // White officials' polo. Keep it distinct from both teams and the press.
 const STAFF = { ref: { k: ['#fffdfa', '#18c6cb', '#202e5d', '#182143', '#243056', '#2f4670', '#20232b', '#20232b'], s: ['#ffffff', '#22305c', '#f0f0f0'], pat: 5.25, illustrated:true } };
 export function kitOf(team, d, lib) { if (STAFF[team]) return STAFF[team]; const K = KITS[team]; return { k: lib && K.lib ? K.lib.k : K.k, s: K.s, pat: K.pat, print: print(d.no, TEAMS[team].short, d.name) }; }
+// Street players use the same court mesh. Keep their fitting in the
+// wardrobe, independent of streetfolk's registration order and stats.
+const streetFit = {
+  s_mei:.027, s_chun:.034, s_yue:.021, s_ayu:.031, s_mai:.015, s_hua:.024,
+  s_feng:.013, s_lan:.022, s_qing:.017, s_ru:.019, s_ke:.032, s_dan:.026,
+  s_shan:.028, s_die:.016, s_wen:.037, s_hai:.025, s_sha:.023, s_bo:.030
+};
 export function lookOf(key) {
   const l=LOOKS[key], q=l.shape||{}, player=!!PLAYERS[key];
   const shape=player ? q : {...q,eye:(q.eye||0)*.6+.09,eyeH:(q.eyeH||0)*.9+.03};
-  return {...l,iris:player?q.iris:(l.iris||1)*1.025,shape,
+  return {...l,chestDepth:l.chestDepth ?? streetFit[key],iris:player?q.iris:(l.iris||1)*1.025,shape,
     browW:player?q.stroke:(l.brow||0),lineW:(l.line||0)-(player ? .022 : 0),
     lashW:(l.lashw||0)-(player ? .032 : 0)};
 }
