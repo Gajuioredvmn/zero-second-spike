@@ -9,7 +9,7 @@ import {TEAMS} from '../js/config.js';
 import '../js/streetfolk.js';
 import {GROUPS,cleanEdit,saveEdit,savedEdit,headshot} from '../js/sculpt.js';
 import {loadMotion} from '../js/motion.js';
-import {StudioPose} from '../js/studio-view.js';
+import {StudioPose,SHIFT_LOOP} from '../js/studio-view.js';
 import {fitVolume} from '../js/soft-volume.js';
 import {clothPoint,Surface} from './cloth-surface.mjs';
 
@@ -90,10 +90,21 @@ function checkPanel(c,k){
   for(const size of [0,100]){
     c.refit(lookOf(k,{size,softness:size,tension:-size}));
     const pose=new StudioPose(c,k);
-    for(const move of ['hop','turn','spike','block','run','pass']){
+    for(const move of ['hop','turn','spike','block','run','pass','shift']){
       pose.play(move);
-      for(let frame=0;frame<120;frame++){
+      const shift=move==='shift';
+      const planted=[V(),V()];
+      const duration=shift?SHIFT_LOOP+.25:2;
+      for(let frame=0;frame<Math.ceil(duration*60);frame++){
         pose.step(1/60);
+        if(shift && frame>=16){
+          for(const [j,foot] of planted.entries()){
+            const p=c.wp[j?26:22];
+            if(frame===16)foot.copy(p);
+            assert(foot.distanceTo(p)<.0005,k+' ankle drifting at '+frame);
+          }
+          assert(pose.a.armsClear(),k+' elbow in jersey at '+frame);
+        }
         for(const j of ids)clothPoint(c,j,pb[j],attr,pa[j]);
         for(const [a,b,d] of faces){
           normal(n,pa,a,b,d);

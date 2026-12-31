@@ -80,6 +80,8 @@ const moving=await p.evaluate(()=>{
 check(moving,'Jump preview');
 await press('.st-freeze');await draw('landed');
 check(await p.evaluate(()=>dev.studio.view.paused),'Freeze preview');
+await press('.st-mode');await press('[data-action=shift]');
+check(await p.evaluate(()=>!dev.studio.view.paused&&dev.studio.view.actor.move==='shift'),'Weight transfer preview');
 await press('.st-mode');await press('[data-action=bend]');
 check(await p.evaluate(()=>!dev.studio.view.paused&&dev.studio.view.actor.move==='bend'),'Preview change');
 await saveNow();await press('.st-back');
