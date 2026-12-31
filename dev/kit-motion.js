@@ -7,6 +7,7 @@ import { Animator } from '../js/anim.js';
 import { observe } from '../js/rally-response.js';
 import { displayBall } from '../js/contact.js';
 import { Match, Path } from '../js/sim.js';
+import { Bot } from './bot/bot.mjs';
 import { Replay, sampleRig } from '../js/replay.js';
 import { Smash } from '../js/smash.js';
 import { BallView } from '../js/arena.js';
@@ -16,10 +17,10 @@ export const clubs=['gale',...RIVALS];
 export const members=id=>[...TEAMS[id].six,TEAMS[id].libero,...(TEAMS[id].bench||[])];
 export const clubOf=k=>clubs.find(id=>members(id).includes(k));
 export const rounds={
-  stuff:{seed:1,frame:4165,keys:['elegant','tower','i_violet'],caption:'攔下'},
-  touch:{seed:1,frame:1006,keys:['quick','lefty','i_cannon'],caption:'擦手'},
-  low:{seed:3,frame:701,away:'crown',target:4,result:'stuff',keys:['c_giant','c_goggle','ace'],caption:'低球'},
-  miss:{seed:229,frame:2359,keys:['elegant','tower','i_violet'],caption:'漏過'}
+  stuff:{seed:1,frame:2690,keys:['quick','elegant','i_violet'],caption:'攔下'},
+  touch:{seed:1,frame:1506,keys:['lefty','quick','i_wall'],caption:'擦手'},
+  low:{seed:5,frame:1070,away:'crown',target:4,result:'stuff',keys:['c_giant','c_goggle','ace'],caption:'低球'},
+  miss:{seed:1,frame:647,keys:['quick','lefty','i_cannon'],caption:'漏過'}
 };
 export const drills={receive:'接重扣',dive:'雙臂撲救',set:'舉球',spike:'扣球',tip:'輕吊',serve:'發球準備',stand:'站定持球'};
 
@@ -148,11 +149,9 @@ function animator(c,p) {
   a.seed=.3;a.ph=0;a.placeFeet();
   return a;
 }
-function play(m){
+function play(m,controller){
   if(m.state==='timeout')m.resume();
-  const b=m.beat;
-  if(m.state==='serveWait'&&!m.serving)m.press('hit');
-  if(b&&!b.done&&m.realLeft(b)<=0)m.press(m.colour(b)==='b'?'tip':'hit');
+  controller.frame(1/30);
   m.update(1/30);
   for(const e of m.ev)observe(e,m);
 }
@@ -160,10 +159,11 @@ async function duel(mode,make,tick){
   const {seed,frame,keys,away='iron',target=11,result=mode}=rounds[mode];
   const m=new Match({human:0,away,level:'normal',seed,target});
   m.pauseLen=.1;
+  const controller=new Bot(m,{sig:.041,eye:.90,blk:.66,seed});
   const players=keys.map(k=>m.players.find(p=>p.key===k));
   const dt=1/30;
   for(let n=0;n<frame-28;n++){
-    play(m);m.ev.length=0;
+    play(m,controller);m.ev.length=0;
     if(n%160===0)await tick(n/frame*.36);
   }
   const rigs=players.map(p=>animator(make(p),p)), tape=new Tape(rigs,mode,m);
@@ -171,7 +171,7 @@ async function duel(mode,make,tick){
   try {
     for(let n=frame-28;n<=frame+15;n++){
       const before=m.t;
-      play(m);
+      play(m,controller);
       const e=m.ev.find(e=>e.type==='block');
       const strike=m.ev.find(e=>e.type==='attack'&&e.p===players[2]);
       if(e){

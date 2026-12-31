@@ -68,7 +68,9 @@ for (const seed of [1,79]) {
   }));
   let read=false;
   for(let frame=0;frame<180;frame++){
-    if(m.state==='serveWait' && m.serving===0) m.press('tip');
+    if(m.state==='serveWait' && m.serving===0 && m.t-m.stT>=.12){
+      m.down(0,'d');m.up();
+    }
     const time=m.t;
     m.update(1/30);
     for(const a of players) {
