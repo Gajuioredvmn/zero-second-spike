@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 import { acknowledgements } from './acknowledge.js';
 import { encore, ENCORE } from './encore.js';
 import { portraits } from './portraits.js';
@@ -831,3 +832,4 @@ for (const key in MINE) {
 for (const w in W) { const L = Object.keys(W[w]).filter(k => k !== 'keep'); PAIRS[w] = L.flatMap(a => L.filter(b => b !== a).map(b => w + ':' + a + '~' + b)); }
 const mix = id => { const [w, q] = id.split(':'), [a, b] = q.split('~'), cut = 1.5, at = s => s.split('|').map(p => { const m = /^\s*([\d.]+)([\s\S]*)$/.exec(p); return [+m[1], m[2]]; }), A = at(W[w][a]).filter(([t]) => t < cut - .15), B = at(W[w][b]).filter(([t]) => t < 2.3), plain = ' p0 n0 r0 w0 t0 u0 d0 h0 s0 f0 l0 k0'; return [...A.map(([t, s]) => t + s), ...B.map(([t, s], i) => (t + cut).toFixed(2) + (i ? s : s.replace(/^\s*(\S+\s+\S+)/, ' $1' + plain)))].join('|') + ' =4.2'; };
 export const cardOf = id => OWN[id] || SOLO[id] || (/:encore(?:[0-9]|[1-9][0-9])$/.test(id) && ENCORE[id.split(':')[0]] ? encore(id) : undefined) || (id.includes('~') ? OWN[id] = sign(mix(id), REST[id.split(':')[0]]) : undefined);
+kin(FINGERS, WAIT, WAITING, HABIT, REST);

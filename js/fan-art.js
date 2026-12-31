@@ -2,7 +2,7 @@
 // cylindrical portrait is on the back of the head. UVs stay on the head
 // as it turns, including the fringe, glasses, cheek paint and mouth.
 import * as THREE from './vendor/three.module.min.js';
-import { PLAYERS } from './config.js';
+import { PLAYERS, was } from './config.js';
 
 const ink='#281829',paper='#fffaf1', navy='#17274d';
 export const skin=['#ffdfc7','#e9a47f','#ffccab','#bd7556','#ffe1c8','#d98b66','#efb08b','#ffcc94'];
@@ -220,9 +220,9 @@ export function portraits(){
 const casual=['#f1d0af','#5c789f','#a98acb','#26947e','#f29e78','#395193','#3dbed1','#353a4f'];
 function palette(team) {
   if(!team)return casual.map((base,i)=>[base,[navy,paper,navy,paper,'#592c4a',paper,'#103354',paper][i],'#17223f']);
-  const dark=team.col.dark, main=team.id==='gale'||team.id==='iron'?team.col.acc:team.col.main;
-  const trim=team.id==='gale'?paper:team.id==='iron'?dark:team.col.acc;
-  const light=team.id==='iron'?main:trim;
+  const dark=team.col.dark, main=was(team.id)==='gale'||was(team.id)==='iron'?team.col.acc:team.col.main;
+  const trim=was(team.id)==='gale'?paper:was(team.id)==='iron'?dark:team.col.acc;
+  const light=was(team.id)==='iron'?main:trim;
   return [[main,trim,dark],[paper,main,dark],[main,paper,dark],[dark,light,main],
     [main,trim,dark],[paper,main,dark],[main,trim,dark],[dark,light,main]];
 }
@@ -247,7 +247,7 @@ export const marks={
 };
 function crest(c,t,x,y,w,color,sy=1){
   c.save();c.translate(x,y);c.scale(w/100,w*sy/100);
-  c.fillStyle=color;c.fill(new Path2D(marks[t.id]),'evenodd');c.restore();
+  c.fillStyle=color;c.fill(new Path2D(marks[was(t.id)]),'evenodd');c.restore();
 }
 function printNumber(c,id,x,y,fill,edge){
   const w=id>9?43:26;
@@ -287,7 +287,7 @@ function top(c,i,trim,edge){
 }
 function kit(c,t,i,col){
   const [base,trim,edge]=col;
-  const alt=t.id==='iron'?'#fff6df':edge;
+  const alt=was(t.id)==='iron'?'#fff6df':edge;
   const id=PLAYERS[t.six[[1,3,2,4,5,0,4,5][i]]].no;
   switch(i){
     case 0:
@@ -391,7 +391,7 @@ function fold(c,i){
 }
 
 function rally(c,t,i,pal){
-  const main=pal[0][0],dark=t.col.dark,bright=t.id==='iron'?paper:pal[0][1];
+  const main=pal[0][0],dark=t.col.dark,bright=was(t.id)==='iron'?paper:pal[0][1];
   const bg=[main,paper,dark,main][i],fg=[bright,dark,bright,bright][i];
   c.fillStyle=bg;c.fillRect(0,0,256,256);
   if(i===3){

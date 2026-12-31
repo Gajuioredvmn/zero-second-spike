@@ -10,7 +10,7 @@ const uni = o => ({ ...shared, ...TW, ...o });
 // how much of a point is left when it hides her: distance from the line between the lens and her
 const CUT = `uniform vec3 uHero; uniform float uCut; uniform vec2 uCutR;
 float bay(vec2 p){ vec2 q=mod(floor(p),4.); float i=q.x+q.y*4.; vec4 a=vec4(0.,8.,2.,10.), b=vec4(12.,4.,14.,6.), c=vec4(3.,11.,1.,9.), d=vec4(15.,7.,13.,5.); vec4 r=q.y<.5?a:q.y<1.5?b:q.y<2.5?c:d; return ((q.x<.5?r.x:q.x<1.5?r.y:q.x<2.5?r.z:r.w)+.5)/16.; }
-void thin(vec3 w){ if(uCut<.01) return; vec3 d=uHero-cameraPosition; float L=length(d); d/=L; float t=dot(w-cameraPosition,d); if(t>L-1.1) return; float r=length(w-cameraPosition-d*t); float k=(1.-smoothstep(uCutR.x,uCutR.y,r))*smoothstep(L-1.1,L-2.2,t)*uCut; if(k*.94>bay(gl_FragCoord.xy)) discard; }`;
+void thin(vec3 w){ if(uCut<.01) return; vec3 d=uHero-cameraPosition; float L=length(d); d/=L; float t=dot(w-cameraPosition,d); if(t>L-1.1) return; float r=length(w-cameraPosition-d*t); float k=(1.-smoothstep(uCutR.x,uCutR.y,r))*smoothstep(L-1.1,L-2.2,t)*uCut; k=max(k,(1.-smoothstep(w.y>1.85?2.4:1.2,w.y>1.85?4.4:2.3,length(w-cameraPosition)))*step(.3,w.y)*1.1); if(k*.94>bay(gl_FragCoord.xy)) discard; }`;
 const FOG = `uniform vec3 uSky0,uSky1; uniform vec2 uFog; vec3 haze(vec3 c,vec3 w){ float d=length(cameraPosition-w); return mix(c,mix(uSky1,uSky0,.18),smoothstep(uFog.x,uFog.y,d)*.82); }`;
 // the sun and the open sky, for everything in the town: a map of what the sun sees, and one of what the sky sees. hv: noise in the plane
 const SUNL = `precision highp sampler2DShadow; uniform sampler2DShadow uSun,uTop; uniform mat4 uSunM,uTopM; uniform float uHasSun;

@@ -1,6 +1,6 @@
 // The people of the town who play as well: six teams of three, one for every net. All of them grown-ups with a job, none of them in the league.
 // Looks, kits and strengths are added to the tables the players of the league are in, so the rest of the game does not know the difference.
-import { TEAMS, PLAYERS, SP_COL } from './config.js';
+import { TEAMS, PLAYERS, SP_COL, takesAfter } from './config.js';
 import { LOOKS, KITS } from './looks.js';
 import { OWN, MINE, PAIRS, SIGN, HABIT } from './own.js';
 import { responseCount } from './acknowledge.js';
@@ -53,4 +53,4 @@ const LIKE = {
   s_mei: 't_rill', s_chun: 'p_moss', s_yue: 'i_wave', s_ayu: 'b_wall', s_mai: 'r_click', s_hua: 'f_prism', s_feng: 'r_swing', s_lan: 'c_violet', s_qing: 'b_libero',
   s_ru: 'c_goggle', s_ke: 'p_ash', s_dan: 'r_echo', s_shan: 'i_cannon', s_die: 'b_cannon', s_wen: 'i_giant', s_hai: 't_wake', s_sha: 'r_brass', s_bo: 'c_spark',
 };
-for (const k in LIKE) { const d = LIKE[k]; MINE[k] = MINE[d].slice(); PAIRS[k] = PAIRS[d]; SIGN[k] = SIGN[d]; for (let i = 0; i < responseCount; i++) OWN[`${k}:ack${i}`] = OWN[`${d}:ack${i}`]; for (const T of [HABIT, SIGNATURE, NATURE, WAY, RHYTHM]) if (T[d] !== undefined && T[k] === undefined) T[k] = T[d]; }
+for (const k in LIKE) { const d = LIKE[k]; takesAfter(k, d); MINE[k] = MINE[d].slice(); PAIRS[k] = PAIRS[d]; SIGN[k] = SIGN[d]; for (let i = 0; i < responseCount; i++) OWN[`${k}:ack${i}`] = OWN[`${d}:ack${i}`]; for (const T of [HABIT, SIGNATURE, NATURE, WAY, RHYTHM]) if (T[d] !== undefined && T[k] === undefined) T[k] = T[d]; }

@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // Each entry follows the player's court habits in remarks.js and arts.js.
 // Local +X is her left. Wrists and feet are measured outward from each side.
 // Values in the movement drawings below use cm for distances, degrees for
@@ -544,3 +545,4 @@ export const COURT_STYLE = {
       hand(f,3*step-2*pull,-3*scoop+2*pull,5*pull,.19*scoop,.21*pull);
     }),
 };
+kin(COURT_STYLE);

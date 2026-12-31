@@ -10,7 +10,7 @@ export const CHAPTERS = [
   { rival: 'iron', film: 'd1', t: '第八名', court: 'plaza', gate: { team: 'st_shop', ...P(-22, 14.5, 0), row: 1, goal: 'first', court: 'plaza' }, foe: { ...P(12, 13.6, 0), goal: 'first', tri: ['i_cannon', 'i_wall', 'i_goggle'] }, open: [],
     start: [['setter', '名次表貼出來了。我們第八名。', 'line', 'calm', 'think'], ['me', '總共有幾隊？', 'ask', 'think', 'calm'], ['setter', '八隊。', 'short', 'calm', 'oh'], ['quick', '那就是從最下面開始爬嘛！贏一場，就換坐她們的位子！', 'high', 'cheer', 'grin'], ['setter', '第七名是鐵壁鋼構。先去商店街找人練練手吧。', 'offer', 'warm', 'bold']],
     q1: '去商店街，找商店街聯隊練三對三', q2: '去球館廣場，會會鐵壁鋼構',
-    gate1: [['s_ayu', '颶風的？聽說妳們今年又是最後一名。', 'grin', 'smirk', 'worry'], ['me', '現在是。球季結束就不是了。', 'own', 'bold', 'oh'], ['s_mai', '有志氣！先跟我們打，輸的人買麵包。', 'promise', 'grin', 'smirk']],
+    gate1: [['s_ayu', '颶風的？聽說妳們今年排在最後面。', 'grin', 'smirk', 'worry'], ['me', '現在是。球季結束就不是了。', 'own', 'bold', 'oh'], ['s_mai', '有志氣！先跟我們打，輸的人買麵包。', 'promise', 'grin', 'smirk']],
     gate2: [['s_ayu', '哎喲，手都被打麻了。', 'short', 'laugh', 'grin'], ['s_hua', '對了，鐵壁的人剛才往球館廣場走。她們的手舉起來，像一面牆。', 'two', 'warm', 'focus']], gate3: [['s_mai', '沒關係，剛出爐的麵包先吃一個，再來！', 'offer', 'warm', 'shy']],
     foe1: [['i_cannon', '第八名也來練球？', 'grin', 'smirk', 'focus'], ['me', '來看看第七名長什麼樣子。', 'ask', 'smirk', 'oh'], ['i_wall', '……她膽子很大。', 'close', 'calm', 'grin'], ['i_cannon', '好啊，讓妳摸摸看牆有多硬。', 'promise', 'bold', 'bold']],
     foe2: [['i_cannon', '剛才那是熱身。球館見，我帶全隊來。', 'call', 'grin', 'bold'], ['me', '我們也是。', 'nod', 'bold', 'smirk']], foe3: [['i_cannon', '摸到了吧？牆就是這樣。', 'grin', 'smirk', 'bitter'], ['me', '摸到了。上面有縫。', 'close', 'focus', 'oh']],
@@ -81,7 +81,7 @@ export const PROWL = { iron: P(33.4, 34, -90), bolt: P(-43, 1.4, 90), tide: P(-3
 const T = (k, at, yaw, lines, q, A, B) => ({ k, at, yaw, lines, q, a: [A, B] });
 const X = (t, w, say, xp, bond) => ({ t, w, say, xp, bond });
 export const FRIENDS = [
-  [T('libero', [15.6, 10.2], 20, [['libero', '隊長！接球一百下，我已經接到第九十八下了！', 'high', 'cheer', 'oh']], '丁鈴還差兩下……', X('陪她練最後兩球', '丁鈴學到比較多', ['libero', '九十九……一百！啊，好像多了一顆。', 'grin', 'laugh', 'haha'], { libero: 60 }), X('先喝口水', '默契變好', ['libero', '好……我喝完還要再一百下。', 'shy', 'smile', 'warm'], { libero: 20 }, { libero: 8 })),
+  [T('libero', [15.6, 10.2], 20, [['libero', '新人！接球一百下，我已經接到第九十八下了！', 'high', 'cheer', 'oh']], '丁鈴還差兩下……', X('陪她練最後兩球', '丁鈴學到比較多', ['libero', '九十九……一百！啊，好像多了一顆。', 'grin', 'laugh', 'haha'], { libero: 60 }), X('先喝口水', '默契變好', ['libero', '好……我喝完還要再一百下。', 'shy', 'smile', 'warm'], { libero: 20 }, { libero: 8 })),
    T('elegant', [-18.6, 34.4], -60, [['elegant', '這家茶館的窗戶，看得到整條街的人走路。', 'own', 'warm', 'calm'], ['elegant', '看腳就知道她要往哪邊轉。', 'line', 'smirk', 'think']], '蘇曼想教大家看人……', X('一起猜路人往左還是往右', '兩個人都多練到', ['elegant', '左轉、左轉、直走。……妳很有天分嘛。', 'two', 'smirk', 'grin'], { elegant: 40, me: 40 }), X('先喝茶', '默契變好', ['elegant', '也好。看太久，眼睛會酸。', 'offer', 'warm', 'relief'], { elegant: 20 }, { elegant: 8 }))],
   [T('tower', [-34.6, -4.4], 30, [['tower', '電梯門只有兩百公分。', 'high', 'bitter', 'oh'], ['tower', '我一百九。可是我跳起來就不行。', 'close', 'calm', 'laugh']], '高凝為什麼要在電梯裡跳？', X('問她在練什麼', '高凝學到比較多', ['tower', '原地起跳。攔網沒有地方助跑。', 'high', 'focus', 'think'], { tower: 60 }), X('叫她走樓梯', '默契變好', ['tower', '也對。樓梯天花板比較高。', 'nod', 'smile', 'smile'], { tower: 20 }, { tower: 8 })),
    T('tang', [-47.4, 13.4], -30, [['tang', '噓。我在騙那隻鴿子。', 'close', 'smirk', 'oh'], ['tang', '手往左，牠就往右飛。跟攔網的人一樣！', 'two', 'wink', 'grin']], '要不要一起騙鴿子？', X('試試看', '兩個人都多練到', ['tang', '哈哈，牠看穿妳了！', 'high', 'laugh', 'shy'], { tang: 40, me: 40 }), X('拿麵包給鴿子', '默契變好', ['tang', '牠現在比較喜歡妳了。', 'shy', 'worry', 'laugh'], { tang: 20 }, { tang: 8 }))],
@@ -118,3 +118,11 @@ export const INFO = [
   [I([58.4, 28.0], '路燈的圖紙', '每一盞燈的光圈都畫了出來。兩圈中間的暗處，打了一個勾。那是她們發球的地方。'), I([57.2, 58.6], '沙上的箭頭', '有長有短。梁明夏的發球看起來要出界，最後會突然掉下來。'), I([49.6, -5.0], '公車站的廣告', '極光光電：「我們照亮每一個角落。」接發球的時候，先喊出是誰的。')],
   [I([33.4, 20.0], '掉在路邊的錄影帶', '裡面全是我們的比賽。每一場，她們都看過。同一招不要連打兩次。'), I([-22.6, 24], '剪報', '趙凰：「我不看球，我看她上一次怎麼打。」換一條線，她就慢一步。'), I([-52, 38.4], '長椅上的書', '沈墨的書。書籤寫著：「肩膀往左，球往右。」她們會假裝要扣，看到最後再守。')],
 ];
+// ---------- the first evening: how a new player gets to know her team. 'cap' is the captain, 'mate' the setter (or whoever comes along) ----------
+export const HELLO = n => [['cap', `妳就是新來的${n}？`, 'ask', 'think', 'oh'], ['me', '是！請多多指教！', 'promise', 'bold', 'grin'], ['cap', '今年規則改了。有新人登錄的球隊，都要從第八順位打起。', 'line', 'calm', 'oh'], ['mate', '不管去年第幾名喔。所以，我們是因為妳才排到最後面的。', 'two', 'smirk', 'laugh'], ['me', '……那我會打回去的。一隊一隊打。', 'own', 'bold', 'smirk'], ['cap', '好。那就從今天開始。', 'nod', 'grin', 'bold']];
+// the team that is the first one in the book, when it stands in the way instead of being ours
+export const GALE = { start: [['setter', '下一隊是港灣颶風。隊上十個人，每個人打法都不一樣。', 'ask', 'think', 'think'], ['me', '那要看誰？', 'short', 'focus', 'calm'], ['setter', '看陳颯。她要扣的時候，整個球館都會聽到。', 'line', 'smirk', 'oh']],
+  foe1: [['ace', '喲，妳就是那個新人？', 'grin', 'smirk', 'focus'], ['me', '妳就是那個很大聲的？', 'ask', 'smirk', 'oh'], ['quick', '哈哈哈，隊長，她說妳很大聲！', 'high', 'laugh', 'grin'], ['ace', '……第一球給我。我讓她聽清楚一點。', 'promise', 'bold', 'bold']],
+  foe2: [['ace', '不錯嘛，接得住。', 'nod', 'grin', 'grin'], ['ace', '球館見。那裡回音更大。', 'call', 'smirk', 'bold']], foe3: [['ace', '聽清楚了嗎？', 'grin', 'laugh', 'bitter'], ['me', '聽到了。下次換我大聲。', 'own', 'bold', 'oh']],
+  win: [['ace', '輸得好痛快！手給我，擊掌！', 'offer', 'laugh', 'laugh'], ['me', '好痛！妳手勁也太大了吧！', 'high', 'laugh', 'haha']], lose: [['setter', '她們五個人都能打，看到最後才知道是誰。', 'two', 'bitter', 'worry'], ['me', '那就等到最後再動。', 'close', 'focus', 'warm']], q: '會會港灣颶風' };
+export const GALE_INFO = [['貼在牆上的合照', '港灣颶風十個人，每個人比的手勢都不一樣。背面寫著：「第一球給陳颯。」'], ['便當店的收據', '「葉知夏：左手餐具一份。」她從右邊打過來的球會拐彎。'], ['掉在路上的筆記', '林曜晴的筆記：「一傳到位，就自己點過去。」她托球之前，先看她的眼睛。']];

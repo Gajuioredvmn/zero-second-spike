@@ -2,11 +2,11 @@
 import { PLAYERS } from './config.js';
 
 export const HOME = ['ace', 'setter', 'quick', 'lefty', 'elegant', 'tower', 'libero', 'xia', 'han', 'tang'];
-export const ABILITY = { pow: ['力量', '扣球更重'], jump: ['彈跳', '跳得更高，打點更高'], rec: ['接球', '接得更穩'], spd: ['速度', '跑得更快，救得更遠'] };
+export const ABILITY = { pow: ['力量', '扣球更重'], jump: ['彈跳', '跳得更高，打點更高'], rec: ['接球', '接得更穩'], spd: ['速度', '跑得更快，救得更遠'], sta: ['體力', '跳得久也不會喘'] };
 // the order in which each of them builds herself up
-const ROUTE = {
-  ace: 'pow jump spd pow rec jump', setter: 'spd rec jump spd pow rec', quick: 'jump spd pow jump rec spd', lefty: 'pow jump rec spd pow jump', elegant: 'rec pow spd jump rec pow',
-  tower: 'jump pow spd jump rec pow', libero: 'rec spd rec jump spd rec', xia: 'rec spd pow jump rec spd', han: 'jump pow spd jump rec pow', tang: 'spd pow jump rec spd pow',
+export const ROUTE = {
+  ace: 'pow jump sta pow rec jump', setter: 'spd rec sta spd pow rec', quick: 'jump spd sta jump rec spd', lefty: 'pow jump sta spd pow jump', elegant: 'rec pow sta jump rec pow',
+  tower: 'jump pow sta jump rec pow', libero: 'rec spd sta jump spd rec', xia: 'rec spd sta jump rec spd', han: 'jump pow sta jump rec pow', tang: 'spd pow sta rec spd pow',
 };
 // one command nobody else has. when: in which situation the word stands beside the button; lane: what the ball does
 export const COMMAND = {
@@ -30,11 +30,12 @@ export const DUO = {
   'elegant+tang': { n: '甜蜜圈套', t: '唐果先跳，全場都看她，球在蘇曼手上。', c: '#ff7fa8' },
   'lefty+xia': { n: '海風左旋', t: '夏以安從後面衝上來，葉知夏用左手收尾。', c: '#38b6e8' },
 };
+export const HELPS = new Set(['setter', 'libero', 'tang']); // the half of a pair who does not hit
 export const duoOf = k => DUO[[k, PARTNER[k]].sort().join('+')];
 // what has to be paid for a step
 const COST = { move: [1, 1, 1, 1, 2], pair: [1, 2, 2] };
 export function route(k, r) { // r: body, move, pair. Every step: id, name, words, cost
-  const p = PLAYERS[k], c = COMMAND[k], d = duoOf(k), q = PLAYERS[PARTNER[k]].name;
+  const p = PLAYERS[k], c = COMMAND[k], d = duoOf(k), q = PLAYERS[PARTNER[k]]?.name || '';
   if (r === 'body') return ROUTE[k].split(' ').map((s, i, L) => ({ id: 'b' + i, s, n: ABILITY[s][0], t: ABILITY[s][1], v: i === L.length - 1 ? .08 : .05, cost: 1 }));
   if (r === 'move') return [
     { id: 'feel', n: '手感', t: '她碰球時，剛剛好的時間變長。' }, { id: 'cmd', n: c.n, t: c.t, big: 1 }, { id: 'gas', n: '集氣', t: '她碰到球，一球入魂集得更快。' }, { id: 'cmd2', n: c.n + '・精', t: c.up + '。' }, { id: 'art', n: p.sp, t: `專屬必殺技。${p.tip}。`, big: 1 },
@@ -42,7 +43,7 @@ export function route(k, r) { // r: body, move, pair. Every step: id, name, word
   return [{ id: 'near', n: '默契', t: `${q}也在場上的時候，兩個人的能力都會變好。` }, { id: 'duo', n: d.n, t: `合體技。${d.t}要${q}也學會才能用。`, big: 1 }, { id: 'duo2', n: d.n + '・極', t: '合體技只要一半的氣。' }].map((s, i) => ({ ...s, cost: COST.pair[i] }));
 }
 export const ROUTES = { body: '能力', move: '招式', pair: '搭檔' };
-const START = { ace: ['art'] }; // the captain brings hers along
+const START = {}; // the captain brings hers along
 // All the steps of one player cost 17. At the top she has 12 points, and at most 3 more from beating new teams in the town: nobody can learn everything, so everybody becomes somebody.
 export const TOP = 12, PLUS = 3, need = lv => 60 + 28 * lv; // experience from level lv to the next
 
@@ -56,8 +57,12 @@ export const PRICE = [150, 350, 700];
 // the others train as well: a little stronger every season, never as much as somebody who has learned everything
 export const foeGrowth = (season = 0) => { const s = Math.min(5, Math.max(0, season)); return s ? { pow: .014 * s, jump: .012 * s, rec: .014 * s, spd: .012 * s, n: null } : null; };
 
+// a new career starts from nothing
 export class Growth {
-  constructor(save) { this.save = save; const d = save.d; if (!d.rpg || typeof d.rpg !== 'object') d.rpg = {}; const R = this.d = d.rpg; R.xp = R.xp || {}; R.got = R.got || {}; R.room = { gym: 0, film: 0, lounge: 0, ...R.room }; R.money = R.money || 0; R.ev = R.ev || {}; R.plus = R.plus || {}; this.back = HOME.filter(k => this.points(k) < 0); for (const k of this.back) delete R.got[k]; if (this.back.length) save.put(); } // whoever learned more than there is to learn now gets all her points back
+  wipe() { Object.assign(this.d, { xp: {}, got: {}, room: { gym: 0, film: 0, lounge: 0 }, money: 0, ev: {}, plus: {} }); this.save.put(); }
+  constructor(save) { this.save = save; const d = save.d; if (!d.rpg || typeof d.rpg !== 'object') d.rpg = {}; const R = this.d = d.rpg; R.xp = R.xp || {}; R.got = R.got || {}; R.room = { gym: 0, film: 0, lounge: 0, ...R.room }; R.money = R.money || 0; R.ev = R.ev || {}; R.plus = R.plus || {}; this.back = []; }
+  // after a team has been joined
+  check() { const R = this.d; this.back = HOME.filter(k => this.points(k) < 0); for (const k of this.back) delete R.got[k]; if (this.back.length) this.save.put(); } // whoever learned more than there is to learn now gets all her points back
   // level, how far into it, and how much it takes
   at(k, xp = this.d.xp[k] || 0) { let lv = 1; while (lv < TOP && xp >= need(lv)) { xp -= need(lv); lv++; } return { lv, xp: lv >= TOP ? 0 : xp, need: need(lv), top: lv >= TOP }; }
   has(k, id) { return (START[k] || []).includes(id) || (this.d.got[k] || []).includes(id); }
@@ -79,6 +84,6 @@ export class Growth {
   build(id) { const l = this.d.room[id], c = PRICE[l]; if (c === undefined || this.d.money < c) return false; this.d.money -= c; this.d.room[id] = l + 1; this.save.put(); return true; }
   // what the match has to know
   up() {
-    const U = {}; for (const k of HOME) { const o = { pow: 0, jump: 0, rec: 0, spd: 0, n: {} }; for (const s of route(k, 'body')) if (this.has(k, s.id)) o[s.s] += s.v; for (const r of ['move', 'pair']) for (const s of route(k, r)) if (this.has(k, s.id)) o.n[s.id] = 1; U[k] = o; } U.film = ROOMS.film.v[this.d.room.film]; return U;
+    const U = {}; for (const k of HOME) { const o = { pow: 0, jump: 0, rec: 0, spd: 0, sta: 0, n: {} }; for (const s of route(k, 'body')) if (this.has(k, s.id)) o[s.s] += s.v; for (const r of ['move', 'pair']) for (const s of route(k, r)) if (this.has(k, s.id)) o.n[s.id] = 1; U[k] = o; } U.film = ROOMS.film.v[this.d.room.film]; return U;
   }
 }

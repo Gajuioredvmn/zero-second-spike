@@ -3,13 +3,13 @@ import * as THREE from './vendor/three.module.min.js';
 import { shared, roofLight } from './figure.js';
 import { col, GL, propMat, canvas, Builder, courtProps } from './props.js';
 import { marks } from './fan-art.js';
-import { NET, BALL_R } from './config.js';
+import { NET, BALL_R, byTeam, was } from './config.js';
 import { Stands, DECKS, deckHeight, crowdNow, ROWS, X0, Z0, DX, DY, Y0, rowY, FAR, FARZ, AISLE, AISLEZ, TOP } from './stands.js';
 
 const FONT = '"Vb",sans-serif';
 // Team indices still mean near and far. The building belongs to the first
 // team on the fixture, independently of service, rotation or scoreboard order.
-const COURTS = {
+const COURTS = byTeam({
   gale: {
     court:'#62cbd3', attack:'#4bbcc9', wood:'#f7dcb2', paint:'#ff5638', trim:'#133c6c', light:'#89f4ff',
     sky:'#55b7f7', horizon:'#fff5dc', ceiling:'#edf8ff', frame:'#90c3de',
@@ -50,7 +50,7 @@ const COURTS = {
     sky:'#ef925c', horizon:'#ffebaf', ceiling:'#fff0db', frame:'#be8859',
     stripe:'abs(fract(.7*p.y)-.5)+abs(r-.5)*.8-.282'
   }
-};
+});
 
 // One print for the whole playing area, in metres. Red holds rubber scuffs,
 // green the scraped polish and blue the long strokes of a floor buffer.
@@ -443,7 +443,7 @@ export class Arena {
             bar(x*sign,y,x1*sign,y1,r,c);
           }
         };
-        if(this.host.id==='gale'){
+        if(was(this.host.id)==='gale'){
           // Paired spars follow the curling wake from the central crest.
           for(const [h,r,c] of [[0,.185,trim],[.29,.13,paint],[.5,.07,light]]){
             const pts=[];
@@ -453,7 +453,7 @@ export class Arena {
             }
             path(pts,r,c);
           }
-        }else if(this.host.id==='iron'){
+        }else if(was(this.host.id)==='iron'){
           for(let i=0;i<5;i++){
             const x=1.25+3*i;
             path([[x,6.42],[x+3,8.58]],.105,frame);
@@ -465,7 +465,7 @@ export class Arena {
             b.box(sign*8.6,y,z,15.4,.27,.41,trim);
             b.box(sign*8.6,y+.025,z-side*.21,15.4,.12,.028,paint);
           }
-        }else if(this.host.id==='bolt'){
+        }else if(was(this.host.id)==='bolt'){
           for(let i=0;i<3;i++){
             const x=1.18+5*i;
             const pts=[[x,6.6],[x+3.3,8.35],[x+2.4,6.74],[x+5,8.42]];
@@ -473,7 +473,7 @@ export class Arena {
             path(pts.map(([x,y])=>[x,y+.30]),.072,trim);
             path(pts.map(([x,y])=>[x,y-.36]),.047,light);
           }
-        }else if(this.host.id==='tide'){
+        }else if(was(this.host.id)==='tide'){
           // Suspended yards and a pair of sails over each end stand.
           for(let j=0;j<3;j++){
             const x=1.3+j*5;
@@ -481,21 +481,21 @@ export class Arena {
             path([[x+.6,6.65],[x+.6,8.12],[x+3.12,6.65]],.086,trim);
             b.box(sign*(x+2.22),6,z,4.9,.095,.12,light);
           }
-        }else if(this.host.id==='beat'){
+        }else if(was(this.host.id)==='beat'){
           for(let j=0;j<19;j++){
             const x=1.39+.79*j, height=.53+1.94*Math.abs(Math.sin(.7*j+.5));
             b.box(sign*x,7.4,z,.47,height,.18,paint);
             b.box(sign*x,7.4+height/2+.19,z,.47,.15,.18,j%2?light:trim);
           }
           path([[1.25,5.9],[16,5.9]],.095,trim);
-        }else if(this.host.id==='pine'){
+        }else if(was(this.host.id)==='pine'){
           for(let j=0;j<4;j++){
             const x=1.26+j*3.74,h=j%2?8.33:9.05;
             path([[x,6.04],[x+1.87,h],[x+3.74,6.04]],.21,paint);
             path([[x+.6,6.04],[x+1.87,h-.89],[x+3.14,6.04]],.087,trim);
             b.box(sign*(x+1.87),6.38,z,.15,1.03,.13,light);
           }
-        }else if(this.host.id==='flare'){
+        }else if(was(this.host.id)==='flare'){
           for(let j=0;j<13;j++){
             const x=1.32+j*1.08;
             path([[x,6.24],[x+1.77,8.65]],j%3?.075:.2,[light,trim,paint][j%3]);
@@ -536,23 +536,23 @@ export class Arena {
         c.fillStyle=color;c.fill(path);
       };
       const white='#fffbeb', ink='#16274a';
-      if(this.host.id==='gale'){
+      if(was(this.host.id)==='gale'){
         fill('M 0 -222 A 222 222 0 1 1 -.01 -222 Z',trim,white,18);
         fill('M-237 44 C-134 -142 10 -233 178 -116 Q63 -142 -7 -42 C152 -84 163 69 235 -55 C180 141 31 207 -138 124 Q-27 134 24 41 C-97 83 -125 -47 -237 44',paint,white,13);
         fill('M-48 0 Q-25 -60 45 -32 Q20 22 -48 0',white);
-      }else if(this.host.id==='iron'){
+      }else if(was(this.host.id)==='iron'){
         fill('M0 -220 L207 -122 V108 L0 223 L-207 108 V-122Z',trim,paint,24);
         fill('M-141 -120 H141 V-61 L51 -44 V44 L141 61 V120 H-141 V61 L-51 44 V-44 L-141 -61Z',paint);
         c.fillStyle=trim;
         for(const s of [-1,1])for(const y of [-89,89])c.fillRect(s*110-9,y-9,18,18);
-      }else if(this.host.id==='bolt'){
+      }else if(was(this.host.id)==='bolt'){
         fill('M-133 -159 H229 L130 154 H-234Z',paint,white,15);
         fill('M72 -223 H215 L44 -30 H178 L-167 215 L-44 39 H-163Z',trim,ink,15);
         fill('M-235 -76 H-114 L-143 -38 H-249Z',white);
-      }else if(this.host.id!=='crown'){
+      }else if(was(this.host.id)!=='crown'){
         fill('M0 -223A223 223 0 1 1 -.01 -223Z',paint,white,18);
         c.scale(4.13,4.13); c.fillStyle=trim;
-        c.fill(new Path2D(marks[this.host.id]),'evenodd');
+        c.fill(new Path2D(marks[was(this.host.id)]),'evenodd');
       }else{
         fill('M-200 -181 L0 -221 L200 -181 V17 Q193 157 0 225 Q-193 157 -200 17Z',paint,trim,20);
         fill('M-161 -105 L-66 -38 L0 -154 L66 -38 L161 -105 L119 51 H-119Z M-113 72 H113 V104 H-113Z',trim);
@@ -1028,8 +1028,8 @@ export class Arena {
       flag.rotation.y=ry;
       this.bowl.add(flag);
     };
-    const A=this.away, ab=A.id==='iron'?'#ffffff':A.col.main, af=A.id==='iron'?'#2b2d34':A.col.acc;
-    ban('颶風過境 一球不留', 15.075,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
+    const A=this.away, ab=was(A.id)==='iron'?'#ffffff':A.col.main, af=was(A.id)==='iron'?'#2b2d34':A.col.acc;
+    ban(this.home.short + '過境 一球不留', 15.075,7.5,7.6,-Math.PI/2,'#ff5a3c','#ffffff');
     ban('全力以赴 飛到最後',-15.075,7.5,7.6,Math.PI/2,'#ffffff','#ff5a3c');
     const motto={iron:'鐵壁當前 寸步不讓', bolt:'快過閃電 使命必達', crown:'王座只有一個',
       tide:'球不落地 碧潮再起', beat:'節拍一起 全場跟上', pine:'青岳加油 穩住每一分', flare:'極光發球 全場應援'};
@@ -1039,7 +1039,7 @@ export class Arena {
     const {paint,trim}=this.venue;
     for(const side of [-1,1]){
       const ry=side>0?Math.PI:0;
-      ban(this.host.name,0,side*(FARZ-.86),8.6,ry,paint,this.host.id==='gale'?'#ffffff':trim);
+      ban(this.host.name,0,side*(FARZ-.86),8.6,ry,paint,was(this.host.id)==='gale'?'#ffffff':trim);
     }
   }
   screen() { // four-sided scoreboard hung from the roof truss

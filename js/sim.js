@@ -5,7 +5,7 @@
 // "Local" coordinates (lx, d): lx = to the player's right when facing the net, d = distance from the net.
 
 import { COMMAND, PARTNER } from './growth.js';
-import { G, NET, BALL_R, HALF_W, HALF_L, PLAYERS, TEAMS, WINDOWS, LEVELS, ART } from './config.js';
+import { G, NET, BALL_R, HALF_W, HALF_L, PLAYERS, TEAMS, WINDOWS, LEVELS, ART, was } from './config.js';
 import { Brain } from './brain.js';
 import { hand } from './onehand.js';
 
@@ -47,7 +47,7 @@ const shaped = (d, f) => { const o = { ...d, form: f }; for (const k of ['pow', 
 export class Player {
   constructor(key, team, role, form = 0, up = null) {
     let d = form ? shaped(PLAYERS[key], form) : PLAYERS[key]; if (up) { d = { ...d }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) if (up[k]) d[k] = Math.min(1.2, d[k] + up[k]); } this.n = up?.n || null; this.u = up?.n ? up : { pow: 0, jump: 0, rec: 0, spd: 0 }; /* what she has trained, on top of what she was born with */ Object.assign(this, { key, team, role, d, s: team ? -1 : 1 });
-    this.d0 = d; this.near = 0; this.body();
+    this.d0 = d; this.near = 0; this.sta = 1; this.tq = 10; this.sb = up?.sta || 0; this.body();
     this.x = this.z = this.y = this.vx = this.vz = 0; this.yaw = team ? 0 : Math.PI; this.look = null;
     this.goal = { x: 0, z: 0, spd: 3, t: 0 }; this.act = { k: 'idle', t0: 0 }; this.air = null; this.landT = -9; this.down = -9; this.slot = 0; this.on = true;
   }
@@ -82,13 +82,17 @@ export class Match {
   }
 
   // two who know each other are both a little better for it, as long as both are on the court
-  nearby(tm) { for (const p of tm.all) { const q = tm.all.find(o => o.key === PARTNER[p.key]), n = q ? (p.n?.near ? 1 : 0) + (q.n?.near ? 1 : 0) : 0; if (n === p.near) continue; p.near = n; p.d = { ...p.d0 }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) p.d[k] = Math.min(1.2, p.d0[k] + n * .03); p.body(); } }
+  nearby(tm) { for (const p of tm.all) { const q = tm.all.find(o => o.key === PARTNER[p.key]), n = q ? (p.n?.near ? 1 : 0) + (q.n?.near ? 1 : 0) : 0; if (n === p.near) continue; p.near = n; this.able(p); } }
+  // what she can do right now: what she has learned, a little more beside her partner, less when she is out of breath
+  able(p) { const s = p.tq / 10, f = s >= .5 ? 0 : (.5 - s) / .5; p.d = { ...p.d0 }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) p.d[k] = Math.max(.05, Math.min(1.2, p.d0[k] + p.near * .03) - f * { pow: .16, jump: .20, rec: .10, spd: .16, blk: .10, srv: .08 }[k]); p.body(); }
+  // breath: every jump, dive and run costs some, every pause gives some back. Ability only changes while she stands still, so nothing under way is worked out twice
+  breathe(dt) { if (this.opt.drill) return; const rest = ['point', 'preServe', 'serveWait', 'timeout', 'intro'].includes(this.state); for (const tm of this.teams) for (const p of tm.all) { const k = 1.15 - (p.sb || 0) * 1.6; let c = 0; if (p.air && p.air !== p.air_) c += p.act.k === 'blk' ? .024 : .044; p.air_ = p.air; if (p.down > this.t && !(p.dn_ > 0)) c += .034; p.dn_ = p.down > this.t ? 1 : 0; const v = Math.hypot(p.vx, p.vz); if (v > 2) c += v * v / 36 * .020 * dt; p.sta = Math.max(0, Math.min(1, p.sta - c * k + (this.state === 'timeout' ? .030 : rest ? .0036 : .0004) * dt)); if (rest && !p.air) { const q = Math.round(p.sta * 10); if (q !== p.tq) { p.tq = q; this.able(p); } } } }
   owns(p, id) { return p.team !== 0 || !this.opt.up || !!p.n?.[id]; }
   makeTeam(id, i) {
     const T = TEAMS[id], roles = ['S', 'OH', 'MB', 'OPP', 'OH', 'MB'], tm = { id, T, i, s: i ? -1 : 1, ai: T.ai || { time: .06, read: .18, move: 1.05, rec: .68, smart: .6, adapt: .5, dig: .58, blkTime: .05, w: { L: 1.1, Q: 1, R: .9, P: .7 }, tempo: 1, srv: .65, tip: .12 } };
     if (i === 1 && this.human !== null) { const L = LEVELS[this.opt.level], a = tm.ai; tm.ai = { ...a, time: a.time * L.time, read: a.read + L.read, dig: a.dig + L.dig, rec: Math.min(.96, a.rec + L.rec), blkTime: a.blkTime * L.blk, smart: clamp(a.smart + L.smart, .1, .96), adapt: clamp(a.adapt * L.learn, 0, 1), combo: (a.combo || 0) * L.combo, zero: (a.zero || 0) * L.combo, aim: clamp((a.aim ?? .55) + L.aim, .1, 1), move: a.move * L.move, pow: L.pow }; }
     const F = i ? {} : this.opt.form || {}, turn = i ? 0 : this.opt.turn || 0; tm.rot = ((i ? this.opt.foeSix : this.opt.six) || T.six).map((k, n) => { const p = new Player(k, i, roles[n], F[k], i ? this.opt.foeUp : this.opt.up?.[k]); p.slot = (n + 6 - turn) % 6 + 1; return p; });
-    tm.lib = new Player(T.libero, i, 'L', F[T.libero], i ? this.opt.foeUp : this.opt.up?.[T.libero]); tm.all = [...tm.rot, tm.lib]; if (!i) this.nearby(tm); return tm;
+    tm.lib = new Player(T.libero, i, 'L', F[T.libero], i ? this.opt.foeUp : this.opt.up?.[T.libero]); tm.all = [...tm.rot, tm.lib]; for (const p of tm.all) { p.sta = i ? 1 : this.opt.sta?.[p.key] ?? 1; p.tq = Math.round(p.sta * 10); if (p.tq < 10) this.able(p); } if (!i) this.nearby(tm); return tm;
   }
 
   // --- small helpers ---
@@ -740,7 +744,7 @@ export class Match {
       bolt:[2.54,5.18,7.08], crown:[2.82,5.87,7.42],
       tide:[3.09,6.76,8.06], beat:[2.67,5.33,7.81],
       pine:[3.36,6.14,7.31], flare:[2.78,5.62,7.22],
-    }[id] || [2.9,5.9,7.5];
+    }[was(id)] || [2.9,5.9,7.5];
     const lean=id==='crown' && guess ? clamp(guess.x*s*.2,-.58,.58) : 0;
     return [['BL',-width+lean,wing],['BM',lean,deep],['BR',width+lean,wing]];
   }
@@ -865,7 +869,7 @@ export class Match {
     this.goOn();
   }
   goOn() {
-    for (const p of this.players) { p.tight = 0; p.snug = false; } this.placeForServe(false); this.emit('newRally', { serving: this.serving, server: this.server, point: this.matchPoint() }); if (this.human !== null) { const c = this.brain[1 - this.human].talk(); if (c) { const T = this.teams[1 - this.human]; this.emit('call', { ...c, p: T.all.find(p => p.on && p.key === T.cap) || T.all.find(p => p.on && p.d.star) || T.rot[0] }); } }
+    for (const p of this.players) { p.tight = 0; p.snug = false; } for (const tm of this.teams) if (tm.off) for (const p of tm.off.values()) { p.sta = Math.min(1, p.sta + .06); p.tq = Math.round(p.sta * 10); } this.placeForServe(false); this.emit('newRally', { serving: this.serving, server: this.server, point: this.matchPoint() }); if (this.human !== null) { const c = this.brain[1 - this.human].talk(); if (c) { const T = this.teams[1 - this.human]; this.emit('call', { ...c, p: T.all.find(p => p.on && p.key === T.cap) || T.all.find(p => p.on && p.d.star) || T.rot[0] }); } }
   }
   // ---- time-outs and changes: only while the ball is dead ----
   get dead() { return !this.over && (this.state === 'point' && this.rt - this.stR > .6 || this.state === 'preServe' || this.state === 'serveWait'); }
@@ -874,17 +878,17 @@ export class Match {
     this.tmo[i]--; this.wantT = undefined; this.sched = []; this.srvStyle = null; this.beat = null; this.hint = null; this.skip = false; this.state = 'timeout'; this.stT = this.t; this.stR = this.rt; this.tsWant = 1; this.lastWin = undefined; const b = this.ball; b.held = b.path = null; b.free = false; b.tier = 0; b.x = 5.75; b.y = BALL_R; b.z = 1.3; b.vx = b.vy = b.vz = 0; b.spin = { x: 0, y: 0, z: 0 };
     for (const tm of this.teams) { const C = tm.coachAt = { x: -6.12, z: tm.s * 5.9 }, R = 1.46, n = tm.all.length, free = tm.all.map((_, k) => k), L = tm.all.map(p => ({ p, l: hyp(p.x - C.x, p.z - C.z) })).sort((a, b) => a.l - b.l);
       for (const { p, l } of L) { const sd = Math.sign(p.z - C.z), cost = k => Math.abs(k - (n - 1) / 2) + (Math.sign(k - (n - 1) / 2) === -sd ? 1.6 : 0), k = free.reduce((a, b) => cost(b) < cost(a) ? b : a); free.splice(free.indexOf(k), 1); const a = (k - (n - 1) / 2) * .51, x = C.x - Math.cos(a) * R, z = C.z + Math.sin(a) * R; p.on = true; p.air = null; p.y = 0; p.down = -9; p.skip = p.slump = false; p.tight = .6; p.arc = k; this.act(p, 'talk'); this.go(p, x, z, clamp(l / 1.75, 3.0, 6.0), { face: Math.atan2(C.x - x, C.z - z) }); } }
-    this.round = this.teams.map(q => q.coachAt); this.emit('timeout', { team: i });
+    this.round = this.teams.map(q => q.coachAt); for (const tm of this.teams) for (const p of tm.all) p.sta = Math.min(1, p.sta + .16); this.emit('timeout', { team: i });
   }
   resume() { if (this.state !== 'timeout') return; this.goOn(); this.at(this.t + 3.2, () => { this.round = null; }); }
   // one comes off, another takes her place in the rotation; whoever has been on before comes back as she was
-  change(i, out, key) { const tm = this.teams[i], n = tm.rot.indexOf(out); if (n < 0) return null; const off = tm.off = tm.off || new Map(), p = off.get(key) || new Player(key, i, out.role, i ? 0 : this.opt.form?.[key], i ? this.opt.foeUp : this.opt.up?.[key]); off.delete(key); off.set(out.key, out); p.role = out.role; p.slot = out.slot; p.on = true; tm.rot[n] = p; tm.all = [...tm.rot, tm.lib]; if (!i) this.nearby(tm); this.players = this.teams.flatMap(t => t.all); if (this.server === out) this.server = p; return p; }
+  change(i, out, key) { const tm = this.teams[i], n = tm.rot.indexOf(out); if (n < 0) return null; const off = tm.off = tm.off || new Map(), p = off.get(key) || new Player(key, i, out.role, i ? 0 : this.opt.form?.[key], i ? this.opt.foeUp : this.opt.up?.[key]); if (!off.has(key)) { p.sta = i ? 1 : this.opt.sta?.[key] ?? 1; p.tq = Math.round(p.sta * 10); this.able(p); } off.delete(key); off.set(out.key, out); p.role = out.role; p.slot = out.slot; p.on = true; tm.rot[n] = p; tm.all = [...tm.rot, tm.lib]; if (!i) this.nearby(tm); this.players = this.teams.flatMap(t => t.all); if (this.server === out) this.server = p; return p; }
   matchPoint() { const T = this.opt.target, f = i => this.score[i] >= T - 1 && this.score[i] > this.score[1 - i]; return f(0) ? 0 : f(1) ? 1 : -1; }
 
   // --- clock ---
   film(v, sec) { this.fv = v; this.fl = sec; } // the director may slow a moment nobody has to steer
   step(dt) {
-    this.poseTime=this.t;
+    this.poseTime=this.t; this.breathe(dt);
     this.t += dt; const t = this.t;
     for (let guard = 0; guard < 40; guard++) { let k = -1, tm = t; for (let n = 0; n < this.sched.length; n++) if (this.sched[n].t <= tm) { tm = this.sched[n].t; k = n; } if (k < 0) break; const e = this.sched.splice(k, 1)[0], keep = this.t; this.t = Math.max(e.t, t - dt); e.fn(); this.t = keep; }
     this.poseTime=undefined;

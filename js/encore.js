@@ -1,6 +1,6 @@
 // Four beats of a scorer's reaction. Each line gives both hand targets and
 // the body mechanics. Keep the hands in separate lanes as they change shape.
-import { PLAYERS } from './config.js';
+import { PLAYERS, kin } from './config.js';
 import { sign } from './signs.js';
 
 // Gather, look to the bench, recover balance or catch breath.
@@ -175,3 +175,4 @@ export function encore(id) {
   }
   return J;
 }
+kin(cast, ENCORE);

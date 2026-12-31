@@ -21,7 +21,7 @@ import { warmUp,breakCues,gesture,faceOff } from './rest-cues.js';
 import { ARM } from './joy.js';
 import * as THREE from './vendor/three.module.min.js';
 import { displayBall } from './contact.js';
-import { BALL_R, G, NET, CHEER, FLAIR } from './config.js';
+import { BALL_R, G, NET, CHEER, FLAIR, kin } from './config.js';
 import { CLIP, newPose, copyPose, sample, mix, Inertia } from './motion.js';
 import { POSE, READY, WAIT, WAY, restBeat } from './ways.js';
 
@@ -5287,3 +5287,4 @@ export class Animator {
   }
   hand(right) { return this.c.wp[right ? 17 : 10]; }
 }
+kin(TEMPER, NATURE);

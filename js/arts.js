@@ -1,6 +1,6 @@
 // The finishing moves as they are seen on the court. Each has a colour, a shape in the air and a way of arriving that belongs to one player alone.
 import * as THREE from './vendor/three.module.min.js';
-import { BALL_R } from './config.js';
+import { BALL_R, kin } from './config.js';
 // Performance cues, separate from the skill/unlock list. All angles are
 // local to the player. The last two cues are signed camera rake and the
 // interval from the eye insert to the hand insert in milliseconds.
@@ -98,3 +98,4 @@ export class Arts {
     return (P, L, D, t) => { D.o.flight = true; const tall = D.portrait() ? 1 : 0, back = W[0] + tall * .5 - Math.min(t, 1) * .35; P.set(clamp(A.x - d.x * back * .55 + sd * W[2], -7.4, 7.4), W[1] + tall * .35, A.z + Math.max(.8,-d.z) * back); L.set(A.x + (B.x - A.x) * W[3], A.y + (.2 - A.y) * W[3] * .9, A.z + (B.z - A.z) * W[3]); D.wy = W[5] * (tall ? 1 : .6); D.wf = W[4]; D.k = 5; D.wr = sd * .05; };
   }
 }
+kin(SIGNATURE, LOOK);

@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // Bench and victory scripts. Lines 0–2 are for breaks and 3–4 for wins.
 // These are recording notes. No captions or synthetic voice fallback.
 export const ASIDE = {
@@ -249,3 +250,4 @@ export const ASIDE = {
     '那一球轉得比彈珠還快。','今天我挑顆最好看的送妳！'
   ]
 };
+kin(ASIDE);

@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // A live action has two independent phrases, a pickup and a release.
 // They end on either side of the existing plant, toss and impact drawings.
 // Joint offsets only. The simulator, reach targets and finger rigs are read-only.
@@ -233,3 +234,4 @@ export function onBall(rig,S,t) {
   S.onBall=id;
   S.onBallWeight=w;
 }
+kin(habits);

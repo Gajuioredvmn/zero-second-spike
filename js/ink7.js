@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // League motion, based on No. 7. Joint directions transcribed from the side drawings, with depth
 // for the shoulder turn and elbow separation. Time is seconds from touch.
 // Each row gives pitch, twist, bank (degrees), then upper arm and forearm
@@ -689,3 +690,4 @@ export function touchBall(ball, c, e, radius) {
   sample(k);
   return { ...ball, ...center, contact: true, normal: normals[k], impact:e.tip ? 'tip' : e.type, charge:e.charge || 0 };
 }
+kin(poses, FORM, WINDUP, GUIDE);

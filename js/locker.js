@@ -4,7 +4,7 @@ import { HOME, ROUTES, PARTNER, ROOMS, PRICE, route } from './growth.js';
 import { face } from './faces.js';
 
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
-const SIGN = { pow: '力', jump: '跳', rec: '接', spd: '速', feel: '手', cmd: '招', gas: '氣', cmd2: '精', art: '魂', near: '默', duo: '合', duo2: '極' };
+const SIGN = { pow: '力', jump: '跳', rec: '接', spd: '速', sta: '體', feel: '手', cmd: '招', gas: '氣', cmd2: '精', art: '魂', near: '默', duo: '合', duo2: '極' };
 // how each of them stands in her own door
 const POSE = {
   ace: ['0 up.T.fist hip n-5', 'smirk', -14], setter: ['0 fr.u.thumb hip', 'warm', 12], quick: ['0 up.T.five hip n-5', 'open', -10], lefty: ['0 ck.v.two hip t8', 'smile', 14], elegant: ['0 ck.v.two hip t-6', 'warm', -12],
@@ -18,7 +18,7 @@ const ROOM_ART = {
 
 export class Locker {
   // io: { $, show, snd, growth, home(), pic(pose, w, h) }
-  constructor(io) { this.io = io; this.G = io.growth; this.k = 'ace'; this.tab = 'team'; this.pics = {}; const { $, snd } = io; $('gBack').onclick = () => { snd.tap(); (this.back || io.home)(); }; for (const [id, t] of [['gT1', 'team'], ['gT2', 'club']]) $(id).onclick = () => { if (this.tab === t) return; this.tab = t; snd.card(.6); this.draw(); }; }
+  constructor(io) { this.io = io; this.G = io.growth; this.k = 'me'; this.tab = 'team'; this.pics = {}; const { $, snd } = io; $('gBack').onclick = () => { snd.tap(); (this.back || io.home)(); }; for (const [id, t] of [['gT1', 'team'], ['gT2', 'club']]) $(id).onclick = () => { if (this.tab === t) return; this.tab = t; snd.card(.6); this.draw(); }; }
   show(back, k) { this.back = back; this.tab = 'team'; if (k) this.k = k; else { const w = HOME.find(q => this.open(q)); if (w && !this.open(this.k)) this.k = w; } this.sel = null; this.io.show('grow'); this.draw(); }
   open(k) { return Object.keys(ROUTES).some(r => this.G.can(k, r, this.G.next(k, r))); }
   draw() {
@@ -31,7 +31,7 @@ export class Locker {
     const bar = el('div', 'gX'), f = el('i'); f.style.width = Math.round((a.top ? 1 : a.xp / a.need) * 100) + '%'; bar.append(f); const lv = el('p', 'gL'); lv.append(el('b', '', a.lv), '級', el('small', '', a.top ? '練到頂了' : `再 ${a.need - a.xp} 經驗升級`)); t.append(el('h3', '', p.name), el('small', 'gP', p.pos), lv, bar); { const r = el('span', 'gNr'); r.append(el('span', 'gN' + (n ? ' on' : ''), n ? `還有 ${n} 點可以學` : '點數用完了')); if ((G.d.got[k] || []).length) { const b = el('button', 'gRe', '重練'); b.onclick = () => this.again(); r.append(b); } t.append(r); } H.append(t);
     this.pic(k).then(c => { if (H.isConnected && !H.querySelector('canvas')) { const q = document.createElement('canvas'); q.width = c.width; q.height = c.height; q.getContext('2d').drawImage(c, 0, 0); H.append(q); } }).catch(() => {}); return H;
   }
-  pic(k) { if (!this.pics[k]) { const [s, f, yaw] = POSE[k]; this.pics[k] = this.io.pic({ k, yaw, s, f, at: [0, 1.6, 3], fr: [.02, 1.45, .80] }, 236, 190); this.pics[k].catch(() => { delete this.pics[k]; }); } return this.pics[k]; }
+  pic(k) { if (!this.pics[k]) { const [s, f, yaw] = POSE[k] || Object.values(POSE)[(HOME.indexOf(k) + 10) % 10]; this.pics[k] = this.io.pic({ k, yaw, s, f, at: [0, 1.6, 3], fr: [.02, 1.45, .80] }, 236, 190); this.pics[k].catch(() => { delete this.pics[k]; }); } return this.pics[k]; }
   tree() {
     const G = this.G, k = this.k, T = el('div', 'gR'); for (const r in ROUTES) { const C = el('div', 'gC ' + r), L = route(k, r), nx = G.next(k, r); C.append(el('h4', '', ROUTES[r])); const S = el('div', 'gS'); S.style.setProperty('--n', L.length); S.style.setProperty('--u', (nx < 0 ? L.length : nx) / L.length); L.forEach((s, i) => { const got = G.has(k, s.id), b = el('button', 'nd' + (s.big ? ' big' : '') + (got ? ' got' : i === nx ? ' next' : '') + (G.can(k, r, i) ? ' can' : '') + (this.sel && this.sel[0] === r && this.sel[1] === i ? ' sel' : '')); b.append(el('i', '', SIGN[s.s || s.id]), el('span', '', s.n)); b.style.setProperty('--r', ((i * 37 + r.length * 11) % 13 - 6) + 'deg'); b.onclick = () => { this.sel = [r, i]; this.io.snd.tap(); this.draw(); }; S.append(b); }); C.append(S); T.append(C); } return T;
   }

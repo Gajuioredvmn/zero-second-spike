@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // Match programme. Off-court interests belong in the album only.
 // Temperament, pastime, and the habit to look out for on court.
 export const PROFILE={
@@ -69,3 +70,4 @@ export const PROFILE={
   f_halo:   ['慢條斯理，記性好','手繪星圖','邊移位邊數攻手的腳步'],
   f_lux:    ['好奇，喜歡搶先試','收集夜市彈珠','腳先走，低手從身側兜回來'],
 };
+kin(PROFILE);

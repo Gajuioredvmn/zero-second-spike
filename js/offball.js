@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // One ID describes one continuous volleyball action. Each row directs
 // both arms, the trunk, a footwork score, the path through the strongest
 // drawing and the balanced exit. No score/intro/album animation here.
@@ -472,3 +473,4 @@ export function offBall(rig,S,dt) {
   if (beat.full) S.courtStep={draw,u,beat};
   if (weight>.6 && u<.79 && (key==='save'||key==='offer'||key==='close')) S.reaction=pref[7];
 }
+kin(style);

@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // Four moments of one celebration per athlete. The first is also used for
 // the introduction and the team poster. Arms are dominant then supporting.
 // [turn, lift time, expressions in pose order, signature, reply, accent, exit]
@@ -153,3 +154,4 @@ export function portraits(key) {
     return Object.assign(J, {portrait:key+'-pose-'+first,finish:key+'-pose-'+last});
   });
 }
+kin(cast);

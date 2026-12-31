@@ -1,6 +1,6 @@
 // What everybody looks like: hair, eyes, skin, features, clothes. Drawing happens in figure.js.
 import * as THREE from './vendor/three.module.min.js';
-import { TEAMS, PLAYERS } from './config.js';
+import { TEAMS, PLAYERS, byTeam } from './config.js';
 
 // hair: [base, tips, light, hair tie / ribbon / glasses, a dyed strand]  root: where along a lock the tip colour takes over  eye: [dark, middle, glow]
 // The outline, eyelid and brow are designed together. Widths and iris
@@ -82,7 +82,7 @@ export const LOOKS = {
     eye:['#29192a','#845038','#ffc574'], shape:{ eye:-.20,eyeH:-.182,tilt:.062,jaw:.16,w:.007,chin:.010,nose:.003,mw:.135,ear:.085 },
     brow:.26, line:.036, lashA:.21, build:.85, iris:.934 },
 };
-export const KITS = {
+export const KITS = byTeam({
   gale: { pat: 0, k: ['#fbfaf6', '#ff3b1f', '#1d2c63', '#1d2c63', '#22336f', '#ff3b1f', '#2a2a32', '#ff3b1f'], s: ['#ffffff', '#ff3b1f', '#f4f4f4'], lib: { k: ['#ff4527', '#ffffff', '#1d2c63', '#1d2c63', '#22336f', '#ffffff', '#2a2a32', '#ffffff'] } },
   iron: { pat: 1, k: ['#3a3d47', '#ffc21a', '#191a1f', '#0e0f12', '#1f2026', '#ffc21a', '#141519', '#ffd457'], s: ['#25272e', '#ffc21a', '#ffc21a'], lib: { k: ['#ffc21a', '#3a3d47', '#191a1f', '#0e0f12', '#1f2026', '#ffc21a', '#141519', '#ffffff'] } },
   bolt: { pat: 2, k: ['#6d3bea', '#d9ff3a', '#2e1570', '#1b0e44', '#2e1570', '#d9ff3a', '#1d1236', '#ffffff'], s: ['#ffffff', '#6d3bea', '#d9ff3a'], lib: { k: ['#d9ff3a', '#6d3bea', '#2e1570', '#1b0e44', '#2e1570', '#d9ff3a', '#1d1236', '#6d3bea'] } },
@@ -91,7 +91,7 @@ export const KITS = {
   beat: { pat: .2, k: ['#ee5428', '#fff0be', '#682934', '#3b152b', '#53243b', '#fba359', '#3b1c33', '#fff6db'], s: ['#fff0be', '#f44222', '#341828'], lib: { k: ['#fff0be', '#e8471b', '#6b1731', '#3b152b', '#53243b', '#f24d29', '#3b1c33', '#f4461e'] } },
   pine: { pat: .3, k: ['#215133', '#f4d07c', '#0d3032', '#081d21', '#143733', '#f3c24e', '#102e28', '#ffe4a1'], s: ['#163f37', '#f4d07c', '#f7f3e6'], lib: { k: ['#f4d07c', '#236142', '#0c2e30', '#092326', '#143733', '#256643', '#102e28', '#fff9dd'] } },
   flare: { pat: .4, k: ['#2045b8', '#f9a2df', '#181d58', '#0c133d', '#192456', '#9cd8ff', '#171b3b', '#f3f8ff'], s: ['#edf7ff', '#3350ea', '#f599d6'], lib: { k: ['#f8a6db', '#244bc2', '#301c58', '#0c133d', '#192456', '#5780ff', '#171b3b', '#ffffff'] } },
-};
+});
 // numbers and names, printed on the shirt: red channel = figure, green = its outline
 const prints = {}; export function print(no, team, name) {
   const id = [no, team, name].join('|'); if (prints[id]) return prints[id]; const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d', { willReadFrequently: false }); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 512); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter';

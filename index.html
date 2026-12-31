@@ -6,7 +6,7 @@
 <meta name="claude:search" content="A manga-style 3D volleyball game in Traditional Chinese, trial version with a simple touch control. Tap the button when the ball arrives to pass, set, spike, block or serve; tap one of the words around it to choose the hitter or the direction. A league against seven rival corporate women's teams, single matches, practice games and a player album. Clean cel-shaded players in a bright arena with a cheering crowd.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>
-@font-face{font-family:Vb;src:url(assets/vb.woff2?v=8) format("woff2");font-display:block}
+@font-face{font-family:Vb;src:url(assets/vb.woff2?v=9) format("woff2");font-display:block}
 @font-face{font-family:Vn;src:url(assets/vn.woff2?v=7) format("woff2");font-display:block}
 @font-face{font-family:Vk;src:url(assets/vk3.woff2) format("woff2");font-display:block}
 :root{color-scheme:light;--navy:#1b2a5c;--white:#fff;--coral:#ff5436;--deep:#e23a1e;--aqua:#2fc0cf;--sky:#dff3f9;--sun:#ffc832;--b:Vb,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;--n:Vn,Impact,sans-serif;--t:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);--soft:0 3px 10px rgba(20,48,92,.22)}
@@ -438,13 +438,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #how h2{white-space:nowrap}.act.mini{position:relative;width:62px;height:62px;font-size:28px;line-height:1;flex:none;margin:6px}.act.mini:not(.gold){--t2:var(--deep)}.act.mini span{-webkit-text-stroke-width:4px}.tg.demo{position:relative;flex:none;font:400 19px/1 var(--b);min-width:74px;min-height:48px;background:var(--sun);rotate:-4deg}#how .cards.three>div{display:flex;align-items:center;gap:12px}#how .cards.three>div>p b{font:400 18px/1.35 var(--b);color:var(--coral)}#how .tips p{font:700 13.5px/1.5 var(--t)}#how .tips p b{display:block;font:400 17px/1.3 var(--b);color:var(--navy)}#how .tips{margin-top:-4px}#how .tips>div{padding:8px 12px 9px}#six .hd h2,#six .hd .back{white-space:nowrap;flex:none}#six .hd p{min-width:0;font-size:12.5px;line-height:1.35}#how .go{font-size:24px;padding:12px 28px 14px}
 @media (prefers-reduced-motion:reduce){#coach .hd{animation:none!important}}
 </style>
-<link rel="stylesheet" href="ui.css?v=8">
+<link rel="stylesheet" href="ui.css?v=9">
 </head>
 <body>
 <div id="stage">
   <canvas id="gl"></canvas>
   <div id="pad"></div>
-  <div id="hud" class="hide">
+  <div id="hud" class="hide"><div id="staB" class="hide"></div>
     <div id="pulse"></div>
     <div id="score"><div id="sA" class="side"><b>0</b><span></span></div><div id="sB" class="side"><b>0</b><span></span></div></div>
     <div id="tGoal" class="hide"></div><div id="mp" class="hide"></div>
@@ -473,14 +473,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     <button id="tQuest"></button>
     <div id="tTop"><button id="tMapB" aria-label="地圖"></button><button id="tMenuB" aria-label="選單"></button></div>
     <button id="tAct" class="tA hide"></button>
-    <div id="tBox" class="hide"></div>
+    <div id="tSta"></div><div id="tBox" class="hide"></div>
     <div id="tCard" class="hide"></div>
     <div id="tMap" class="hide"></div>
   </div>
+  <div id="make" class="scr hide"></div>
   <div id="title" class="scr hide">
-    <h1 id="logo" aria-label="零秒扣殺"><span class="up"><b>零</b><b>秒</b><br><b>扣</b><b>殺</b></span><i class="cutl"></i></h1><span class="sub">企業女子排球聯賽</span><div id="tStar"></div>
+    <h1 id="logo" aria-label="零秒扣殺"><span class="up"><b>零</b><b>秒</b><br><b>扣</b><b>殺</b></span><i class="cutl"></i></h1><span class="sub">企業女子排球聯賽</span>
     <button class="back hide" id="turn" style="left:auto">橫著玩</button>
-    <div id="dock"><div class="net"></div><div id="court"><div id="floor"><i id="ball0"></i></div></div><button id="bLg"><div><span id="tixF"></span><span id="tixT"></span></div></button></div>
+    <div id="hm"></div>
   </div>
   <div id="pick" class="scr hide"><button class="back" id="pBack">返回</button><div class="lanes" id="lanes"></div><div class="foot"><p id="lvT"></p><button id="bSix" class="sixB"><span id="sixF" class="sixF"></span>排先發</button><div class="seg" id="lv"><button data-l="easy">輕鬆</button><button data-l="normal">普通</button><button data-l="hard">地獄</button></div><button class="go" id="bStart">開打</button></div></div>
   <div id="lg" class="scr hide"><div class="hd"><button class="back" id="lBack">返回</button><h2>企業聯賽</h2><p id="lSea"></p></div><div id="lTab"></div><div id="lCard"></div><div id="lNext"></div><div class="row"><button id="lSix" class="sixB"><span id="lSixF" class="sixF"></span>排先發</button><button class="go" id="lGo">開打</button></div></div>
@@ -496,8 +497,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     <div class="cards three"><div><div class="act mini "><svg class="ball" viewBox="-50 -50 100 100"><circle r="47" fill="#ff5436"/><g><g transform="rotate(0)"><path d="M0 0C5-13 4-32-6-46.5A47 47 0 0 1 16-44C22-30 20-12 12 7Z" fill="#ff8163"/><path d="M0 0C5-13 4-32-6-46.5M12 7C20-12 22-30 16-44M24 13C33-2 36-20 32-34.5" fill="none" stroke="#ffffff" stroke-width="2.6"/></g><g transform="rotate(120)"><path d="M0 0C5-13 4-32-6-46.5A47 47 0 0 1 16-44C22-30 20-12 12 7Z" fill="#ff8163"/><path d="M0 0C5-13 4-32-6-46.5M12 7C20-12 22-30 16-44M24 13C33-2 36-20 32-34.5" fill="none" stroke="#ffffff" stroke-width="2.6"/></g><g transform="rotate(240)"><path d="M0 0C5-13 4-32-6-46.5A47 47 0 0 1 16-44C22-30 20-12 12 7Z" fill="#ff8163"/><path d="M0 0C5-13 4-32-6-46.5M12 7C20-12 22-30 16-44M24 13C33-2 36-20 32-34.5" fill="none" stroke="#ffffff" stroke-width="2.6"/></g></g><circle r="47" fill="none" stroke="#fff" stroke-width="4.5"/></svg><svg class="rg" viewBox="-66 -66 132 132"><circle class="w" r="57"/><circle class="c" r="57" transform="rotate(-90)" pathLength="100" stroke-dasharray="100 100"/></svg><span>接</span></div><p><b>圈圈滿了就點</b><br>早一點、晚一點也打得到，剛好滿的時候最漂亮。沒點，球就會掉。</p></div>
     <div><i class="tg demo">直線</i><p><b>點旁邊的字，指定方向</b><br>托給誰、往哪裡扣，直接點那個字。不想選就點中間。</p></div>
     <div><div class="act mini gold"><svg class="ball" viewBox="-50 -50 100 100"><circle r="47" fill="#ff5436"/><g><g transform="rotate(0)"><path d="M0 0C5-13 4-32-6-46.5A47 47 0 0 1 16-44C22-30 20-12 12 7Z" fill="#ff8163"/><path d="M0 0C5-13 4-32-6-46.5M12 7C20-12 22-30 16-44M24 13C33-2 36-20 32-34.5" fill="none" stroke="#ffffff" stroke-width="2.6"/></g><g transform="rotate(120)"><path d="M0 0C5-13 4-32-6-46.5A47 47 0 0 1 16-44C22-30 20-12 12 7Z" fill="#ff8163"/><path d="M0 0C5-13 4-32-6-46.5M12 7C20-12 22-30 16-44M24 13C33-2 36-20 32-34.5" fill="none" stroke="#ffffff" stroke-width="2.6"/></g><g transform="rotate(240)"><path d="M0 0C5-13 4-32-6-46.5A47 47 0 0 1 16-44C22-30 20-12 12 7Z" fill="#ff8163"/><path d="M0 0C5-13 4-32-6-46.5M12 7C20-12 22-30 16-44M24 13C33-2 36-20 32-34.5" fill="none" stroke="#ffffff" stroke-width="2.6"/></g></g><circle r="47" fill="none" stroke="#fff" stroke-width="4.5"/></svg><svg class="rg" viewBox="-66 -66 132 132"><circle class="w" r="57"/><circle class="c" r="57" transform="rotate(-90)" pathLength="100" stroke-dasharray="100 100"/></svg><span>魂</span></div><p><b>集滿「一球入魂」</b><br>點得越準亮得越快。四個字全亮，下一次扣球就是必殺球。</p></div></div>
-    <div class="cards two tips"><div><p><b>扣球</b>往沒有手的那邊打。都封死了就輕吊，或打手出界。</p></div><div><p><b>防守</b>她肩膀轉哪邊，就先守哪邊。點「攔」會跳起來攔網。</p></div><div><p><b>對手會記</b>老是同一招，她們會等在那裡。</p></div><div><p><b>發球</b>球到最高點再點一下。點對方場地，球就往那裡去。</p></div></div>
-    <button class="go" id="hOk">知道了</button><small id="ver">版本 8.0</small></div>
+    <div class="cards two tips"><div><p><b>扣球</b>往沒有手的那邊打。都封死了就輕吊，或打手出界。</p></div><div><p><b>防守</b>她肩膀轉哪邊，就先守哪邊。點「攔」會跳起來攔網。</p></div><div><p><b>對手會記</b>老是同一招，她們會等在那裡。</p></div><div><p><b>體力</b>跳和跑都會累，紅了就跳不高。喊暫停、換人都會恢復。</p></div><div><p><b>發球</b>球到最高點再點一下。點對方場地，球就往那裡去。</p></div></div>
+    <button class="go" id="hOk">知道了</button><small id="ver">版本 9.0</small></div>
   <div id="pause" class="scr dim hide"><div class="pace"><h2>暫停</h2><span id="uPace"></span></div><button class="go" id="uGo">繼續</button><div class="row av"><button class="go alt" id="uSnd">聲音：開</button><button class="go alt" id="uMus">音樂：開</button><button class="go alt" id="uPA">播報：女聲</button><button class="go alt" id="uCam" aria-pressed="false" aria-label="殺球跟拍">殺球跟拍：關</button></div><div class="row"><button class="go alt" id="uHow">怎麼玩</button><button class="go alt" id="uEnd">離開比賽</button></div></div>
   <div id="res" class="scr hide"></div>
   <div id="tut" class="hide"><div></div></div>
@@ -518,7 +519,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   setInterval(() => { if (dead || up) return; const s = performance.now() - at; if (s > 8000) T.textContent = `網路有點慢，還在下載　${Math.round(was * 100)}%`; if (s > 20000) R.classList.remove('hide'); }, 1000);
   const raw = window.fetch.bind(window), get = async (u, o, n = 0) => { const c = new AbortController(), k = setTimeout(() => c.abort(), 15000 + n * 10000); try { const r = await raw(u, { ...o, signal: c.signal }); if (r.ok || r.status === 404 || n > 2) return r; throw new Error(`${u} ${r.status}`); } catch (e) { if (n > 2) throw new Error(`${u} ${word(e)}`); await new Promise(q => setTimeout(q, 400 * 3 ** n)); return get(u, o, n + 1); } finally { clearTimeout(k); } };
   window.fetch = (u, o) => typeof u === 'string' && !/^[a-z]+:/i.test(u) ? get(u, o) : raw(u, o);
-  const M = 'vendor/three.module.min main acknowledge album anim approach arena arts aside audio biography bond brain camera cinema comic config contact court-voice courtSteps courtStyle digStyle drama drill elbow encore exchange exertion face faces fan-accessory fan-art fan-head figure film focus fx garment ground growth hand heat home huddle ink7 joint-limits joy league lens locker locks looks mascot match-mix mimic motion netStyle offball onball onehand own portraits props rally-response rallyForm referee remarks replay rest-cues rush saga serve-routines signs sim skid smash snap squad staff stands stories street streetarena streetfolk strikeStyle supporter tale team title touch town walk ways'.split(' ');
+  const M = 'vendor/three.module.min main acknowledge album anim approach arena arts aside audio biography bond brain camera career cinema comic config contact court-voice courtSteps courtStyle creator digStyle drama drill elbow encore exchange exertion face faces fan-accessory fan-art fan-head figure film focus folk fx garment ground growth hand heat home huddle ink7 joint-limits joy league lens locker locks looks mascot match-mix mimic motion netStyle offball onball onehand own portraits props rally-response rallyForm referee remarks replay rest-cues rush saga serve-routines signs sim skid smash snap squad staff stands stories street streetarena streetfolk strikeStyle supporter tale team touch town walk ways'.split(' ');
   (async () => {
     B.set(.02);
     if (!/claude/.test(location.hostname)) { let n = 0; await Promise.all(M.map(async f => { const r = await get(`js/${f}.js`, { cache: 'no-cache' }); if (!r.ok) throw new Error(`js/${f}.js ${r.status}`); await r.arrayBuffer(); B.set(.02 + .33 * ++n / M.length); })); }

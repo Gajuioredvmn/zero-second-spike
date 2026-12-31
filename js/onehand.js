@@ -7,7 +7,7 @@
 // She runs, bends and jumps by herself. Only the touch belongs to the player: without a tap nobody touches the ball.
 // Everything here is mixed into Match (sim.js): same rules for a thumb, a key or a test.
 
-import { COMMAND, PARTNER, duoOf } from './growth.js';
+import { COMMAND, PARTNER, HELPS, duoOf } from './growth.js';
 import { G, NET, BALL_R } from './config.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, hyp = Math.hypot, ss = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 
@@ -168,7 +168,7 @@ export const hand = {
     if (!pl || pl.i !== this.human || pl.emergency) return {}; const O = {}, q = pl.opt.Q, c = q && this.command(q.p, 'set'), S = this.command(pl.S, 'set'); if (c && q.ok && pl.q > (q.p.n.cmd2 ? .40 : .60)) O.x = c; if (S && pl.S.front && pl.q > .30) O.y = S; const D = this.duo(pl); if (D) O.z = D; return O;
   },
   duo(pl) {
-    for (const k in pl.opt) { const o = pl.opt[k], p = o.p, a = PARTNER[p.key]; if (!o.ok || !a || !p.n?.duo || p.key === 'setter' || p.key === 'libero' || p.key === 'tang') continue; const q = this.court(this.human).find(b => b.key === a); if (!q || !q.n?.duo) continue; const c = p.n.duo2 || q.n.duo2 ? .25 : .5; if (this.heat < c - .001 || pl.q < .42) continue; return { ...duoOf(p.key), k, a: p, b: q, cost: c }; } return null;
+    for (const k in pl.opt) { const o = pl.opt[k], p = o.p, a = PARTNER[p.key]; if (!o.ok || !a || !p.n?.duo || HELPS.has(p.key)) continue; const q = this.court(this.human).find(b => b.key === a); if (!q || !q.n?.duo) continue; const c = p.n.duo2 || q.n.duo2 ? .25 : .5; if (this.heat < c - .001 || pl.q < .42) continue; return { ...duoOf(p.key), k, a: p, b: q, cost: c }; } return null;
   },
   play2(pl, st) {
     const O = st.cmd || st.duo ? this.offers(pl) : null; if (!O) return ''; if (st.duo && O.z) { const D = O.z; pl.duo = { n: D.n, c: D.c, a: D.a, b: D.b }; pl.mix = false; this.heat = Math.max(0, this.heat - D.cost); const o = pl.opt[D.k]; o.T = Math.min(o.T, D.k === 'Q' ? .34 : .80); this.emit('duo', { ...pl.duo, k: D.k }); return D.k; }

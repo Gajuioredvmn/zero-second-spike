@@ -3,17 +3,17 @@ import { touchBall } from './ink7.js';
 import { projectLens } from './lens.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
-import { BALL_R } from './config.js';
+import { BALL_R, byTeam } from './config.js';
 import { PANEL } from './camera.js';
 import { LOOK, SIGNATURE } from './arts.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const UP = V(0, 1, 0);
 // ground, two tones, light, dark
-const INK = { gold: ['#1a2358', '#2f4bb8', '#ffb21f', '#fff3cf', '#0e1230'], gale: ['#0f6f86', '#2aa9bd', '#7fd6dc', '#f4fdff', '#123a5c'], iron: ['#2b2620', '#5c4a2a', '#ffc53a', '#fff2cc', '#0f0d0a'], bolt: ['#2c1a63', '#6a3fe0', '#a98bf5', '#f3edff', '#160b38'], tide:['#032e41','#0b7571','#54d5c3','#eafffb','#031322'],
+const INK = byTeam({ gold: ['#1a2358', '#2f4bb8', '#ffb21f', '#fff3cf', '#0e1230'], gale: ['#0f6f86', '#2aa9bd', '#7fd6dc', '#f4fdff', '#123a5c'], iron: ['#2b2620', '#5c4a2a', '#ffc53a', '#fff2cc', '#0f0d0a'], bolt: ['#2c1a63', '#6a3fe0', '#a98bf5', '#f3edff', '#160b38'], tide:['#032e41','#0b7571','#54d5c3','#eafffb','#031322'],
   beat:['#521c21','#be3623','#ffa36a','#ffffdb','#280813'],
   pine:['#18351e','#226037','#7ec584','#fff9c6','#06180b'],
-  flare:['#162054','#2352dc','#84afff','#fff0f8','#090826'], crown: ['#4a1024', '#a3203f', '#ee8296', '#ffeef1', '#22060f'] };
+  flare:['#162054','#2352dc','#84afff','#fff0f8','#090826'], crown: ['#4a1024', '#a3203f', '#ee8296', '#ffeef1', '#22060f'] });
 
 export class Smash {
   constructor(g) {

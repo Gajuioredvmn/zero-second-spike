@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // A scorer catches a team-mate's eye, acknowledges her and lets the arm
 // fall. The pickup and smile belong to her. Keep the first four saved IDs.
 import { sign } from './signs.js';
@@ -189,3 +190,4 @@ export function answer(key,book,kind,avoid,cards) {
   book[key]=used;
   return best.id;
 }
+kin(cast);

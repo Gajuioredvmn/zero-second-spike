@@ -2,7 +2,7 @@
 // Each free-hand cue comes from the player's own off-ball habits (own.js).
 // The number of bounces on the way out is an upper bound: leave room to
 // catch the ball before turning. Never delay a playable toss.
-import { BALL_R } from './config.js';
+import { BALL_R, kin } from './config.js';
 import { WAITING } from './own.js';
 
 const routine=(walk,carry,beats,cue,settle,face,line)=>({walk,carry,beats,cue,settle,face,line});
@@ -544,3 +544,4 @@ export function prepareServe(anim,S,dt) {
   cp.roll+=1.3*wave;
   cp.shift+=.012*wave;
 }
+kin(SERVE_ROUTINES, preference, carryToss);

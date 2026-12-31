@@ -1,4 +1,7 @@
-// Use the approved player recordings in both the gym and the album.
+
+import { PLAYERS } from './config.js';
+// the player's own player borrows the voice of the one whose nature she has
+const voiceOf = k => PLAYERS[k]?.voice || k;// Use the approved player recordings in both the gym and the album.
 // The announcer, coaches and crowd have independent buses and indices.
 const reads=['Q','L','R','P','tip','side','deep','far','weak','who'];
 const bankFiles={voice:'voice6',bench:'bench2'};
@@ -89,7 +92,7 @@ export class CourtVoice {
     return Promise.all(players.map(p=>this.load(p.key)));
   }
   async load(key){
-    const rows=(await this.catalog())?.get(key);
+    const rows=(await this.catalog())?.get(voiceOf(key));
     if(!rows)return;
     const required=new Set(Object.values(rows).flat().map(r=>r.bank));
     await Promise.all([...required].map(bank=>this.loadBank(bank)));
@@ -142,7 +145,7 @@ export class CourtVoice {
   call(kind,p,o={}){
     const s=this.s,key=p?.key,group=route[kind]||kind;
     if(!s.ok()||s.on===false||(o.p!=null && Math.random()>=o.p))return 0;
-    const rows=this.castList?.get(key);
+    const rows=this.castList?.get(voiceOf(key));
     if(!rows){if(!this.castList)this.load(key);return 0;}
     let list=rows[group];
     if(!list?.length)return 0;

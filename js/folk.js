@@ -1,5 +1,5 @@
 // People who are just out in the street: on their way to work, home from the shops, out for a walk. Nobody plays against them; they are what makes a town a town.
-import { PLAYERS } from './config.js';
+import { PLAYERS, takesAfter } from './config.js';
 import { LOOKS, lookOf, print } from './looks.js';
 import { Character, loadModel } from './figure.js';
 import { MINE, PAIRS, SIGN, HABIT } from './own.js';
@@ -19,7 +19,7 @@ const P = [
 const LIKE = { w_a: 'c_goggle', w_b: 't_rill', w_c: 'p_grove', w_d: 'f_prism', w_e: 'i_wave', w_f: 'r_echo' }, WEAR = {};
 for (const [k, style, skin, hair, eye, build, h, wear, c] of P) {
   PLAYERS[k] = { m: k, name: '路人', no: '', age: 30, h, pos: '後排', pow: .4, jump: .4, spd: .5, rec: .5, blk: .3, srv: .4 }; LOOKS[k] = { style, skin, hair, root: [.25, 1], eye, shape: shape({}), build, line: .02 }; const [a, b, t] = c; WEAR[k] = [wear, { k: [a, b, t, t, t, b, t, b], s: ['#ffffff', t, '#ffffff'], pat: 5.25, illustrated: true }];
-  const d = LIKE[k]; MINE[k] = MINE[d].slice(); PAIRS[k] = PAIRS[d]; SIGN[k] = SIGN[d]; for (const T of [HABIT, NATURE, WAY, RHYTHM]) if (T[d] !== undefined && T[k] === undefined) T[k] = T[d];
+  const d = LIKE[k]; takesAfter(k, d); MINE[k] = MINE[d].slice(); PAIRS[k] = PAIRS[d]; SIGN[k] = SIGN[d]; for (const T of [HABIT, NATURE, WAY, RHYTHM]) if (T[d] !== undefined && T[k] === undefined) T[k] = T[d];
 }
 export const FOLK = P.map(q => q[0]);
 export async function folk(k) { const [wear, kit] = WEAR[k]; return new Character(await loadModel(LOOKS[k].style, wear), lookOf(k), { ...kit, print: print('', '', '') }, { height: PLAYERS[k].h }); }

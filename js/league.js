@@ -1,6 +1,6 @@
 // A season: eight teams, everybody meets everybody twice, and the two best play for the cup. The rivals' other matches are worked out here; whoever starts match after match gets tired; and a team you
 // have met before remembers whom you like to set.
-import { TEAMS, PLAYERS, OPTION_NAME, RIVALS } from './config.js';
+import { TEAMS, PLAYERS, OPTION_NAME, RIVALS, byTeam } from './config.js';
 import { face } from './faces.js';
 import { ALL } from './squad.js';
 
@@ -18,8 +18,8 @@ const FIRST = RIVALS.map((foe,i)=>{
 });
 export const PLAN = [...FIRST,...FIRST.map(day=>day.map(([a,b])=>[b,a]))];
 const FORCE = { iron: 0, bolt: .28, tide: .46, beat: .51, pine: .55, flare: .65, crown: .85 };
-export const INK = { gale:'#ff8a6b', iron:'#ffd15c', bolt:'#a98bf5', tide:'#54d5c3',
-  beat:'#ffa36a', pine:'#7ec584', flare:'#84afff', crown:'#ee8296' };
+export const INK = byTeam({ gale:'#ff8a6b', iron:'#ffd15c', bolt:'#a98bf5', tide:'#54d5c3',
+  beat:'#ffa36a', pine:'#7ec584', flare:'#84afff', crown:'#ee8296' });
 const LV = { easy:'輕鬆', normal:'普通', hard:'地獄' };
 const NUM = ['','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四'];
 const BEFORE = [null,'d1','d2','d3','d4','d5'];

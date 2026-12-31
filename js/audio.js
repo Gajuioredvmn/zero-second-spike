@@ -1,5 +1,6 @@
 import { MatchMix } from './match-mix.js';
 import { CourtVoice } from './court-voice.js';
+import { was } from './config.js';
 // Sound: recorded instruments, a hall full of voices and court noises, played from three sprites and four music stems.
 // Files: sfx (court), voice (announcer and coaches), stand (crowd, chants, endings), m_* (music, all in step at 172 bpm).
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a), DIR = 'assets/snd/';
@@ -427,7 +428,7 @@ export class Sound {
   }
   pa(k, at = 0) {
     if (!this.ok()) return 0;
-    const name = 'pa_' + k;
+    k = k.replace(/(gale|iron|bolt|tide|beat|pine|flare|crown)$/, id => was(id)); const name = 'pa_' + k;
     const take = this.arenaVoice && this.calls.announcement(name);
     const span = this.arenaVoice ? take?.span : this.has('voice', name) || this.has('bench', name);
     if (!span) return 0;
@@ -507,10 +508,10 @@ export class Sound {
     this.vol('m_title', V[0], .3); this.vol('m_base', V[1], tc); this.vol('m_band', V[2], tc); this.vol('m_lead', V[3], S === 'rally' ? .15 : tc);
     const demo = S === 'title', st = m.streak || 0, chant = S === 'wait' || S === 'rally' && h > .30 || S === 'intro'; this.vol('murmur', this.empty ? 0 : demo ? .30 : S === 'toss' ? .20 : S === 'rally' ? .24 + .14 * h : .55, .3); this.vol('excite', demo || this.empty ? 0 : clamp(h * .55 + this.pull * .5 + (k ? .12 : 0), 0, .8) * (S === 'toss' ? .2 : 1), .22);
     for(const id of ['gale','iron','bolt','crown']){
-      const us=id==='gale', mine=us ? st>=0 : st<0;
+      const us=id===was('gale'), mine=us ? st>=0 : st<0;
       const section=m.sections, leader=section && (section.team ? section.away : this.home);
-      const v=section ? (leader===id ? (.92+.1*k)*section.call.w : 0) :
-        chant && mine && (us || id===this.away) ? (us?.62:.46)+k*.12 : 0;
+      const v=section ? (was(leader)===id ? (.92+.1*k)*section.call.w : 0) :
+        chant && mine && (us || id===was(this.away)) ? (us?.62:.46)+k*.12 : 0;
       this.vol('ch_'+id,this.empty ? 0 : v,section ? .074 : .25);
     }
   }

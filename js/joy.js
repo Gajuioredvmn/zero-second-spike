@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // What happens after a point. Every celebration, every camera move and every team scene is a card in a deck, and a card that has been played does not come back in the
 // same match, whoever scored: us or them. This file holds the decks; anim.js moves the body, camera.js flies the lens, film.js deals the cards.
 import { POSE } from './ways.js';
@@ -234,3 +235,4 @@ for (const [i, angle] of [14, -16, 6, -8].entries()) {
   CAM['portrait' + i] = { fr: 'u', cut: 1, a: [angle, angle * .2],
     r: [2.1, 1.8], y: [1.48, 1.5], f: [1.08, .84], b: [.57, .46], k: 3 };
 }
+kin(TAKE, STYLE);

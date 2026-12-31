@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // Small movements while a teammate has the floor. The first two are
 // preparations on entry. The last two are quieter reminders in the arc
 // around the coach, interleaved with the player's normal listening habits.
@@ -264,3 +265,4 @@ export function warmUp(p,phase,side,left,seed,S){
   if(move==='reach' || move==='release' || move==='sweat') return u>1.65?'easy':'calm';
   return u<2.12?'focus':'calm';
 }
+kin(routines, preparation);

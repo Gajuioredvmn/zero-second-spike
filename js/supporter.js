@@ -3,6 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FanHeads, headsReady } from './fan-head.js';
 import { skin, locks, wardrobe, profiles } from './fan-art.js';
+import { was } from './config.js';
 
 const TAU=2*Math.PI, mix=(a,b,x)=>a+(b-a)*x;
 const ramp=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
@@ -543,7 +544,7 @@ function buffer(n){
 export class FanRows {
   constructor(parent,seats,attributes,uniforms,home,away,faces){
     const {shirts,palettes}=wardrobe(home,away);
-    const pigment=t=>({value:new THREE.Color(t.id==='gale' || t.id==='iron'?t.col.acc:t.col.main).convertLinearToSRGB()});
+    const pigment=t=>({value:new THREE.Color(was(t.id)==='gale' || was(t.id)==='iron'?t.col.acc:t.col.main).convertLinearToSRGB()});
     const homeInk=pigment(home),awayInk=pigment(away);
     this.members=casting(seats,attributes,palettes);
     this.uniforms=uniforms;

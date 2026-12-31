@@ -1,3 +1,4 @@
+import { kin } from './config.js';
 // Nobody stands like anybody else. For every player: how she waits for a serve, how she stands while her own side serves, how she holds her hands at the
 // net, how she walks back, how she hangs in the air on a block. Poses are given as places on her own body, so they fit every build and keep touching.
 // A pose: per arm [part, x, y, z,  fingers x y z,  palm x y z,  elbow x y z,  curl]; x is outward, y up, z forward, in metres on a body of 1.76 m.
@@ -195,3 +196,4 @@ export function restBeat(key, t, seed) {
   if (u<=0 || u>=1) return;
   return {kind,u,side:(bits&0x10000)?1:-1,amount:.8+((bits>>>20)&15)*.02};
 }
+kin(READY, WAIT, POSE, WAY, RHYTHM);

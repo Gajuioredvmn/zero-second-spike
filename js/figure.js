@@ -2659,11 +2659,11 @@ export class Character {
     const upper=j===7 || j===14;
     const base=upper?.045-.008*t:.041-.013*t;
     const rows=this.garment?.sleeves[j<14?0:1];
-    if(!rows)return base;
+    if(!rows)return base+(this.armPad||0);
     const at=10*(upper?t:1+t), k=Math.min(19,at|0);
     // A little compression where the inner sleeve touches the shirt.
     const measured=rows[k]+(at-k)*(rows[k+1]-rows[k]);
-    return Math.max(base,measured-.002);
+    return Math.max(base,measured-.002)+(this.armPad||0);
   }
   // IK, gesture smoothing and cinematic overrides can move an elbow back
   // through the shirt after the initial collision pass. Rotate, never stretch.
