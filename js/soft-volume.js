@@ -8,7 +8,7 @@ import {Vector3, Quaternion, MathUtils} from './vendor/three.module.min.js';
 const V=()=>new Vector3(), Q=()=>new Quaternion();
 const {clamp,smoothstep:smooth}=MathUtils;
 const local=V(), extra=V(), edge=V(), delta=V(), force=V(), g=V(), normal=V();
-const inv=Q(), invTop=Q(), axes=Q(), predicted=V();
+const inv=Q(), invTop=Q(), axes=Q(), predicted=V(), patch=V();
 const POINTS=Array.from({length:8},V);
 const down=new Vector3(0,-1,0);
 const bound=(x,k)=>k*Math.tanh(x/k);
@@ -16,7 +16,7 @@ export const VOLUME_SIZE=24;
 
 function side(sign){
   return {sign,at:V(),last:V(),speed:V(),move:V(),rate:V(),target:V(),
-    stress:V(),stressRate:V(),pressure:V(),contact:0};
+    stress:V(),stressRate:V(),pressure:V(),axis:V(),contact:0};
 }
 
 // Sample the outside of the tailored shirt. A few dozen points are
@@ -108,6 +108,9 @@ export class SoftVolume {
         .013*k*depth-.23*travel
       );
       this.contacts(c,l,travel,landing);
+      // Remember which face was loaded. When the spring crosses zero
+      // after release, it expands briefly along that same axis.
+      if(l.contact>0)l.axis.copy(l.pressure).normalize();
     }
     if(reset){
       for(const l of this.halves){
@@ -163,6 +166,7 @@ export class SoftVolume {
       delta.addScaledVector(edge,-clamp(delta.dot(edge)*u,start,1));
       if(delta.lengthSq()>.0361)continue;
       let best=0;
+      patch.setScalar(0);
       for(const v of this.points){
         local.set(sign*v.x+c.u.uDrift.value,v.y+travel,v.z).add(predicted);
         delta.subVectors(local,a);
@@ -170,20 +174,30 @@ export class SoftVolume {
         delta.addScaledVector(edge,-t);
         const d2=delta.lengthSq();
         if(d2>.004)continue;
-        const r=k===2?.021:c.armRadius(j,t);
+        // Street animation uses extra elbow clearance at rest. It is
+        // empty space, not sleeve material exerting pressure.
+        const r=k===2?.021:c.armRadius(j,t)-(c.armPad||0);
         const depth=r+.002-Math.sqrt(d2);
-        if(depth<=best)continue;
+        if(depth<=0)continue;
         // Point from the supported mass towards the contact. A limb
         // crossing behind the shirt cannot pull the front in reverse.
         force.copy(a).addScaledVector(edge,t);
         if(force.z<.038 || sign*force.x<-.016)continue;
         force.x-=x;force.y-=y;force.z=Math.max(0,force.z-z);
         if(force.lengthSq()<.0001)continue;
-        normal.copy(force).normalize();
-        best=depth;
+        // A forearm bears on a patch, not one vertex. Averaging the
+        // loaded normals prevents a tiny height change from switching
+        // the force to the other end of the forearm in a single frame.
+        patch.addScaledVector(force,depth*depth/force.length());
+        best=Math.max(depth,best);
       }
-      if(best>0)this.press(l,normal,best);
+      if(best>0){
+        const t=clamp(best/(.028+.014*this.size),0,1);
+        l.pressure.addScaledVector(patch.normalize(),t*t);
+        l.contact=Math.max(t,l.contact);
+      }
     }
+    if(l.contact>0)l.pressure.setLength(l.contact);
     if(landing){
       const w=c.wp, q=c.wq, s=c.scale;
       let gap=1;
@@ -220,8 +234,10 @@ export class SoftVolume {
   // displacement gradient and offset, in three rows per side.
   write(l,o){
     const f=this.field, m=l.move;
-    const stress=Math.min(1,l.stress.length());
+    const rebound=!l.contact && l.stress.dot(l.axis)<0;
+    const stress=Math.min(1,l.stress.length())*(rebound?-1:1);
     normal.copy(l.stress).normalize();
+    if(rebound)normal.negate();
     const {x,y,z}=normal;
     const amount=stress*(.17+.09*this.size)*this.elasticity;
     const a=1-amount, b=1/Math.sqrt(a), d=a-b;

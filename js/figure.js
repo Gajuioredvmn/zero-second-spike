@@ -2932,7 +2932,7 @@ export class Character {
       return this.jerseyDepth(y)*Math.max(0,1-u*u)**2*(.81+3.95*u*u);
     }
     const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070)+THREE.MathUtils.smoothstep(this.fit.x,.070,.101);
-    const u=(Math.sqrt(x*x+.018**2)-.078-.003*grade-this.u.uSpacing.value)/(.095+.003*grade);
+    const u=(Math.sqrt(x*x+.018**2)-.078-.003*grade-(this.look?.spacing||0))/(.095+.003*grade);
     const v=(y-this.restFit)/(y<this.restFit ? .145 : .136);
     const t=u*u+v*v;
     return this.panelDepth(t,Math.min(u,0)**2,Math.max(0,v));
