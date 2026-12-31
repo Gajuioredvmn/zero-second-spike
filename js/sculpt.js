@@ -31,7 +31,7 @@ export const GROUPS = [
     ['hairTone','髮色'],['eyeTone','眼睛'],['skinTone','膚色']
   ]],
   ['kit','胸型',[
-    ['size','大小'],['level','高低'],['space','間距'],['tension','球衣支撐']
+    ['size','大小'],['level','高低'],['space','間距'],['tension','球衣支撐'],['softness','柔軟度']
   ]]
 ];
 
@@ -137,5 +137,6 @@ export function sculpt(base,input){
   if(edit.space)look.spacing=edit.space*.000098;
   if(edit.level)look.level=edit.level*.000125;
   if(edit.tension)look.tension=edit.tension/100;
+  if(edit.softness)look.softness=edit.softness/100;
   return look;
 }

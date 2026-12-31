@@ -2419,7 +2419,7 @@ export class Character {
       this.fit.set(this.depth,this.restFit+(this.support.x+this.support.y)*.5);
       this.patternDirty=true;
       this.volume.fit(this,false);
-    }else if(look.tension!==before.tension)this.volume.fit(this,false);
+    }else if(look.tension!==before.tension || look.softness!==before.softness)this.volume.fit(this,false);
     if(!drag)this.finishFit();
   }
   finishFit() {

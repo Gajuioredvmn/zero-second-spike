@@ -77,10 +77,18 @@ function checks(c,key){
       add(side?'inward':'compression',depth);
       c.fk();hold(c,1);
       assert(displacement(c,s).length()>.0007,id+' no release lag');
-      hold(c,6);
-      const recoil=displacement(c,s);
-      assert((side?recoil.x*s:recoil.z)>0,id+' release direction '+recoil.toArray());
-      hold(c,65);
+      let peak=0,frame=0,returning=false;
+      for(let j=2;j<=36;j++){
+        hold(c,1);
+        const recoil=displacement(c,s);
+        const d=side?recoil.x*s:recoil.z;
+        if(d>peak){peak=d;frame=j;}
+        if(peak>0&&d<0)returning=true;
+      }
+      assert(peak>depth*.08&&peak<depth*.52 && returning,id+' rebound '+peak/depth+' @ '+frame);
+      assert(frame>=9 && frame<=25,id+' impulse peak '+frame);
+      add('peak recoil',peak);
+      hold(c,84);
       assert(displacement(c,s).length()<.00005,id+' residual motion');
       neutral(c);c.armPad=.045;press(c,side,s);hold(c);
       const loose=displacement(c,s);
@@ -118,7 +126,7 @@ async function run(key,edit){
 for(const key of list)await run(key);
 for(const [i] of STYLES.entries()){
   const dir=i%2?1:-1;
-  const sculpt={tension:100*dir,size:100*(i%3-1),level:-100*dir,space:100*dir};
+  const sculpt={tension:100*dir,size:100*(i%3-1),level:-100*dir,space:100*dir,softness:100*(Math.floor(i/2)%2?1:-1)};
   dress({...player,style:i,face:i%FACES.length,build:i%3,h:175+dir*17,sculpt});
   assert.equal(lookOf('me').tension,dir);
   assert.equal(lookOf('me',{}).tension,undefined);

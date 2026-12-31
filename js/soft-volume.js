@@ -51,10 +51,18 @@ export class SoftVolume {
     const size=fit+Math.abs(edit)*((edit>0?1:0)-fit);
     this.size=size;
     this.z=.095+.40*c.depth;
-    this.elasticity=clamp(1-.24*(c.look.tension||0),.75,1.25);
-    this.gain=(.70+.50*size)*this.elasticity;
-    this.k=(535-191*size)/this.elasticity;
-    this.damping=(1.14-.20*size)*Math.sqrt(this.k);
+    // Band support limits the range. Compliance changes the time course
+    // and amount of local strain without changing the unloaded pattern.
+    const hold=c.look.tension||0, soft=c.look.softness||0;
+    this.elasticity=clamp(1-.20*hold+.17*soft,.67,1.28);
+    this.gain=(.84+.38*size)*this.elasticity;
+    this.k=(197-65*size)*(1+.19*hold-.24*soft);
+    this.damping=(.71-.10*size-.13*soft+.08*hold)*Math.sqrt(this.k);
+    this.recovery=(251-61*size)*(1-.21*soft+.13*hold);
+    this.release=(.81-.14*soft+.08*hold)*Math.sqrt(this.recovery);
+    this.sway=(.018+.009*size)*this.elasticity;
+    this.lift=(.017+.010*size)*this.elasticity;
+    this.reach=(.018+.010*size)*this.elasticity;
   }
 
   // External contacts are evaluated at the intended pose, before the
@@ -101,11 +109,14 @@ export class SoftVolume {
       // The short fabric across the sternum couples, but does not rigidly
       // link, the two sides. The back-lying pose spreads out on the ribs.
       const f=reset?0:1/(dt*9.81);
-      const depth=g.z+.41*bound(force.z,1.12)*f;
+      // A velocity change excites the free surface even when the torso
+      // is upright. Keep the impulse integral constant across frame rates.
+      // Horizontal travel can continue after the upper body has turned.
+      const depth=g.z+.64*bound(force.z,2.4)*f;
       l.target.set(
-        .011*k*g.x + l.sign*.006*k*Math.max(0,-g.z),
-        .008*k*(1+g.y)+.15*travel,
-        .013*k*depth-.23*travel
+        .019*k*(g.x+.78*bound(force.x,2.8)*f)+l.sign*.009*k*Math.max(0,-g.z),
+        .013*k*(1+g.y+.80*bound(force.y,3.4)*f)+.21*travel,
+        .019*k*depth-.29*travel
       );
       this.contacts(c,l,travel,landing);
       // Remember which face was loaded. When the spring crosses zero
@@ -121,18 +132,21 @@ export class SoftVolume {
       }
     }else{
       const count=Math.ceil(240*dt), h=dt/count;
+      const step=h*this.k, loss=1/(1+h*this.damping);
       for(let i=0;i<count;i++){
-        delta.subVectors(L.move,R.move).multiplyScalar(.105*this.k);
+        delta.subVectors(L.move,R.move).multiplyScalar(.078);
         for(const l of this.halves){
-          // Damped two-mass integration. Contact relaxes faster than the
-          // free tissue, with one small overshoot on release.
-          l.rate.addScaledVector(l.target,h*this.k).addScaledVector(l.move,-h*this.k)
-            .addScaledVector(delta,-h*l.sign).multiplyScalar(1/(1+h*this.damping));
+          // The underband restrains vertical motion. The forward and
+          // lateral modes return on distinct paths after a landing.
+          extra.subVectors(l.target,l.move).addScaledVector(delta,-l.sign);
+          l.rate.x=(l.rate.x+.81*step*extra.x)*loss;
+          l.rate.y=(l.rate.y+step*extra.y)*loss;
+          l.rate.z=(l.rate.z+1.28*step*extra.z)*loss;
           l.move.addScaledVector(l.rate,h);
-          const push=l.pressure.lengthSq()>l.stress.lengthSq();
-          const k=push?3200:970;
+          const push=l.contact>0 && l.pressure.lengthSq()>l.stress.lengthSq();
+          const k=push?3100:this.recovery;
           l.stressRate.addScaledVector(l.pressure,h*k).addScaledVector(l.stress,-h*k)
-            .multiplyScalar(1/(1+h*(push?86:34)));
+            .multiplyScalar(1/(1+h*(push?84:this.release)));
           l.stress.addScaledVector(l.stressRate,h);
         }
       }
@@ -147,8 +161,7 @@ export class SoftVolume {
     l.contact=0;
     const x=sign*this.x+c.u.uDrift.value, y=this.y+travel;
     const z=this.z;
-    const reach=.014+.008*this.size;
-    predicted.set(bound(l.move.x,.014),bound(l.move.y,.011),bound(l.move.z,reach));
+    predicted.set(bound(l.move.x,this.sway),bound(l.move.y,this.lift),bound(l.move.z,this.reach));
     // Test capsules first. Reject the back of the shoulder and loose
     // hands at the waist before touching the fitted surface samples.
     for(let i=0;i<7;i++){
@@ -241,10 +254,10 @@ export class SoftVolume {
     const {x,y,z}=normal;
     const amount=stress*(.17+.09*this.size)*this.elasticity;
     const a=1-amount, b=1/Math.sqrt(a), d=a-b;
-    const dz=bound(m.z,.014+.008*this.size);
-    const reach=1+dz*4.8, across=1/Math.sqrt(reach);
-    const tx=bound(m.x,.014)+l.sign*.0015*dz/.012;
-    const ty=bound(m.y,.011);
+    const dz=bound(m.z,this.reach);
+    const reach=1+dz*4.2, across=1/Math.sqrt(reach);
+    const tx=bound(m.x,this.sway)+l.sign*.13*dz;
+    const ty=bound(m.y,this.lift);
     const push=(.012+.006*this.size)*stress*this.elasticity;
 
     // Compose two volume-preserving maps without a per-vertex matrix inverse.
@@ -257,6 +270,15 @@ export class SoftVolume {
     f[o+8]=d*z*x*across;
     f[o+9]=d*z*y*across;
     f[o+10]=(b+d*z*z)*reach-1;
+    // A shear, determinant one. Tissue near the rib attachment follows
+    // the band first. The outer edge travels further, then rolls back.
+    // Multiplying on the left keeps the normal response under pressure.
+    const sx=tx*3.6, sy=ty*4.2;
+    for(let i=0;i<3;i++){
+      const depth=f[o+8+i]+(i===2?1:0);
+      f[o+i]+=sx*depth;
+      f[o+4+i]+=sy*depth;
+    }
     f[o+3]=tx-push*x;
     f[o+7]=ty-push*y;
     f[o+11]=dz-push*z;
@@ -283,9 +305,11 @@ export function fitVolume(c,p,inverse=false){
   const f=c.volume.field;
   warp(f,x,y,z,displacement);
   if(!inverse)return p.add(displacement);
-  for(let i=0;i<2;i++){
+  for(let i=0;i<5;i++){
     if(displacement.lengthSq()<1e-8)break;
+    const a=displacement.x,b=displacement.y,c0=displacement.z;
     warp(f,x-displacement.x,y-displacement.y,z-displacement.z,displacement);
+    if(Math.abs(displacement.x-a)+Math.abs(displacement.y-b)+Math.abs(displacement.z-c0)<.00002)break;
   }
   return p.sub(displacement);
 }
