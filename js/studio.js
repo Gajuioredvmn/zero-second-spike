@@ -26,9 +26,9 @@ const button=(cls,name,text='')=>'<button class="st-'+cls+'" aria-label="'+name+
 const btn=(el,cls,label)=>{
   const b=document.createElement('button');b.className='st-'+cls;b.textContent=label;el.append(b);return b;
 };
-const players=id=>[...new Set([...TEAMS[id].six,TEAMS[id].libero,...TEAMS[id].bench||[]])].filter(k=>PLAYERS[k]);
+const players=id=>[...new Set([...(id==='gale'?['me']:[]),...TEAMS[id].six,TEAMS[id].libero,...TEAMS[id].bench||[]])].filter(k=>PLAYERS[k]);
 const same=(a,b)=>Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(k=>a[k]===b[k]);
-const initial='ace';
+const initial='me';
 
 export function studio(io){
   const {root,renderer,make,at,exit,change}=io;
@@ -50,7 +50,7 @@ export function studio(io){
   const view=new StudioView(renderer,hero);
   let key=initial,team='gale',group=GROUPS[0],tab=0,original,edit={},past=[],future=[];
   let loading=false,saving=false,comparing=false,changeId=0,pending=false,sliding=false;
-  let toast,prior,returnTo,expression=0,action=0;
+  let toast,prior,returnTo,expression=0,action=0,creating=false;
   const dirty=()=>!same(edit,original);
   const busy=()=>loading||saving;
   function tell(msg,ms=2400){
@@ -87,6 +87,7 @@ export function studio(io){
     each(rows,'[data-colour]',b=>b.setAttribute('aria-pressed',(edit[b.dataset.colour]||0)===+b.dataset.n));
   }
   function clean(){edit=cleanEdit(edit);}
+  const read=k=>k==='me'?cleanEdit(io.self().sculpt):savedEdit(k);
   function stage(next,from=edit){
     next=cleanEdit(next);
     if(!same(next,from)){
@@ -186,7 +187,8 @@ export function studio(io){
   compare.onlostpointercapture=compare.onpointerup=compare.onpointercancel=compare.onblur=()=>compareTo(false);
   compare.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();compareTo(true);}};
   compare.onkeyup=()=>compareTo(false);
-  each(root,'.st-angles button',(b,i)=>b.onclick=()=>view.orbit([0,.70,Math.PI/2][i]));
+  const angles=[0,.70,Math.PI/2];
+  each(root,'.st-angles button',(b,i)=>b.onclick=()=>view.orbit(angles[i]));
   const zoom=n=>view.zoom=Math.min(1.75,Math.max(.62,n));
   el('zoom').onclick=()=>zoom(view.zoom*1.16);
   el('unzoom').onclick=()=>zoom(view.zoom/1.16);
@@ -236,6 +238,7 @@ export function studio(io){
     return $(modal,'article');
   }
   function choose(){
+    if(creating || busy())return;
     let selected=team;
     const box=openModal('選擇球員','st-roster');
     box.insertAdjacentHTML('beforeend','<div class="st-list pg"><div class="st-teams"></div><div class="st-grid"></div></div>');
@@ -246,7 +249,9 @@ export function studio(io){
       for(const k of players(selected)){
         const p=PLAYERS[k], b=btn(grid,'person','');
         b.dataset.key=k;b.setAttribute('aria-pressed',k===key);
-        b.innerHTML='<b>'+p.no+'</b><span>'+p.name+'</span>';
+        const num=document.createElement('b'),label=document.createElement('span');
+        num.textContent=p.no;label.textContent=p.name;
+        b.append(num,label);
         b.prepend(face(k));
         b.onclick=()=>{closeModal(); if(k!==key)guard(()=>load(k,selected));};
       }
@@ -268,7 +273,7 @@ export function studio(io){
       if(Object.keys(edit).some(id=>!GROUPS.at(-1)[2].some(([k])=>k===id))){
         try{photo=await view.photo(make);}catch(e){console.warn('球員頭像',e);}
       }
-      original=saveEdit(key,edit,photo);
+      original=key==='me'?io.saveSelf(edit,photo):saveEdit(key,edit,photo);
       change(key,team);
       tell(PLAYERS[key].name+' ‧ 已儲存在此裝置');
       return true;
@@ -305,11 +310,11 @@ export function studio(io){
       if(n!==changeId){c.free();return;}
       key=id;team=club;
       view.set(c,key,team);
-      original=edit=savedEdit(key);
+      original=edit=read(key);
       past=[];future=[];action=expression=0;
       const p=PLAYERS[key];
       $(header,'strong').textContent=p.name;
-      $(header,'small').textContent=TEAMS[team].name+' · '+p.pos;
+      $(header,'small').textContent=(key==='me'?'我的球員':TEAMS[team].name)+' · '+p.pos;
       $(header,'b').textContent=String(p.no).padStart(2,'0');
       header.style.setProperty('--club',TEAMS[team].col.acc);
       view.orbit(view.kit?.56:0);view.zoom=1;
@@ -322,7 +327,7 @@ export function studio(io){
       btn(loader,'retry','重試').onclick=()=>load(id,club);
     }finally{
       if(n===changeId){
-        loading=header.disabled=false;
+        loading=false;header.disabled=creating;
         el('rails').inert=panel.inert=!view.c;
         update();
       }
@@ -333,7 +338,6 @@ export function studio(io){
     changeId++;
     view.free();touches.clear();tell('');
     exit();
-    document.getElementById('bStudio')?.focus({preventScroll:true});
   }
   el('back').onclick=()=>{if(loading||!view.c)leave();else guard(leave);};
   root.onkeydown=e=>{
@@ -342,8 +346,15 @@ export function studio(io){
     else el('back').click();
   };
   return {
-    open(){
-      original=edit=savedEdit(key);
+    get view(){return view;},
+    open(fromCreator=false,section='face'){
+      creating=fromCreator;
+      root.classList.toggle('st-creating',creating);
+      el('back').ariaLabel=creating?'返回創造球員':'返回主畫面';
+      if(creating || !players(team).includes(key)){key='me';team='gale';}
+      tab=GROUPS.findIndex(([id])=>id===section);
+      view.kit=section==='kit';
+      original=edit=read(key);
       view.area='';
       load(key,team);
       header.focus({preventScroll:true});
@@ -352,6 +363,10 @@ export function studio(io){
       if(!modal.classList.contains('hide'))return;
       flush();
       view.frame(dt,W,H);
+      each(root,'.st-angles button',(b,i)=>{
+        const pressed=String(Math.cos(view.yaw-angles[i])>.984);
+        if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
+      });
     }
   };
 }

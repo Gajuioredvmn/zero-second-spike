@@ -43,7 +43,7 @@ export const dice = me => ({ ...me, name: randomName(), skin: Math.random() * 6 
 export function dress(me) {
   const S = SPOTS[me.spot] || SPOTS.W, F = LOOKS[(FACES[me.face] || FACES[0])[0]], H = HAIRS[me.hair] || HAIRS[0], st = (STYLES[me.style] || STYLES[0])[0], [pow, jump, spd, rec, blk, srv] = S.s, dh = (me.h - 174) / 100, hs = LOOKS[st].hair;
   PLAYERS.me = { m: 'me', name: me.name, no: me.no, age: 23, h: me.h / 100, pos: S.n, pow: pow + [-.03, 0, .04][me.build], jump: jump - dh * .15, spd: spd - dh * .35 + [.03, 0, -.02][me.build], rec: rec - dh * .10, blk: Math.min(.95, blk + dh * .9), srv, sp: S.sp, tip: S.tip, ...(me.spot === 'O' ? { lefty: true } : {}) };
-  LOOKS.me = { style: LOOKS[st].style, skin: SKINS[me.skin], hair: [...H, BANDS[me.band], ...(hs[4] ? [H[1]] : [])], root: [.25, 1], eye: EYES[me.eye], shape: { ...F.shape, mark: [0, 1.575, 0, 0] }, line: .02, build: [-.25, .10, .55][me.build] };
+  LOOKS.me = { style: LOOKS[st].style, chestDepth: .028, sculpt: me.sculpt, skin: SKINS[me.skin], hair: [...H, BANDS[me.band], ...(hs[4] ? [H[1]] : [])], root: [.25, 1], eye: EYES[me.eye], shape: { ...F.shape, mark: [0, 1.575, 0, 0] }, line: .02, build: [-.25, .10, .55][me.build] };
   SP_COL.me = BANDS[me.band] === '#ffffff' || BANDS[me.band] === '#1b2a5c' ? '#ff5436' : BANDS[me.band]; ART.me = S.art; const d = (NATURES[me.nature] || NATURES[0])[0]; PLAYERS.me.voice = d; MINE.me = MINE[d].slice(); PAIRS.me = PAIRS[d]; SIGN.me = SIGN[d]; for (let i = 0; i < responseCount; i++) OWN[`me:ack${i}`] = OWN[`${d}:ack${i}`]; for (const T of [HABIT, SIGNATURE, NATURE, WAY, RHYTHM]) if (T[d] !== undefined) T.me = T[d];
 }
 

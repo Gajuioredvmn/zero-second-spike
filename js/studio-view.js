@@ -217,7 +217,8 @@ export class StudioView {
     this.spin+=(this.yaw-this.spin)*u;
     this.pitch+=(this.tilt-this.pitch)*u;
     const s=c.scale,idle=actor.move==='idle2',run=actor.move==='run';
-    const center=idle?this.kit?-.126:.054:run?-.11:-.034;
+    const margin=Math.max(0,(76-height*.18)/height);
+    const center=idle?this.kit?-.046+.36*margin:.064+.38*margin:run?-.085:-.034;
     this.aim.copy(c.wp[5]);this.aim.y+=center*s;
     if(!idle){
       this.aim.x*=.38;
@@ -225,7 +226,7 @@ export class StudioView {
       this.aim.z*=.55;
     }
     this.target.lerp(this.aim,idle?1:u);
-    const h=(idle?this.kit?.860:.508:run?1.19:1.97)*s/this.zoom;
+    const h=(idle?this.kit?.889:.508:run?1.19:1.97)*s/this.zoom;
     const target=h/(2*Math.tan(cam.fov*Math.PI/360))*Math.max(1,(idle?.88:.78)*height/width);
     this.distance+=(target-this.distance)*u;
     const d=this.distance*Math.cos(this.pitch);

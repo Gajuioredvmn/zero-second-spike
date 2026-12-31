@@ -1,11 +1,24 @@
 // The first page, the page where the player makes her own player, and the page where she signs for a team. All three are played out in the town itself, in front of the hall: what one chooses is there at once.
 import { PLAYERS, TEAMS } from './config.js';
 import { SKINS, HAIRS, EYES, BANDS, STYLES, FACES, SPOTS, NATURES, CLUBS, fresh, dice, dress, randomName } from './career.js';
+import { cleanEdit } from './sculpt.js';
 import { face } from './faces.js';
 
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const BUILD = ['纖細', '標準', '結實'], TABS = [['face', '長相'], ['hair', '頭髮'], ['body', '身材'], ['play', '打法'], ['name', '名字']];
 const BARS = [['pow', '力量'], ['jump', '彈跳'], ['spd', '速度'], ['rec', '接球'], ['blk', '攔網'], ['srv', '發球']];
+
+export function readDraft(base,raw) {
+  const copy={...base,sculpt:cleanEdit(raw.sculpt)};
+  const sizes={skin:SKINS.length,hair:HAIRS.length,eye:EYES.length,band:BANDS.length,
+    style:STYLES.length,face:FACES.length,nature:NATURES.length,build:3};
+  for(const k in sizes) if(Number.isInteger(raw[k]) && raw[k]>=0 && raw[k]<sizes[k])copy[k]=raw[k];
+  if(Number.isInteger(raw.h) && raw.h>=158 && raw.h<=192)copy.h=raw.h;
+  if(Number.isInteger(raw.no) && raw.no>=1 && raw.no<=20)copy.no=raw.no;
+  if(typeof raw.spot==='string' && Object.hasOwn(SPOTS,raw.spot))copy.spot=raw.spot;
+  if(typeof raw.name==='string')copy.name=raw.name.replace(/[\s<>&"']/g,'').slice(0,4)||base.name;
+  return copy;
+}
 
 export class Creator {
   // io: { $, snd, show, world(), remake(team), done(me), back }
@@ -14,11 +27,22 @@ export class Creator {
   // the body is made anew; quick changes in a row only make the last one
   fit() { clearTimeout(this.ft); dress(this.me); this.ft = setTimeout(async () => { if (this.busy) { this.again = 1; return; } this.busy = 1; try { await this.io.remake(this.team || 'gale'); } finally { this.busy = 0; if (this.again) { this.again = 0; this.fit(); } } }, 60); }
   look() { this.io.world().view = this.stage === 'team' ? 'team' : this.tab === 'face' || this.tab === 'hair' ? 'face' : 'make'; }
-  set(k, v) { if (this.me[k] === v) return; this.me[k] = v; this.io.snd.tap(); this.fit(); this.draw(1); }
+  set(k, v) {
+    const tone = { eye:'eyeTone', hair:'hairTone', skin:'skinTone' }[k];
+    if (tone && this.me.sculpt?.[tone]) {
+      this.me.sculpt = { ...this.me.sculpt };
+      delete this.me.sculpt[tone];
+    } else if (this.me[k] === v) return;
+    this.me[k] = v; this.io.snd.tap(); this.fit(); this.draw(1); }
   draw(keep) {
-    const { $, snd } = this.io, R = $('make'), old = R.querySelector('.mkB')?.scrollTop || 0, me = this.me; this.stage = 'make'; const top = el('div', 'mkT'); top.append(el('h2', '', '創造球員')); const dc = el('button', 'mkD', '隨機'); dc.onclick = () => { snd.card(.7); this.me = dice(this.me); this.fit(); this.draw(1); }; top.append(dc);
+    const { $, snd } = this.io, R = $('make'), old = R.querySelector('.mkB')?.scrollTop || 0, me = this.me; this.stage = 'make'; const top = el('div', 'mkT'); top.append(el('h2', '', '創造球員')); const dc = el('button', 'mkD', '隨機'); dc.onclick = () => { snd.card(.7); this.me = dice(this.me); delete this.me.sculpt; this.fit(); this.draw(1); }; top.append(dc);
     const P = el('div', 'mkP'), tabs = el('div', 'mkS'); for (const [id, n] of TABS) { const b = el('button', this.tab === id ? 'on' : '', n); b.onclick = () => { if (this.tab === id) return; this.tab = id; snd.card(.5); this.look(); this.draw(); }; tabs.append(b); } const B = el('div', 'mkB'); P.append(tabs, B);
-    const h = t => B.append(el('h4', '', t)), dots = (k, L, f) => { const r = el('div', 'mkC'); L.forEach((c, i) => { const b = el('button', me[k] === i ? 'on' : ''); b.style.background = f(c); b.setAttribute('aria-label', String(i + 1)); b.onclick = () => this.set(k, i); r.append(b); }); B.append(r); }, heads = (k, L) => { const r = el('div', 'mkF'); L.forEach(([q, n], i) => { const b = el('button', me[k] === i ? 'on' : ''); b.append(face(q), el('small', '', n)); b.onclick = () => this.set(k, i); r.append(b); }); B.append(r); };
+    const h = t => B.append(el('h4', '', t)), dots = (k, L, f) => { const r = el('div', 'mkC'); L.forEach((c, i) => { const b = el('button', me[k] === i && !me.sculpt?.[k+'Tone'] ? 'on' : ''); b.style.background = f(c); b.setAttribute('aria-label', String(i + 1)); b.onclick = () => this.set(k, i); r.append(b); }); B.append(r); }, heads = (k, L) => { const r = el('div', 'mkF'); L.forEach(([q, n], i) => { const b = el('button', me[k] === i ? 'on' : ''); b.append(face(q), el('small', '', n)); b.onclick = () => this.set(k, i); r.append(b); }); B.append(r); };
+    if (this.tab === 'face' || this.tab === 'body') {
+      const body=this.tab==='body', b=el('button','mkFine',body?'調整胸型和球衣支撐':'捏臉和配色');
+      b.onclick=()=>{ snd.tap(); this.io.studio(body?'kit':'face'); };
+      B.append(b);
+    }
     if (this.tab === 'face') { h('五官'); heads('face', FACES); h('眼睛'); dots('eye', EYES, c => `radial-gradient(circle at 50% 62%,${c[2]} 0 18%,${c[1]} 19% 52%,${c[0]} 53%)`); h('膚色'); dots('skin', SKINS, c => c); }
     if (this.tab === 'hair') { h('髮型'); heads('style', STYLES); h('髮色'); dots('hair', HAIRS, c => `linear-gradient(140deg,${c[2]} 0 16%,${c[1]} 17% 56%,${c[0]} 57%)`); h('髮圈'); dots('band', BANDS, c => c); }
     if (this.tab === 'body') { h('身高'); const r = el('div', 'mkR'), i = el('input'), v = el('b', '', me.h + ' 公分'); Object.assign(i, { type: 'range', min: 158, max: 192, value: me.h }); i.oninput = () => { me.h = +i.value; v.textContent = me.h + ' 公分'; }; i.onchange = () => { this.fit(); this.draw(1); }; r.append(i, v); B.append(r); h('體格'); const s = el('div', 'mkG'); BUILD.forEach((n, j) => { const b = el('button', me.build === j ? 'on' : '', n); b.onclick = () => this.set('build', j); s.append(b); }); B.append(s, this.bars()); }

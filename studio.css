@@ -29,7 +29,7 @@
 #studio .st-rails svg{width:21px;height:21px}
 #studio .st-rails .st-freeze svg{width:18px;stroke-width:3.4}
 .st-angles{position:absolute;top:calc(var(--canvas) - 58px);left:calc(50% - 116px);height:42px;width:232px;background:#132654f2;display:flex;align-items:center;justify-content:space-evenly;padding:4px 5px;color:white;border-radius:23px}
-.st-angles button{height:34px;min-width:55px;padding:0 9px;font-size:14px;border-radius:20px}
+.st-angles button{color:#fff;height:34px;min-width:55px;padding:0 9px;font-size:14px;border-radius:20px}
 #studio .st-angles button[aria-pressed=true]{color:var(--navy);background:var(--sun)}
 #studio .st-angles svg{width:23px;margin:0 4px}
 .st-sheet{position:relative;grid-area:2/1/3/2;display:flex;flex-direction:column;min-height:0;background:#fff;box-shadow:0 -4px 15px #0e36641a;padding:0 var(--sr) var(--sb) var(--sl)}
@@ -119,3 +119,11 @@
   .st-teams{grid-template-columns:repeat(2,1fr)}
   .st-modal article{width:min(780px,97%)}
 }
+#studio .pg{box-shadow:none;border-radius:0}
+#studio.st-creating .st-who:disabled{opacity:1}
+#studio.st-creating .st-who svg{display:none}
+#studio.st-creating .st-who span{padding-right:4px}
+#make .mkFine{display:flex;justify-content:space-between;align-items:center;min-height:43px;width:100%;padding:0 16px;margin:6px 0;border-radius:6px;background:var(--navy);color:white;font:900 16px/1.2 var(--t)}
+#make .mkFine::after{content:'›';font:900 27px/1 var(--t);color:var(--sun)}
+#make .mkFine:active{transform:scale(.98)}
+#studio .st-person .fc.me{background-size:100% 100%}

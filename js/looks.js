@@ -117,7 +117,9 @@ export function lookOf(key,edit) {
   const base={...l,chestDepth:l.chestDepth ?? streetFit[key],iris:player?q.iris:(l.iris||1)*1.025,shape,
     browW:player?q.stroke:(l.brow||0),lineW:(l.line||0)-(player ? .022 : 0),
     lashW:(l.lashw||0)-(player ? .032 : 0)};
-  return player?sculpt(base,edit??savedEdit(key)):base;
+  // A new campaign has its own player. Never inherit the previous
+  // career's facial edits from a global "me" entry.
+  return player?sculpt(base,edit??(key==='me'?l.sculpt:savedEdit(key))):base;
 }
 export const styleOf = key => LOOKS[key].style; export const isLibero = (team, key) => TEAMS[team].libero === key;
 export { PLAYERS };

@@ -10,7 +10,7 @@ import { Match, BEAT } from './sim.js';
 import { Smash } from './smash.js';
 import { Focus } from './focus.js';
 import { loadModel, Character, shared, detail } from './figure.js';
-import { lookOf, kitOf, styleOf, isLibero, dropPrints } from './looks.js';
+import { LOOKS, lookOf, kitOf, styleOf, isLibero, dropPrints } from './looks.js';
 import { Animator } from './anim.js';
 import { loadMotion } from './motion.js';
 import { Arena, BallView } from './arena.js';
@@ -33,13 +33,14 @@ import { Heat } from './heat.js';
 import { Bond, GIFT, GIFT_L, HEART } from './bond.js';
 import { Growth, HOME, foeGrowth } from './growth.js';
 import { Home } from './home.js';
-import { Creator } from './creator.js';
+import { Creator, readDraft } from './creator.js';
 import { join, dress, fresh } from './career.js';
-import { setMine } from './faces.js';
 import { Locker, gainRow } from './locker.js';
 import { Squad, Board, card } from './squad.js';
 import { Huddle } from './huddle.js';
-import { face } from './faces.js';
+import { face, refreshFaces, setMine } from './faces.js';
+import { studio } from './studio.js';
+import { cleanEdit, edited } from './sculpt.js';
 import { Comic } from './comic.js';
 import { Cinema } from './cinema.js';
 import { STORIES, EVENTS } from './stories.js';
@@ -68,7 +69,7 @@ addEventListener('resize', resize);
 const toStage = e => rot ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];
 // turned sideways by us, the browser no longer knows which way is down: long pages are moved by hand then
 { let D = null, mute = 0; const L = { capture: true, passive: false }; addEventListener('pointerdown', e => { if (!rot) return; const s = e.target.closest?.('.pg,#kSheet,.dim,.gR,#res'); if (s && s.scrollHeight > s.clientHeight + 2) D = { id: e.pointerId, s, y: toStage(e)[1], v: 0, n: 0, t: performance.now() }; }, L); addEventListener('pointermove', e => { if (D?.id !== e.pointerId) return; const y = toStage(e)[1], d = D.y - y, t = performance.now(); D.y = y; D.n += Math.abs(d); if (D.n > 7) { D.s.scrollTop += d; D.v = D.v * .7 + .3 * d / Math.max(4, t - D.t); } D.t = t; }, L); const up = e => { if (D?.id !== e.pointerId) return; const q = D; D = null; if (q.n < 8) return; mute = performance.now() + 60; let v = q.v * 16; const run = () => { if (Math.abs(v) < .3 || D) return; q.s.scrollTop += v; v *= .95; requestAnimationFrame(run); }; run(); }; addEventListener('pointerup', up, L); addEventListener('pointercancel', up, L); addEventListener('click', e => { if (performance.now() < mute) { e.stopPropagation(); e.preventDefault(); } }, L); }
-let home = null; const show = id => { if (id) touch.hide(); if (id === 'title' && home) { home.show(); if (screen !== 'title') { const T = $('title').classList; T.remove('in'); requestAnimationFrame(() => T.add('in')); } } for (const s of ['title', 'pick', 'lg', 'grow', 'prac', 'dres', 'album', 'card', 'six', 'huddle', 'comic', 'how', 'pause', 'res', 'load', 'vs', 'town', 'make']) $(s).classList.toggle('hide', s !== id); screen = id || 'play'; $('hud').classList.toggle('hide', !!id && id !== 'vs'); if (id && id !== 'pause' && id !== 'how') { $('hud').classList.remove('drill', 'street'); $('dr').classList.add('hide'); $('tGoal').classList.add('hide'); } };
+let home = null; const show = id => { if (id) touch.hide(); if (id === 'title' && home) { home.show(); if (screen !== 'title') { const T = $('title').classList; T.remove('in'); requestAnimationFrame(() => T.add('in')); } } for (const s of ['title', 'studio', 'pick', 'lg', 'grow', 'prac', 'dres', 'album', 'card', 'six', 'huddle', 'comic', 'how', 'pause', 'res', 'load', 'vs', 'town', 'make']) $(s).classList.toggle('hide', s !== id); screen = id || 'play'; $('hud').classList.toggle('hide', !!id && id !== 'vs'); if (id && id !== 'pause' && id !== 'how') { $('hud').classList.remove('drill', 'street'); $('dr').classList.add('hide'); $('tGoal').classList.add('hide'); } };
 
 // ---------------- loading ----------------
 const figure = async (key, team) => new Character(await loadModel(styleOf(key)), lookOf(key), kitOf(team, PLAYERS[key], isLibero(team, key)), { height: PLAYERS[key].h });
@@ -588,7 +589,7 @@ const portraits = {}, STAR = { gale: 'ace', iron: 'i_wall', bolt: 'b_spark', cro
 // Match the live rig at full detail. On the phone, reuse the stills so
 // browsing seven cards doesn't compile seven line and hair materials.
 async function portrait(id) {
-  if (!portraits[id] && !(DEV && Q.has('bakeCards'))) {
+  if (!portraits[id] && !edited(TEAMS[id].cap || STAR[id]) && !(DEV && Q.has('bakeCards'))) {
     const image=new Image();
     image.decoding='async';
     image.src='assets/star_'+was(id)+'.webp';
@@ -660,6 +661,46 @@ let board = null, sixFrom = 'pick'; function openSix(from) {
 $('bSix').onclick = () => { snd.start(); snd.tap(); openSix('pick'); }; $('sBack').onclick = $('sOk').onclick = () => { snd.go(); if (typeof sixFrom === 'function') return sixFrom(); if (sixFrom === 'title') show('title'); else if (sixFrom === 'lg') lgp.show(); else { show('pick'); six_(); } }; $('sTurn').onclick = () => { board?.turn(); const k = board.six[board.slots.indexOf(1)]; $('sCard').replaceChildren(card(k, squad.form)); }; $('sReset').onclick = () => { squad.set(TEAMS.gale.six, 0); snd.tap(); openSix(); };
 // ---- the scrapbook ----
 snd.onHear = n => { if (G_ && !G_.demo) book.hear(n); };
+// A draft has no squad or career yet. Saving just its appearance must
+// never cause boot to treat it as a signed player or clear story progress.
+const draftKey='zerospike.creator.draft.v1';
+let draft=fresh(), editor, creating=false;
+if (!save.d.me) {
+  try {
+    const saved=JSON.parse(localStorage.getItem(draftKey)||'null');
+    if (saved) draft=readDraft(draft,saved);
+  } catch {}
+}
+function openStudio(fromCreator=false,section='face') {
+  creating=fromCreator;
+  if (!creating && !joinedTeam) mugOf();
+  editor ??= studio({ root:$('studio'), renderer, make:figure, at:toStage,
+    self:()=>creating?creator.me:joinedTeam?save.d.me:draft,
+    saveSelf(edit,photo) {
+      const me=this.self(), sculpt=cleanEdit(edit);
+      const next={...me,sculpt};
+      if (joinedTeam) localStorage.setItem('zerospike',JSON.stringify({...save.d,me:next}));
+      else localStorage.setItem(draftKey,JSON.stringify(next));
+      me.sculpt=LOOKS.me.sculpt=sculpt;
+      if (!joinedTeam) draft=me;
+      if (photo) { ++mugVersion; setMine(photo); } else mugOf();
+      return sculpt;
+    },
+    change(key,id) {
+      for(const [p,a] of world?.an || []) if(p.key===key)a.c.refit(lookOf(key));
+      if ((TEAMS[id].cap || STAR[id]) === key) delete portraits[id];
+      refreshFaces(key);
+    },
+    exit() {
+      V_ = null;
+      show(creating?'make':'title');
+      if(creating){creator.draw(true);creator.look();creator.fit();}
+      else $('bStudio').focus({preventScroll:true});
+    }
+  });
+  show('studio'); V_=editor; editor.open(creating,section);
+}
+$('bStudio').onclick=()=>{snd.start();snd.tap();openStudio();};
 let albumBack = null; const album = new Album({ $, show, snd, save, book, bond, at: toStage, disc: n => disc(n), arena: () => T_?.arena, home: () => { cam.clearViewOffset(); albumBack ? albumBack() : show('title'); }, booth: () => new Booth(renderer, cam, figure, () => [W, H]), live: b => { V_ = b; }, load: t => Promise.all([loadMotion(), ...crew(t).map(k => loadModel(styleOf(k)))]), read: k => scene(STORIES[k], { replay: 1 }) });
 const locker = new Locker({ $, show, snd, growth, home: () => show('title'), pic: async (P, w, h) => { await preload(['gale']); return comic.one(P, w, h); } });
 // ---- the practice court ----
@@ -682,12 +723,23 @@ const lgp = new LeaguePage({ $, show, snd, squad, league, portrait, story, photo
 const six_ = () => { $('sixF').replaceChildren(...squad.six.map(k => face(k))); };
 $('lv').onclick = e => { const l = e.target.dataset.l; if (l) { save.d.lv = l; save.put(); openPick.mark(); snd.tap(); } };
 $('pBack').onclick = () => { snd.tap(); show('title'); }; let howFrom = 'title';
-home = new Home({ $, snd, me: () => joinedTeam ? save.d.me : null, saga: () => tale().ticket(), on: () => !!save.d.snd, open: { go: () => joinedTeam ? openTown() : creator.open(null), fresh: () => { for (const k of ['me', 'saga', 'rpg', 'six', 'turn', 'form', 'bond', 'seen', 'stk', 'prac', 'won']) delete save.d[k]; save.d.won = {}; save.put(); location.reload(); }, how: () => { howFrom = 'title'; show('how'); }, sound: () => $('uSnd').click() } });
-const creator = new Creator({ $, snd, show, world: getWorld, remake: t => world?.us ? world.remake(world.us[0], t) : null, back: () => { world.view = 'title'; show('title'); }, done: async me => { save.d.me = me; for (const k of ['saga', 'rpg', 'six', 'bond', 'seen']) delete save.d[k]; growth.d = save.d.rpg = {}; growth.wipe(); bond.d = save.d.bond = {}; tale.t = null; signOn(me); save.put(); home.wipe(async () => { show('load'); await mugOf(); titleOff(); openTown(); }); } });
+home = new Home({ $, snd, me: () => joinedTeam ? save.d.me : null, saga: () => tale().ticket(), on: () => !!save.d.snd, open: { go: () => joinedTeam ? openTown() : creator.open(draft), fresh: () => { try { localStorage.removeItem(draftKey); } catch {} for (const k of ['me', 'saga', 'rpg', 'six', 'turn', 'form', 'bond', 'seen', 'stk', 'prac', 'won']) delete save.d[k]; save.d.won = {}; save.put(); location.reload(); }, how: () => { howFrom = 'title'; show('how'); }, sound: () => $('uSnd').click() } });
+const creator = new Creator({ $, snd, show, world: getWorld, studio: section => openStudio(true, section), remake: t => world?.us ? world.remake(world.us[0], t) : null, back: () => { draft = creator.me; world.view = 'title'; show('title'); }, done: async me => { save.d.me = me; for (const k of ['saga', 'rpg', 'six', 'bond', 'seen']) delete save.d[k]; growth.d = save.d.rpg = {}; growth.wipe(); bond.d = save.d.bond = {}; tale.t = null; signOn(me); save.put(); try { localStorage.removeItem(draftKey); } catch {} home.wipe(async () => { show('load'); await mugOf(); titleOff(); openTown(); }); } });
 // from here on her team is ours
 function signOn(me) { join(me); joinedTeam = true; growth.check(); squad.check(); }
 // her portrait for all the menus
-async function mugOf() { try { const c = await figure('me', 'gale'), S = new THREE.Scene(); S.add(c.group); const h = PLAYERS.me.h, L = lens(.05, h - .10, 1.75, 0, h - .16, 0, 21); strike(c, 'me', { t: .6, yaw: -10, cam: L.position, face: 'smile' }); c.upload(); setMine(snap(renderer, S, L, 180, 200).toDataURL('image/png')); c.free(); } catch (e) { console.warn('mug', e); } }
+let mugVersion=0;
+async function mugOf() {
+  const n=++mugVersion;
+  let c;
+  try {
+    c = await figure('me','gale');
+    if (n!==mugVersion) return;
+    const S=new THREE.Scene();
+    S.add(c.group); const h = PLAYERS.me.h, L = lens(.05, h - .10, 1.75, 0, h - .16, 0, 21); strike(c, 'me', { t: .6, yaw: -10, cam: L.position, face: 'smile' }); c.upload(); setMine(snap(renderer, S, L, 180, 200).toDataURL('image/png'));
+  } catch (e) { console.warn('mug',e); }
+  finally { c?.free(); }
+}
 $('hOk').onclick = () => { snd.tap(); show(howFrom); }; $('bStart').onclick = () => { snd.start(); snd.go(); startMatch(rival); }; $('turn').onclick = () => { wantLand = !wantLand; resize(); };
 $('menuB').onclick = () => { snd.tap(); togglePause(); }; const askTime = () => { if (!G_ || G_.demo || paused || G_.stop || screen !== 'play') return; snd.start(); if (G_.m.askTimeout(0)) snd.go(); }; $('toB').onclick = askTime; $('huddle').addEventListener('pointerdown', e => { if (e.target.closest('.sheet')) return; G_?.hd.tap(); }); $('uGo').onclick = () => { snd.tap(); togglePause(); }; $('uHow').onclick = () => { howFrom = 'pause'; show('how'); }; $('uEnd').onclick = () => { const D = G_?.dr, L = G_?.o.league, X = G_?.o.street?.end || G_?.o.end; paused = false; if (X) { home.wipe(() => X({ quit: 1 })); return; } toTitle(); if (D) openPrac(); else if (L) lgp.show(); }; $('uSnd').onclick = () => { save.d.snd ^= 1; snd.setOn(!!save.d.snd); lbl(); save.put(); }; $('uMus').onclick = () => { save.d.mus ^= 1; snd.setMusic(!!save.d.mus); lbl(); save.put(); }; const lbl = () => { $('uSnd').textContent = '聲音：' + (save.d.snd ? '開' : '關'); $('uMus').textContent = '音樂：' + (save.d.mus ? '開' : '關'); }; snd.on = !!save.d.snd; snd.music = !!save.d.mus; lbl();
 function announcerButton() {
@@ -800,10 +852,10 @@ function adapt(ms,view) {
   shared.uDpr.value=pr;
 }
 function loop(now) {
-  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { adapt(ms, 'town'); world.frame(dt); } else if (V_ && screen === 'card') V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
+  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { adapt(ms, 'town'); world.frame(dt); } else if (V_ && (screen === 'card' || screen === 'studio')) V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
   adapt(ms,screen); G_.tF = performance.now(); G_.frame(dt);
 }
 async function boot() {
-  resize(); try { await Promise.all([document.fonts.load('40px Vb', '零秒扣殺'), document.fonts.load('40px Vn', '0123'), document.fonts.load('40px Vk', '一球入魂')]); } catch (e) {} BOOT.set(.38); await preload(['gale'], p => BOOT.set(.38 + p * .57)); snd.load(); if (save.d.me) { try { signOn(save.d.me); await preload(['gale']); } catch (e) { console.error(e); delete save.d.me; } } else dress(fresh()); await titleOn(); if (save.d.me) await mugOf(); show('title'); BOOT.done(); requestAnimationFrame(loop); if (DEV) { window.dev = { openTown, get tale() { return tale.t; }, World, get world() { return world; }, set world(w) { world = w; }, toStage, startStreet, Game, setG(g) { G_ = g; }, save_: save, cine, scene, STORIES, EVENTS, growth, locker, home, evening, album, book, photos, startDrill, openPrac, league, lgp, startMatch, comic, squad, figure, get g() { return G_; }, get title() { return world; }, creator, signOn, mugOf, stand, snd, input, touch, renderer, cam, shared, THREE, save, resize, show, step(dt) { G_.frame(dt); } }; }
+  resize(); try { await Promise.all([document.fonts.load('40px Vb', '零秒扣殺'), document.fonts.load('40px Vn', '0123'), document.fonts.load('40px Vk', '一球入魂')]); } catch (e) {} BOOT.set(.38); await preload(['gale'], p => BOOT.set(.38 + p * .57)); snd.load(); if (save.d.me) { try { signOn(save.d.me); await preload(['gale']); } catch (e) { console.error(e); delete save.d.me; } } else dress(draft); await titleOn(); if (save.d.me) await mugOf(); show('title'); BOOT.done(); requestAnimationFrame(loop); if (DEV) { window.dev = { openTown, get tale() { return tale.t; }, World, get world() { return world; }, set world(w) { world = w; }, toStage, startStreet, Game, setG(g) { G_ = g; }, save_: save, cine, scene, STORIES, EVENTS, growth, locker, home, evening, album, book, photos, startDrill, openPrac, league, lgp, startMatch, comic, squad, figure, get g() { return G_; }, get studio() { return editor; }, get title() { return world; }, creator, signOn, mugOf, stand, snd, input, touch, renderer, cam, shared, THREE, save, resize, show, step(dt) { G_.frame(dt); } }; }
 }
 boot().catch(e => { console.error(e); BOOT.fail('遊戲沒有載入完成，請按「再來一次」。', String(e?.message || e)); });
