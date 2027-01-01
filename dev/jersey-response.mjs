@@ -150,3 +150,55 @@ for(const hz of [24,30,60,120]){
     mm(small.drop),mm(hard.drop),mm(hard.time));
   c.free();
 }
+
+// A forearm across two different rows of the jersey. Isolate the
+// local contribution at identical bulk compression and check both the
+// pushed-in and relieved fabric. Contacts cannot cross the centre seam.
+function patch(c,h,hz){
+  const {volume:v,scale}=c, f=v.field;
+  c.q.forEach(q=>q.identity());
+  c.hip.copy(c.bind[0]).multiplyScalar(scale);
+  c.fk();c.updateFit(.24);
+  const near=offset=>{
+    const distance=p=>(p.x-v.x)**2+(p.y-c.restFit-offset)**2;
+    return v.points.reduce((a,b)=>distance(a)<distance(b)?a:b);
+  };
+  const p=near(h), put=(j,x,y,z)=>c.wp[j].set(x,y,z).multiplyScalar(scale);
+  put(7,.23,p.y+.15,p.z+.06);
+  put(8,p.x+.068,p.y,p.z+.011);
+  put(9,Math.max(.043,p.x-.027),p.y,p.z+.011);
+  put(10,.047,p.y-.074,p.z+.065);
+  for(let n=0;n<hz;n++)c.updateFit(1/hz);
+  const sample=(d,sign=1)=>{
+    const k=near(d), u=V().set(sign*k.x,k.y+c.support.x,k.z);
+    const a=fitVolume(c,u.clone());
+    assert(fitVolume(c,a.clone(),true).distanceTo(u)<.00004,'contact inverse');
+    const saved=f[31];
+    f[31]=0;
+    const b=fitVolume(c,u.clone());
+    f[31]=saved;
+    return b.z-a.z;
+  };
+  const here=sample(h),far=sample(-2*h);
+  assert(here>.007&&here<.015 && sample(-h)<here*.20,'local pressure');
+  assert(far<-.00035,'material relief');
+  assert.equal(sample(h,-1),0,'unloaded side');
+  const paused=f.slice();c.updateFit(0);
+  assert.deepEqual(f,paused);
+  c.fk();
+  let rebound=0;
+  for(let n=0;n<hz;n++){
+    c.updateFit(1/hz);
+    rebound=Math.min(rebound,sample(h));
+  }
+  assert(rebound<-.0008 && Math.abs(sample(h))<.00015,'release');
+  return here;
+}
+const loose=lookOf('me',{size:100,tension:-100,softness:100});
+const dummy=new Character(model,loose,kit,{height:1.74});
+for(const h of [-.033,.033]){
+  const baseline=patch(dummy,h,120);
+  for(const hz of [24,30,60])assert(Math.abs(patch(dummy,h,hz)-baseline)<.00015,'patch timing');
+  console.log('Local pressure at',mm(h),'mm, additional displacement',mm(baseline),'mm');
+}
+dummy.free();

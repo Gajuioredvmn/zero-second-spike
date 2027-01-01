@@ -13,11 +13,16 @@ const inv=Q(), invTop=Q(), axes=Q(), predicted=V(), patch=V();
 const POINTS=Array.from({length:8},V);
 const down=new Vector3(0,-1,0);
 const bound=(x,k)=>k*Math.tanh(x/k);
-export const VOLUME_SIZE=24;
+// Two affine fields plus two local contacts. The last four vec4s are
+// also interpolated by the replay. Keep each focus at rest on release.
+export const VOLUME_SIZE=40;
+const centroid=V(), spot=V();
+const FOCUS_RADIUS=.142;
 
 function side(sign){
   return {sign,at:V(),last:V(),speed:V(),move:V(),rate:V(),target:V(),
     stress:V(),stressRate:V(),pressure:V(),axis:V(),contact:0,
+    centre:V(),focus:V(),local:0,
     strain:V(),strainRate:V(),rest:V(),accelY:0};
 }
 
@@ -147,6 +152,15 @@ export class SoftVolume {
       // Convert once to m/s². A constant velocity contributes no force.
       l.accelY=reset?0:this.vertical*bound(force.y,3.4)/dt;
       this.contacts(c,l,travel,landing);
+      // Only a narrow object leaves a local impression. The floor acts
+      // on the whole section. Ease a sliding contact in material space
+      // and retain the point of release for the first outward overshoot.
+      if(reset){l.focus.set(l.sign*this.x,this.y,this.z);l.local=0;}
+      if(l.contact>0){
+        const a=reset||l.stress.lengthSq()<.0004?1:1-Math.exp(-57*dt);
+        if(l.hand)l.focus.lerp(l.centre,a);
+        l.local+=((l.hand?1:0)-l.local)*a;
+      }
       // Remember which face was loaded. When the spring crosses zero
       // after release, it expands briefly along that same axis.
       if(l.contact>0)l.axis.copy(l.pressure).normalize();
@@ -208,6 +222,9 @@ export class SoftVolume {
     const sign=l.sign;
     l.pressure.setScalar(0);
     l.contact=0;
+    l.hand=false;
+    spot.setScalar(0);
+    let total=0;
     const x=sign*this.x+c.u.uDrift.value, y=this.y+travel;
     const z=this.z;
     predicted.set(bound(l.move.x,this.sway),bound(l.move.y,this.lift),bound(l.move.z,this.reach));
@@ -227,8 +244,9 @@ export class SoftVolume {
       delta.subVectors(local,a);
       delta.addScaledVector(edge,-clamp(delta.dot(edge)*u,start,1));
       if(delta.lengthSq()>.0361)continue;
-      let best=0;
+      let best=0, weight=0;
       patch.setScalar(0);
+      centroid.setScalar(0);
       for(const v of this.points){
         local.set(sign*v.x+c.u.uDrift.value,v.y+travel,v.z).add(predicted);
         delta.subVectors(local,a);
@@ -250,16 +268,29 @@ export class SoftVolume {
         // A forearm bears on a patch, not one vertex. Averaging the
         // loaded normals prevents a tiny height change from switching
         // the force to the other end of the forearm in a single frame.
-        patch.addScaledVector(force,depth*depth/force.length());
+        const w=depth*depth;
+        patch.addScaledVector(force,w/force.length());
+        centroid.x+=w*sign*v.x;
+        centroid.y+=w*v.y;
+        centroid.z+=w*v.z;
+        weight+=w;
         best=Math.max(depth,best);
       }
       if(best>0){
         const t=clamp(best/(.028+.014*this.size),0,1);
         l.pressure.addScaledVector(patch.normalize(),t*t);
+        spot.addScaledVector(centroid,t*t/weight);
+        total+=t*t;
         l.contact=Math.max(t,l.contact);
       }
     }
-    if(l.contact>0)l.pressure.setLength(l.contact);
+    if(total>0){
+      l.pressure.setLength(l.contact);
+      l.centre.copy(spot).multiplyScalar(1/total);
+      l.centre.x+=c.u.uDrift.value;
+      l.centre.y+=travel;
+      l.hand=true;
+    }
     if(landing){
       const w=c.wp, q=c.wq, s=c.scale;
       let gap=1;
@@ -288,6 +319,7 @@ export class SoftVolume {
     const t=clamp(depth/(.028+.014*this.size),0,1);
     if(t<=l.contact)return;
     l.contact=t;
+    l.hand=false;
     l.pressure.copy(n).multiplyScalar(t);
   }
 
@@ -313,6 +345,12 @@ export class SoftVolume {
     const ty=bound(m.y,this.lift);
     const cap=Math.max(0,ty)*smooth(travel,-.006,.031);
     const push=(.012+.006*this.size)*stress*this.elasticity;
+    const j=o===0?24:32;
+    f[j]=l.focus.x; f[j+1]=l.focus.y; f[j+2]=l.focus.z;
+    f[j+3]=1/(FOCUS_RADIUS*FOCUS_RADIUS);
+    const load=-push*l.local*(.77+.12*this.size);
+    f[j+4]=load*x; f[j+5]=load*y; f[j+6]=load*z;
+    f[j+7]=Math.abs(load);
 
     // Compose two volume-preserving maps without a per-vertex matrix inverse.
     f[o]=(b+d*x*x)*across-1;
@@ -363,14 +401,27 @@ export class SoftVolume {
 // Evaluate in fitted coordinates. This keeps the inverse for a hand
 // probe independent of the high/low LOD and the width of a particular
 // player's armhole. The same smooth weights are differentiated below.
+// The radial kernel integrates to zero on a flat disc. The material
+// displaced at the centre feeds the surrounding rim, with zero slope
+// at the boundary. Evaluate exactly the same patch in the vertex shader.
+function dent(f,j,x,y,z,out,scale){
+  if(!scale||f[j+7]<.00001)return;
+  const u=((x-f[j])**2+(y-f[j+1])**2+(z-f[j+2])**2)*f[j+3];
+  if(u>=1)return;
+  const v=scale*(1-u)*(1-u)*(1-4*u);
+  out.x+=v*f[j+4];out.y+=v*f[j+5];out.z+=v*f[j+6];
+}
 function warp(f,x,y,z,out){
   const w=smooth(z,.035,.139)*(1-smooth(Math.abs(x),.084,.195))*
     smooth(y,1.055,1.232)*(1-smooth(y,1.263,1.378));
   const l=smooth(x,-.052,.052)*w, r=w-l;
-  return out.set(
+  out.set(
     l*(f[0]*x+f[1]*y+f[2]*z+f[3])+r*(f[12]*x+f[13]*y+f[14]*z+f[15]),
     l*(f[4]*x+f[5]*y+f[6]*z+f[7])+r*(f[16]*x+f[17]*y+f[18]*z+f[19]),
     l*(f[8]*x+f[9]*y+f[10]*z+f[11])+r*(f[20]*x+f[21]*y+f[22]*z+f[23]));
+  dent(f,24,x,y,z,out,l);
+  dent(f,32,x,y,z,out,r);
+  return out;
 }
 const displacement=V(), probe=V(), residual=V();
 const dx=V(),dy=V(),dz=V(),cofactor=V();
@@ -405,7 +456,16 @@ export function fitVolume(c,p,inverse=false){
 }
 
 export const SOFT_VERTEX = /* glsl */`
-uniform vec4 uVolume[6];
+uniform vec4 uVolume[10];
+void pressureFit(vec3 p,vec4 centre,vec4 load,inout vec3 move,inout mat3 grad){
+  if(load.w<.00001)return;
+  vec3 r=p-centre.xyz;
+  float u=dot(r,r)*centre.w;
+  if(u>=1.)return;
+  move+=load.xyz*((1.-u)*(1.-u)*(1.-4.*u));
+  vec3 slope=r*(centre.w*12.*(1.-u)*(2.*u-1.));
+  grad[0]+=slope*load.x;grad[1]+=slope*load.y;grad[2]+=slope*load.z;
+}
 // Diagonal coordinates of the knit relative to the rib frame.
 // The cofactor of the full Jacobian also includes the derivatives of
 // the fixed edges and left/right interpolation at the sternum.
@@ -422,6 +482,8 @@ void softFit(inout vec3 p, inout vec3 n){
   mat3 r=mat3(uVolume[3].xyz,uVolume[4].xyz,uVolume[5].xyz);
   vec3 a=p*l+vec3(uVolume[0].w,uVolume[1].w,uVolume[2].w);
   vec3 b=p*r+vec3(uVolume[3].w,uVolume[4].w,uVolume[5].w);
+  pressureFit(p,uVolume[6],uVolume[7],a,l);
+  pressureFit(p,uVolume[8],uVolume[9],b,r);
   vec3 d=mix(b,a,blend);
   mat3 j=mat3(1.)+m*(blend*l+(1.-blend)*r);
   // Columns are the gradients of the three outputs (J transposed).
