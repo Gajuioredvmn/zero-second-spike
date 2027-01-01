@@ -84,12 +84,13 @@ function checkTurn(tape,key){
 async function check(mode,key){
   const models={};
   for(const k of rounds[mode]?.keys||[key])models[k]=await loadModel(lookOf(k).style);
-  const tape=await capture(mode,key,p=>{
+  const make=p=>{
     const id=clubOf(p.key);
     const c=new Character(models[p.key],lookOf(p.key),KITS[id],{height:p.d.h});
     c.view(1500,true);
     return c;
-  });
+  };
+  const tape=await capture(mode,key,make);
   const overlay=new ShellView(tape);
   try{
     const mark=tape.tc, tag=mode+' '+(key||tape.keys[0].key), miss=mode==='miss';
@@ -149,6 +150,19 @@ async function check(mode,key){
       before={pos:xyz.clone(),gap:d,q:tape.ball.q.clone()};
     }
     if(mode==='spike')checkTurn(tape,key);
+    if(mode==='spike' && key==='i_cannon'){
+      // A fresh visit should land on the same moving surface, including
+      // the animator's initial breathing phase. Faces can still vary.
+      const again=await capture(mode,key,make);
+      try{
+        const sample=clip=>{
+          clip.show(clip.tc+20/60,camera);
+          const c=clip.ch[0];
+          return [c.u.uBreath.value,...c.B,...c.u.uVolume.value];
+        };
+        assert.deepEqual(sample(again),sample(tape),tag+' changed after reloading');
+      }finally{again.dispose();}
+    }
     if(mode==='serve'){
       const fast=tape.f.filter(f=>Math.abs(f.whirl.w)>.01);
       assert.equal(fast.length>0,spin.includes(key),tag);

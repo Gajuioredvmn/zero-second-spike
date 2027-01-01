@@ -4,6 +4,7 @@
 import * as THREE from '../js/vendor/three.module.min.js';
 import { BALL_R, G, TEAMS, RIVALS, PLAYERS } from '../js/config.js';
 import { Animator } from '../js/anim.js';
+import { Exertion } from '../js/exertion.js';
 import { observe } from '../js/rally-response.js';
 import { displayBall } from '../js/contact.js';
 import { Match, Path } from '../js/sim.js';
@@ -299,6 +300,10 @@ async function demo(mode,key,make,tick){
   const {m,p}=drillGame(key);
   const {from,to,e,hold}=drill(mode,p,m);
   const a=animator(make(p),p);
+  // Animator seeds breathing in its constructor, before we choose the
+  // rehearsal's starting pose. Use that same breath for each comparison.
+  // Match play and the multi-player replays keep independent timing.
+  if(a.effort)a.effort=new Exertion(a.seed);
   const tape=new Tape([a],mode,m);
   tape.server=a;
   const dt=1/60, serve=mode==='serve',attack=mode==='spike'||mode==='tip';
