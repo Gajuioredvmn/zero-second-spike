@@ -396,7 +396,7 @@ float panelGrade(float d) {
 uniform float uSpacing;
 float panelCentre(float grade) { return .078+.003*grade+uSpacing; }
 vec2 panelUV(vec2 xy, float grade, float rest) {
-  vec2 span=vec2(.095+.003*grade,xy.y<rest ? .145 : .136);
+  vec2 span=vec2(.095+.003*grade,xy.y<rest ? .166 : .136);
   return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(panelCentre(grade),rest))/span;
 }
 `;
@@ -541,13 +541,16 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float cover=1.-sag*bridge*bridge;
     float outer=max(0.,uv.x);
     float t=outer*outer+uv.y*uv.y, a=max(0.,1.-t);
-    float upper=max(0.,uv.y);
-    float cap=1.+t*(1.40+1.15*t)-.765*upper*upper;
+    // Extra cloth around the lower turn, pinned at the apex, side
+    // boundary and waist. Its value and first derivative vanish where
+    // it joins the upper panel. Mirror this term in panelDepth for IK.
+    float upper=max(0.,uv.y),lower=min(0.,uv.y);
+    float cap=1.+t*(1.40+1.15*t+1.13*lower*lower)-.765*upper*upper;
     p.z+=d*a*a*cap*cover;
-    float h=position.y<uRest ? .145 : .136;
+    float h=position.y<uRest ? .166 : .136;
     // Analytical negative gradient for both the fill and the ink pass.
-    vec2 slope=vec2(1.40+2.30*t);
-    if(uv.y>0.) slope.y-=.765;
+    vec2 slope=vec2(1.40+2.30*t+1.13*lower*lower);
+    slope.y+=uv.y>0.?-.765:1.13*t;
     vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(.095+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     gradient.x-=d*a*a*cap*4.*sag*bridge*position.x/width2;
@@ -742,6 +745,67 @@ varying vec3 vN, vW, vBind, vN0, vSm, vT; varying vec2 vUv; varying vec4 vX; var
 float h1_(float n){ return fract(sin(n*91.7)*43758.5); }
 float n1_(float x){ float i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(h1_(i),h1_(i+1.),f); }
 #define CLOTH_PAINT
+// The front of a top is one piece of stretched fabric. Draw the broad
+// wash and the few broken tension lines in the pattern, not from triangle
+// normals. Their anchors therefore follow the skinned cloth at every LOD.
+// A tapered brush with an offset light edge, softened at screen distance.
+float pleat(float t,float d,float width,float px){
+  float tip=clamp(4.*t*(1.-t),0.,1.);
+  float r=width*tip;
+  float dark=1.-smoothstep(.0,r+px,abs(d));
+  float lip=1.-smoothstep(.0,.58*r+px,abs(d-r*.83));
+  return tip*(dark-.79*lip);
+}
+vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float strength){
+  float front=smoothstep(-.014,.074,p.z)*(1.-smoothstep(.142,.177,abs(p.x)));
+  if(front*strength<.001||p.y<1.017||p.y>1.426)return dye;
+  float grade=panelGrade(uFit.x),full=.5*grade,x=abs(p.x);
+  vec2 uv=panelUV(p.xy,grade,uRest);
+  float bias=p.x*clamp(uCloth.y-uCloth.x,-.35,.35);
+  float y=p.y-.009*pull-.26*bias;
+  // A wide bridge across the centre. The lower return relaxes towards
+  // the waist and the lit area stays continuous under the collar.
+  float outer=max(-.08,uv.x);
+  float depth=uv.y+.39-.55*outer*outer-.088*(1.-smoothstep(.0,.078,x))
+             -.046*pull-1.4*bias;
+  float w=clamp(px,.00075,.009);
+  float fall=smoothstep(1.025,1.161,y);
+  float shadow=fall*(1.-smoothstep(-.26-4.*w,.135+4.*w,depth));
+  float turn=smoothstep(.065,.149,x);
+  float light=smoothstep(-.51,.66,nl);
+  float line=0.;
+  if(w<.007){
+    // Alternating, unequal strokes. Lift opens the axilla folds and
+    // draws the lower tips towards the raised shoulder.
+    float v=y-uRest,dir=p.x<.0?-1.:1.;
+    float a=(x-.053)/.094;
+    float b=(x-.088)/.059;
+    line+=.43*pleat(a,v-.026-.054*a*a-.006*dir-.012*pull*a,.008,w);
+    line+=.47*pleat(b,v-.014-.029*b-.007*dir-.015*pull*b,.006,w);
+    float under=v+.074-.007*dir-.010*pull;
+    float c=(x-.022)/.106;
+    float d=(x-.048)/.080;
+    line+=.49*pleat(c,under+.037-.056*c-.022*c*c,.008,w);
+    line+=.40*pleat(d,under+.015-.068*d-.010*d*d,.006,w);
+    float e=(x-.046)/.093;
+    float hem=y-1.098-.013*dir-.009*(uCloth.z-1.);
+    line+=(.53+.18*loose)*pleat(e,hem+.043-.075*e-.019*pull*e,.012,w);
+    line+=.34*pleat(b,hem-.007-.041*b-.022*pull*b,.008,w);
+    line*=1.-smoothstep(.0022,.007,w);
+  }
+  float value=shadow*(.67+.24*full-.13*loose)*(1.-.22*(1.-smoothstep(.0,.046,x)))
+             +.64*line+.25*turn*(1.-.60*light);
+  float facing=1.-smoothstep(.038,.81,uv.y*uv.y+outer*outer);
+  // Deep dyes leave less room to darken a crease. Let the turned edge
+  // catch a touch of the sky colour, fading it out on light cotton.
+  float dark=1.-smoothstep(.10,.53,dot(dye,vec3(.25,.62,.13)));
+  vec3 shade=dye*vec3(.746,.737,.823)+vec3(.004,.002,.009);
+  shade-=dark*dye*vec3(.10,.098,.071);
+  vec3 wash=mix(dye,shade,clamp(value,-.14,1.2));
+  wash+=(dye*.030+vec3(.016,.012,.017))*facing*(1.-shadow)*(.42+.58*light);
+  wash+=dark*vec3(.059,.066,.083)*(.39*facing*(1.-shadow)-line);
+  return mix(dye,wash,front*strength*smoothstep(1.017,1.058,y)*(1.-smoothstep(1.356,1.426,y)));
+}
 ${COLOR}
 void main(){
   gX=dFdx(vBind); gY=dFdy(vBind); float part=floor(vX.x+.5), px=max(length(dFdx(vBind)),length(dFdy(vBind)))*.75; vec3 N=normalize(vN), V=normalize(cameraPosition-vW); vec3 alb=dress(part,vBind,vN0,part==29. && vDye>.5?vBind.xy:vUv,px); bool hair=part>6.5&&part<7.5, skin=part<.5||(part>11.5&&part<20.5), inner=part>9.5&&part<10.5;
@@ -1035,20 +1099,7 @@ void main(){
         float sideKnit=seam*smoothstep(.928,.969,y)*(1.-smoothstep(1.206,1.255,y))*(1.-taut);
         paint*=1.-.24*sideKnit*sideFold;
         paint+=sideKnit*(.92-.26*pull)*detail*(ridge+.72*rim)*vec3(.072,.068,.081);
-        // A single brushed half-tone turns under the fabric. Measure on
-        // the same graded panel as the vertex shader, so the transition
-        // travels with the cloth, even on a different cut or in replay.
-        vec2 panel=panelUV(vBind.xy,panelGrade(uFit.x),uRest);
-        float arc=panel.y+.48-.46*panel.x*max(panel.x,-.25)-.056*pull;
-        float across=smoothstep(.015,.086,z)*(1.-.88*printCover)*taut;
-        float under=(1.-smoothstep(-.025-5.*a,.078+5.*a,arc))
-                    *smoothstep(-.56,-.12,arc);
-        float thickness=smoothstep(.036,.103,uFit.x);
-        float join=.48+.52*smoothstep(.009,.070,ax);
-        paint=mix(paint,halfTone,across*join*(.27+.19*thickness)*under);
-        float wash=1.-smoothstep(.035,.82,dot(panel,panel));
-        paint+=vec3(.025,.019,.023)*wash*across*(1.-.65*white);
-        c=paint;
+        c=drape(paint,vBind,a,pull,.0,nl,(1.-.87*printCover)*(.63+.37*taut));
       }
       if(part==31.){
         // Bent knit has one broad underside and two short pinches.
@@ -3061,12 +3112,12 @@ export class Character {
     // The collision envelope spans both moving sides and the pinned edges.
     const lo=this.restFit+Math.min(0,this.support.x,this.support.y);
     const hi=this.restFit+Math.max(0,this.support.x,this.support.y);
-    const h=y<lo ? (y-lo)/.145 : y>hi ? (y-hi)/.136 : 0;
-    return this.panelDepth(h*h,Math.max(0,h));
+    const h=y<lo ? (y-lo)/.166 : y>hi ? (y-hi)/.136 : 0;
+    return this.panelDepth(h*h,h);
   }
-  panelDepth(t,upper=0) {
-    const a=Math.max(0,1-t);
-    return this.fit.x*a*a*(1+t*(1.40+1.15*t)-.765*upper*upper);
+  panelDepth(t,height=0) {
+    const a=Math.max(0,1-t),upper=Math.max(0,height),lower=Math.min(0,height);
+    return this.fit.x*a*a*(1+t*(1.40+1.15*t+1.13*lower*lower)-.765*upper*upper);
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -3119,9 +3170,9 @@ export class Character {
     const centre=.078+.003*grade+(this.look?.spacing||0);
     const bridge=Math.max(0,1-x*x/(centre*centre-.018**2));
     const u=Math.max(0,(Math.sqrt(x*x+.018**2)-centre)/(.095+.003*grade));
-    const v=(y-this.restFit)/(y<this.restFit ? .145 : .136);
+    const v=(y-this.restFit)/(y<this.restFit ? .166 : .136);
     const t=u*u+v*v;
-    return this.panelDepth(t,Math.max(0,v))*(1-(.26-.055*grade)*bridge*bridge);
+    return this.panelDepth(t,v)*(1-(.26-.055*grade)*bridge*bridge);
   }
   // Lateral and front/rear multipliers in bind space, as in fitJersey.
   cutAt(y,out=this.section) {
@@ -3134,7 +3185,7 @@ export class Character {
   jerseyStretch(y,z) {
     if (!this.restFit || !this.fit.x || z<=.026) return 1;
     const t=clampN((z-.026)/.059,0,1);
-    const v=(y-this.restFit)/(y<this.restFit ? .145 : .136);
+    const v=(y-this.restFit)/(y<this.restFit ? .166 : .136);
     return 1+.084*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
   }
   updateFit(dt) {

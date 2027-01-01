@@ -180,11 +180,11 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
   if(part>=28.&&part<=30.){
     float d=y-tHem(position);
     if(uBlouse.y>.965&&y<1.207){
-      contour(p,n,part,1.-smoothstep(1.117,1.207,y));
+      contour(p,n,part,1.-smoothstep(1.085,1.207,y));
       return;
     }
     if(uBlouse.y<=.965&&y<1.16){
-      contour(p,n,part,1.-smoothstep(1.04,1.16,y));
+      contour(p,n,part,1.-smoothstep(1.024,1.16,y));
       p.y-=hemDrop(y);
       return;
     }
@@ -436,7 +436,6 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
   if(f>.5)uv.y=fract((1.401-y)*2.8);
   vec3 mark=inkPrint(a,b,k,uWear.z,uv,px);
   if(f>.5||dh>0.&&dh<1.)c=mark;
-  float side=smoothstep(.107,.149,r);
   if(y>1.243){
     if(id==1.||id==23.||id==6.||id==29.){
       float rag=r-(.062+(1.47-y)*.49);
@@ -466,7 +465,12 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
     c=mix(c,k,ln(flap,.003,px));
   }
   if(id==13.)c=mix(c,b,ln(y-uBlouse.x-p.x*.81,.007,px)*inside*step(p.x,.0));
-  if(id==18.||id==8.||id==30.)c=mix(c,b,.78*side*step(y,1.26));
+  if(id==18.||id==8.||id==30.){
+    // Taper the underarm insert into the piping; a square end read as
+    // a second hard shadow right across the stretched front.
+    float dart=smoothstep(.108,.158,r)*(1.-smoothstep(1.136,1.334,y-.18*(r-.136)));
+    c=mix(c,b,.58*dart);
+  }
   if(id==27.)c=mix(c,k,.72*on(hem-.063,px));
   // Rib, return, seam and contact shadow, all on the same moving panel.
   float border=n>=5.&&n!=8.?.005:.009;
@@ -478,7 +482,17 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
   float flank=smoothstep(.069,.143,r)*(1.-smoothstep(1.155,1.296,y));
   float fold=ln(hem-.044-(.13-r)*.27,.003,px)*flank;
   c*=1.-.10*fold-.06*flank;
-  return mix(cottonShade(c,nl,edge,px),dermis*.94,skin);
+  vec3 cloth=cottonShade(c,nl,edge,px);
+  if(part>=28.&&part<=30.&&uRest>0.&&p.z>-.014){
+    float lift=1.-mix(uCloth.y,uCloth.x,smoothstep(-.135,.135,p.x));
+    float pull=clamp(4.2*lift,-1.,1.);
+    float front=smoothstep(-.014,.077,p.z)*(1.-smoothstep(.143,.17,r))
+        *smoothstep(1.034,1.133,y)*(1.-smoothstep(1.357,1.43,y));
+    vec3 base=mix(cloth,c,.97*front);
+    float loose=smoothstep(.003,.026,uBlouse.w);
+    cloth=drape(base,p,px,pull,loose,nl,smoothstep(.005,.035,hem));
+  }
+  return mix(cloth,dermis*.94,skin);
 }
 
 float axialPleat(float rise,float h,float x){

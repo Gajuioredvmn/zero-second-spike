@@ -8,6 +8,25 @@ const cellSize = 23;
 const box = new THREE.Box3(), point = new THREE.Vector3();
 const from = new THREE.Vector3();
 
+// Cull a walker only if the whole silhouette, including a low sun shadow,
+// fits behind one continuous wall. At one depth along the sight line
+// all rays to a disc of radius R occupy a disc of radius t*R. Requiring
+// that disc to lie INSIDE the same opaque block keeps corners and alleys
+// visible. Stay beyond the proximity cutout used by the scenery shader.
+export function behindFacade(walls,eye,p,radius=2.4){
+  if(!walls || eye.y>2.84 || eye.y<=0)return false;
+  const dx=p.x-eye.x,dz=p.z-eye.z,dist2=dx*dx+dz*dz;
+  if(dist2<100)return false;
+  for(const b of walls){
+    const x=b.x-eye.x,z=b.z-eye.z;
+    const t=(x*dx+z*dz)/dist2;
+    if(t<=0 || t>=1 || t*t*dist2<36)continue;
+    const reach=.22+radius*t;
+    if(Math.abs(t*dx-x)+reach<b.w && Math.abs(t*dz-z)+reach<b.d)return true;
+  }
+  return false;
+}
+
 // An obstruction belongs to the whole object. Its paint, lettering and
 // solid parts live in different batches, but share one visibility bit.
 // Negative k.w values are reserved for this in the two vertex buffers.

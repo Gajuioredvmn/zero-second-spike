@@ -8,23 +8,28 @@ await p.evaluate(async()=>{
   dev.save_.d.saga={ch:0,st:1,met:1,op:1,tip:1};
   await dev.openTown();
   const w=dev.world;
-  if(w.us.length!==3)throw Error('Expected three walkers');
+  if(w.us.length!==3||w.present.length!==1||w.present[0]!==w.hero)throw Error('Wrong lineup on entry');
+  if(!document.querySelector('#tSta b')?.textContent.includes('%')||document.querySelector('#tSta .fc'))throw Error('Wrong stamina row');
   const [lead]=w.us;
   const x=-22.5,z=12.9;
   w.stopGuide();
-  Object.assign(lead.p,{x,z});w.rest(lead,0);w.flank(0);
+  Object.assign(lead.p,{x,z});w.rest(lead,0);
   w.cut=true;w.calm=30;w.frame(1/60);
   window.probe=(n,strength,turn)=>{
     const dt=1/60,r=dev.renderer,render=r.render;
     if(turn!=null){w.turn=turn;w.free=30;}
     w.stick.y=-strength;
-    const prev=w.us.map(a=>[a.p.x,a.p.z]);
+    const prev=w.present.map(a=>[a.p.x,a.p.z]);
     let drift=0;
     for(let i=0;i<n;i++){
       const last=i===n-1;
       r.render=last?render:function(a,b){if(a!==w.scene)return render.call(r,a,b);};
       try{w.frame(dt);}finally{r.render=render;}
-      for(const [j,a] of w.us.entries()){
+      for(const a of w.us.slice(1)){
+        if(w.m.players.includes(a.p)||w.an.has(a.p)||a.c.group.parent||a.c.group.visible||
+          a.p.vx||a.p.vz||w.walkers.includes(a))throw Error('Unscheduled companion '+a.k);
+      }
+      for(const [j,a] of w.present.entries()){
         const {x,z}=a.p,[X,Z]=prev[j],dist=Math.hypot(x-X,z-Z);
         prev[j]=[x,z];
         if(!(dist<dt*10))throw Error('jump '+[a.k,dist]);
@@ -34,7 +39,7 @@ await p.evaluate(async()=>{
     const knee=(v,i)=>Math.acos(Math.max(-1,Math.min(1,v[i+2].clone().sub(v[i+1]).normalize()
       .dot(v[i+1].clone().sub(v[i]).normalize()))))*180/Math.PI;
     return {
-      drift:+drift.toFixed(4),steps:w.us.map(({c,a,p})=>{
+      drift:+drift.toFixed(4),steps:w.present.map(({c,a,p})=>{
         if(!a.S.pavement)throw Error('unanimated walker');
         return [Math.round(knee(c.wp,20)),Math.round(knee(c.wp,24)),Math.round(Math.hypot(p.vx,p.vz)*100)/100];
       }),

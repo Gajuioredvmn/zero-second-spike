@@ -49,6 +49,7 @@ function update(w,dt){
   const item={t:m.t,v:speed(p),x:p.x,z:p.z,hip:W[0].y,feet:[],dt};
   const dir=new T.Vector3(Math.sin(p.yaw),0,Math.cos(p.yaw));
   const fore=(j,k)=>W[j].clone().sub(W[k]).dot(dir);
+  item.lean=Math.atan2(fore(4,0),W[4].y-W[0].y)*180/Math.PI;
   item.stride=fore(22,26);
   item.swing=fore(9,16);
   item.knees=fore(21,25);
@@ -146,7 +147,8 @@ async function inspectArms(){
   assert.deepEqual(violations,[]);
 }
 async function inspectStride(){
-  const roster=process.env.ROSTER?.split(',')||['setter','ace',...FOLK];
+  if(process.env.ALL==='1'||process.env.ROSTER)await import('../js/streetfolk.js');
+  const roster=process.env.ROSTER?.split(',')||(process.env.ALL==='1'?Object.keys(PLAYERS):['setter','ace',...FOLK]);
   for(const [n,key] of roster.entries()){
     const w=world.hero=await walker(key),{p}=w;
     const fps=[60,30,45][n%3];
@@ -171,6 +173,13 @@ async function inspectStride(){
           if(process.env.TRACE)console.log('counter-swing',label,hands.toFixed(3),arms.toFixed(3));
           check(hands<-.68 && arms<-.38,label+' same-side swing');
         }
+        if(v>=3.8){
+          const swing=q.map(f=>f.swing),lean=q.map(f=>f.lean);
+          if(process.env.TRACE)console.log('run',label,fmt(swing),fmt(lean));
+          check(Math.min(...knees)>16,label+' stiff landing');
+          check(Math.min(...swing)<-.20&&Math.max(...swing)>.20,label+' hands stuck near waist');
+          check(avg(lean)>3,label+' upright run');
+        }
         if(v<=1.55){
           check(Math.max(...hip)-Math.min(...hip)<.064,label+' excessive bob');
           check(avg(knees)<33,label+' crouch walk');
@@ -181,15 +190,24 @@ async function inspectStride(){
     }
     world.drop(w);
   }
-  // Constant input should not cause either partner to brake at a path sample.
+  // Constant input should move the hero smoothly, with both teammates offstage.
   world.us=await Promise.all(['setter','ace',FOLK[1]].map(k=>walker(k)));
-  world.hero=world.us[0];world.flank(0);
+  world.hero=world.us[0];world.on=true;
+  const solo=()=>{
+    assert.deepEqual(world.present.map(w=>w.k),[world.hero.k]);
+    assert.equal(m.players.length,1);
+    for(const w of world.us.slice(1)){
+      assert.ok(!world.an.has(w.p) && !w.c.group.parent && !w.c.group.visible,'ghost teammate');
+      assert.equal(speed(w.p),0);
+    }
+  };
+  world.syncParty();solo();
   const party=(seconds,thumb,angle,label)=>{
-    const dt=1/45,history=world.us.map(()=>[]);
+    const dt=1/45,history=world.present.map(()=>[]);
     world.stick.y=-thumb;world.turn=angle;
     for(let i=0;i<seconds/dt;i++){
       world.drive(dt);m.update(dt);m.ev.length=0;
-      world.us.forEach((w,n)=>history[n].push(update(w,dt)));
+      world.present.forEach((w,n)=>history[n].push(update(w,dt)));
     }
     return history.map((seq,n)=>{
       const stable=seq.slice(Math.floor(seq.length*.6));
@@ -204,6 +222,38 @@ async function inspectStride(){
   party(2,.87,Math.PI*.5,'corner');
   party(1.7,.98,-Math.PI*.5,'return');
   party(2.1,0,0,'stop');
+  solo();
+  // Rejoin at dialogue marks after travelling, then leave the pavement
+  // again on dismissal. No stale drawables or duplicate players on repeat.
+  for(const mode of ['talk','foe','talk','foe']){
+    world.mode=mode;if(mode==='talk')world.meet();
+    world.syncParty();world.syncParty();
+    assert.equal(m.players.length,3);
+    assert.equal(world.present.length,3);
+    for(const [i,w] of world.us.entries()){
+      assert.ok(w.c.group.parent && world.an.has(w.p));
+      for(const v of world.us.slice(0,i)){
+        const d=Math.hypot(v.p.x-w.p.x,v.p.z-w.p.z);
+        assert.ok(d>.72&&d<3.4,'teammate placement '+d);
+      }
+    }
+    world.mode='walk';world.syncParty();solo();
+  }
+  // A close-up can hide a body even while its parent is attached.
+  // Recover both the hidden mesh and its draw group when the team regathers.
+  town.g=new T.Group();
+  const friend=world.us[1].c;
+  friend.fade(0,1);
+  world.mode='talk';world.meet();world.syncParty();
+  assert.ok(friend.mesh.visible&&friend.group.visible&&friend.fd===1);
+  world.mode='walk';world.syncParty();solo();
+  for(const w of world.us)w.c.fade?.(0,1);
+  const team=world.lend(world.us);
+  assert.equal(team.size,3);
+  assert.equal(m.players.length,0);
+  assert.equal(world.an.size,0);
+  for(const c of team.values())assert.ok(c.group.visible&&c.fd===1);
+  world.back(world.us);world.syncParty();solo();
   // A waiting trio should not all start the same greeting at spawn.
   // Only the intended listener follows the speaker. A challenge breaks
   // off their conversation before anyone starts to run.

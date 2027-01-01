@@ -371,12 +371,25 @@ for(const key of Object.keys(PLAYERS)){
     assert(rig.support.length()<.00001,key+' return at '+fps);
   }
   for (const x of [0,.022,.050,.076,.095,.134,.16]) {
-    for (const y of [rest-.110,rest-.055,rest,rest+.065,rest+.135]) {
+    for (const y of [rest-.166,rest-.150,rest-.110,rest-.055,rest,rest+.065,rest+.135]) {
       const d=rig.jerseyFront(x,y);
       assert(d>=0 && d<=rig.jerseyDepth(y)+1e-9);
       assert.equal(d,rig.jerseyFront(-x,y));
     }
   }
+  // The knit returns more gradually beneath the print. Catch both a
+  // hard cutoff at the old hem and inconsistent reach for the hands.
+  for(const x of [.024,.076,.108]){
+    let prev=rig.jerseyFront(x,rest);
+    for(let mm=1;mm<=166;mm++){
+      const y=rest-mm*.001, z=rig.jerseyFront(x,y);
+      assert(z>=0 && z<=prev+1e-9 && z<=rig.jerseyDepth(y)+1e-9,key+' discontinuous front panel');
+      assert(prev-z<.002,key+' sharp fold');
+      prev=z;
+    }
+    assert(prev<1e-9,key+' panel detached at waist');
+  }
+  assert(rig.jerseyFront(.076,rest-.146)>0,key+' short fabric return');
   // A moving support must translate the cap once, without moving the
   // print across its surface or changing the bind-space profile.
   rig.support.set(.018,-.002);

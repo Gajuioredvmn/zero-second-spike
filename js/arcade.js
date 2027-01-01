@@ -533,10 +533,9 @@ function railTop(t,b,kind){
     b.rod([s*.067,1.466,.021],[0,jersey?1.379:1.422,.063],.014,trim,7);
   }
   b.rod([0,1.476,0],[0,1.55,0],.006,navy,6);
-  for(let j=0;j<5;j++){
-    const hook=k=>[0,1.625+.042*Math.sin(k*.83-.99),.043*Math.cos(k*.83-.99)];
-    b.rod(hook(j),hook(j+1),.006,navy,5);
-  }
+  const hook=k=>[0,1.625+.042*Math.sin(k*.83-.99),.043*Math.cos(k*.83-.99)];
+  b.rod([0,1.549,0],hook(0),.006,navy,5);
+  for(let j=0;j<5;j++)b.rod(hook(j),hook(j+1),.006,navy,5);
   b.cyl(0,1.471,0,.061,.009,dark,.057,10);
   stamp(t,b,'rack'+kind,0,1.254,.082,.237,.205,(g,W,h)=>{
     const {type,line,rect}=art(g,W,h,104,88);

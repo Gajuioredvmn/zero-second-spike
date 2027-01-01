@@ -9,6 +9,12 @@ const tau=2*Math.PI, X=new Vector3(1,0,0), Y=new Vector3(0,1,0);
 const sat=x=>Math.max(0,Math.min(1,x));
 const blend=(a,b,t)=>a+(b-a)*t;
 const smooth=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t);};
+const degree=Math.PI/180;
+// Endpoint tangents are distances per unit of the segment, so the
+// takeoff and touchdown velocities agree with the planted shoe.
+function hermite(t,p,q,a,b){
+  return p+t*(a+t*(3*(q-p)-2*a-b+t*(2*(p-q)+a+b)));
+}
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const foot=()=>({goal:new Vector3(),dir:new Vector3(),q:new Quaternion(),pin:false});
 
@@ -23,6 +29,14 @@ export class CityGait {
     this.energy=['hot','sunny','fierce','prank'].includes(nature)?1:
       ['shy','gentle','dreamy','stoic'].includes(nature)?.15:.54;
     this.offset=(id%79)*.079;
+    this.tempo=.97+.071*((id>>>6)%43)/42;
+    this.start=((id>>>2)%29)/29;
+    this.upper=new Vector3();
+    this.lower=new Vector3();
+    this.align=new Quaternion();
+    this.flat=new Quaternion();
+    this.axis=new Vector3();
+    this.aim=new Vector3();
     this.feet=[foot(),foot()];
     this.pitch=new Quaternion();
     this.contact=new Vector3();
@@ -38,7 +52,7 @@ export class CityGait {
   reset() {
     this.v=0;
     this.armRun=0;
-    this.phase=this.a.seed<.5?.24:.74;
+    this.phase=this.start;
     this.moving=false;
     this.lastLift=null;
     this.quiet=1;
@@ -57,13 +71,16 @@ export class CityGait {
     // Shorter legs take a little-and-often step. A long footfall followed
     // by a straight trailing knee would snap at toe-off on a fast walk.
     const walk=.54+.352*Math.min(2,speed);
-    const cadence=blend(walk,1.30+.122*Math.min(5.6,speed),run);
-    const preferred=cadence*(.97+.058*a.seed);
+    const cadence=blend(walk,1.22+.096*Math.min(5.8,speed),run);
+    const preferred=cadence*blend(.97+.058*a.seed,this.tempo,run);
+    this.drive=smooth(2.12,5.55,speed);
     const minWalk=this.v/(a.leg*1.755);
     const walking=.5*(preferred+minWalk+Math.hypot(.056,preferred-minWalk));
     this.rate=blend(walking,preferred,run);
     const weight=this.weight=smooth(0,.86,speed);
-    this.stance=blend(.596-.045*weight,.38-.024*Math.min(5.6,speed),run);
+    // A forward shoe should never reach farther than the leg supports.
+    const support=Math.min(.375-.024*speed,.701*a.s*this.rate/Math.max(.1,this.v));
+    this.stance=blend(.596-.045*weight,support,run);
     this.moving=this.moving?speed>.075:speed>.15;
     this.bearing(S,dt);
     S.pavement=true;
@@ -80,7 +97,12 @@ export class CityGait {
     this.phase=(this.phase+dt*this.rate)%1;
     a.ph=this.phase;
     S.loco=true;
-    S.pitch+=(6.12+this.energy*1.92)*run;
+    const twist=Math.cos(tau*(this.phase+.095));
+    const strength=run*(.6+.4*this.drive);
+    S.pitch+=(6.5+this.energy*1.5+this.drive*9.7)*run;
+    (S.add??=[]).push([0,0,0,-5*twist*strength],
+      [1,0,0,3.2*twist*strength],[2,0,0,2.5*twist*strength],[3,0,0,2*twist*strength],
+      [4,-7.1*strength,0,-twist*strength],[5,-10.5*strength,0,-2*twist*strength]);
     S.pr=this.rate;
     S.dx=v>.01?p.vx/v:Math.sin(p.yaw);
     S.dz=v>.01?p.vz/v:Math.cos(p.yaw);
@@ -203,14 +225,65 @@ export class CityGait {
       const t=this.phase+.384-offset*this.rate;
       sample(CLIP.run,t*CLIP.run.dur,Q,false);
       sample(CLIP.run,(t+.5)*CLIP.run.dur,this.returnPose,true);
-      mix(Q,Q,this.returnPose,.41,1);
-      mix(T,T,Q,this.armRun,1);
+      mix(Q,Q,this.returnPose,.45);
+      // Do not carry the walking clip's lateral hip sway into a sprint.
+      Q.p[0]*=.85;Q.p[2]*=.38;
+      mix(T,T,Q,this.armRun);
     }
     if(this.weight<1) {
       const idle=this.idle;
       sample(idle.c,idle.t-offset,Q,idle.m);
       mix(T,T,Q,1-this.weight);
     }
+  }
+  // Swing about the shoulder and elbow in the runner's frame. Both
+  // rotations carry all five fingers and keep the original bone lengths.
+  pointArm(j,end,dir,weight){
+    const {wp,wq}=this.a.c,origin=wp[j];
+    const old=this.axis.subVectors(wp[j+1],origin).normalize();
+    const q=this.align.setFromUnitVectors(old,dir);
+    if(weight<1)q.slerp(this.flat,1-weight);
+    for(let i=j;i<=end;i++){
+      wq[i].premultiply(q);
+      if(i>j)wp[i].sub(origin).applyQuaternion(q).add(origin);
+    }
+  }
+  pump(S){
+    const a=this.a,c=a.c,w=this.armRun*this.weight;
+    if(w<.002||S.solo||S.re||S.hold||S.ik)return;
+    const stride=Math.cos(tau*(this.phase+.072));
+    const speed=this.drive;
+    const arc=19+12*speed+this.energy*2;
+    for(let k=0;k<2;k++){
+      const sd=k?-1:1,j=k?14:7;
+      const u=-sd*stride;
+      const bend=90+9*u+this.energy*4-3*speed;
+      const sh=(-14+arc*u+sd*this.side*1.7)*degree;
+      const fore=sh+bend*degree;
+      // Bring the trailing hand past the seam on a broad arc. Waiting
+      // for the collision pass would kink the elbow at the reversal.
+      const room=smooth(-.24,.91,-u);
+      const upper=this.upper.set(sd*(.222-.06*u+.046*room),-Math.cos(sh),Math.sin(sh))
+        .normalize().applyQuaternion(c.rootQ);
+      const lower=this.lower.set(sd*(-.124-.15*u+.166*room),-Math.cos(fore),Math.sin(fore))
+        .normalize().applyQuaternion(c.rootQ);
+      this.pointArm(j,j+5,upper,w);
+      this.pointArm(j+1,j+5,lower,w);
+      a.setHand(sd,lower,this.aim.set(-sd,-.14,.05).applyQuaternion(c.rootQ),w,.64+.24*speed);
+    }
+  }
+  // The foot trails until the heel recovers, then the knee carries the
+  // shank through before the shoe unfolds and sweeps BACK into contact.
+  runFoot(u,stance,stride,h){
+    const s=this.a.s,d=this.drive;
+    const front=s*(.171+.04*d),back=front-stride*h;
+    if(stance)return front-u*stride*h;
+    const tail=-s*(.494+.127*d),pass=-s*(.095+.065*d),lead=front+s*(.054+.043*d);
+    const v=-stride*(1-h);
+    if(u<.19)return hermite(u/.19,back,tail,v*.19,0);
+    if(u<.59)return hermite((u-.19)/.40,tail,pass,0,s*.69);
+    if(u<.874)return hermite((u-.59)/.284,pass,lead,s*.49,0);
+    return hermite((u-.874)/.126,lead,front,0,v*.126);
   }
   // The shoe rolls from the heel to the forefoot. The support point is
   // locked in world space until liftoff. During swing a Hermite curve
@@ -224,14 +297,15 @@ export class CityGait {
     const swing=Math.sin(Math.PI*u);
     const gait=stance?.5*h-phase:
       h*(u*u*(3-2*u)-.5)-(1-h)*u*(1-u)*(1-2*u);
-    const push=blend(.67,.79,r), heel=blend(.20,.075,r);
+    const push=blend(.67,.83,r), heel=blend(.20,.067,r);
     const angle=w*smooth(.025,1,Math.sqrt(this.v/s))*(stance
       ? push*smooth(.58,1,u)-heel*(1-smooth(0,.24,u))
       : push+.25*smooth(0,.19,u)+.28*r*smooth(0,.25,u)
         -(push+.25+.28*r+heel)*smooth(.18+.045*r,.865-.118*r,u));
     const splay=sd*blend(.136,.043,w);
-    const dx=sd*s*blend(.121,.083,w);
-    const dz=blend((a.seed<.5?sd:-sd)*.039*s-.047*s,-s*blend(.014,blend(.076,.044,r),smooth(.18,1.32,this.v/s)),w)+stride*gait;
+    const dx=sd*s*blend(.121,blend(.083,.058,r),w);
+    const walkZ=blend((a.seed<.5?sd:-sd)*.039*s-.047*s,-s*blend(.014,.076,smooth(.18,1.32,this.v/s)),w)+stride*gait;
+    const dz=blend(walkZ,this.runFoot(u,stance,stride,h),r);
     let x=p.x+cy*dx+sy*dz,z=p.z-sy*dx+cy*dz,yawFoot=yaw+splay;
     if(stance && this.moving){
       if(!foot.pin){
@@ -254,13 +328,20 @@ export class CityGait {
     const co=Math.cos(angle),si=Math.sin(angle);
     const pivot=angle>0?.147*s:-.051*s;
     const roll=pivot*(1-co)+a.ank*si;
-    const up=stance?0:w*s*swing*swing*(.042+r*(.053+.144*(1-u)));
+    const drive=this.drive;
+    const peak=.194+.16*drive;
+    const rebound=u<.34 ? peak*smooth(0,.34,u)
+      : u<.795 ? blend(peak,.073,smooth(.34,.795,u))
+      : .073*(1-smooth(.795,1,u));
+    const up=stance?0:w*s*blend(swing*swing*.042,rebound,r);
     const y=a.ank*co+pivot*si+up;
     foot.goal.set(x+Math.sin(yawFoot)*roll,y,z+Math.cos(yawFoot)*roll);
     foot.dir.set(Math.sin(yaw+.12*sd),0,Math.cos(yaw+.12*sd));
     const hip=a.c.wp[f.th],g=foot.goal;
     const span=(g.x-hip.x)**2+(g.z-hip.z)**2;
-    const reach=a.leg*blend(.99838,.9976,w);
+    // A running leg sweeps back with a soft knee. Reserve the last
+    // degrees of extension during the airborne part of both steps.
+    const reach=a.leg*blend(.99838,.9976-.0115*r,w);
     const maxdy=Math.sqrt(Math.max(.01,reach*reach-span));
     // While the leg is in the air, lift the heel to clear the toe.
     // Do not use an unloaded foot to pull the body down.
@@ -306,7 +387,7 @@ export class CityGait {
       const foot=this.feet[f.i],g=foot.goal,hip=c.wp[f.th];
       if(adjust>foot.ceiling){
         const dx=g.x-hip.x,dz=g.z-hip.z;
-        const ideal=a.leg*.9974, reachY=hip.y-g.y;
+        const ideal=a.leg*(.9974-.0115*r), reachY=hip.y-g.y;
         if(!foot.pin)g.y=hip.y-Math.sqrt(Math.max(.01,ideal*ideal-dx*dx-dz*dz));
         else if(reachY<ideal) {
           const ratio=Math.sqrt(Math.max(0,(ideal*ideal-reachY*reachY)/(dx*dx+dz*dz+.00001)));

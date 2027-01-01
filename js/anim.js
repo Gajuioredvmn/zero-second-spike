@@ -2213,7 +2213,9 @@ export class Animator {
       }
       c.fkFrom(28);
     }
-    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1 && !stride.float)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); if(S.pump)this.pumpArms(S,dt); this.wristCap(); this.serveGrip(S, ball, t, dt); this.hemGrip(); this.fingers(dt, t);
+    if (Math.abs(F_.nod) + Math.abs(F_.turn) + Math.abs(F_.tilt) > .05) { for (const [b, w] of [[4, .4], [5, .6]]) { q1.setFromEuler(e1.set(F_.nod * w * D2R, F_.turn * w * D2R, F_.tilt * w * D2R, 'YXZ')); c.q[b].multiply(q1); this.one(b); } c.fkFrom(28); } this.legs(t, dt, S, air, approach); instep(this,S); if(this.court) finishFlight(this); this.pose2(S, dt); this.cardArms(S, dt); if (S.arms > .01) this.tower(S.arms,t); this.reach(S, ball, t, air, dt); this.swingHand(); if(runPhase<1 && !stride.float)this.serveDrive(runPhase); this.clipHands(U); this.heavy(dt); this.readyArms(S,dt); if(S.pump)this.pumpArms(S,dt);
+    if(S.pavement)this.cityGait.pump(S);
+    this.wristCap(); this.serveGrip(S, ball, t, dt); this.hemGrip(); this.fingers(dt, t);
     // Read the posed feet so the hair catches each change of support, even
     // on a jump serve where the approach is animated inside the player's rig.
     const drive=this.court && m && approachPose(this,t,dt);
@@ -4006,7 +4008,11 @@ export class Animator {
       }
       const delta = v2.subVectors(relative, prev.p);
       const dot = delta.dot(prev.d);
-      const turn = dot < 0 && dot * dot > .36 * delta.lengthSq() * prev.d.lengthSq()
+      // The procedural arm swing already eases through both extrema.
+      // The contact reversal guard otherwise holds a wrist for a frame
+      // and then kicks the elbow out as the hand passes the waistband.
+      const swing=this.S.pavement && this.cityGait?.armRun>.5 && !this.S.solo && !this.S.ik && !this.S.re;
+      const turn = !swing && dot < 0 && dot * dot > .36 * delta.lengthSq() * prev.d.lengthSq()
           && prev.d.lengthSq() > .000001;
       // On release the contact target can disappear in one simulation
       // step. Limit the follow-through in metres per second of game time.

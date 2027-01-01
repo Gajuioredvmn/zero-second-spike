@@ -239,7 +239,19 @@ function shortsPatch(c,pts){
     }
     chunks.push({x,y,z,l,r,ids:new Uint16Array(g.ids),pad:d+.0005,dl,dr});
   }
-  return {seams,chunks};
+  // Broad-phase centres use the same two leg weights for the entire
+  // lifetime of this cut. Store the two offsets in the joint frames once.
+  // Contacts on individual triangles still use the exact deformed vertex.
+  const centers=new Float64Array(chunks.length*14);
+  const a=c.bind[20],b=c.bind[24];
+  let i=0;
+  for(const v of chunks){
+    centers.set([v.x,v.y,v.z,v.pad,v.l,v.r,v.dl,v.dr,
+      (v.x-a.x)*v.l,(v.y-a.y)*v.l,(v.z-a.z)*v.l,
+      (v.x-b.x)*v.r,(v.y-b.y)*v.r,(v.z-b.z)*v.r],i);
+    i+=14;
+  }
+  return {seams,chunks,centers};
 }
 
 function measure(c){
@@ -601,11 +613,21 @@ const surfacePoint=V(),direction=V(),ab=V(),ac=V(),cross=V(),nearest=V();
 const triangle=new Triangle();
 const patchMemo=new WeakMap();
 const poseQ=()=>new Quaternion();
+// Rotation minus identity in the pelvis frame. This lets a batch of
+// spheres share the same two joint transforms without a per-sphere
+// quaternion multiplication or a temporary vector.
+function rotationDelta(q,m){
+  const {x,y,z,w}=q;
+  m[0]=-2*(y*y+z*z);m[1]=2*(x*y-z*w);m[2]=2*(x*z+y*w);
+  m[3]=2*(x*y+z*w);m[4]=-2*(x*x+z*z);m[5]=2*(y*z-x*w);
+  m[6]=2*(x*z-y*w);m[7]=2*(y*z+x*w);m[8]=-2*(x*x+y*y);
+}
 function patchPose(c,mesh){
   let cache=patchMemo.get(c);
   if(!cache || cache.mesh!==mesh){
     cache={mesh,tick:0,l:poseQ(),r:poseQ(),a:V(),b:V(), flags:new Uint32Array(mesh.seams.length),
-      points:mesh.seams.map(()=>V()),data:new Float64Array(4*mesh.chunks.length), box:new Float64Array(6), probes:[]};
+      points:mesh.seams.map(()=>V()),data:new Float64Array(4*mesh.chunks.length), box:new Float64Array(6), probes:[],
+      left:new Float64Array(9),right:new Float64Array(9)};
     patchMemo.set(c,cache);
   }
   const {l,r,a,b}=cache, q=topQ.copy(c.wq[0]).invert(),s=1/c.scale;
@@ -625,22 +647,21 @@ function patchPose(c,mesh){
   cache.tick++;
   const dl=2*Math.sqrt(Math.max(0,1-cache.l.w**2));
   const dr=2*Math.sqrt(Math.max(0,1-cache.r.w**2));
-  let i=0;
+  const u=mesh.centers,A=cache.left,B=cache.right,data=cache.data;
+  rotationDelta(l,A);rotationDelta(r,B);
+  const x1=a.x-c.bind[20].x,y1=a.y-c.bind[20].y,z1=a.z-c.bind[20].z;
+  const x2=b.x-c.bind[24].x,y2=b.y-c.bind[24].y,z2=b.z-c.bind[24].z;
   let minX=1,maxX=-1,minY=2,maxY=0,minZ=1,maxZ=-1;
-  const data=cache.data;
-  for(const v of mesh.chunks){
-    surfacePoint.set(v.x,v.y,v.z);
-    transform(c,cache,v,surfacePoint);
-    surfacePoint.toArray(cache.data,i);
-    const pad=cache.slack+v.pad+v.dl*dl+v.dr*dr;
-    data[i+3]=pad;
-    minX=Math.min(minX,surfacePoint.x-pad);
-    minY=Math.min(minY,surfacePoint.y-pad);
-    minZ=Math.min(minZ,surfacePoint.z-pad);
-    maxX=Math.max(maxX,surfacePoint.x+pad);
-    maxY=Math.max(maxY,surfacePoint.y+pad);
-    maxZ=Math.max(maxZ,surfacePoint.z+pad);
-    i+=4;
+  for(let j=0,i=0;j<u.length;j+=14,i+=4){
+    const wl=u[j+4],wr=u[j+5],lx=u[j+8],ly=u[j+9],lz=u[j+10],rx=u[j+11],ry=u[j+12],rz=u[j+13];
+    const x=u[j]+x1*wl+x2*wr+A[0]*lx+A[1]*ly+A[2]*lz+B[0]*rx+B[1]*ry+B[2]*rz;
+    const y=u[j+1]+y1*wl+y2*wr+A[3]*lx+A[4]*ly+A[5]*lz+B[3]*rx+B[4]*ry+B[5]*rz;
+    const z=u[j+2]+z1*wl+z2*wr+A[6]*lx+A[7]*ly+A[8]*lz+B[6]*rx+B[7]*ry+B[8]*rz;
+    const pad=cache.slack+u[j+3]+u[j+6]*dl+u[j+7]*dr;
+    data[i]=x;data[i+1]=y;data[i+2]=z;data[i+3]=pad;
+    minX=Math.min(minX,x-pad);maxX=Math.max(maxX,x+pad);
+    minY=Math.min(minY,y-pad);maxY=Math.max(maxY,y+pad);
+    minZ=Math.min(minZ,z-pad);maxZ=Math.max(maxZ,z+pad);
   }
   cache.box[0]=minX;cache.box[1]=minY;cache.box[2]=minZ;
   cache.box[3]=maxX;cache.box[4]=maxY;cache.box[5]=maxZ;

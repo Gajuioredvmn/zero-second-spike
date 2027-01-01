@@ -25,7 +25,7 @@ const state=await p.evaluate(async()=>{
     Object.assign(p,{x,z,yaw,stuck:0,dir:null,fx:0,fz:0,vx:0,vz:0});
     Object.assign(p.goal,{x,z,face:yaw,spd:0});
   };
-  const stats={trips:0,segments:0,drift:0,farthest:0,passing:0};
+  const stats={trips:0,segments:0,drift:0,maxSpeed:0,passing:0};
   // A chapter unlock must retire all parts of that gate and its cached
   // shadow, while leaving closed routes in the other districts untouched.
   const all=Object.keys(town.gates);
@@ -58,28 +58,20 @@ const state=await p.evaluate(async()=>{
     check(a.p.z>20&&b.p.z<16,'pedestrians blocked each other');
     stats.passing++;
   }
-  world.us=people;world.hero=people[0];m.players=people.map(o=>o.p);
+  world.us=people;world.hero=people[0];world.present=[world.hero];m.players=[world.hero.p];
   const h=world.hero.p;
   const trial=(path,fps)=>{
     const [[x,z],[xx,zz]]=path,yaw=Math.atan2(xx-x,zz-z);
     world.stopGuide();world.turn=yaw;
     reset(h,x,z,yaw);
-    world.trail=Array.from({length:14},(_,i)=>[x-Math.sin(yaw)*i*.25,z-Math.cos(yaw)*i*.25]);
-    world.hy=yaw;
-    for(const i of [1,2]){
-      const w=people[i],q=world.lane(i,yaw);town.clear(q);
-      reset(w.p,q.x,q.z,yaw);w.laneState=null;
-    }
     const dt=1/fps;
     const step=()=>{
-      const prev=people.map(w=>({x:w.p.x,z:w.p.z}));
+      const x=h.x,z=h.z;
       world.drive(dt);m.update(dt);m.ev.length=0;
-      for(const [i,w] of people.entries()){
-        const d=L(h,w.p);
-        stats.farthest=Math.max(stats.farthest,d);
-        check(d<7&&L(prev[i],w.p)<dt*11,'abrupt movement '+[fps,i,d,h.x,h.z]);
-      }
-      return Math.max(...prev.map((q,i)=>L(q,people[i].p)));
+      const stepSize=Math.hypot(h.x-x,h.z-z);
+      stats.maxSpeed=Math.max(stats.maxSpeed,stepSize/dt);
+      check(stepSize<dt*11,'abrupt movement '+[fps,h.x,h.z]);
+      return stepSize;
     };
     for(const at of path.slice(1)){
       check(world.guide({at,kind:'door',name:'test',r:1.165}),'route '+at);
@@ -105,7 +97,15 @@ const state=await p.evaluate(async()=>{
   for(const rate of [20,30,45,60,90,120])for(const path of paths)trial(path,rate);
   // The lens can pass through a parked vehicle. Feet still have to go
   // round it. Cover the real coordinates from the shop and two machines.
-  const {streetSight}=await load('districts');
+  const {streetSight,behindFacade}=await load('districts');
+  const wall=[{x:0,z:10,w:2,d:3}],eye={x:0,y:1.84,z:0},far={x:0,z:20};
+  check(town.facades.length>=10,'missing shop fronts');
+  check(behindFacade(wall,eye,far),'fully occluded walker');
+  check(!behindFacade(wall,eye,far,4.1),'low sun shadow');
+  check(!behindFacade(wall,eye,{x:3.2,z:20}),'near the corner');
+  check(!behindFacade(wall,eye,{x:0,z:5}),'walker in front');
+  check(!behindFacade(wall,{...eye,y:4},far),'overhead angle');
+  check(!behindFacade(null,eye,far),'no walls in portraits');
   const mask=new Int32Array(4),props=town.sight;
   const bit=i=>!!(mask[i>>>5] & (1<<(i&31)));
   const testView=(eye,x,z,teammate)=>{

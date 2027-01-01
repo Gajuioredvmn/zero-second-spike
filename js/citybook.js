@@ -184,7 +184,7 @@ export function present(t,section='player'){
         add(row(team.name,sm('經費 '+nfmt(growth.d.money)+' 萬')));
         if(z)add(div('cpItem',div('cpBetween',div('cpDuo',face(mate),div('',b('搭檔　'+z.name),sm('同場 '+(d.partnered[mate]||0)+' 次　默契 '+bond.lv(mate)+' / '+HEARTS.length))),
           button('cpDo',()=>W.cast.has('park-pair')?target('park-pair'):launch(t.io.locker,mate),W.cast.has('park-pair')?'去約練':'搭檔路線')),meter(bond.part(mate))));
-        add(row('街頭三人組',sm('點選隊友調整同行陣容')));
+        add(row('街頭三人組',sm('點選隊友調整出賽陣容')));
         const friends=div('cpTrio');
         for(const k of t.S.trio){
           const a=button('cpPerson',()=>k==='me'?goto('player'):selectMate(k),face(k),div('',b(PLAYERS[k].name),sm(PLAYERS[k].pos+' '+Math.round(t.sta(k)*100)+'%')));
@@ -203,7 +203,7 @@ export function present(t,section='player'){
   }
   function selectMate(k){
     const i=t.S.trio.indexOf(k);if(i<1)return;
-    page.replaceChildren(row('替換 '+PLAYERS[k].name,sm('選擇同行隊友')));
+    page.replaceChildren(row('替換 '+PLAYERS[k].name,sm('選擇出賽隊友')));
     for(const q of HOME.filter(a=>!t.S.trio.includes(a))){
       const a=button('cpItem cpBetween',async()=>{
         if(R.dataset.loading)return;R.dataset.loading='1';

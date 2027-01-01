@@ -40,9 +40,11 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 | `node dev/season.mjs gale S 211` | 從第一輪跑過季末頒獎、轉隊、續約和重新讀檔 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/atelier.js 390 844` | 直式創角、簽約、保存與復原 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/wardrobe.js 390 844` | 試穿、轉身、跑跳、暫停與摘帽 |
-| `node dev/gait.mjs` | 量測起步、步行、跑動、停下與鞋底接地 |
+| `node dev/street-load.mjs` | 街景分幀載入、優先順序、重複進入、失敗重試和離場清理 |
+| `node dev/gait.mjs` | 量測起步、擺臂、前傾、跑動、停下、鞋底接地，檢查單人移動與集合。加 `ALL=1` 跑完整名單 |
 | `STREET_ARMS=1 node dev/gait.mjs` | 逐人檢查城鎮擺臂、手掌與手指對衣褲的接觸，輪流套用 32 種版型 |
-| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/street.js 390 844` | 直式街景、三人同行、轉身及停步膝角 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/street.js 390 844` | 直式街景、單人探索、轉身及停步膝角 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/reunion.js 390 844` | 進城、劇情集合、約戰換人與取消後驗證場上人數和隊伍名單 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/footways.js 390 844` | 路人會車、四區路障開關、車輛與街具的鏡頭遮擋、路面高度、六種更新頻率下的 210 段導引 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/city-map.js 390 844` | 各章城鎮地圖的點按、導引與目的地 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/career-season.js 390 844` | 職業賽載入重試、替補上場、結算與採訪 |

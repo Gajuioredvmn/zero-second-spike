@@ -12,8 +12,9 @@
 #tProfile .cpOV small{color:white}.cpOV strong{font:400 25px/1 var(--n)}
 #tProfile.trainable:after{content:"+";position:absolute;right:1px;bottom:0;font:900 15px/1 var(--t);color:#9af6bf}
 #tTop{gap:6px}#tTop button{width:45px;height:45px;border-radius:12px;background:#fffffff5;box-shadow:var(--elev)}
-#tSta{top:calc(var(--st) + 74px);left:calc(var(--sl) + 14px);gap:5px}#tSta span{width:34px}#tSta .fc{width:32px;height:34px;border-radius:50%}
-#tSta u{height:6px;padding:1.5px;margin-top:0}
+#tSta{top:calc(var(--st) + 71px);left:calc(var(--sl) + 12px);gap:6px;align-items:center;background:#13284aeb;color:white;border-radius:6px;padding:4px 7px;font:800 10px/1.15 var(--t);font-variant-numeric:tabular-nums}
+#tSta span{width:auto;color:#dceafa}#tSta b{font:inherit;min-width:28px;text-align:right}
+#tSta u{width:62px;height:6px;padding:0;margin:0;background:#ffffff38;border-radius:2px;overflow:hidden}
 #tQuest{display:flex;align-items:center;gap:10px;left:calc(var(--sl) + 12px);top:auto;bottom:calc(var(--sb) + 14px);width:min(calc(100% - 24px - var(--sl) - var(--sr)),415px);max-width:none;min-height:67px;border-radius:8px;background:#fffef9f5;box-shadow:var(--elev);padding:9px 76px 9px 10px}
 #tQuest .rk{border-radius:6px 6px 13px 6px;width:37px;height:43px;font-size:23px}
 #tQuest small.ch{color:#49607d;font-size:11px;margin:0 0 3px}

@@ -76,13 +76,19 @@ export class Pepper {
     try{
       // Load in the background only on the first visit to a net.
       for(let i=this.pair.length;i<2;i++){
+        if(i)await new Promise(requestAnimationFrame);
         const k=i?'w_h':'w_g',c=await folk(k);
         const p=new Player(k,i,'OH');p.s=dir(i);p.tight=.68;p.shuffle=true;
         const w={k,team:'',c,p,ball:this.ball,off:true};
+        // Build each rig on its own frame. Keep both out of the world
+        // until the net, ball and both players are ready together.
+        W.anim(w,true);
         c.group.visible=false;this.pair.push(w);
       }
       this.view=new BallView(this.group);W.scene.add(this.group);
     }catch(e){
+      for(const w of this.pair)w.c.free();
+      this.pair.length=0;
       this.unavailable=true;console.warn('Street practice',e);
     }finally{this.loading=false;}
   }
@@ -100,9 +106,9 @@ export class Pepper {
       if(d<least){least=d;nearby=k;}
     }
     if(!nearby){this.stop(W);return;}
-    if(!this.view){if(!this.loading&&!this.unavailable)this.load(W);return;}
+    if(!this.view){if(!this.unavailable&&!W.streetBusy())this.load(W);return;}
     if(!this.active){
-      for(const w of this.pair)W.anim(w);
+      for(const w of this.pair)W.attach(w);
       this.active=true;
     }
     if(nearby!==this.court)reset(this,nearby,W.m.t);
@@ -112,7 +118,7 @@ export class Pepper {
     this.time=W.m.t;flight(this,this.time);
     // Clear the court as the party steps into the practice lane.
     const c=this.center;
-    const occupied=W.us.some(w=>Math.abs(w.p.x-c.x)<2.05&&Math.abs(w.p.z-c.z)<6.05);
+    const occupied=W.present.some(w=>Math.abs(w.p.x-c.x)<2.05&&Math.abs(w.p.z-c.z)<6.05);
     this.bounds??=new THREE.Sphere(new THREE.Vector3(),5.95);
     this.bounds.center.set(c.x,1.7,c.z);
     const visible=frustum.intersectsSphere(this.bounds);
