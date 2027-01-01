@@ -175,3 +175,67 @@ export function promenade(t,S){
   paving(t.gr);
   t.part(b=>{arcade(t,b,S);street(b);});
 }
+
+// Keep each entrance together so progression removes its reflectors,
+// feet, cones and warning light on the same frame as its collision box.
+export function barricades(b,segments,inside){
+  const shut=[],dark='#303c52',orange='#ec5429',stripe='#ffc36d';
+  for(const [x0,z0,x1,z1] of segments){
+    const len=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(len/2.3));
+    const turn=Math.atan2(z0-z1,x1-x0),span=len/n,w=span-.302;
+    b.at((x0+x1)/2,(z0+z1)/2,turn);
+    for(let i=0;i<n;i++){
+      b.at((i-(n-1)*.5)*span,0);
+      b.as('metal');
+      const step=w/Math.ceil(w/.405);
+      for(const y of [.617,.958]){
+        b.box(0,y,0,w,.236,.058,ivory);
+        b.box(0,y-.115,0,w,.021,.072,dark);
+        b.box(0,y+.118,0,w,.012,.066,steel);
+        for(const s of sides){
+          const z=s*.031;
+          for(let j=0;j<Math.round(w/step);j++){
+            const x=(j+.5)*step-w*.5,dx=step*.245;
+            // Diagonal orange reflective strips, independently legible on
+            // both sides of the gate without co-planar geometry.
+            const l=x-s*dx*.825,r=x+s*dx*.825;
+            b.quad([[l-s*dx,y-.104,z],[l+s*dx,y-.104,z],
+              [r+s*dx,y+.11,z],[r-s*dx,y+.11,z]],orange,[0,0,s]);
+          }
+        }
+      }
+      for(const s of sides){
+        const x=s*w*.404;
+        for(const k of sides){
+          const z=k*.271;
+          b.rod([x,1.116,.069*k],[x,.08,z],.037,slate,5,.045);
+          b.box(x,.059,z,.241,.105,.125,dark);
+          b.box(x,.092,z,.204,.03,.13,amber);
+          b.box(x,.48,k*.18,.055,.052,.057,ivory);
+        }
+        b.box(x,.237,0,.038,.042,.48,steel);
+        b.box(x,1.086,0,.12,.073,.184,dark);
+        b.cyl(x,1.174,0,.057,.127,dark,.071,7);
+        b.as('lamp').cyl(x,1.263,0,.058,.111,'#ff9122',.075,9);
+        b.cyl(x,1.271,0,.067,.036,'#ffe387',.073,9);
+        b.as('metal').cyl(x,1.329,0,.032,.024,orange,.06,8);
+      }
+      b.end();
+    }
+    for(const s of sides){
+      const x=s*(len*.5-.29);
+      b.at(x,inside*.63);
+      b.as('flat').box(0,.032,0,.408,.063,.408,dark);
+      b.box(0,.076,0,.353,.035,.353,orange,.08);
+      b.cyl(0,.37,0,.154,.564,orange,.033,11);
+      for(const [h,r] of [[.295,.117],[.482,.078]])
+        b.cyl(0,h,0,r+.011,.083,ivory,r-.008,11);
+      b.cyl(0,.657,0,.035,.019,stripe,.033,9);
+      b.cyl(0,.669,0,.02,.01,dark,.02,9);
+      b.end();
+    }
+    b.end();
+    shut.push([Math.min(x0,x1)-.3,Math.min(z0,z1)-.3,Math.max(x0,x1)+.3,Math.max(z0,z1)+.3]);
+  }
+  return shut;
+}

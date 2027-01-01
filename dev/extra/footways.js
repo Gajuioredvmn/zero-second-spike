@@ -26,6 +26,19 @@ const state=await p.evaluate(async()=>{
     Object.assign(p.goal,{x,z,face:yaw,spd:0});
   };
   const stats={trips:0,segments:0,drift:0,farthest:0,passing:0};
+  // A chapter unlock must retire all parts of that gate and its cached
+  // shadow, while leaving closed routes in the other districts untouched.
+  const all=Object.keys(town.gates);
+  for(const id of all){
+    town.open(all.filter(k=>k!==id));
+    const {m,R}=town.gates[id];
+    check(m.visible&&R.length===town.shut.length,'wrong barrier '+id);
+    for(const [x,z,u,v] of R)check(!town.free((x+u)*.5,(z+v)*.5,.10),'gate gap '+id);
+    town.sun.at=[0,0];
+    town.open(all);
+    check(!m.visible&&!town.shut.length&&!town.sun.at,'stale gate '+id);
+  }
+  stats.gates=all.length;
   for(const q of WAYS)for(let i=1;i<q.p.length;i++){
     check(passage(town,...q.p[i-1],...q.p[i],.403),'Scenery blocks '+q.k+' at '+q.p[i]);
     stats.segments++;
@@ -127,8 +140,8 @@ const state=await p.evaluate(async()=>{
   }
   // All three vertices must agree or the clipped triangle will streak.
   const tested=new Set(),labels=new Set();
-  // All eight covers, both rows of grates and kerbs sit just inside the
-  // 30 mm ground layer. Test the actual metal / stone vertex positions.
+  // Sample a cover, a grate and a kerb on the path using the actual
+  // metal and stone vertices. They sit inside the 30 mm ground layer.
   const samples=[[-33,Math.sin(-33)*.53,.36,.36,7],[-36,2.83,.35,.145,7],
                  [-34,-3.24,1.1,.13,8]].map(([x,z,w,d,m])=>({x,z,w,d,m,top:-Infinity}));
   for(const obj of town.g.children){

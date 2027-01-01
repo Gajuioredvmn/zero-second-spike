@@ -43,7 +43,7 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 | `node dev/gait.mjs` | 量測起步、步行、跑動、停下與鞋底接地 |
 | `STREET_ARMS=1 node dev/gait.mjs` | 逐人檢查城鎮擺臂、手掌與手指對衣褲的接觸，輪流套用 32 種版型 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/street.js 390 844` | 直式街景、三人同行、轉身及停步膝角 |
-| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/footways.js 390 844` | 路人會車、街道障礙、車輛與街具的鏡頭遮擋、六種更新頻率下的 210 段導引 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/footways.js 390 844` | 路人會車、四區路障開關、車輛與街具的鏡頭遮擋、路面高度、六種更新頻率下的 210 段導引 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/city-map.js 390 844` | 各章城鎮地圖的點按、導引與目的地 |
 | `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/career-season.js 390 844` | 職業賽載入重試、替補上場、結算與採訪 |
 

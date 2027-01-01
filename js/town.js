@@ -2,37 +2,13 @@
 // Everything stands on the ground, doors are higher than people, signs hang on walls and are smaller than the wall.
 import * as THREE from './vendor/three.module.min.js';
 
-function clothRail(b,f){
-  for(const s of [-1,1]){
-    const x=2.21*s,z=f+.54;
-    b.as('metal');
-    for(const a of [-.81,.81]){
-      b.box(x+a,.064,z,.085,.08,.60,'#394568');
-      b.cyl(x+a,.845,z,.030,1.60,'#384465',.03,6);
-    }
-    b.box(x,1.63,z,1.77,.05,.048,'#273854');
-    b.as('flat');
-    for(let i=0;i<3;i++){
-      const px=x+(i-1)*.518,ink=(s>0?['#185576','#e86658','#ffe8b2']:['#ffa648','#e6f7f9','#248c88'])[i];
-      b.rod([px,1.66,z],[px,1.54,z],.014,'#60463a',5);
-      for(const d of [-1,1]){
-        b.rod([px,1.54,z],[px+d*.204,1.44,z],.015,'#be824c',5);
-        b.rod([px+d*.117,1.395,z],[px+d*.207,1.27,z],.079,ink,7,.069);
-      }
-      b.box(px,1.146,z,.353,.597,.116,ink);
-      b.box(px,1.327,z+.06,.332,.056,.015,'#fcf2df');
-      b.box(px,1.264,z+.06,.332,.024,.015,'#283d61');
-      b.box(px,.89,z+.06,.343,.021,.02,'#263e61');
-    }
-  }
-}
-import { promenade } from './promenade.js';
+import { promenade, barricades } from './promenade.js';
 import { peaks } from './skyline.js';
 import { addDistrict, cullTown } from './districts.js';
 import { Ground, Solid, Signs, water, sky, townMat, ring, TW, Sunlight, leafPaint } from './ground.js';
 import { dinghy, lifeguard, sandShop, riverMap, slide, rooftop, practiceNet, lounger } from './waterfront.js';
 import { clearStreet } from './footway.js';
-import { arcade, shopMark, stall, barista } from './arcade.js';
+import { arcade, shopMark, stall, barista, shopEnd, shopCrates } from './arcade.js';
 import { busStop, crossing, lightTrim, utility, seat, mailAndMirror, westLane, porch, sideHouse, laundry, ac, foyer, leagueFlag, planter, cafeSet, sortBins } from './neighborhood.js';
 import { dispenser } from './street-print.js';
 import { motor, moped, bicycle } from './vehicles.js';
@@ -176,7 +152,7 @@ export class Town {
     const N = Math.round((w - .4) / .42), L = 1.25, y0 = 2.95, y1 = 2.45; for (let i = 0; i < N; i++) { const x0 = -(w - .4) / 2 + i * (w - .4) / N, x1 = x0 + (w - .4) / N, k = i % 2 ? '#ffffff' : a, l = Math.hypot(L, y0 - y1); b.quad([[x0, y1, f + L], [x1, y1, f + L], [x1, y0, f + .04], [x0, y0, f + .04]], k, [0, L / l, (y0 - y1) / l]); b.quad([[x0, y1 - .22, f + L], [x1, y1 - .22, f + L], [x1, y1, f + L], [x0, y1, f + L]], mixc(k, '#1b2a5c', .06), [0, 0, 1]); b.quad([[x1, y1, f + L], [x0, y1, f + L], [x0, y0, f + .04], [x1, y0, f + .04]], mixc(k, '#1b2a5c', .25), [0, -1, 0]); }
     b.as('wood').box(0, 3.42, f + .10, w - .7, .82, .14, mixc(a, '#1b2a5c', .30)); b.as('metal'); for (const s of [-1, 0, 1]) { b.rod([s * w * .3, 3.98, f + .1], [s * w * .3, 4.06, f + .52], .018, '#2f3a4c', 5); b.cyl(s * w * .3, 3.98, f + .52, .11, .12, '#2f3a4c', .05, 10); b.ball(s * w * .3, 3.90, f + .52, .055, '#fff2c0', 1, 1, 1, null, 8); } b.as('flat'); shopMark(this,b,n,a,w,f+.19,o.bg); for (const s of [-1, 1]) this.aircon(b, s * w * .42, h1 + .25, f + .24, 0), this.window(b, s * w * .23, h1 + h2 * .56, f, w * .28, 1.25, { cur: pick(['#ffe3c4', '#d9f0ff', '#ffd9de']) }); b.shade(0, f + .6, w - .4, 1.2, 2.6);
     b.box(w * .5 - .45, h1 + .9, f + .50, .06, 1.5, .8, '#fff'); for (const s of [-1, 1]) this.sign(b, w * .5 - .45 + s * .036, h1 + .9, f + .50, .74, 1.42, n.length > 3 ? n.slice(-2) : n, { up: 1, bg: a, c: '#fff', ry: s * H }); if (o.out) o.out(b, f); arcade(this,b,n,w,f,a); stall(this,b,n,f);
-    b.at(0, -f, R); for (const s of [-1, 1]) { this.window(b, s * w * .27, h1 + h2 * .52, 0, 1.2, 1.1, {}); } this.door(b, -w * .30, 0, '#7d8ea2', .95, 2.1); this.window(b, w * .16, 1.75, 0, 1.6, .9, {}); ac(this,b,w*.38,.09,.32); b.cyl(w * .47, (h1 + h2) / 2, .09, .05, h1 + h2, '#c9c2b4', .05, 6); for (let i = 0; i < 3; i++) b.box(w * .02 + i * .52, .19, .34, .46, .38, .34, ['#ffc832', '#5fc3cf', '#ff8a6b'][i]); b.end(); if (o.side) for (const s of o.side) { b.at(s * w / 2, 0, s * H); for (const y of [1.8, h1 + h2 * .5]) for (const q of [-2.1, 0, 2.1]) this.window(b, q, y, 0, 1.15, 1.15, { cur: q ? undefined : '#ffe3c4' }); b.box(0, 3.4, .03, d, .18, .06, a); b.end(); } b.end(); const q = Math.abs(Math.cos(ry)) > .5; this.wall(x - (q ? w : d) / 2, z - (q ? d : w) / 2, x + (q ? w : d) / 2, z + (q ? d : w) / 2, 1);
+    b.at(0, -f, R); for (const s of [-1, 1]) { this.window(b, s * w * .27, h1 + h2 * .52, 0, 1.2, 1.1, {}); } this.door(b, -w * .30, 0, '#7d8ea2', .95, 2.1); this.window(b, w * .16, 1.75, 0, 1.6, .9, {}); ac(this,b,w*.38,.09,.32); b.cyl(w * .47, (h1 + h2) / 2, .09, .05, h1 + h2, '#c9c2b4', .05, 6); shopCrates(b,w*.02); b.end(); if (o.side) for (const s of o.side) { b.at(s * w / 2, 0, s * H); shopEnd(this,b,n,s,d); b.end(); } b.end(); const q = Math.abs(Math.cos(ry)) > .5; this.wall(x - (q ? w : d) / 2, z - (q ? d : w) / 2, x + (q ? w : d) / 2, z + (q ? d : w) / 2, 1);
   }
   aircon(b,x,y,z,ry=0) { ac(this,b,x,y,z,ry); }
   car(b, x, z, ry, c, van) { motor(this,b,x,z,ry,c,van?'van':x<0?'wagon':'hatch'); }
@@ -194,10 +170,22 @@ export class Town {
   // ways that are still closed: striped barriers, cones and a small sign; taken away when the way is free
   bars() {
     const Z = { park: [[-52.2, 6.1, -47.8, 6.1]], river: [[-52.2, 49.2, -47.8, 49.2], [-27.6, 50.1, -16.4, 50.1], [-4.4, 48.2, 0, 48.2], [28.4, 48.1, 43.8, 48.1]], hill: [[-57.6, -7.3, -49.2, -7.3]], beach: [[52.2, -9.2, 52.2, 5.2], [53.2, 48.8, 53.2, 57.2]] };
-    for (const id in Z) { const b = new Solid(), R_ = []; for (const [x0, z0, x1, z1] of Z[id]) { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / 2.3)), ry = Math.atan2(-(z1 - z0), x1 - x0); for (let i = 0; i < n; i++) { const u = (i + .5) / n, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; b.at(x, z, ry); const w = l / n - .35; for (const y of [.92, .58]) { b.box(0, y, 0, w, .24, .06, '#fffaf0'); for (let k = 0; k < Math.floor(w / .42); k++) b.box(-w / 2 + .21 + k * .42, y, 0, .20, .245, .066, '#ff8a3c'); } for (const s of [-1, 1]) { b.rod([s * w * .42, 1.04, 0], [s * w * .42, 0, .30], .028, '#8795a6', 6); b.rod([s * w * .42, 1.04, 0], [s * w * .42, 0, -.30], .028, '#8795a6', 6); } b.end(); } for (const u of [.04, .96]) { const x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u + (z1 === z0 ? .7 : 0); b.cyl(x, .03, z, .22, .06, '#ff6a3c', .22, 10); b.cyl(x, .34, z, .15, .58, '#ff7a45', .035, 12); b.cyl(x, .38, z, .115, .12, '#ffffff', .088, 12); } R_.push([Math.min(x0, x1) - .3, Math.min(z0, z1) - .3, Math.max(x0, x1) + .3, Math.max(z0, z1) + .3]); } const m = b.done(); this.g.add(m); this.cast.set(m, 1); this.gates[id] = { m, R: R_ }; }
+    for(const id in Z){
+      const b=new Solid(),R=barricades(b,Z[id],id==='river'||id==='park'?1:-1);
+      const m=b.done();
+      this.g.add(m);this.cast.set(m,1);this.gates[id]={m,R};
+    }
   }
   // which parts can be walked into
-  open(L) { this.shut = []; for (const id in this.gates) { const o = L.includes(id); this.gates[id].m.visible = !o; if (!o) this.shut.push(...this.gates[id].R); } }
+  open(L) {
+    this.shut=[];
+    for(const [id,{m,R}] of Object.entries(this.gates)){
+      const closed=!L.includes(id);
+      if(m.visible!==closed)this.sun.at=null;
+      m.visible=closed;
+      if(closed)this.shut.push(...R);
+    }
+  }
 
   // ================= places =================
   main() { this.part((b) => {
@@ -241,7 +229,7 @@ export class Town {
   }); }
   shops() {
     const W = [['鮮魚行', { a: '#3f8fe0', c: '#eaf5fb', out: (b, f) => { b.box(-2.2, .38, f + .9, 2.4, .76, .9, '#dfeef5'); for (let i = 0; i < 5; i++) { b.ball(-3.0 + i * .42, .82, f + .9, .16, i % 2 ? '#7fb2d4' : '#f08a7a', .55, .3, 1.7, null, 8); } } }], ['麵包店', { a: '#ff8a5c', c: '#fff2dc', out: (b, f) => { b.box(2.2, .45, f + .8, 1.6, .9, .6, '#c98a5a'); for (let i = 0; i < 6; i++) b.ball(1.65 + (i % 3) * .5, .98, f + .66 + (i > 2 ? .28 : 0), .15, '#e8a860', 1.2, .7, 1, null, 9); } }], ['書店', { a: '#4f9f78', c: '#f4f0e0', out: (b, f) => { b.box(-2.1, .5, f + .8, 1.8, 1.0, .5, '#b98458'); for (let i = 0; i < 11; i++) b.box(-2.9 + i * .16, 1.13, f + .8, .12, .28, .36, pick(['#ff6a4f', '#3f8fe0', '#ffc832', '#62c06a', '#a98bf5'])); } }], ['洗衣店', { a: '#5fc3cf', c: '#f2fbfc' }], ['理髮店', { a: '#e0506a', c: '#fff1f1', out: (b, f) => { b.cyl(3.0, 1.25, f + .35, .12, 1.3, '#fff', .12, 12); for (let i = 0; i < 5; i++) b.cyl(3.0, .75 + i * .25, f + .35, .125, .08, i % 2 ? '#3f6fd8' : '#ff5436', .125, 12); } }]];
-    const E = [['花店', { a: '#f48aa8', c: '#fff6f2', out: (b, f) => { for (let i = 0; i < 7; i++) { const x = -3.0 + i * .52 + (i > 3 ? 1.6 : 0); b.cyl(x, .22, f + .85 + (i % 2) * .4, .16, .44, '#b9c4cc', .20, 10); for (let k = 0; k < 5; k++) b.ball(x + Math.cos(k * 1.3) * .12, .60 + (k % 2) * .09, f + .85 + (i % 2) * .4 + Math.sin(k * 1.3) * .12, .085, ['#ff7f9f', '#ffd84a', '#ffffff', '#c79af2', '#ff8a5c'][(i + (k & 1)) % 5], 1, 1, 1, null, 6); } } }], ['豆花', { a: '#ffb52e', c: '#fff4de', out: (b, f) => { for (const x of [-2.4, 2.4]) { b.cyl(x, .36, f + 1.5, .34, .05, '#d9995c', .34, 16); b.cyl(x, .18, f + 1.5, .05, .36, '#8a6248', .05, 6); for (const s of [-1, 1]) b.cyl(x + s * .62, .20, f + 1.5, .17, .40, '#ff8a5c', .17, 10); } } }], ['海風選物', { a: '#ed6656', c: '#ffedcf',out:clothRail }], ['茶館', { a: '#8a5a44', c: '#fbeedb', wood: '#6b4634', out: (b, f) => { b.box(-2.5, .55, f + .7, .62, 1.1, .06, '#3a4a42'); for (const x of [2.2]) { b.cyl(x, .72, f + 1.3, .36, .05, '#fff', .36, 16); b.cyl(x, .36, f + 1.3, .04, .72, '#5b6b7d', .04, 6); b.cyl(x, 2.0, f + 1.3, 1.15, .42, '#ff8a6b', .04, 10); b.cyl(x, 1.3, f + 1.3, .03, 1.9, '#fff', .03, 6); } } }], ['體育用品', { a: '#ff5436', c: '#eef4fb', bg: '#1b2a5c', ink: '#ffffff', out: (b, f) => { b.box(-2.4, .5, f + .8, 1.5, 1.0, .6, '#4a6fc0'); for (let i = 0; i < 6; i++) b.ball(-2.9 + (i % 3) * .48, 1.10, f + .66 + (i > 2 ? .28 : 0), .16, ['#fff', '#ffc832', '#ff6a4f'][i % 3], 1, 1, 1, null, 12); } }]];
+    const E = [['花店', { a: '#f48aa8', c: '#fff6f2', out: (b, f) => { for (let i = 0; i < 7; i++) { const x = -3.0 + i * .52 + (i > 3 ? 1.6 : 0); b.cyl(x, .22, f + .85 + (i % 2) * .4, .16, .44, '#b9c4cc', .20, 10); for (let k = 0; k < 5; k++) b.ball(x + Math.cos(k * 1.3) * .12, .60 + (k % 2) * .09, f + .85 + (i % 2) * .4 + Math.sin(k * 1.3) * .12, .085, ['#ff7f9f', '#ffd84a', '#ffffff', '#c79af2', '#ff8a5c'][(i + (k & 1)) % 5], 1, 1, 1, null, 6); } } }], ['豆花', { a: '#ffb52e', c: '#fff4de', out: (b, f) => { for (const x of [-2.4, 2.4]) { b.cyl(x, .36, f + 1.5, .34, .05, '#d9995c', .34, 16); b.cyl(x, .18, f + 1.5, .05, .36, '#8a6248', .05, 6); for (const s of [-1, 1]) b.cyl(x + s * .62, .20, f + 1.5, .17, .40, '#ff8a5c', .17, 10); } } }], ['海風選物', { a: '#ed6656', c: '#ffedcf' }], ['茶館', { a: '#8a5a44', c: '#fbeedb', wood: '#6b4634', out: (b, f) => { b.box(-2.5, .55, f + .7, .62, 1.1, .06, '#3a4a42'); for (const x of [2.2]) { b.cyl(x, .72, f + 1.3, .36, .05, '#fff', .36, 16); b.cyl(x, .36, f + 1.3, .04, .72, '#5b6b7d', .04, 6); b.cyl(x, 2.0, f + 1.3, 1.15, .42, '#ff8a6b', .04, 10); b.cyl(x, 1.3, f + 1.3, .03, 1.9, '#fff', .03, 6); } } }], ['體育用品', { a: '#ff5436', c: '#eef4fb', bg: '#1b2a5c', ink: '#ffffff', out: (b, f) => { b.box(-2.4, .5, f + .8, 1.5, 1.0, .6, '#4a6fc0'); for (let i = 0; i < 6; i++) b.ball(-2.9 + (i % 3) * .48, 1.10, f + .66 + (i > 2 ? .28 : 0), .16, ['#fff', '#ffc832', '#ff6a4f'][i % 3], 1, 1, 1, null, 12); } }]];
     this.part((b) => { W.forEach(([n, o], i) => this.shop(b, -31.3, 11.6 + i * 8.1, H, n, { ...o, side: i === 0 ? [1] : i === 4 ? [-1] : null })); for (const [x, z] of [[-26.2, 15.6], [-26.2, 31.8], [-26.2, 40]]) this.pot(b, x, z, 1.2, '#8fb4c8', '#ff8aa0'); this.bike(b, -26.2, 23.8, .1, '#62c06a'); });
     this.part((b) => { E.forEach(([n, o], i) => this.shop(b, -12.7, 11.6 + i * 8.1, -H, n, { ...o, side: i === 0 ? [-1] : i === 4 ? [1] : null })); this.vending(b, -17.5, 15.6, -H, '#62c06a'); this.vending(b, -17.5, 31.8, -H, '#ffb52e'); this.bike(b, -17.8, 40, .1, '#a98bf5');
       // the arch at each end, and paper lanterns on strings
