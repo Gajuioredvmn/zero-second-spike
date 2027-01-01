@@ -53,11 +53,11 @@ export class SoftVolume {
   fit(c,remeasure){
     if(remeasure)this.points=samples(c);
     this.x=.069+(c.look.spacing||0);
-    this.y=1.265+(c.look.level||0);
+    this.y=1.265+(c.look.level||0)+(.136-c.band.z);
     const fit=clamp((c.look.chestDepth-.005)/.044,0,1), edit=c.look.size||0;
     const size=fit+Math.abs(edit)*((edit>0?1:0)-fit);
     this.size=size;
-    this.z=.095+.40*c.depth;
+    this.z=.095+.40*c.depth*c.band.x;
     // Band support limits the range. Compliance changes the time course
     // and amount of local strain without changing the unloaded pattern.
     const hold=c.look.tension||0, soft=c.look.softness||0;

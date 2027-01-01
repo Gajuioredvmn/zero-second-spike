@@ -395,9 +395,12 @@ float panelGrade(float d) {
   return smoothstep(.053,.070,d)+smoothstep(.070,.101,d);
 }
 uniform float uSpacing;
+// x = retained projection, y = compression, z = upper panel height.
+// Shared between the colour, outline and skin passes.
+uniform vec3 uBand;
 float panelCentre(float grade) { return .078+.003*grade+uSpacing; }
 vec2 panelUV(vec2 xy, float grade, float rest) {
-  vec2 span=vec2(.095+.003*grade,xy.y<rest ? .166 : .136);
+  vec2 span=vec2(.095+.003*grade,xy.y<rest ? .166 : uBand.z);
   return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(panelCentre(grade),rest))/span;
 }
 `;
@@ -530,6 +533,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
   if(uRest>0.) {
     // Use the bind height throughout. The two supports above have already
     // moved these vertices. Moving the peak again used to double the lift.
+    d*=uBand.x;
     float grade=panelGrade(uFit.x);
     vec2 uv=panelUV(position.xy,grade,uRest);
     // One continuous sheet across the two supports. The inner knit
@@ -540,8 +544,11 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float bridge=max(0.,1.-position.x*position.x/width2);
     // Keep the transfer flat. Ease the return into the waist below it.
     // The cubic preserves both slopes across the join.
-    float fold=clamp((.052-uv.y)/.62,0.,1.);
+    float fold=clamp(-uv.y/.57,0.,1.);
     float sag=.26-.055*grade+.274*fold*fold*(3.-2.*fold);
+    // The centre transfer spans the supported front. Avoid inflating
+    // the ink as the panel draws back towards the rib cage.
+    sag*=mix(1.,1./uBand.x,.75);
     float cover=1.-sag*bridge*bridge;
     float outer=max(0.,uv.x);
     float t=outer*outer+uv.y*uv.y, a=max(0.,1.-t);
@@ -549,19 +556,22 @@ void fitJersey(inout vec3 p,inout vec3 n){
     // boundary and waist. Its value and first derivative vanish where
     // it joins the upper panel. Mirror this term in panelDepth for IK.
     float upper=max(0.,uv.y),lower=min(0.,uv.y);
-    float cap=1.+t*(1.40+1.15*t+1.13*lower*lower)-.765*upper*upper;
+    // Compression spreads the upper turn towards the shoulder. The
+    // lower edge returns earlier, without a sharp line at the band.
+    vec2 lift=vec2(.765-.23*uBand.y, .50*uBand.y);
+    float cap=1.+t*(1.40+1.15*t+1.13*lower*lower)-lift.x*upper*upper-lift.y*lower*lower;
     p.z+=d*a*a*cap*cover;
-    float h=position.y<uRest ? .166 : .136;
+    float h=position.y<uRest ? .166 : uBand.z;
     // Analytical negative gradient for both the fill and the ink pass.
     vec2 slope=vec2(1.40+2.30*t+1.13*lower*lower);
-    slope.y+=uv.y>0.?-.765:1.13*t;
+    slope.y+=uv.y>0.?-lift.x:1.13*t-lift.y;
     vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(.095+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     gradient.x-=d*a*a*cap*4.*sag*bridge*position.x/width2;
-    gradient.y-=d*a*a*cap*bridge*bridge*(.274*6./(.62*h))*fold*(1.-fold);
+    gradient.y-=d*a*a*cap*bridge*bridge*(.274*6./(.57*h))*mix(1.,1./uBand.x,.75)*fold*(1.-fold);
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
-    float expand=.084*smoothstep(.026,.085,position.z);
+    float expand=(.084-.061*uBand.y)*smoothstep(.026,.085,position.z);
     p.x+=position.x*expand*b*b;
     n.x/=1.+expand*b*b;
     n.y+=n.x*position.x*expand*4.*uv.y*b/h;
@@ -579,7 +589,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
         vec3 eye=cameraPosition-vec3(uB[6].w,uB[7].w,uB[8].w);
         vec3 anchor=vec3(0.,1.216,.108+.50*uFit.x);
         vec3 ray=normalize((ribs*eye)/dot(uB[6].xyz,uB[6].xyz)-anchor);
-        float z=.117+.15*(p.y-1.162)+.30*uFit.x;
+        float z=.117+.15*(p.y-1.162)+.30*uFit.x*uBand.x;
         float relief=clamp(p.z-z,-.035,.086);
         float slope=1.03*smoothstep(.0,.32,ray.z)/max(.32,ray.z);
         float weight=(1.-smoothstep(.12,.17,abs(position.x)))*smoothstep(.03,.065,position.z);
@@ -772,11 +782,12 @@ vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float streng
   // moves with the cut, so there is no baked horizontal contour.
   float centre=panelCentre(grade);
   float snug=1.-.61*loose;
+  float band=uBand.y;
   float arch=(length(vec2(p.x,.012))-.93*centre)/(.096+.003*grade);
   float arc=arch*arch;
   float inner=1.-smoothstep(.0,.87*centre,x);
   float outer=max(.0,uv.x);
-  float depth=uv.y+.378-.61*outer*outer-.293*inner*snug
+  float depth=uv.y+.378-.61*outer*outer-.293*inner*snug+.077*band*(inner-.74)
              -.061*pull-1.55*bias;
   float w=clamp(px,.00075,.009);
   float fall=smoothstep(1.03,1.16,y);
@@ -805,9 +816,13 @@ vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float streng
     float hem=y-1.098-.013*dir-.009*(uCloth.z-1.);
     line+=(.53+.18*loose)*pleat(e,hem+.043-.075*e-.019*pull*e,.012,w);
     line+=.34*pleat(b,hem-.007-.041*b-.022*pull*b,.008,w);
+    // Tension fans out from the side binding into the lower seam.
+    float dart=(x-.064)/.081;
+    line+=band*(.57*pleat(dart,v+.067-.039*dart-.017*dart*dart,.007,w)
+          +.26*pleat(dart,v+.077-.038*dart-.005*dir,.005,w));
     line*=1.-smoothstep(.0022,.007,w);
   }
-  float value=shadow*(.73+.24*full-.12*loose)+(.33+.15*full)*dip*(1.-shadow)
+  float value=shadow*(.73+.24*full-.12*loose+.065*band)+(.33+.15*full)*dip*(1.-shadow)*(1.-.38*band)
              +.74*line+.31*turn*(1.-.60*light);
   float facing=1.-smoothstep(.067,.87,(uv.y-.103)*(uv.y-.103)+arc*.87);
   float glaze=1.-smoothstep(.17,.68,abs(uv.y-.194)+.63*arc);
@@ -2559,6 +2574,8 @@ export class Character {
     this.fg = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)); this.pts = [0, 1].map(() => Array.from({ length: 11 }, () => [0, 0, 0, 0])); this.hem = [36, 37, 38, 39].map(b => ({ b, p: V(), v: V(), init: false })); this.used = new Set(h.ch.flatMap(c => c.b)); const H = look.hair || ['#222', '#222', '#555', '#fff'], K = kit.k.map(col), g4 = (a, d) => new THREE.Vector4(...(a || d));
     this.depth = this.wide ? 0 : this.court ? courtDepth(look) : supportedDepth(look);
     this.fullness = this.court && this.depth ? fullness(look) : 0;
+    this.band=new THREE.Vector3();
+    this.fitBand();
     // Bind-space centre of the contour. Only the weighted front moves.
     this.fit = new THREE.Vector2(this.depth, this.court ? this.fittedHeight() : 1.26 - .37 * this.depth);
     this.restFit = this.court ? this.fit.y : 0;
@@ -2581,6 +2598,7 @@ export class Character {
     this.u = {
       uCap:{value:new THREE.Vector4(0,0,0,0)},
       uSpacing: { value:look.spacing||0 },
+      uBand: { value:this.band },
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
@@ -2636,8 +2654,17 @@ export class Character {
     }
     this.line = new THREE.Group(); this.line.add(this.lineB, this.lineHair, this.lineF); this.group = new THREE.Group(); this.group.add(this.mesh, this.line, this.shadow); this.blink = 1 + Math.random() * 3; this.expr = { m: 0, e: 0 }; this.fd = 1; this.gH = model.geo; this.gL = model.low; this.gT = model.torso; this.px = 9999; this.seen = true;
   }
+  fitBand(){
+    // The pattern grade is independent of the support underneath it.
+    // Projection is reduced, the lower turn is lifted, while the top
+    // of the panel stays on the same seam even at maximum lift.
+    const t=this.court ? clampN(.5+.5*(this.look.tension||0),0,1) : 0;
+    const grade=THREE.MathUtils.smoothstep(this.depth,.040,.111);
+    const rise=t*(.007+.010*grade);
+    this.band.set(1-t*(.204+.118*grade),t,.136-rise);
+  }
   fittedHeight() {
-    return 1.282-.18*(this.depth-.032*this.fullness)+(this.look.level||0);
+    return 1.282-.18*(this.depth-.032*this.fullness)+(this.look.level||0)+(.136-this.band.z);
   }
   // The editor uses the same player and the same material instances while
   // adjusting a slider. Remeasure only if the shirt pattern has changed.
@@ -2667,16 +2694,17 @@ export class Character {
       u.uProjection.value=this.projection=rearDepth(look);
       this.patternDirty=true;
     }
-    if(look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing){
+    if(look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing || look.tension!==before.tension){
       this.depth=courtDepth(look);
       this.fullness=fullness(look);
+      this.fitBand();
       this.restFit=this.fittedHeight();
       u.uRest.value=this.restFit;
       u.uSpacing.value=look.spacing||0;
       this.fit.set(this.depth,this.restFit+(this.support.x+this.support.y)*.5);
       this.patternDirty=true;
       this.volume.fit(this,false);
-    }else if(look.tension!==before.tension || look.softness!==before.softness)this.volume.fit(this,false);
+    }else if(look.softness!==before.softness)this.volume.fit(this,false);
     if(!drag)this.finishFit();
   }
   finishFit() {
@@ -3129,12 +3157,14 @@ export class Character {
     // The collision envelope spans both moving sides and the pinned edges.
     const lo=this.restFit+Math.min(0,this.support.x,this.support.y);
     const hi=this.restFit+Math.max(0,this.support.x,this.support.y);
-    const h=y<lo ? (y-lo)/.166 : y>hi ? (y-hi)/.136 : 0;
-    return this.panelDepth(h*h,h);
+    const h=y<lo ? (y-lo)/.166 : y>hi ? (y-hi)/(this.band?.z??.136) : 0;
+    return this.panelDepth(h*h,h)*(this.band?.x??1);
   }
   panelDepth(t,height=0) {
     const a=Math.max(0,1-t),upper=Math.max(0,height),lower=Math.min(0,height);
-    return this.fit.x*a*a*(1+t*(1.40+1.15*t+1.13*lower*lower)-.765*upper*upper);
+    const tension=this.band?.y||0;
+    return this.fit.x*a*a*(1+t*(1.40+1.15*t+1.13*lower*lower)
+      -(.765-.23*tension)*upper*upper-.50*tension*lower*lower);
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -3187,10 +3217,11 @@ export class Character {
     const centre=.078+.003*grade+(this.look?.spacing||0);
     const bridge=Math.max(0,1-x*x/(centre*centre-.018**2));
     const u=Math.max(0,(Math.sqrt(x*x+.018**2)-centre)/(.095+.003*grade));
-    const v=(y-this.restFit)/(y<this.restFit ? .166 : .136);
+    const v=(y-this.restFit)/(y<this.restFit ? .166 : (this.band?.z??.136));
     const t=u*u+v*v;
-    const sag=.26-.055*grade+.274*THREE.MathUtils.smoothstep(.052-v,0,.62);
-    return this.panelDepth(t,v)*(1-sag*bridge*bridge);
+    const sag=.26-.055*grade+.274*THREE.MathUtils.smoothstep(-v,0,.57);
+    const depth=this.band?.x??1;
+    return this.panelDepth(t,v)*(depth-sag*bridge*bridge*(.25*depth+.75));
   }
   // Lateral and front/rear multipliers in bind space, as in fitJersey.
   cutAt(y,out=this.section) {
@@ -3203,8 +3234,8 @@ export class Character {
   jerseyStretch(y,z) {
     if (!this.restFit || !this.fit.x || z<=.026) return 1;
     const t=clampN((z-.026)/.059,0,1);
-    const v=(y-this.restFit)/(y<this.restFit ? .166 : .136);
-    return 1+.084*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
+    const v=(y-this.restFit)/(y<this.restFit ? .166 : (this.band?.z??.136));
+    return 1+(.084-.061*(this.band?.y||0))*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
   }
   updateFit(dt) {
     if (!this.depth && !this.restFit) return;

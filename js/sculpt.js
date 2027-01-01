@@ -52,7 +52,7 @@ export const GROUPS = [
     ['skinTone','膚色'],['skinWarm','膚色冷暖'],['skinLight','膚色明暗']
   ]],
   ['kit','身形',[
-    ['size','大小'],['level','高低'],['space','間距'],['tension','球衣支撐'],['softness','柔軟度'],
+    ['size','大小'],['level','高低'],['space','間距'],['tension','內衣支撐'],['softness','柔軟度'],
     ['waist','腰圍'],['hips','胯寬'],['projection','臀部厚度'],['thigh','大腿圍'],['rebound','臀部回彈']
   ]]
 ];

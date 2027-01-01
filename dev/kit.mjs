@@ -132,7 +132,8 @@ if(c.court){
   }
   assert.equal(larger.size,0);
   assert.equal(courtDepth({}),0);
-  assert.equal(c.jerseyDepth(rest),depth);
+  assert.equal(c.jerseyDepth(rest),depth*c.band.x);
+  assert(c.band.x<.90 && c.band.x>.83,'neutral support must compress the standing jersey');
   assert.equal(c.jerseyDepth(1.43),0);
   assert.equal(c.jerseyDepth(1.03),0);
   let high=0, low=0;
@@ -357,7 +358,9 @@ for(const key of Object.keys(PLAYERS)){
   // retains the old excursion. Large sizes must also settle completely.
   const base=.051+.365*player.chestDepth;
   const limit=.020+.014*(rig.depth-base)/.032;
-  assert(Math.abs(rest-(1.282-.18*base))<1e-8,key+' support height');
+  const rise=rest-(1.282-.18*base);
+  assert(rise>.003 && rise<=.0085,key+' default band height');
+  assert(Math.abs(rest+rig.band.z-(1.418-.18*base))<1e-8,key+' neckline moved');
   const y0=rig.wp[2].y;
   for(const fps of [20,60,120]){
     rig.updateFit(.25);

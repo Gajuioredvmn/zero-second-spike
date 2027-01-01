@@ -56,6 +56,9 @@ function equivalent(a,b,k){
   assert.deepEqual(a.m.h.mouth,b.m.h.mouth);
   assert.deepEqual(a.cut,b.cut);
   assert.equal(a.depth,b.depth);
+  assert.deepEqual(a.band,b.band,k+' support profile');
+  assert.equal(a.band,a.u.uBand.value);
+  assert.equal(a.band,a.fu.uBand.value);
   assert.equal(a.garment.key,b.garment.key);
   for(const name of ['uFeatures','uMark','uPigment','uSkin','uBrow','uEy','uH','uI0','uI1','uI2','uRest','uSpacing']){
     assert.deepEqual(a.fu[name].value,b.fu[name].value,k+' '+name);
@@ -87,8 +90,8 @@ function checkPanel(c,k){
   assert(faces.length>0);
   const x=V(),y=V(),n=V(),m=V();
   const normal=(out,p,a,b,d)=>out.crossVectors(x.subVectors(p[b],p[a]),y.subVectors(p[d],p[a]));
-  for(const size of [0,100]){
-    c.refit(lookOf(k,{size,softness:size,tension:-size}));
+  for(const [size,tension] of [[0,0],[100,-100],[100,100]]){
+    c.refit(lookOf(k,{size,softness:size,tension}));
     const pose=new StudioPose(c,k);
     for(const move of ['hop','turn','spike','block','run','pass','shift']){
       pose.play(move);
@@ -110,7 +113,7 @@ function checkPanel(c,k){
           normal(n,pa,a,b,d);
           if(n.lengthSq()<1e-13)continue;
           normal(m,pb,a,b,d);
-          if(!(n.dot(m)>0))throw Error(`${k} ${size} ${move} frame ${frame} folded triangle ${a}/${b}/${d}`);
+          if(!(n.dot(m)>0))throw Error(`${k} ${size}/${tension} ${move} frame ${frame} folded triangle ${a}/${b}/${d}`);
         }
       }
     }

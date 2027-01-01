@@ -257,7 +257,7 @@ function shortsPatch(c,pts){
 function measure(c){
   const geometry=c.layers[1][1], {position,aX,aJ,aW,aDrape}=geometry.attributes;
   const {x,y,z,w}=c.cut;
-  const key=[c.depth,c.restFit,c.look.spacing||0,c.projection,x,y,z,w].join('/');
+  const key=[c.depth,c.restFit,c.band.y,c.look.spacing||0,c.projection,x,y,z,w].join('/');
   const prev=cache.get(geometry);
   if(prev?.key===key)return prev;
   const shirt=new Sections(.9125,44), hip=new Sections(.925,9);
@@ -319,7 +319,10 @@ function measure(c){
     }
     // Across the curved upper front the jersey is skinned to the
     // ribs and to a moving strap. Keep the measured blend per vertex.
-    if(y>=1.29 && y<1.399 && z>.062 && Math.abs(x)<.168 && !D[4*i+3]){
+    // Keep the turned front trim up to the collar, where several
+    // points may share the same strap voxel but move with different bones.
+    const trim=tag===30 && Math.abs(x)<.089;
+    if(y>=1.29 && y<(trim?1.420:1.399) && z>.062 && Math.abs(x)<.168 && !D[4*i+3]){
       let rib=0;
       for(let a=i*4;a<i*4+4;a++)if(J[a]===2)rib+=W[a]/255;
       const breath=Math.max(0,1-((y-1.222)/.202)**2)**2;
