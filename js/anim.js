@@ -2285,7 +2285,9 @@ export class Animator {
         this.bend(j,j+1,j+2,mid.clone().addScaledVector(across,.026*side),
           across.clone().multiplyScalar(.5*side).setY(-1),w)
       }
-      this.clasp(w,'plat')
+      // Do not partially reopen an already wrapped hand when a new
+      // receive starts with the elbows still moving towards the ball.
+      this.clasp(Math.max(w,ss(.86,1,c.joined)*ss(.29,.55,S.ik.w)),'plat')
       c.joined=Math.max(c.joined,w)
     }
     const receiving = this.court || p.act.k === 'recv' || p.act.k === 'set';
@@ -2455,6 +2457,9 @@ export class Animator {
       this.saveReach();
       this.alignPass(ss(.60,.87,c.joined)*(1-ss(.68,.93,S.ik.w)));
     }
+    if(this.court && S.ik?.h==='LR' && (S.ik.k==='plat'||S.ik.k==='dive') &&
+        c.joined>.70 && Math.min(c.wp[9].y,c.wp[16].y)>.094*c.scale &&
+        c.wp[9].distanceTo(c.wp[16])<.094*c.scale)this.supportGrip();
     const committed=S.ik && S.ik.w>.12 && !out || c.cushion || S.kick || S.hold || this.grip;
     c.freeHand=!!(p.on && m && !m.hold && m.state!=='point' && !committed &&
       (!p.air || this.sw?.d>.15) && (c.joined<.08 || out));
@@ -3163,6 +3168,101 @@ export class Animator {
     this.settleGrip(35);
     c.clearPlatform();
   }
+  // A pass can enter the bank from an asymmetric running pose. The
+  // last arm to arrive must not take all of the angle at its wrist.
+  // Keep the fingers rigidly joined. Share the correction between a
+  // roll of the grip and an elbow swivel about each shoulder-wrist axis.
+  supportGrip(){
+    const c=this.c,w=c.wp,q=c.wq;
+    const local=V(),inv=Q(),angle=43*D2R,co=Math.cos(angle);
+    const side=Math.sin(29*D2R),inside=-Math.sin(18*D2R);
+    const measure=(h,turn)=>{
+      inv.copy(q[h]);
+      if(turn)inv.premultiply(turn);
+      local.subVectors(w[h],w[h-1]).normalize().applyQuaternion(inv.normalize().invert());
+      return local.x*(h===9?1:-1)<co || local.z>side || local.z<inside;
+    };
+    const safe=h=>{
+      measure(h);
+      return local.x*(h===9?1:-1)>Math.cos(47.25*D2R) &&
+        local.z<Math.sin(31*D2R) && local.z>-Math.sin(19.95*D2R);
+    };
+    if(safe(9)&&safe(16))return;
+    this.saveReach();
+    const mid=V().lerpVectors(w[9],w[16],.5);
+    const rot=Q(),swing=Q(),target=V(),axis=V(),arm=V(),pole=V(),test=V(),world=Q();
+    const desired=h=>{
+      const z=clamp(local.z,inside,side);
+      const yMax=Math.sqrt(1-co*co-z*z),y=clamp(local.y,-yMax,yMax);
+      return target.set((h===9?1:-1)*Math.sqrt(1-y*y-z*z),y,z);
+    };
+    // Alternating projections solve the pair together. If the two
+    // cones are disjoint, bring each elbow closer to its own plane.
+    for(let pass=0;pass<6;pass++){
+      let clear=true;
+      for(const h of pass%2 ? [16,9] : [9,16]){
+        if(!measure(h,rot))continue;
+        clear=false;
+        swing.setFromUnitVectors(desired(h),local).premultiply(world.copy(inv).invert()).multiply(inv);
+        rot.premultiply(swing);
+      }
+      if(clear)break;
+      for(const j of [7,14]){
+        const h=j+2;
+        measure(h,rot);
+        if(local.x*(h===9?1:-1)>Math.cos(37*D2R) && local.z<.42 && local.z>-.27)continue;
+        axis.subVectors(w[h],w[j]).normalize();
+        arm.subVectors(w[h],w[j+1]).normalize();
+        pole.set(h===9?1:-1,0,0).applyQuaternion(inv.invert());
+        arm.addScaledVector(axis,-arm.dot(axis));
+        pole.addScaledVector(axis,-pole.dot(axis));
+        const a=Math.atan2(test.crossVectors(arm,pole).dot(axis),arm.dot(pole));
+        const elbow=w[j+1].clone();
+        for(let r=clamp(a,-.28,.28);Math.abs(r)>.004;r*=.5){
+          swing.setFromAxisAngle(axis,r);
+          w[j+1].subVectors(elbow,w[j]).applyQuaternion(swing).add(w[j]);
+          if(w[j+1].y>.046*c.scale && this.armsClear(j)){
+            q[j].premultiply(swing);
+            q[j+1].premultiply(swing);
+            break;
+          }
+          w[j+1].copy(elbow);
+        }
+      }
+    }
+    this.turnGrip(rot.normalize(),mid);
+    // During the last step towards the ball the wrists can meet before
+    // both elbows have cleared the hips. Yield a few degrees of the
+    // wrap at the wrist instead of levering the shoulder out of place.
+    let adjust=false;
+    for(const j of [7,14])if(!safe(j+2) && braceWrist(c,j,43,30))adjust=true;
+    if(adjust){
+      fitWrist(c,7);
+      fitWrist(c,14);
+      c.clearGrip(0,true,true);
+    }
+    if(!this.armsClear()){
+      // At an armhole the nearest normal may switch from a fold to the
+      // strap. Search for the smallest common clearance instead of
+      // pushing one shoulder back and forth across that seam.
+      let found=false;
+      const shift=delta=>{
+        for(const j of [7,14])for(let i=j;i<=j+5;i++)w[i].add(delta);
+      };
+      for(const d of [.003,.006,.012,.019,.029,.041]){
+        for(const [x,y,z] of [[0,0,1],[1,0,0],[-1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[1,0,1],[-1,0,1]]){
+          test.set(x,y,z).setLength(d*c.scale).applyQuaternion(q[3]);
+          // The cloth also tracks both shoulder roots. Probe the
+          // actual pose, including the moved seams.
+          shift(test);
+          if(this.armsClear()){found=true;break;}
+          shift(test.negate());
+        }
+        if(found)break;
+      }
+      if(!found)c.clearPlatform();
+    }
+  }
   settleGrip(deg=37){
     const c=this.c, w=c.wp;
     const limit=deg*D2R, threshold=Math.cos(limit);
@@ -3242,6 +3342,8 @@ export class Animator {
           fore.subVectors(w[h],w[h-1]).normalize();
           palm.set(h===9?1:-1,0,0).applyQuaternion(c.wq[h]).applyQuaternion(rot);
           if(fore.dot(palm)<cos || fitWrist(c,h-2,rot))return false;
+          palm.set(0,0,1).applyQuaternion(c.wq[h]).applyQuaternion(rot);
+          if(Math.abs(fore.dot(palm))>Math.sin(30*D2R))return false;
         }
         return true;
       };
@@ -3944,6 +4046,23 @@ export class Animator {
     // Capture the fitted grip before braking individual wrists. Their
     // relative pose must survive the follow-through and hit-stop.
     const span = locked ? (this.platformSpan ??= V()).subVectors(c.wp[9], c.wp[16]) : null;
+    // On a forearm pass both wrists make one platform. If one forearm
+    // would brake hard while its partner travels on, arrest the pair
+    // in the same step. Reuniting independently braked hands by moving
+    // their shoulder roots can add a hand's width to the collar span.
+    let brakePair=false;
+    if(locked){
+      for(let k=0;k<2;k++){
+        const j=k?14:7,h=history[k];
+        const d=h.delta.subVectors(c.wp[j+2],c.wp[j]).sub(h.position);
+        const speed=h.velocity.length();
+        if(d.lengthSq()>(.032*c.scale)**2 &&
+           (dt<=0 || speed>=.00008 && d.dot(h.velocity)<=-.46*d.length()*speed)){
+          brakePair=true;
+          break;
+        }
+      }
+    }
     for(let pass=0;pass<8;pass++){
       let moved=false;
       for(const k of [0,1]){
@@ -3968,7 +4087,7 @@ export class Animator {
           }
           continue;
         }
-        if(dt>0 && (speed<.00008 || d.dot(h.velocity)>-.46*d.length()*speed)) continue;
+        if(!(brakePair && pass===0) && dt>0 && (speed<.00008 || d.dot(h.velocity)>-.46*d.length()*speed)) continue;
         if(d.lengthSq()<1e-10) continue;
         // Reversing a fully extended arm also changes the IK pole.
         // Follow the previous elbow plane instead of flipping across it.
