@@ -54,4 +54,3 @@ for(let i=0;i<BASE.style;i++){
 }
 for(const bad of [null, 9, false, '-1', '', '1.2','1234567890','<script>','VC1-qw!12','VC1-'.padEnd(221,'A'),'VC1-0000000000000000000','0x22'])assert.equal(readLook(bad),null);
 console.log('Appearance OK:',BASE,fields.length,'controls, 1000 seeds, all face pairs, signed player identity and kit preserved');
-

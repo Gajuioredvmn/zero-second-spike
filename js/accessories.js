@@ -207,4 +207,3 @@ export function stylePlayer(c,k,save,playing=false){
   const s=save.d.saga;
   changeFit(c,k==='me'?fit(s?.closet?.wear):casual(k,NATURE[k],s?.day||1),playing);
 }
-

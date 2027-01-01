@@ -870,7 +870,17 @@ const wipe = f => new Promise(r => home.wipe(() => { f?.(); r(); })), shutG = ()
 const tale = () => tale.t || (tale.t = new Tale({ $, show, snd, save, growth, bond, wipe, makeover: back=>creator.open(save.d.me,back), get world() { return world; }, load: async () => { titleOff(); shutG(); snd.empty = true; getWorld(); await preload(['gale'], p => bar.style.width = 10 + p * 85 + '%'); },
   // a street match from the first whistle to the page after it
   street: (id, st, pay) => new Promise(async r => { st.pay = pay; st.end = v => { shutG(); snd.empty = true; r(v); }; try { await startStreet(id, st); } catch (e) { console.error(e); st.end({ quit: 1 }); } }),
-  league: (id, o) => new Promise(async r => { o.end = v => { shutG(); snd.empty = true; r(v); }; await startMatch(id, o); }),
+  league: (id, o) => new Promise(resolve => {
+    const finish=v=>{shutG();snd.empty=true;resolve(v);};
+    o.end=finish;
+    const failed={quit:true,failed:true};
+    if(busy){resolve(failed);return;}
+    startMatch(id,o).catch(error=>{
+      busy=false;
+      console.warn('聯賽載入失敗',error);
+      finish(failed);
+    });
+  }),
   drill: k => new Promise(r => startDrill(k, { end: () => { shutG(); snd.empty = true; r(); } })),
   film: async id => { if (!STORIES[id]) return; await scene(STORIES[id], { next: 1 }); const seen = save.d.seen = save.d.seen || {}; if (!seen[id]) { seen[id] = 1; growth.give(Object.fromEntries(STORIES[id].pair.map(k => [k, 30]))); } },
   album: back => { albumBack = back; album.show('gale'); }, locker: (back,k) => locker.show(back,k), six: back => openSix(back), pick: () => { openPick(); titleOn(); }, home: () => toTitle(), sound: () => $('uSnd').click() }));

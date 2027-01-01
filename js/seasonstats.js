@@ -71,4 +71,3 @@ export function simulate(job){
   if(!m.over)throw Error('比賽尚未結束');
   return {a,b,score:[...m.score],stat:book.stat};
 }
-

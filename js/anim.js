@@ -2163,6 +2163,7 @@ export class Animator {
       const extra=clamp((p.role==='L'?66:63)-lean,4,27);
       S.pitch=extra*Math.tanh(S.pitch/extra);
     }
+    if(S.pavement)c.hip.x+=this.cityGait.lean*s;
     if (Math.abs(this.tw) > .004 || S.pitch) for (const [b, w] of [[1, .30], [2, .35], [3, .35]]) { q1.setFromEuler(e1.set(S.pitch * D2R * w, this.tw * w, 0, 'YXZ')); c.q[b].premultiply(q1); }
     if (S.add) for (const [b, x, z, y] of S.add) { q1.setFromEuler(e1.set(x * D2R, (y || 0) * D2R, (z || 0) * D2R)); c.q[b].premultiply(q1); }
     if (this.court && S.arms) this.pressBlock(S,t);
@@ -2229,7 +2230,7 @@ export class Animator {
     // Wind is measured in the moving athlete's frame. A cross-court
     // chase pulls to the outside; a jump-serve has its own planted feet.
     const live=m && (m.state==='toss' || m.state==='pass' || m.state==='set');
-    const dash=live && !m.hold && p.on && !up_ && !S.nofoot;
+    const dash=S.pavement || live && !m.hold && p.on && !up_ && !S.nofoot;
     let vx=dash?p.vx:0, vz=dash?p.vz:0;
     if(approach && !approach.float){
       const span=Math.max(.25,approach.act.tj-approach.act.t0);
@@ -2245,8 +2246,14 @@ export class Animator {
     }
     c.runWind(dt,vx,vz,support,windReset);
     c.liftHair(dt,p.y||0,p.air ? p.air.v-G*(t-p.air.t0) : 0,pace,support,whip);
-    c.sway(dt, airFlow); this.settleArms(S, dt); this.extendReach(S.ik); this.palmContact(S.ik);
-    c.clearChest();
+    // Only a free stride. A paired pose, gesture or held ball keeps
+    // the full contact solver. On a stride the fitted arms and hands
+    // can be checked once, after both wrist filters have settled.
+    const strideOnly=S.pavement&&!S.solo&&!S.ik&&!S.hold&&!S.re&&!c.near?.length&&
+      !this.grip&&!c.joined&&c.wp[9].distanceToSquared(c.wp[16])>.14*.14*c.scale*c.scale;
+    c.sway(dt,airFlow,strideOnly);
+    this.settleArms(S,dt);this.extendReach(S.ik);this.palmContact(S.ik);
+    if(!strideOnly)c.clearChest();
     if (S.ik?.k === 'slide') {
       // The floor may lift the planted hand. Track the resolved position,
       // so its release does not bounce back to the pre-floor sample.
@@ -2284,7 +2291,7 @@ export class Animator {
       fitWrist(c,14);
       c.clearPlatform();
     }
-    else c.clearChest();
+    else if(!strideOnly)c.clearChest();
     if (this.court && S.ik?.k==='plat' && S.ik.w>.05){
       const W=c.wp, across=V().subVectors(W[7],W[14]).setY(0).normalize()
       const line=V(-across.z,-.15,across.x).normalize()
@@ -2307,7 +2314,7 @@ export class Animator {
     // together. An independent elbow correction can undo the clasp.
     const locked = claspedDive || this.court && S.ik?.k === 'plat' && c.joined > .98 &&
       c.wp[9].distanceTo(c.wp[16]) < .058 * c.scale;
-    if (!locked && c.clearChest()) c.clearGrip(dt, receiving, true);
+    if (!strideOnly && !locked && c.clearChest()) c.clearGrip(dt, receiving, true);
     if (this.court && S.ik?.k==='set' && S.ik.p && W) this.setWindow(S.ik,W);
     if(this.court && air && S.ik?.k==='hit' && S.ik.tip && this.sw && !this.sw.skipInk)
       this.softTouch(S.ik,this.sw);
@@ -2489,6 +2496,7 @@ export class Animator {
       this.grip.hand===9?1:2) : 0;
     c.ballTurn=!!S.turnBall;
     if(this.inTown)this.wristCap(16,16);
+    if(S.pavement)this.cityGait.spaceArms(strideOnly);
     c.upload(); this.finishServe(ball,t); this.mi.rt = faceDt > 1e-4 ? Math.min(8, rdt / faceDt) : 1; this.face(t, faceDt);
   }
 
@@ -4147,7 +4155,7 @@ export class Animator {
     // A final grip separation can put the inside elbow back against
     // the shirt. Translate the pair together, preserving both the grip
     // and the shoulder-relative wrist path.
-    c.clearPlatform();
+    if(!this.S.pavement)c.clearPlatform();
     for(const k of [0,1]){
       const j=k?14:7,h=history[k],relative=h.delta.subVectors(c.wp[j+2],c.wp[j]);
       h.velocity.subVectors(relative,h.position);
@@ -4229,7 +4237,9 @@ export class Animator {
         (this.m.state==='preServe' || this.m.state==='serveWait')) {
       ball=(this.laneEye??=V()).set(this.p.x*.64,1.52,-this.p.s*3.5);
     }
-    const c = this.c, p = this.p, k = p.act.k, cd = S.listen?.coach ?? ((k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined), tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.nod) { hx = S.nod * D2R; w = .8; }
+    const follow=this.cityGait && this.townListen;
+    const partner=follow && t>=follow.start && t<follow.end && !this.cityGait.moving ? follow.at : undefined;
+    const c = this.c, p = this.p, k = p.act.k, cd = S.listen?.coach ?? partner ?? ((k === 'joy' || k === 'talk') && this.card && t >= this.card.t0 && t < this.card.t0 + this.card.T ? this.card.at : undefined), tg = this.eyeT = cd !== undefined ? (cd && cd !== 'cam' ? v8.copy(cd.wp[5]) : cd ? this.camP : null) : k === 'joy' || k === 'sad' || k === 'talk' ? (p.act.star ? this.camP : null) : k === 'pose' ? this.camP : (k === 'five' || k === 'comfort') && p.act.q ? v8.set(p.act.q.x, p.act.q.y + p.act.q.d.h * .90, p.act.q.z) : ball; let hx = 0, hy = 0, w = tg ? S.look : 0; if (tg && w > 0) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[3]).invert()); hy = clamp(Math.atan2(v1.x, Math.max(.12, v1.z)), -1.05, 1.05); hx = clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.85, .60); } if (S.nod) { hx = S.nod * D2R; w = .8; }
     const glance=S.exchange||S.rest||S.prep;
     if (glance?.mate && glance.glance>0 && (tg || S.exchange || S.prep)) {
       const q=glance.mate, amount=glance.glance;

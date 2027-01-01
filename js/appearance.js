@@ -147,4 +147,3 @@ export function paletteOf(me,k) {
   return n?PALETTE[k+'Tone'][n-1].at(k==='skin'?1:2)
     :k==='skin'?SKINS[me.skin]:k==='hair'?HAIRS[me.hair][1]:EYES[me.eye][1];
 }
-

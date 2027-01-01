@@ -1,6 +1,7 @@
 // Harbour traffic. Metres, wheels on y=0, nose towards -Z. Use the same
 // sun, occlusion and cel colours as the people walking past the windows.
 import * as THREE from './vendor/three.module.min.js';
+import {badge,delivery,glass,headlamp,license,serviceStripes} from './motor-art.js';
 
 const PI=Math.PI, H=PI/2, axle=new THREE.Euler(0,0,H);
 const sides=[-1,1], rubber='#232938', trim='#343e51', chrome='#cddce3', ink='#1c273d', silver='#93a6b9';
@@ -54,6 +55,7 @@ function reflection(b,p,n,alt=false) {
 
 export function motor(t,b,x,z,ry,c,kind) {
   const {w,len,h,ax,r}=FLEET[kind], W=w/2,F=len/2,van=kind==='van',wagon=kind==='wagon';
+  const courier=van && c==='#f0b429';
   const hi=tint(c,'#fffaff',.30), low=tint(c,'#2f263e',.30), dark=tint(c,ink,.56);
   const y=van?1.035:.936, rise=h-.105, f0=van?-F+.34:-F+.90, f1=f0+(van?.48:.69), r0=F-.14, r1=r0-(van?.06:wagon?.22:.39);
   b.at(x,z,ry).as('flat');
@@ -69,12 +71,26 @@ export function motor(t,b,x,z,ry,c,kind) {
       if(van&&d>0){
         const panel=p.map(v=>[v[0],v[1],v[2]]);
         b.quad(panel,hi,[s,.11,0]);stripe(b,[...p,p[0]],.014,low);
-        for(let j=0;j<3;j++)b.rod(carSide(.05+j*.27,.21,.018),carSide(.5+j*.27,.78,.018),.056,[ink,'#fc593d','#15aabe'][j],5);
-      } else reflection(b,p,[s,.13,0],d>0);
+        delivery(t,b,s,W,y,rise,jamb,r0,r1,courier);
+      } else {
+        reflection(b,p,[s,.13,0],d>0);
+        stripe(b,[carSide(a,.051,.023),carSide(d,.051,.023)],.010,chrome);
+        if(d>0)stripe(b,[carSide(d-.265,.064,.020),carSide(f-.25,.945,.020)],.019,rubber);
+      }
     }
     const S=s*(W+.006);
     // Rocker panels, doors, handles, arch trim, wing mirrors.
     b.box(S,.321,0,.016,.046,len-.42,dark);
+    b.box(s*(W+.013),.283,0,.039,.063,ax*2-2*r,trim);
+    b.box(s*(W+.025),.316,0,.018,.012,ax*2-2*r,silver);
+    if(van){
+      serviceStripes(t,b,S+s*.007,.218,courier?1:0);
+      b.box(S,.747,.967,.022,.022,1.362,dark);
+      b.box(S,.768,.967,.025,.016,1.368,silver);
+    }else if(s>0){
+      b.cyl(S,.814,ax,.094,.015,dark,.094,14,axle);
+      b.cyl(S+s*.009,.814,ax,.085,.012,c,.085,14,axle);
+    }
     b.box(S,.657,0,.018,.019,len-.38,hi);
     for(const p of [f0+.17,jamb,r0-.32]){
       const v=s*(W-.039);
@@ -95,33 +111,79 @@ export function motor(t,b,x,z,ry,c,kind) {
       stripe(b,arch,.022,wagon?trim:low);
       wheel(b,S+s*.02,p,s,r,van);
     }
-    if(wagon||van)b.rod([s*(W-.28),h+.024,f1+.21],[s*(W-.28),h+.024,r1-.24],.024,trim,6);
+    if(wagon||van){
+      const rail=s*(W-.31);
+      b.rod([rail,h+.042,f1+.21],[rail,h+.042,r1-.24],.023,trim,7);
+      for(const u of [f1+.27,r1-.29])
+        b.box(rail,h+.018,u,.064,.056,.153,trim);
+    }
   }
   const pane=(s,a,d)=>{
     const point=(u,i)=>[s*u*(W-.19-.102*i),y+(rise-y)*i,a+(d-a)*i+s*.012];
-    reflection(b,[point(-1,.045),point(1,.045),point(1,.96),point(-1,.96)],[0,.55,s]);
+    const edges=[point(-1,.045),point(1,.045),point(1,.96),point(-1,.96)];
+    if(s<0)edges.reverse();
+    reflection(b,edges,[0,.55,s]);
+    glass(t,b,s,y,rise,a,d,W,van);
     for(const j of s<0?[-.48,.44]:[0]){
       const pt=(o,k)=>{const q=point(o,k);q[2]+=s*.017;return q;};
-      b.rod(pt(j-.4,.086),pt(j+.34,.16),.013,trim,5);
+      stripe(b,[pt(j-.31,.035),pt(j-.13,.133),pt(j+.145,.169)],.012,ink);
+      b.rod(pt(j-.4,.122),pt(j+.34,.19),.014,ink,6);
     }
   };
   pane(-1,f0,f1);pane(1,r0,r1);
   b.as('flat');
-  b.box(0,.552,-F-.009,.84,.193,.03,ink);
+  // Scribed hood seams on both sides follow the shoulder of the stamped body.
+  for(const s of sides){
+    const line=[[s*.597,y+.004,f0-.009],[s*.631,.743,-F+.077],[s*.622,.669,-F+.009]];
+    stripe(b,line,.007,dark);
+    stripe(b,line.map(a=>[a[0]+s*.021,a[1]+.003,a[2]]),.009,hi);
+    stripe(b,[[s*.557,y,r0+.011],[s*.546,.743,F-.034],[s*.528,.662,F-.003],
+      [s*.521,.468,F+.007],[s*.474,.458,F+.007],[0,.458,F+.007]],.007,dark);
+    const signal=(y0,z0,side)=>b.rod([s*.722,y0,z0],[s*(W-.013),y0,z0+.17*side],.04,'#ff8c39',5);
+    signal(.588,-F+.013,1);signal(.589,F-.012,-1);
+    b.box(s*.616,.32,F+.017,.198,.029,.024,'#c62e3c');
+    b.box(s*.604,.331,F+.03,.143,.009,.009,'#fc836d');
+    b.box(s*.619,.354,-F-.008,.216,.088,.026,dark);
+    b.box(s*.62,.359,-F-.021,.179,.057,.026,rubber);
+    b.box(s*.615,.361,-F-.037,.091,.021,.013,'#fff5cb');
+  }
+  if(van){
+    // Shallow pressed ribs stop inside the roof gutters. A pair of
+    // crossbars fastens to the existing rails on the delivery van.
+    const z=.5*(f1+r1),d=r1-f1-.68;
+    for(const k of [-2,-1,0,1,2]){
+      b.box(k*.184,h+.006,z,.058,.017,d,hi);
+      b.box(k*.184+.030,h+.006,z,.012,.009,d-.025,low);
+    }
+    if(courier)for(const at of [f1+.56,r1-.59]){
+      b.box(0,h+.069,at,1.21,.036,.061,trim);
+      b.box(0,h+.086,at,1.135,.009,.027,silver);
+      for(const s of sides)b.box(s*(W-.31),h+.057,at,.086,.064,.108,rubber);
+    }
+  }
+  else b.rod([0,h+.009,r1-.43],[0,h+.171,r1-.27],.015,trim,6,.006);
+  b.box(0,rise+.044,r1-.005,W*1.37,.054,.094,low);
+  b.box(0,rise+.04,r1+.045,.365,.028,.016,'#cf3546');
+  b.box(0,.552,-F-.009,.83,.217,.03,ink);
+  b.box(0,.304,-F+.012,.93,.088,.074,rubber);
+  b.box(0,.284,-F-.029,.898,.014,.025,silver);
+  b.box(0,.458,-F-.025,.835,.014,.023,chrome);
   for(let i=0;i<3;i++)b.box(0,.511+i*.052,-F-.026,.795,.012,.01,silver);
   b.box(0,.65,F+.005,1.4,.064,.02,dark);
   for(const s of sides) {
     const head=(dx,v,a,l,d,m)=>b.box(s*dx,v,a,l,d,.046,m);
-    head(.565,.615,-F,.298,.16,trim);head(.57,.621,-F-.013,.265,.122,'#fff2c5');
-    head(.566,.649,-F-.029,.26,.045,'#fff');head(.689,.595,-F-.031,.042,.061,'#f19b37');
-    head(.635,.378,-F-.005,.106,.061,ink);
+    head(.564,.61,-F,.324,.174,trim);head(.564,.619,-F-.022,.299,.151,silver);
+    headlamp(t,b,s,F,.282,kind);
     head(.638,.607,F,.154,.216,'#7f2540');head(.64,.636,F+.018,.146,.117,'#ff503b');
     head(.64,.591,F+.029,.135,.042,'#ffd48d');head(.624,.666,F+.027,.097,.015,'#fff');
     b.box(0,.407,s*(F+.03),.423,.147,.019,ink);b.box(0,.407,s*(F+.043),.394,.119,.011,'#f2f2e9');
-    for(let j=0;j<5;j++)b.box((j-2)*.052,.408,s*(F+.05),.022,.052,.006,trim);
+    license(t,b,x,z,F,s);
+    for(const i of [-1,1])b.box(s*.635+i*.049,.66,F+.041,.009,.078,.012,'#dc403e');
   }
   b.cyl(0,.605,-F-.046,.049,.032,chrome,.049,12,new THREE.Euler(H,0,0));
-  b.box(0,.747,F-.021,.184,.033,.044,trim);
+  b.box(0,.744,F-.039,.289,.044,.052,trim);
+  b.box(0,.751,F-.009,.268,.017,.02,chrome);
+  badge(t,b,-F-.068,.579,false);badge(t,b,F+.021,.619,true);
   b.shade(0,0,w,len,h);b.end();
   const q=Math.abs(Math.cos(ry))>.5,dx=q?W+.07:F+.053,dz=q?F+.053:W+.07;
   t.wall(x-dx,z-dz,x+dx,z+dz,true);
@@ -152,7 +214,9 @@ export function moped(t,b,x,z,ry,c){
   b.rbox(0,.737,.381,.417,.137,.785,.066,'#503742',new THREE.Euler(-.052,0,0));
   b.rbox(0,.778,.421,.413,.088,.707,.042,'#765751',new THREE.Euler(-.052,0,0));
   b.rbox(0,.518,.883,.315,.128,.054,.024,'#f23838');
-  b.box(0,.372,.846,.213,.113,.031,'#fff6e8');
+  b.box(0,.372,.846,.213,.113,.031,'#fff6e8');license(t,b,x,z,.846,1,true);
+  b.box(0,.544,.916,.221,.016,.014,'#ffa193');
+  b.rod([-.195,.762,.828],[.195,.762,.828],.014,silver,6);
   b.rod([.16,.245,.14],[.166,.324,.836],.052,trim,8);
   b.rod([.202,.27,.24],[.21,.335,.78],.03,chrome,6);
   b.rod([0,.558,-.504],[0,1.046,-.46],.08,c,9);
@@ -163,6 +227,8 @@ export function moped(t,b,x,z,ry,c){
   for(const [z_,a,k] of [[-.639,.113,chrome],[-.659,.091,'#fff6d4'],[-.673,.074,'#fffce8']])b.cyl(0,1.044,z_,a,.029,k,a,14,rot);
   for(const s of sides){
     b.rod([s*.216,1.049,-.455],[s*.36,1.055,-.403],.03,rubber,7);
+    stripe(b,[[s*.207,1.049,-.45],[s*.206,1.05,-.516],[s*.348,1.045,-.489]],.008,silver,5);
+    b.rod([s*.17,.542,.829],[s*.206,.52,.88],.033,'#ff9932',7);
     b.rod([s*.175,1.052,-.496],[s*.299,1.226,-.517],.012,chrome,5);
     b.ball(s*.30,1.245,-.515,.078,trim,1.17,.766,.312,null,9);
     b.ball(s*.30,1.245,-.505,.067,'#d7ebff',1.17,.766,.312,null,9);
@@ -201,6 +267,23 @@ export function bicycle(t,b,x,z,ry,c){
     b.box(s*.11,.292+s*.125,.041,.096,.022,.057,trim);
     b.rod([s*.068,.292,.041],[s*.078,.292+s*.125,.041],.011,silver,4);
   }
+  for(let i=0;i<5;i++){
+    for(const s of sides){
+      b.rod([s*.152,.663,.529+i*.049],[s*.171,.902,.529+i*.049],.004,silver,4);
+      b.rod([i*.066-.132,.663,.626+s*.134],[i*.066-.132,.902,.626+s*.134],.004,silver,4);
+    }
+  }
+  for(const s of sides){
+    b.rod([s*.174,.9,.49],[s*.174,.9,.781],.009,trim,5);
+    b.rod([-.174,.9,.635+s*.145],[.174,.9,.635+s*.145],.009,trim,5);
+    b.rod([s*.178,1.05,.324],[s*.254,1.035,.337],.01,silver,5);
+    b.rod([s*.068,r,-ax],[s*.072,.723,-ax-.147],.009,trim,4);
+    b.rod([s*.065,r,-ax],[s*.072,.723,-ax+.151],.009,trim,4);
+    b.rod([.072,.292+.08*s,.041],[.072,r+.034*s,-ax],.01,trim,5);
+  }
+  b.box(0,.729,-ax-.198,.094,.041,.018,'#fa5043');
+  b.rod([0,.503,.835],[0,.503,.892],.047,ink,8);
+  b.rod([0,.503,.89],[0,.503,.896],.037,'#fffade',8);
   b.box(0,.657,.631,.307,.022,.27,silver);b.box(0,.737,-ax,.186,.022,.386,trim);
   b.cyl(0,.292,.041,.092,.065,silver,.092,16,axle);
   b.rod([-.045,r,-ax],[-.046,.292,.041],.029,trim,5);

@@ -89,6 +89,18 @@ export function townMat(o = {}) {
       float day=smoothstep(-.10-f,-.10+f,kk)*mix(.28,1.,s); c=mix(a*vec3(.38,.58,.62)+vec3(.0,.012,.03),a*vec3(1.05,1.03,.94),day); c=mix(c,a*1.22+vec3(.10,.10,.02),smoothstep(.56-f,.56+f,kk)*s*.75); c+=a*vec3(.20,.24,.02)*pow(max(dot(normalize(vW-cameraPosition),uLight),0.),3.)*(1.-day); c*=mix(.80,1.,ao);
       #else
       float nl=dot(n,uBearing), side=1.-abs(n.y); vec3 T=normalize(vec3(n.z,0.,-n.x)+1e-5); float u=dot(p,T), h_=p.y; float rough=0.;
+      #ifdef MAP
+      // Shop displays get cool, angle-dependent skylight over warm interiors.
+      if(kd==13.){
+        vec3 D=normalize(cameraPosition-vW), r=reflect(-D,n);
+        float fres=1.-max(0.,dot(n,D));
+        float stripe=fract(u*.32-h_*.21+dot(r,T)*.18);
+        float spec=smoothstep(.825,.84,stripe)-smoothstep(.965,.98,stripe);
+        vec3 sky=mix(vec3(.31,.51,.71),vec3(.85,.95,1.),smoothstep(-.32,.44,r.y));
+        c=mix(a*vec3(.97,.93,.94),a*vec3(1.17,.92,.66),uDusk);
+        c=mix(c,sky,(.09+fres*fres*.52+.11*spec)*(1.-.68*uDusk));
+      }else
+      #endif
       if(kd==5.||kd==9.) { c=pane(p,vW,n,vec4(kd,vK.y,vK.z,kd==9.?1.+vK.w:0.),vU); c=mix(c*vec3(.72,.78,.92),c,sunny(p,n)*.6+.4); }
       else {
         if(kd==1.&&side>.5){ float m=nv(vec2(u,h_)*.55)*.6+nv(vec2(u,h_)*2.1)*.4; a*=.955+.075*m; a*=1.+(hv(floor(vec2(u,h_)*34.))-.5)*.05*nr; float st=nv(vec2(u*3.1,h_*.12)); a*=1.-.10*smoothstep(.62,.85,st)*smoothstep(.0,2.,mod(h_,3.)); a=mix(a*vec3(.84,.83,.80),a,smoothstep(.05,.9,h_+m*.5)); }
@@ -123,10 +135,55 @@ export class Sunlight {
   constructor() { const T = (n) => { const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return new THREE.WebGLRenderTarget(n, n, { depthTexture: d, depthBuffer: true, generateMipmaps: false }); }; this.a = T(2048); this.b = T(1024); this.S = new THREE.OrthographicCamera(-32, 32, 32, -32, 1, 180); this.O = new THREE.OrthographicCamera(-32, 32, 32, -32, 0, 60); this.at = null; TW.uSun.value = this.a.depthTexture; TW.uTop.value = this.b.depthTexture; }
   // x, z in the town; list: what throws a shadow ({ m, leaf })
   look(r, town, x, z, yaw, force) {
-    const cx = x + Math.sin(yaw) * 15, cz = z + Math.cos(yaw) * 15; if (!force && this.at && Math.hypot(cx - this.at[0], cz - this.at[1]) < 7) return; this.at = [cx, cz]; const g = town.g, ox = g.position.x, oz = g.position.z, L = TW.uBearing.value, up = new THREE.Vector3(0, 0, -1); g.updateMatrixWorld(true);
-    for (const [cam, k] of [[this.S, 'uSunM'], [this.O, 'uTopM']]) { const y0 = x > 150 ? 0 : 0, d = new THREE.Vector3(cx + ox, y0, cz + oz); if (cam === this.S) cam.position.copy(d).addScaledVector(L, 70); else cam.position.copy(d).setY(56); cam.up.copy(up); cam.lookAt(d); cam.updateMatrixWorld(true); cam.updateProjectionMatrix(); TW[k].value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(new THREE.Matrix4().makeTranslation(ox, 0, oz)); }
-    const keep = [], vis = []; for (const m of g.children) { const c = town.cast.get(m); vis.push([m, m.visible]); if (!c) m.visible = false; else { keep.push([m, m.material]); m.material = c === 2 ? leafM : depthM; } }
-    const rt = r.getRenderTarget(), ac = r.autoClear, p = g.parent; r.autoClear = true; g.parent = null; const mu = g.matrixWorldAutoUpdate; for (const [t, cam] of [[this.a, this.S], [this.b, this.O]]) { cullTown(town,cam,x>150,true);r.setRenderTarget(t); r.clear(); r.render(g, cam); } g.parent = p; g.matrixWorldAutoUpdate = mu; r.setRenderTarget(rt); r.autoClear = ac; for (const [m, q] of keep) m.material = q; for (const [m, v] of vis) m.visible = v; TW.uHasSun.value = 1;
+    const cx=x+Math.sin(yaw)*15,cz=z+Math.cos(yaw)*15;
+    const fresh=!this.at||force||(x>150)!==this.roof;
+    const delta=fresh?Infinity:Math.hypot(cx-this.at[0],cz-this.at[1]);
+    // During a walk, stagger the two depth passes on adjacent frames.
+    // On first entry, lighting changes, fast travel or a street match,
+    // refresh both before presenting any colour frame.
+    if(!fresh&&!this.pending&&delta<7)return;
+    const g=town.g,ox=g.position.x,oz=g.position.z;
+    const both=fresh||delta>17;
+    const top=!both&&this.pending;
+    if(!top){
+      this.at=[cx,cz];this.roof=x>150;
+    }
+    const d=new THREE.Vector3(this.at[0]+ox,0,this.at[1]+oz);
+    const rt=r.getRenderTarget(),ac=r.autoClear,parent=g.parent,mw=g.matrixWorldAutoUpdate;
+    const vis=this.vis??=[],keep=this.keep??[];
+    g.updateMatrixWorld(true);
+    for(let i=0;i<g.children.length;i++){
+      const m=g.children[i],c=town.cast.get(m);
+      vis[i]=m.visible;keep[i]=m.material;
+      if(c)m.material=c===2?leafM:depthM;
+      else m.visible=false;
+    }
+    try{
+      g.parent=null;g.matrixWorldAutoUpdate=false;r.autoClear=true;
+      for(let i=top?1:0;i<=(both||top?1:0);i++){
+        const cam=i?this.O:this.S;
+        cam.position.copy(d);
+        if(i)cam.position.y=56;
+        else cam.position.addScaledVector(TW.uBearing.value,70);
+        cam.up.set(0,0,-1);cam.lookAt(d);cam.updateMatrixWorld(true);
+        cam.updateProjectionMatrix();
+        (i?TW.uTopM:TW.uSunM).value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+          .multiply(new THREE.Matrix4().makeTranslation(ox,0,oz));
+        cullTown(town,cam,this.roof,true);
+        r.setRenderTarget(i?this.b:this.a);
+        r.render(g,cam);
+      }
+      this.pending=!both&&!top;
+      TW.uHasSun.value=1;
+    }finally{
+      g.parent=parent;g.matrixWorldAutoUpdate=mw;
+      r.setRenderTarget(rt);r.autoClear=ac;
+      for(let i=0;i<g.children.length;i++){
+        const m=g.children[i];m.visible=vis[i];
+        if(keep[i])m.material=keep[i];
+      }
+      keep.length=0;
+    }
   }
 }
 // one bunch of leaves, painted once and used for every tree
@@ -232,15 +289,40 @@ export function shadows(list) {
 // ---------- signs: all the writing in the town on one sheet ----------
 const F = 'Vb,"Noto Sans TC","PingFang TC",sans-serif';
 export class Signs {
-  constructor(size = 2048) { this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = size; this.g = this.cv.getContext('2d'); this.x = this.y = this.h = 0; this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; this.S = size; }
+  constructor(size = 2048) { this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = size; this.g = this.cv.getContext('2d'); this.y = this.h = 0; this.k=[]; this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; this.S = size; }
   // a painted board of w x h metres, middle at (x,y,z), turned by ry; draw(g, W, H) paints it
   put(M, x, y, z, w, h, draw, o = {}) {
-    const q = o.px || 110, W = Math.min(this.S, Math.round(w * q)), H = Math.round(h * q); if (this.x + W + 4 > this.S) { this.x = 0; this.y += this.h + 4; this.h = 0; } if (this.y + H > this.S) { console.warn('signs: sheet is full'); return; } const g = this.g; g.save(); g.beginPath(); g.rect(this.x, this.y, W, H); g.clip(); g.translate(this.x, this.y); draw(g, W, H); g.restore(); const u0 = this.x / this.S, u1 = (this.x + W) / this.S, v1 = 1 - this.y / this.S, v0 = 1 - (this.y + H) / this.S; this.x += W + 4; this.h = Math.max(this.h, H);
-    const m = M.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')).setPosition(x, y, z)), N = new THREE.Vector3(0, 0, 1).transformDirection(m), v = new THREE.Vector3(), b = this.p.length / 3; for (const [a, c, s, t] of [[-1, -1, u0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, 1, u0, v1]]) { v.set(a * w / 2, c * h / 2, 0).applyMatrix4(m); this.p.push(v.x, v.y, v.z); this.n.push(N.x, N.y, N.z); this.c.push(1, 1, 1); this.u.push(s, t); } this.i.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    // Street furniture, fixtures and bottles share the printed motifs.
+    // Allocate each picture once, even if the surfaces have different sizes.
+    const k=o.key, cache=k && (this.tiles??=new Map());
+    let rect=k && cache.get(k);
+    if(!rect) {
+      const q=o.px || 110, W=Math.max(1,Math.min(this.S,Math.round(w*q))), H=Math.max(1,Math.round(h*q));
+      // Small labels use the space beside other labels, even after a tall
+      // storefront has been painted. Never relocate UVs already in the mesh.
+      const rows=this.rows??=[];
+      let row;
+      for(const r of rows)if(r.x+W<=this.S && r.h>=H && (!row||r.h<row.h))row=r;
+      if(!row){
+        const y=rows.length ? this.y+this.h+5 : 0;
+        if(y+H>this.S){this.full=true;console.warn('signs: sheet is full');return;}
+        this.y=y;
+        this.h=Math.min(this.S-y,Math.ceil(H/8)*8);
+        rows.push(row={x:0,y,h:this.h});
+      }
+      const g=this.g, sx=row.x, sy=row.y;
+      g.save(); g.beginPath(); g.rect(sx,sy,W,H); g.clip(); g.translate(sx,sy); draw(g,W,H); g.restore();
+      row.x+=W+5;
+      const u0=sx/this.S, u1=(sx+W)/this.S, v0=1-(sy+H)/this.S, v1=1-sy/this.S;
+      rect=[u0,v0,u1,v1];
+      if(k) cache.set(k,rect);
+    }
+    const [u0,v0,u1,v1]=rect;
+    const m = M.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')).setPosition(x, y, z)), N = new THREE.Vector3(0, 0, 1).transformDirection(m), v = new THREE.Vector3(), b = this.p.length / 3; for (const [a, c, s, t] of [[-1, -1, u0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, 1, u0, v1]]) { v.set(a * w / 2, c * h / 2, 0).applyMatrix4(m); this.p.push(v.x, v.y, v.z); this.n.push(N.x, N.y, N.z); this.c.push(1, 1, 1); this.u.push(s, t); this.k.push(o.glass?13:0,0,0,0); } this.i.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
   // the usual one: a colour, words, a line around it
   board(M, x, y, z, w, h, t, o = {}) { this.put(M, x, y, z, w, h, (g, W, H) => { g.fillStyle = o.bg || '#fff'; g.fillRect(0, 0, W, H); if (o.edge) { g.strokeStyle = o.edge; g.lineWidth = Math.max(4, H * .06); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, W - g.lineWidth, H - g.lineWidth); } g.fillStyle = o.c || '#1b2a5c'; g.textAlign = 'center'; g.textBaseline = 'middle'; const L = o.up ? [...t] : [t], n = L.length; if (o.up) { let s = Math.min(W * .74, H * .92 / n); g.font = `${s}px ${F}`; L.forEach((c, i) => g.fillText(c, W / 2, H * .04 + H * .92 * (i + .5) / n)); } else { let s = H * (o.k || .62); g.font = `${s}px ${F}`; const m = g.measureText(t).width; if (m > W * .88) { s *= W * .88 / m; g.font = `${s}px ${F}`; } g.fillText(t, W / 2 + (o.dx || 0) * W, H * .53); } o.more?.(g, W, H); }, o); }
-  mesh() { const t = this.tx = new THREE.CanvasTexture(this.cv); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.p, 3], ['normal', this.n, 3], ['color', this.c, 3], ['uv', this.u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(this.i); const mt = townMat({ map: t }); mt.polygonOffset = true; mt.polygonOffsetFactor = -1; mt.polygonOffsetUnits = -2; const m = new THREE.Mesh(g, mt); m.frustumCulled = false; return m; }
+  mesh() { const t = this.tx = new THREE.CanvasTexture(this.cv); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.p, 3], ['normal', this.n, 3], ['color', this.c, 3], ['uv', this.u, 2], ['k', this.k, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(this.i); const mt = townMat({ map: t }); mt.polygonOffset = true; mt.polygonOffsetFactor = -1; mt.polygonOffsetUnits = -2; const m = new THREE.Mesh(g, mt); m.frustumCulled = false; return m; }
 }
 
 // ---------- water and sky ----------

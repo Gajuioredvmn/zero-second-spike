@@ -73,4 +73,3 @@ export function cullTown(town,cam,roof,shadow=false){
   }
   if(!shadow)for(const set of town.horizons)set.mesh.visible=set.deck===roof;
 }
-

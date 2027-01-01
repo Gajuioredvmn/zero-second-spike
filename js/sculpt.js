@@ -53,7 +53,7 @@ export const GROUPS = [
   ]],
   ['kit','身形',[
     ['size','大小'],['level','高低'],['space','間距'],['tension','球衣支撐'],['softness','柔軟度'],
-    ['waist','腰圍'],['hips','胯寬'],['thigh','大腿圍']
+    ['waist','腰圍'],['hips','胯寬'],['projection','臀部厚度'],['thigh','大腿圍'],['rebound','臀部回彈']
   ]]
 ];
 
@@ -158,7 +158,7 @@ export function sculpt(base,input){
   const shape={...base.shape}, look={...base,shape};
   // The preview can override an existing saved look (including reset).
   // Preserve the actual edit on the temporary rig too.
-  if(edit.waist||edit.hips||edit.thigh||base.sculpt)look.sculpt=edit;
+  if(edit.waist||edit.hips||edit.thigh||edit.projection||edit.rebound||base.sculpt)look.sculpt=edit;
   // The bind map stores eye height relative to width. The editor exposes
   // independent horizontal and vertical controls in the viewer's frame.
   const vertical=shape.eye+shape.eyeH;

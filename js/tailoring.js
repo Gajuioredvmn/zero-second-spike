@@ -59,6 +59,9 @@ float tHem(vec3 p) {
   float s=uWear.x;
   return uBlouse.y+(s==28.?.065*smoothstep(.01,.15,p.x):s==27.?.009*sin(55.*p.x):s==13.?.018*p.x/.14:.0);
 }
+float hemDrop(float y){
+  return max(.0,.924-uBlouse.y)*(1.-smoothstep(.918,1.044,y));
+}
 float endLeg(vec3 p){
   float id=uWear.y,a=abs(p.x);
   if(id==30.&&p.x>0.)return .194;
@@ -89,12 +92,14 @@ vec3 midriff(float y){
   float hip=t*t*(3.-2.*t);
   float rib=smoothstep(1.057,1.226,y);
   float low=1.-smoothstep(.862,.945,y);
+  // Blend into the back of the waistband without changing the abdomen.
+  float lumbar=.006*(1.-smoothstep(.887,1.015,y));
   float frame=clamp(uBuild,-.5,1.);
   float waistEdit=(.162-uCut.x)*(1.-hip)*(1.-rib);
   float hipEdit=(uCut.z-.043)*hip;
   return vec3(.112+.004*frame+.057*hip+.024*rib+.125*waistEdit+.155*hipEdit,
-              .079+.005*frame+.017*hip+.015*rib+.017*low+.083*waistEdit+.082*hipEdit,
-             -.003-.012*hip+.012*rib-.011*low);
+              .079+.005*frame+.017*hip+.015*rib+.017*low+.083*waistEdit+.082*hipEdit+lumbar,
+             -.003-.012*hip+.012*rib-.011*low-lumbar);
 }
 void contour(inout vec3 p,inout vec3 n,float part,float w){
   float y=position.y,top=y-tHem(position),belt=waist(position.x)-y;
@@ -126,6 +131,15 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
     // The stock kneepads are separate closed shells over the legs.
     p.xz=mix(p.xz,vec2(sign(p.x)*.105,.007),.89);return;
   }
+  // Blend the upper back into the shoulders in the same bind section
+  // as the straps. Keep a shallow blade curve under an open back.
+  if(part>=28.&&part<=30.&&position.z<-.026&&y>1.166&&y<1.453){
+    float k=smoothstep(1.166,1.294,y)*(1.-smoothstep(1.319,1.453,y));
+    float side=1.-smoothstep(.070,.157,a);
+    float push=.020*k*smoothstep(.026,.098,-position.z)*side;
+    p.z+=push;
+    n=normalize(n+push*vec3(sign(p.x)*.8,14.*clamp((1.31-y)/.070,-1.,1.),.0));
+  }
   // The competition jersey has a raised piping tube on both sides
   // of a deep V. Seat that tube inside the continuous shoulder mesh.
   // The skin and shell use the same collar profile, including undercuts.
@@ -140,12 +154,12 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
       float back=smoothstep(.0,.07,-position.z);
       float outer=radius*(1.-.24*smoothstep(.012,.127,a));
       float visible=1.-smoothstep(.089,.148,a);
-      float loose=smoothstep(1.312,1.408,y)*visible;
+      float loose=smoothstep(1.308,1.415,y)*visible;
       float drop=step(29.5,part)*.007;
       float fz=outer-drop+.004;
       float bz=-.084+.032*height+.018*end+drop;
       float fd=min(p.z,fz);
-      float bd=max(p.z,bz);
+      float bd=max(p.z,bz-.007);
       p.z=mix(p.z,fd,loose*front);
       p.z=mix(p.z,bd,loose*back);
       p.y-=end*(.012+.012*smoothstep(.06,.144,a));
@@ -156,9 +170,11 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
     }
   }
   if(part==21.&&y>.878){
-    float seat=1.-smoothstep(.878,.93,y);
-    p.z+=.013*smoothstep(.023,.090,-position.z)*seat;
-    contour(p,n,part,smoothstep(.878,.936,y));
+    // Preserve the moving rear panel underneath the upper yoke.
+    float rear=smoothstep(.023,.090,-position.z);
+    float seat=1.-smoothstep(.878,.936,y);
+    p.z+=.007*rear*seat;
+    contour(p,n,part,mix(smoothstep(.878,.942,y),smoothstep(.891,.962,y),rear));
     return;
   }
   if(part>=28.&&part<=30.){
@@ -169,7 +185,7 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
     }
     if(uBlouse.y<=.965&&y<1.16){
       contour(p,n,part,1.-smoothstep(1.04,1.16,y));
-      p.y-=max(.0,.924-uBlouse.y)*(1.-smoothstep(.918,1.044,y));
+      p.y-=hemDrop(y);
       return;
     }
     if(position.z>.025&&uBlouse.x<1.295&&y>1.19&&y<1.407){
@@ -184,9 +200,8 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
     if(uWear.x==27.)ease*=1.+.33*sin(69.*p.x);
     if(uWear.x==26.||uWear.x==20.||uWear.x==4.)ease*=smoothstep(.0,.047,d);
     float shift=mix(-.005,ease+.003*edge,smoothstep(-.008,.009,d));
-    float drape=max(.0,.924-uBlouse.y);
     p.xz+=outwards*shift/max(.038,length(outwards));
-    p.y-=drape*(1.-smoothstep(.918,1.044,y));
+    p.y-=hemDrop(y);
     return;
   }
   if(y>1.2&&a>.13&&part<32.){
@@ -197,7 +212,7 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
     if(a>.252&&a<.331&&part==20.){
       vec2 hub=vec2(1.382,-.009);
       vec2 elbow=normalize(position.yz-hub);
-      float width=.033+.004*uBuild;
+      float width=.032+.0025*uBuild;
       float w=smoothstep(.252,.302,a)*(1.-smoothstep(.31,.331,a));
       p.yz=mix(p.yz,hub+width*elbow,w);
       n=normalize(mix(n,vec3(.04*sign(p.x),elbow),w));
@@ -211,9 +226,10 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
       span+=uBuild*vec2(.0025,.003)*(1.-.52*t);
       vec2 ray=(position.yz-hub)/span;
       ray/=max(.0001,length(ray));
-      float wt=smoothstep(.30,.335,a)*(1.-smoothstep(.528,.559,a));
+      float wt=smoothstep(.287,.323,a)*(1.-smoothstep(.535,.560,a));
       if(part==31.){
-        wt=smoothstep(.3,.327,a);
+        wt=1.;
+        span-=.002*(1.-smoothstep(.303,.323,a));
         span-=.005*smoothstep(.51,.54,a);
       }
       p.yz=mix(p.yz,hub+ray*span,wt);
@@ -234,11 +250,41 @@ void streetFit(inout vec3 p,inout vec3 n,float part){
       // Ease the turned hem into the thigh. The old volleyball shorts
       // have a pronounced rear ledge that would jut through light cuts.
       float rear=smoothstep(.023,.090,-position.z);
-      float join=1.-smoothstep(.746,.834,y);
-      p.z+=rear*join*(.014+.006*smoothstep(.032,.084,a));
-      p.z+=rear*(.009+.004*smoothstep(.78,.833,y))*(1.-smoothstep(.843,.944,y));
-      float floorZ=-.093-.032*smoothstep(.742,.849,y);
-      p.z=mix(p.z,max(p.z,floorZ),.68*rear*(1.-smoothstep(.856,.928,y)));
+      float join=1.-smoothstep(.737,.824,y);
+      // Round the transition from the lower back towards the hamstrings.
+      // The competition shorts have an inner cuff. Long trousers need a
+      // continuous outer tangent here instead of the turned-under return.
+      float ease=smoothstep(.747,.823,y)*(1.-smoothstep(.824,.878,y));
+      p.z+=rear*(.007+join*(.002+.002*smoothstep(.032,.084,a))-.006*ease);
+      // Only flatten the small turned edge, keeping the graded volume
+      // above it. The full rear arc must follow the leg on a stride.
+      float lip=1.-smoothstep(.762,.813,y);
+      float floorZ=-.088-.036*smoothstep(.742,.819,y);
+      p.z=mix(p.z,max(p.z,floorZ),.63*rear*lip);
+    }
+    if(uTrouser.x<=.66&&y>.628&&y<.863&&(part==20.||part==21.)){
+      float back=smoothstep(.012,.082,-position.z);
+      float blend=smoothstep(.628,.775,y)*(1.-smoothstep(.775,.866,y));
+      // Ease the fabric over the upper thigh and lose the edge normal
+      // of the hidden cuff. Keep the inner seams on their own legs.
+      vec2 spoke=vec2(position.x-sign(position.x)*.098,position.z+.004);
+      vec2 outward=spoke/max(.015,length(spoke));
+      float aim=blend*smoothstep(.028,.065,length(spoke));
+      // Carry a single tension line from the thigh to the hip. This
+      // spans the cuff hidden underneath leggings. Let loose trousers
+      // bridge a little more than compression fabrics.
+      float upper=smoothstep(.670,.782,y)*(1.-smoothstep(.784,.841,y));
+      float ease=clamp((uTrouser.w-.003)*60.,0.,1.);
+      if(part==20.){
+        p.z-=(.010*aim+(.010+.003*ease)*upper)*back;
+        p.x+=.006*aim*outward.x*smoothstep(.094,.14,a);
+      }else{
+        p.z+=.0035*upper*back;
+        p.x-=.007*aim*sign(position.x)*smoothstep(.13,.169,a);
+      }
+      float incline=.16+.41*smoothstep(.67,.788,y);
+      vec3 turn=normalize(vec3(outward.x,-incline*back,outward.y)+vec3(0.,.0001,0.));
+      n=normalize(mix(n,turn,.92*aim));
     }
     vec2 axis=vec2(sign(position.x)*mix(.122,.09,smoothstep(.10,.83,y)),
       -.021+.023*smoothstep(.24,.53,y)-.020*smoothstep(.60,.90,y));
@@ -363,7 +409,9 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
   if(skin>=1.){
     float glow=(1.-smoothstep(.044,.112,r))*inside*smoothstep(1.19,1.30,y)*(1.-smoothstep(1.382,1.468,y));
     float armLift=smoothstep(1.28,1.365,y)*smoothstep(.110,.153,r)*(1.-smoothstep(.188,.248,r));
-    vec3 tone=mix(dermis,uSkin,.72*glow+.85*armLift)*(.92+.08*smoothstep(0.,.016,cuff));
+    float shoulder=smoothstep(.005,.045,-p.z)*smoothstep(1.29,1.355,y)*(1.-smoothstep(.064,.128,r));
+    float light=max(.79*shoulder,max(.72*glow,.85*armLift));
+    vec3 tone=mix(dermis,uSkin,light)*(.92+.08*smoothstep(0.,.016,cuff));
     if(inside>.0&&r<.102&&y<1.424&&uBlouse.x<1.32){
       // Split the light on the upper chest with a taper that follows
       // the moving support. A soft warm return, never a drawn centre line.
@@ -507,6 +555,24 @@ vec3 streetLeg(float part,vec3 p,float nl,float edge,float px){
     if(id==29.||id==8.||id==11.)c=mix(c,b,ln(x-.012-.2*(rise-.018),.003,px)*step(rise,.114)*step(.02,p.z));
     if(id==16.||id==17.||id==12.)c=mix(c,b,.48*on(h-.046,px));
     if(id==9.||id==22.)c=mix(c,b,.64*on(h-.076,px));
+    if(y>.638&&p.z<-.025){
+      // Warm occlusion under the moving hem, broad plane of light over
+      // the cloth. Paint follows the panel even in a low receiving stance.
+      float v=smoothstep(.025,.091,-p.z)*smoothstep(.638,.738,y);
+      float fall=1.-smoothstep(.771,.898,y-.40*(x-.081)*(x-.081));
+      float top=smoothstep(.790,.864,y)*(1.-smoothstep(.868,.932,y));
+      float lobe=1.-smoothstep(.025,.090,abs(x-.078));
+      float facing=1.-smoothstep(.106,.168,x);
+      float crease=(1.-smoothstep(.0,.035,x))*(1.-smoothstep(.792,.893,y));
+      // Keep the shadow boundary continuous across triangulated quads,
+      // but leave the outer rim and side panels responsive to the sun.
+      float contour=y-.801-3.2*(x-.077)*(x-.077);
+      float lit=-.135+.38*clamp(contour/.060,-1.,1.)-.068*(1.-facing)+.058*nl;
+      float panel=smoothstep(.029,.072,-p.z)*smoothstep(.662,.748,y);
+      nl=mix(nl,lit,panel*(.30+.64*facing));
+      c*=1.-v*(.185*fall+.123*crease+.057*(1.-facing));
+      c+=v*top*lobe*(c*.036+vec3(.017,.013,.019));
+    }
     c=mix(c,id==14.||id==13.?b:k,ln(h-.007,.006,px)*.93);
     c*=1.-.206*ln(h-.014,.0015,px);
     return cottonShade(c,nl,edge,px);
@@ -541,6 +607,12 @@ vec3 streetShoe(float part,vec3 p,float nl,float edge,float px){
 }
 vec3 streetPaint(float part,vec3 p,float nl,float edge,float px){
   if(part==26.||part==32.||part==33.&&p.y<.17)return streetShoe(part,p,nl,edge,px);
+  // Match the dropped yoke to the lower shell. At the overlap either
+  // surface may face the camera after a hip turn. Both carry the same
+  // shirt colour down to the actual hem, including the side-tied cut.
+  if(part>=28.&&part<=30.)p.y-=hemDrop(p.y);
+  if(p.y>=tHem(p)&&(part==21.||part>=28.&&part<=30.))
+    return streetTop(part,p,nl,edge,px);
   if(p.y<tHem(p)&&p.y>.882){
     vec3 waistTone=midColour(p,nl,edge,px);
     if(p.y>=.911)return waistTone;
@@ -552,4 +624,3 @@ vec3 streetPaint(float part,vec3 p,float nl,float edge,float px){
 #endif
 #endif
 `;
-

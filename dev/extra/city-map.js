@@ -61,4 +61,3 @@ await button('[aria-label="公園"]').click();
 await button('[data-go="park-pair"]').click();
 if(!await p.evaluate(()=>dev.world.route?.g?.id==='park-pair'))throw Error('Guide did not start');
 console.log('City map passed',events,'taps,',cases,'targets and park guide');
-

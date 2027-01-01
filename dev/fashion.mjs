@@ -31,7 +31,9 @@ for(const k of ['me','setter','ace','tower','tang'])for(let day=0;day<32;day++){
   const a=casual(k,'hot',day);assert.deepEqual(fit(a),a);
   assert.deepEqual(a,casual(k,'hot',day));
 }
+for(let day=1;day<=13;day++){
+  assert.notEqual(casual('quick','sunny',day).topDye,casual('setter','clever',day).topDye);
+}
 const d={saga:{closet:{wear:{hat:-1,top:Infinity,glass:'nine',ear:-2},looks:[null,BASE],liked:{pants:[1,1,-1,2,'test',1536]}}}};
 const q=closet({d});assert.deepEqual(q.wear,BASE);assert.deepEqual(q.looks[1],BASE);assert.deepEqual(q.liked.pants,[1,2]);
 console.log('Verified',Object.fromEntries(Object.keys(CATEGORIES).map(k=>[k,total(k)])),DYES.length,'dyes',SETS.length,'sets');
-

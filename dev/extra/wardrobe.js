@@ -45,12 +45,69 @@ await p.evaluate(async()=>{
   wardrobe(t);
 });
 for(const [width,height] of [[320,568],[360,740],[390,844],[428,926]]){
-  await p.setViewportSize({width,height});await p.waitForTimeout(180);
+  await p.setViewportSize({width,height});
+  await p.waitForFunction(()=>{
+    const r=document.querySelector('#stage').getBoundingClientRect();
+    return Math.abs(r.height-innerHeight)<1&&Math.abs(r.width-innerWidth)<1;
+  });
   await p.evaluate(()=>{
     const {W}=window.wdtest;W.cut=true;W.frame(.04);
     const b=document.querySelector('.wdGrid'),n=document.querySelector('.wdNav');
-    if(b.clientHeight<98||n.scrollWidth>n.clientWidth+1||b.getBoundingClientRect().bottom>innerHeight+1)throw Error('wardrobe clipping');
+    if(b.clientHeight<98||n.scrollWidth>n.clientWidth+1||b.getBoundingClientRect().bottom>innerHeight+1)throw Error('wardrobe clipping '+[innerWidth,innerHeight,b.clientHeight,n.scrollWidth,n.clientWidth,b.getBoundingClientRect().bottom]);
   });
   if(process.env.SHOTS)await shot('wear-'+width);
 }
 
+// Pick the preview with touch so the popup cannot be hidden beneath
+// another layer without failing this test.
+const press=s=>process.env.TOUCH==='1'?p.locator(s).first().tap():p.locator(s).first().click();
+const chooseMove=async id=>{
+  await press('.wdMotion');
+  await press('[data-motion="'+id+'"]');
+};
+const simulate=async (n,angle,draw=true)=>p.evaluate(({n,angle,draw})=>{
+  const {W}=window.wdtest,hero=W.hero,c=hero.c,R=W.io.renderer;
+  const backup=R.render,pos=[hero.p.x,hero.p.z,hero.p.yaw];
+  let peak=0,low=100,height=0,travel=0,maxDiff=0;
+  if(angle!=null){W.cut=true;W.dressTurn=angle;}
+  try{
+    R.render=()=>{};
+    for(let i=0;i<n;i++){
+      W.frame(1/60);
+      peak=Math.max(peak,Math.abs(c.seat.x),Math.abs(c.seat.y));
+      maxDiff=Math.max(maxDiff,Math.abs(c.seat.x-c.seat.y));
+      low=Math.min(low,c.wp[0].y);height=Math.max(height,c.wp[0].y);
+      travel=Math.max(travel,Math.hypot(c.root.x-pos[0],c.root.z-pos[1]));
+    }
+  } finally {R.render=backup;}
+  if(draw)W.frame(1/60);
+  if(!(travel<.001)||!Number.isFinite(height)||Math.abs(pos[2]-hero.p.yaw)>.001)throw Error('fitting room moved the hero '+[travel,height,pos,hero.p.yaw]);
+  return {peak,maxDiff,low,height,t:W.dressAction?.phase,value:c.seat.toArray(),move:W.dressAction?.move};
+},{n,angle,draw});
+const before=await p.evaluate(()=>localStorage.zerospike);
+await press('[data-part=pants]');
+await chooseMove('run');
+const stats=await simulate(53,2.43);
+if(stats.peak<.004||stats.maxDiff<.002||stats.move!=='run')throw Error('missing stride '+JSON.stringify(stats));
+if(process.env.SHOTS)await shot('wear-run');
+await press('.wdPause');
+const frozen=await simulate(25,1.36);
+await press('.wdGrid button.on');
+const again=await simulate(20,1.86);
+if(frozen.t!==stats.t||frozen.t!==again.t||JSON.stringify(frozen.value)!==JSON.stringify(again.value))throw Error('pause while changing outfit');
+if(process.env.SHOTS)await shot('wear-pause');
+await press('.wdPause');
+await chooseMove('hop');
+const hopped=await simulate(45,-.7);
+if(hopped.height-hopped.low<.25||hopped.move!=='hop')throw Error('missing jump '+JSON.stringify(hopped));
+if(process.env.SHOTS)await shot('wear-hop');
+await simulate(54,null,false);
+await chooseMove('shift');
+const centred=await simulate(72,2.7);
+if(centred.move!=='shift')throw Error('no weight transfer');
+await chooseMove('idle2');
+const stood=await simulate(20,0);
+if(stood.move||before!==await p.evaluate(()=>localStorage.zerospike))throw Error('motion preview mutated save');
+await chooseMove('run');await simulate(22,null,false);await press('.wdExit');
+if(!await p.evaluate(()=>{const {W}=window.wdtest;return W.mode==='walk'&&!W.dressAction&&W.hero.c.shadow.visible&&W.hero.c.apparel.hat===2}))throw Error('cancelled while running');
+console.log('motions: anchor, step, pause, jump, shift, stand, cancel OK');

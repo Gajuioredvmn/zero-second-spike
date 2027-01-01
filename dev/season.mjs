@@ -121,4 +121,3 @@ assert.equal(next.rpg.money,amount+offer.fee);assert.equal(next.saga.archive.len
 assert.equal(next.saga.archive[0].team,team);assert.equal(next.saga.archive[0].stats.points,points);
 assert.equal(next.saga.season.contract.team,offer.team);
 console.log({team,spot,points,rallies,desc,press,subs,final,matches,transfer:offer.team});
-

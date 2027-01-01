@@ -50,12 +50,12 @@ function hoops(medals){
 function money(c){
   return block('ssNumbers',label('出賽薪資',c.wage),label('每勝獎金',c.bonus),label('簽約金',c.fee));
 }
-export function seasonHub(t,tab='home'){
+export function seasonHub(t,tab='home',notice=null){
   const {$,world:W,snd,bond}=t.io;
   const root=$('pro'),s=t.season,d=s.d,a=t.pro.d;
   if(W.view||W.mode!=='walk')return;
   W.stopGuide();W.mode='note';W.mapOpen=true;W.ui();W.stick.id=W.look.id=null;W.stick.x=W.stick.y=0;W.knob();W.keys={};
-  let busy=false,which=d.days.length,category='points',archive=0,confirm=null,notice=null;
+  let busy=false,which=d.days.length,category='points',archive=0,confirm=null;
   const reset=()=>{
     root.replaceChildren();root.className='hide';W.mapOpen=false;W.mode='walk';
     W.calm=1.25;W.cut=true;W.ui();t.banner();t.keep();
@@ -134,7 +134,7 @@ export function seasonHub(t,tab='home'){
     row(title('教練的安排','體力 '+Math.round(100*r.energy)+'%'),
       block('ssCard ssCoach',playerRow('me',r.starter?'對位輪替　'+who(r.standin):'預計換下　'+who(r.standin),r.starter?'先發':'替補'),
         block('ssNumbers',label('輪替評分',r.rating+' / '+r.need),label('教練信任',a.trust),label('本季先發',d.starts)),
-        bar,b(r.advice),small('基本 6　信任 '+r.seniority+'　近況 '+r.form+'　練習 '+r.practice+'　合約 '+r.promise+'　疲勞 −'+r.fatigue)));
+        bar,b(r.advice),small('基本 6　信任 '+r.seniority+'　近況 '+r.form+'　練習 '+r.practice+'　合約 '+r.promise+'　疲勞 '+(r.fatigue?'−'+r.fatigue:'0'))));
     row(title('本場分工',t.pro.task.n),block('ssCard ssNews',b(t.pro.task.tip),small(r.starter?'你將從第一球上場。':'開局先指揮全隊。兩隊合計 '+r.early+' 分或落後 2 分時，教練會安排你上場。')));
     const lineup=block('ssSix');
     for(const k of r.six)lineup.append(block('ssMate',avatar(k),b(who(k)),small(PLAYERS[k].pos)));
@@ -264,4 +264,3 @@ export function seasonHub(t,tab='home'){
   draw();
   if(!d.interview&&!s.finished&&typeof Worker!=='undefined')s.prepare().catch(()=>{});
 }
-

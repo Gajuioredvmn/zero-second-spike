@@ -121,7 +121,7 @@ export function studio(io){
     if(id==='freckles')input.min=0;
     function focusPart(){
       if(!view.kit)return;
-      const full=id==='waist'||id==='hips'||id==='thigh';
+      const full=['waist','hips','projection','thigh','rebound'].includes(id);
       if(full!==view.frameEdit){view.frameEdit=full;view.zoom=1;}
     }
     input.onfocus=focusPart;

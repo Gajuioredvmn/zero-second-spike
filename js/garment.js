@@ -1,3 +1,4 @@
+import {rearOffset,panelLoad,panelSide,panelShift,rideDepth} from './shorts.js';
 // Thin contact shells measured from the *finished* kit, after the Blender
 // deltas, tailoring and personal cut. All lengths here are unscaled metres.
 // The high detail cut is shared by the arena, close shots and both LODs.
@@ -193,8 +194,8 @@ function shortsPatch(c,pts){
         if(aJ.array[j]===24)r=aW.array[j]/255;
       }
       const lift=smooth(Math.abs(x),.046,.164)*(1-smooth(y,.74,.92));
-      const arch=Math.max(0,1-((y-.83)/.11)**2)**2*smooth(-z,.012,.092);
-      seams[id]={...v,l,r,score,lift,arch,side:smooth(x,-.067,.067)};
+      const arch=panelLoad(y,z);
+      seams[id]={...v,l,r,score,lift,arch,side:panelSide(x)};
     }
     return table[i]=id;
   }
@@ -244,7 +245,7 @@ function shortsPatch(c,pts){
 function measure(c){
   const geometry=c.layers[1][1], {position,aX,aJ,aW,aDrape}=geometry.attributes;
   const {x,y,z,w}=c.cut;
-  const key=[c.depth,c.restFit,c.look.spacing||0,x,y,z,w].join('/');
+  const key=[c.depth,c.restFit,c.look.spacing||0,c.projection,x,y,z,w].join('/');
   const prev=cache.get(geometry);
   if(prev?.key===key)return prev;
   const shirt=new Sections(.9125,44), hip=new Sections(.925,9);
@@ -257,6 +258,7 @@ function measure(c){
     const ax=p[j],y=p[j+1],az=p[j+2], cut=c.cutAt(y);
     const fabric=X[h]>=28 && X[h]<=30;
     let x=ax*cut.x,z=az*cut.y;
+    if(X[h]===20 || X[h]===21)z-=rearOffset(c,ax,y,az);
     if(fabric){
       x+=ax*(c.jerseyStretch(y,az)-1)+D[h];
       z+=c.jerseyFront(ax,y)*smooth(az,.015,.065)+D[h+2];
@@ -390,13 +392,6 @@ function shoulder(c,side,out){
   m.y+=clamp(.025+.031*h-m.y,-.012,.022);
   return m;
 }
-function back(c,x,y,z,out){
-  const a=clamp(.5+x/.134,0,1), b=1-((y-.83)/.11)**2;
-  const f=b*b*smooth(-z,.012,.092);
-  const seat=c.seat, up=seat.y+(seat.x-seat.y)*a*a*(3-2*a);
-  return out.set(f*seat.z,f*up,f*(seat.w+.32*up));
-}
-
 // Convert the local distance and tangential slope to a normal displacement.
 // At an open edge, clamp to the nearest ring and roll around its lip.
 function collide(ring,p,r,pad,out,braid=false){
@@ -596,7 +591,7 @@ function pelvis(c,profile,r){
   const {x,y,z}=local;
   if(y<.925-r || y>1.044+r || Math.abs(x)>.215+r || Math.abs(z)>.185+r)return;
   sample.copy(local);
-  if(z<-.012 && y<.94 && y>.72)sample.sub(back(c,x,y,z,delta));
+  if(z<-.012 && y<.945 && y>.729)sample.sub(panelShift(c,x,y,z,delta));
   collide(profile.hip,sample,r,.0018,push);
 }
 // Evaluate in the pelvis frame. The local transforms and the deformed
@@ -668,7 +663,7 @@ function placed(c,cache,index){
     const k=v.arch,up=cache.sy+(cache.sx-cache.sy)*v.side;
     p.x+=k*cache.sz;
     p.y+=k*up;
-    p.z+=k*(cache.sw+.32*up);
+    p.z+=k*(cache.sw+rideDepth*up);
   }
   if(h*v.x>0 && v.lift){
     p.x+=.023*h*v.lift;
@@ -756,7 +751,7 @@ function leg(c,p,j,ring,r,out,withShin){
   if(d<((ring.crest+.03+r)*s)**2 && f>.137-r*3){
     relative(c,p,j,sample);
     const {x,y,z}=sample;
-    if(y>.72 && y<.94 && z<-.012)sample.sub(back(c,x,y,z,delta));
+    if(y>.729 && y<.945 && z<-.012)sample.sub(panelShift(c,x,y,z,delta));
     const side=ring.side,t=c.tug.y;
     if(t*side>0 && y>.675 && y<.92){
       const grip=Math.abs(t)*smooth(x*side,.046,.164)*(1-smooth(y,.74,.92));

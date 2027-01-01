@@ -18,6 +18,10 @@
 .wd .wdTool,.wd .wdCourt{width:50px;min-height:48px;background:#172d54d6;display:grid;justify-items:center;align-content:center;gap:2px;border-radius:11px;border:1px solid #ffffff70;box-shadow:0 2px 8px #0b20412b}
 .wd .wdTool small,.wd .wdCourt{font:800 12px/1.2 var(--t)}
 .wd .wdTool.on,.wd .wdCourt.on{background:#17a8ad;border-color:#9ff}
+.wd .wdTool[hidden],.wdMoves[hidden]{display:none}
+.wdMoves{position:absolute;left:calc(var(--sl) + 69px);top:calc(50% + 11px);display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#0d2147f2;border-radius:16px;padding:6px;box-shadow:0 4px 15px #0e25574d}
+.wdMoves button{min-width:77px;min-height:44px;border-radius:10px}
+.wdMoves button.on{background:#33d3c5;color:#14294f}
 .wd button:disabled{opacity:.48;cursor:default}
 .wdToast{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);pointer-events:none;max-width:94%;padding:7px 12px;background:#13234eea;color:white;font-size:12px;text-align:center;white-space:nowrap;opacity:0;border-radius:10px;transition:opacity .14s}
 .wdToast.on{opacity:1}
@@ -73,4 +77,3 @@
   .wdStrip{min-height:33px;padding:3px 9px;gap:4px}.wdStrip button{height:27px;min-width:38px}
   .wdGrid{padding-top:6px;gap:5px}.wd .wdGrid button{font-size:11px}
 }
-

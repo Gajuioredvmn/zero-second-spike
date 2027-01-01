@@ -179,4 +179,3 @@ export function pennant(k,i,tall=false){
     }
   };
 }
-

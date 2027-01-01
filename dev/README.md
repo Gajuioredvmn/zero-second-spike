@@ -28,6 +28,25 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 * [網前回合](kit.html?shot=stuff&lines=1)用固定的比賽輸入讓引擎重新演算。以 `shot=stuff`、`touch`、`low`、`miss` 切換攔下、擦手、低球與漏過。實際玩到的不同回合不一定會得到相同結果。
 * [球員動作](kit.html?shot=dive&player=lefty&lines=1)用固定練習情境單獨檢視每位球員。以 `player` 指定球員代號，`shot` 可填 `stand`、`serve`、`receive`、`dive`、`set`、`spike` 或 `tip`。切換動作後可直接分享網址。
 
+## 生涯與造型
+
+純數值測試可以直接在專案根目錄跑。觸控測試請先開本機伺服器，使用 `PORT` 指定連接埠，並讓 `/game/` 指向專案根目錄。截圖會寫入系統暫存目錄。
+
+| 指令 | 用途 |
+|---|---|
+| `node dev/appearance.mjs` | 匯入外觀種子、五官組合與舊版存檔 |
+| `node dev/shorts.mjs` | 檢查腰帶、褲口、左右受力與不同幀率下的落地回彈 |
+| `node dev/fashion.mjs` | 上下身款式、收藏和穿搭存取、外出與上場切換 |
+| `node dev/season.mjs gale S 211` | 從第一輪跑過季末頒獎、轉隊、續約和重新讀檔 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/atelier.js 390 844` | 直式創角、簽約、保存與復原 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/wardrobe.js 390 844` | 試穿、轉身、跑跳、暫停與摘帽 |
+| `node dev/gait.mjs` | 量測起步、步行、跑動、停下與鞋底接地 |
+| `STREET_ARMS=1 node dev/gait.mjs` | 逐人檢查城鎮擺臂、手掌與手指對衣褲的接觸，輪流套用 32 種版型 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/street.js 390 844` | 直式街景、三人同行、轉身及停步膝角 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/footways.js 390 844` | 路人會車、街道障礙、六種更新頻率下的 210 段導引 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/city-map.js 390 844` | 各章城鎮地圖的點按、導引與目的地 |
+| `HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/career-season.js 390 844` | 職業賽載入重試、替補上場、結算與採訪 |
+
 ## 常用檢查
 
 | 指令 | 用途 |

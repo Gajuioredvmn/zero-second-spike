@@ -159,12 +159,21 @@ const styleCuts={
   hot:[1,8,11,21],sunny:[0,6,28,14],cool:[20,3,25,4],fierce:[9,11,24,31],dreamy:[27,14,22,29],
   prank:[21,26,3,10],clever:[5,23,1,25],shy:[2,7,22,27],queen:[29,24,15,16],gentle:[6,17,0,7],stoic:[25,5,26,24]
 };
+// The colour story travels with the player. Draw from her own wardrobe
+// when a new day starts. Keep the user's saved dyes completely separate.
+const styleDyes={
+  hot:[3,10,0,20,19,1],sunny:[2,17,6,21,0,10],cool:[1,4,13,20,22,18],
+  fierce:[19,4,9,3,16,23],dreamy:[15,6,18,5,8,21],prank:[5,16,9,20,10,23],
+  clever:[14,1,7,12,13,22],shy:[8,18,15,7,13,6],queen:[19,23,18,4,9,6],
+  gentle:[8,15,6,0,11,5],stoic:[4,13,7,22,1,14]
+};
 const hash=s=>Array.from(s).reduce((a,c)=>Math.imul(a^c.charCodeAt(0),16777619)>>>0,2166136261);
 export function casual(k,nature,day=1){
   const key=hash(k),week=hash(k+'/'+(day%13));
   const choices=styleCuts[nature]||styleCuts.gentle;
   const cut=choices[(key+day)%choices.length],p=[0,1,4,5,7,8,13,15,16,18,19,22,27,31][(week>>>9)%14];
-  const dye=(key+(week%7))%DYES.length;
+  const palette=styleDyes[nature]||styleDyes.gentle;
+  const dye=palette[(key+(week%7))%palette.length];
   const ink=[1,4,7,11,14,18,22,19,8,13,0][key%11];
   const a=outfit(series(cut,week%PRINTS.length),series(p,[0,1,0,2,3,4,6,8,9,12,14,28,46][(key>>>7)%13]),
     dye,ink,key%12,week%6,week%5===0?1+key%12:0,key%9===0?1+week%13:0,key%4,week%3);

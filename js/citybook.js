@@ -36,6 +36,8 @@ function changeFocus(t,k){t.pro.pick(k);t.io.snd.tap();}
 export function reportCard(R,r){
   if(!r)return;
   const task=TASKS[r.job],extra=[];
+  if(r.round)extra.push('第 '+r.round+' 場'+(r.starter?'先發':r.grade==='候補'?'候補':'替補上場')+
+    (r.salary?'　含合約收入 '+r.salary+' 萬':''));
   if(r.role)extra.push('升為'+LEVELS[r.role][1]);
   if(r.skill)extra.push(task.n+'提升');
   if(r.deal)extra.push(DEALS[r.deal].n+'履約');
@@ -108,7 +110,7 @@ export function present(t,section='player'){
         add(o);
         const task=p.task;
         add(button('cpFocus',()=>goto('skill'),div('',sm('下場分工'),b(task.n)),div('',b(taskName(task)),sm('專長 '+starText(p.skill()))),b('›')));
-        add(button('cpSchedule',()=>launch(t.io.makeover),div('',b('球員造型'),sm('五官、髮型和收藏')),b('捏臉 ›')));
+        add(button('cpSchedule',()=>launch(t.io.makeover),div('',b('球員造型'),sm('五官、髮型、身材和收藏')),b('捏臉 ›')));
         add(row('下一步'),button('cpSchedule',()=>{back();t.map();},div('',b(t.quest[0]),sm(t.quest[1])),b('地圖 ›')));
         if(d.active){const q=DEALS[d.active];add(button('cpSchedule',()=>goto('deal'),div('',b(q.n),sm(q.t)),b(d.deals[d.active].n+' / '+q.target)));}
         foot(navLink('train','成長　'+pt+' 點'),button('cpWhite cpWardrobe',()=>launch(cb=>wardrobe(t,cb)),'外出衣櫥'));break;
@@ -408,4 +410,3 @@ export function atlas(t,focusId){
   }
   draw();
 }
-

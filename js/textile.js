@@ -195,4 +195,3 @@ export function printSheet(size=192){
   }
   return canvas;
 }
-

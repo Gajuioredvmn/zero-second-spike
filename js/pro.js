@@ -239,4 +239,3 @@ export class Pro {
     return diff*2;
   }
 }
-

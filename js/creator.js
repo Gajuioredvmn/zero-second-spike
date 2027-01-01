@@ -3,7 +3,7 @@ import { PLAYERS, TEAMS } from './config.js';
 import { SKINS, HAIRS, EYES, BANDS, STYLES, FACES, SPOTS, NATURES, CLUBS, fresh, dress, dressLook, randomName } from './career.js';
 import { cleanParts } from './appearance.js';
 import { cleanEdit } from './sculpt.js';
-import { tools, note, personalize } from './atelier.js';
+import { tools, note, personalize, slider } from './atelier.js';
 import { lookOf } from './looks.js';
 import { face } from './faces.js';
 
@@ -138,7 +138,7 @@ export class Creator {
     this.stage='make';
     const top=el('div','mkT');top.append(el('h2','',this.exit?'球員造型':'創造球員'));
     const P=el('div','mkP'),tabs=el('div','mkS'),B=el('div','mkB');
-    for(const [id,n] of (this.exit?TABS.slice(0,2):TABS)){
+    for(const [id,n] of (this.exit?TABS.slice(0,3):TABS)){
       const b=el('button',this.tab===id?'on':'',n);
       b.onclick=()=>{if(this.tab===id)return;this.tab=id;snd.card(.5);this.look();this.draw();};
       tabs.append(b);
@@ -147,10 +147,30 @@ export class Creator {
     const h=t=>B.append(el('h4','',t));
     if(this.tab==='face'||this.tab==='hair')personalize(this,P,B);
     if(this.tab==='body'){
-      const b=el('button','mkFine','調整腰胯、胸型與支撐');
-      b.onclick=()=>{snd.tap();this.io.studio('kit');};B.append(b);
+      const more=el('button','mkFine','身形細調與動作預覽');
+      more.onclick=()=>{snd.tap();this.io.studio('kit');};B.append(more);
+      for(const [k,label] of [['waist','腰圍'],['hips','胯寬'],['projection','臀部厚度'],['thigh','大腿圍'],['rebound','臀部回彈']]){
+        slider(this,B,k,label,me.sculpt?.[k]||0,v=>this.dial(k,v));
+      }
     }
-    if (this.tab === 'body') { h('身高'); const r = el('div', 'mkR'), i = el('input'), v = el('b', '', me.h + ' 公分'); Object.assign(i, { type: 'range', min: 158, max: 192, value: me.h }); i.oninput = () => { me.h = +i.value; v.textContent = me.h + ' 公分'; }; i.onchange = () => { this.finish(); this.draw(1); }; r.append(i, v); B.append(r); h('體格'); const s = el('div', 'mkG'); BUILD.forEach((n, j) => { const b = el('button', me.build === j ? 'on' : '', n); b.onclick = () => this.set('build', j); s.append(b); }); B.append(s, this.bars()); }
+    // Height and build affect ratings, so a signed player can tailor
+    // her appearance without changing the contract or her attributes.
+    if(this.tab==='body'&&!this.exit){
+      h('身高');
+      const r=el('div','mkR'),i=el('input'),v=el('b','',me.h+' 公分');
+      Object.assign(i,{type:'range',min:158,max:192,value:me.h});
+      i.setAttribute('aria-label','身高');
+      i.oninput=()=>{me.h=+i.value;v.textContent=me.h+' 公分';};
+      i.onchange=()=>{this.finish();this.draw(true);};
+      r.append(i,v);B.append(r);
+      h('體格');
+      const s=el('div','mkG');
+      BUILD.forEach((n,j)=>{
+        const b=el('button',me.build===j?'on':'',n);
+        b.onclick=()=>this.set('build',j);s.append(b);
+      });
+      B.append(s,this.bars());
+    }
     if (this.tab === 'play') { h('位置'); const s = el('div', 'mkL'); for (const k in SPOTS) { const S = SPOTS[k], b = el('button', me.spot === k ? 'on' : ''); b.append(el('b', '', S.n), el('small', '', S.t)); b.onclick = () => this.set('spot', k); s.append(b); } B.append(s, this.bars()); h('個性'); const n = el('div', 'mkL two'); NATURES.forEach(([, a, t], i) => { const b = el('button', me.nature === i ? 'on' : ''); b.append(el('b', '', a), el('small', '', t)); b.onclick = () => this.set('nature', i); n.append(b); }); B.append(n); }
     if (this.tab === 'name') { h('名字'); const r = el('div', 'mkN'), i = el('input'); Object.assign(i, { type: 'text', maxLength: 4, value: me.name, autocomplete: 'off', enterKeyHint: 'done' }); i.setAttribute('aria-label', '名字'); i.onchange = () => { me.name = i.value.replace(/[\s<>&"']/g, '').slice(0, 4) || randomName(); i.value = me.name; this.finish(); }; const d = el('button', '', '換一個'); d.onclick = () => { snd.tap(); me.name = i.value = randomName(); this.finish(); }; r.append(i, d); B.append(r); h('背號'); const g = el('div', 'mkO'); for (let n = 1; n <= 20; n++) { const b = el('button', me.no === n ? 'on' : '', n); b.onclick = () => this.set('no', n); g.append(b); } B.append(g); }
     const F=el('div','mkE'),b0=el('button','go alt',this.exit?'取消':'返回'),b1=el('button','go',this.exit?'儲存外觀':'選球隊');

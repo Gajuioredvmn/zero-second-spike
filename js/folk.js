@@ -24,10 +24,13 @@ for (const [k, style, skin, hair, eye, build, h, wear, c] of P) {
   const d = LIKE[k]; takesAfter(k, d); MINE[k] = MINE[d].slice(); PAIRS[k] = PAIRS[d]; SIGN[k] = SIGN[d]; for (const T of [HABIT, NATURE, WAY, RHYTHM]) if (T[d] !== undefined && T[k] === undefined) T[k] = T[d];
 }
 export const FOLK = P.map(q => q[0]);
-export async function folk(k) { const [wear, kit] = WEAR[k]; return new Character(await loadModel(LOOKS[k].style, wear), lookOf(k), { ...kit, print: print('', '', '') }, { height: PLAYERS[k].h }); }
+export async function folk(k,label=print('','','')) {
+  const [wear, kit]=WEAR[k];
+  return new Character(await loadModel(LOOKS[k].style,wear),lookOf(k),{...kit,print:label},{height:PLAYERS[k].h});
+}
 // where they walk: corners of a way, there and back again
 export const WAYS = [
-  { k: 'w_a', p: [[-34, 3.9], [-2, 3.95], [26, 3.9]] }, { k: 'w_b', p: [[-23.6, 9], [-23.4, 28], [-20.6, 46]] }, { k: 'w_c', p: [[28.9, 7], [28.9, 44]] }, { k: 'w_d', p: [[-19.6, 45], [-20.4, 26], [-19.4, 9]] },
-  { k: 'w_e', p: [[24, -4.0], [-10, -4.0], [-44, -4.0]] }, { k: 'w_f', p: [[-3, 14], [-3.4, 44], [3, 46]] }, { k: 'w_c', p: [[-51, 9], [-52.6, 24], [-50.6, 44]] }, { k: 'w_d', p: [[-78, 53.4], [-30, 53.2], [16, 53.6]] },
+  { k: 'w_a', p: [[-34,3.56],[-27.45,3.53],[-26.3,2.94],[-17.6,2.96],[-16,3.49],[4.2,3.47],[5.5,2.93],[14.5,2.93],[16.8,3.51],[22.65,3.58]] }, { k: 'w_b', p: [[-23.6, 9], [-23.4, 28], [-20.6, 46]] }, { k: 'w_c', p: [[29.71,7],[29.467,19.7],[29.62,36],[29.74,44]] }, { k: 'w_d', p: [[-19.6, 45], [-20.4, 26], [-19.4, 9]] },
+  { k: 'w_e', p: [[24,-4],[15.6,-4],[14.8,-3.03],[5.3,-3.03],[3.6,-4],[-16.4,-4],[-17.5,-4.56],[-27.5,-4.56],[-44,-4]] }, { k: 'w_f', p: [[-3,14],[-6,18.5],[-6,24],[-4,27],[-3.5,43.5],[3,45]] }, { k: 'w_c', p: [[-51, 9], [-52.6, 24], [-50.6, 44]] }, { k: 'w_d', p: [[-78, 53.4], [-30, 53.2], [16, 53.6]] },
   { k: 'w_b', p: [[50, 53], [20, 53.6], [-14, 52.6]] }, { k: 'w_a', p: [[54, 46], [54.4, 20], [54, 2]] }, { k: 'w_f', p: [[59, 80], [61, 50], [60, 20]] },
 ];

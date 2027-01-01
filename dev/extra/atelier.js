@@ -35,7 +35,14 @@ for(const [width,height] of [[320,568],[360,720],[414,896],[960,500]]){
   check(layout.every(Boolean),'stage clipped '+width+' '+layout);
 }
 await p.setViewportSize({width:390,height:844});
+await click('#make .mkS button:nth-child(3)');
+await set('projection',74);await set('rebound',63);
+await draw('body');
+const tuning=await draft();
+check(tuning.sculpt.projection===74&&tuning.sculpt.rebound===63,'body adjustments');
+await click('#make .mkS button:nth-child(1)');
 await load('305');const base=await draft();
+check(base.sculpt.projection===74&&base.sculpt.rebound===63,'face seed changed body');
 check(base.name===before.name&&base.h===before.h&&base.parts.eyes,'seed');
 await draw('seed');
 await click('.acTabs [data-part=eyes]');await click('.acShow');
@@ -58,7 +65,7 @@ await click('.acSheetTop .acTool');await click('.mkD');await load(code);
 check(JSON.stringify((await draft()).parts)===JSON.stringify(edit.parts),'code');
 await p.reload();await p.waitForFunction(()=>window.dev);await begin();
 const saved=await draft();
-check(saved.name===edit.name&&saved.sculpt.tilt===-45&&saved.parts.eyes[1]===63,'lost draft');
+check(saved.sculpt.rebound===63&&saved.sculpt.projection===74&&saved.name===edit.name&&saved.sculpt.tilt===-45&&saved.parts.eyes[1]===63,'lost draft');
 console.log('creator',saved.name,code,'draft/locks/history/gallery OK');
 await p.evaluate(async()=>{
   const me=JSON.parse(localStorage.getItem('zerospike.creator.draft.v1'));
@@ -74,18 +81,20 @@ const openEdit=async()=>{
 await openEdit();
 const player=()=>p.evaluate(()=>JSON.parse(JSON.stringify(dev.save_.d.me)));
 const first=await player();const old=await p.evaluate(()=>JSON.stringify(dev.tale.S.pro));
-await load('2218');await click('.mkE .alt');await p.waitForFunction(()=>dev.world?.mode==='career');
+await load('2218');await click('#make .mkS button:nth-child(3)');
+check(await get('[aria-label="身高"]').count()===0,'signed player changed height');
+await set('rebound',-48);await click('.mkE .alt');await p.waitForFunction(()=>dev.world?.mode==='career');
 check(JSON.stringify(first)===JSON.stringify(await player()),'cancel changed appearance');
 await click('#pro .cpBack');await openEdit();
 await click('.acBook');await click('.acSlot');await click('.acTabs [data-part=mouth]');await set('lipZ',78);
 await click('.mkS button:nth-child(2)');await click('.acShow');await click('.acGrid [data-source="52"]');
+await click('#make .mkS button:nth-child(3)');await set('projection',39);await set('rebound',91);
 await click('.mkE .go:not(.alt)');await p.waitForFunction(()=>dev.world?.mode==='career');
 const last=await player();
-check(last.sculpt.lipZ===78&&last.sculpt.tension===-36&&last.sculpt.size===19&&last.style===52&&last.team==='bolt'&&last.spot==='M'&&last.name===first.name,'makeover persisted partial or wrong');
+check(last.sculpt.rebound===91&&last.sculpt.projection===39&&last.h===first.h&&last.build===first.build&&last.sculpt.lipZ===78&&last.sculpt.tension===-36&&last.sculpt.size===19&&last.style===52&&last.team==='bolt'&&last.spot==='M'&&last.name===first.name,'makeover persisted partial or wrong');
 check(old===await p.evaluate(()=>JSON.stringify(dev.tale.S.pro)),'career data changed');
 check((await read('zerospike')).me.style===last.style,'storage');
 await draw('signed');await click('#pro .cpBack');
 await p.reload();await p.waitForFunction(()=>window.dev?.world?.hero);
 check(JSON.stringify(last)===JSON.stringify(await player()),'signed reload');
 console.log('atelier: appearance, cancel & save, team, attributes and campaign intact');
-

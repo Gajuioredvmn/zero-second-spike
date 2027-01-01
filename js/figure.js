@@ -1,3 +1,4 @@
+import {rearDepth, REAR_PANEL} from './shorts.js';
 import {STREET_COLOR,STREET_GEOMETRY} from './tailoring.js';
 import {kitShell,outsideKit} from './garment.js';
 import {SoftVolume, SOFT_VERTEX, VOLUME_SIZE} from './soft-volume.js';
@@ -409,6 +410,7 @@ uniform vec3 uCloth;
 uniform vec4 uHem; // ride, signed grip, draw, airborne exposure
 uniform vec2 uTug;
 uniform vec4 uCut; // waist width and depth, hip ease, quad volume
+uniform float uProjection;
 uniform vec4 uSeat; // vertical L/R, lateral, front/back travel in metres
 uniform float uRest;
 uniform float uDrift;
@@ -521,25 +523,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
     n.y-=dot(n.xz*position.xz,vec2(dot(sx,slope),dot(sz,slope))+trim*(4.*cuff*rim/.104));
     n=normalize(n);
   }
-  // Skin and its compression fabric share the same displacement field.
-  // Zero displacement and slope at the waistband, inner seam and thigh.
-  if(uRest>0. && (aX.x==20. || aX.x==21.) && position.y>.72 &&
-     position.y<.94 && position.z<-.012) {
-    float h=(position.y-.83)/.11;
-    float arch=1.-h*h;
-    float z=clamp((-position.z-.012)/.080,0.,1.);
-    float rear=z*z*(3.-2.*z);
-    float side=clamp(.5+position.x/.134,0.,1.);
-    float ride=mix(uSeat.y,uSeat.x,side*side*(3.-2.*side));
-    vec3 shift=vec3(uSeat.z,ride,uSeat.w+.32*ride);
-    float weight=arch*arch*rear;
-    p+=weight*shift;
-    // Bend the ink and fabric lighting with the curved surface too.
-    vec3 slope=vec3(0.,-4.*h*arch*rear/.11,-6.*arch*arch*z*(1.-z)/.080);
-    float split=weight*(uSeat.x-uSeat.y)*6.*side*(1.-side)/.134;
-    n.x-=split*(n.y+.32*n.z);
-    n=normalize(n-slope*dot(n,shift)/(1.+dot(slope,shift)));
-  }
+  ${REAR_PANEL}
   if(uFit.x<=0. || (aX.x!=1. && (aX.x<28. || aX.x>30.)) || position.z<=.015) return;
   float d=uFit.x*smoothstep(.015,.065,position.z);
   if(uRest>0.) {
@@ -2309,6 +2293,10 @@ function tailorKit(p, parts) {
       const muscle=band(y,.689,.136);
       p[i]+=dx*(.194*muscle+.055*band(p[i+1],.757,.084));
       p[i+2]+=z*.106*muscle;
+      // The posterior thigh carries the panel down to the knee, while
+      // the front and inner edges retain their original clearance.
+      const upper=band(p[i+1],.753,.155)*smooth(-z,.020,.072);
+      p[i+2]-=(.009+.005*band(p[i+1],.773,.092))*upper;
     }else{
       const rim=(1-smooth(y,.741,.846))*smooth(Math.hypot(dx,z),.052,.083);
       p[i]-=dx*.126*rim*edge;
@@ -2319,11 +2307,19 @@ function tailorKit(p, parts) {
       const seat=band(p[i+1],.844,.156)*smooth(-z,.016,.107);
       p[i+2]-=.024*seat*(.90+.10*band(Math.hypot(x,.018),.067,.128));
       p[i]+=x*.029*seat;
+      // Roll the return over the upper thigh. A high point on the
+      // upper rim used to leave an angular shelf under the waistband.
+      const leg=band(p[i+1],.781,.074),sacrum=band(p[i+1],.916,.065);
+      p[i+2]-=smooth(-z,.023,.088)*(.007*leg+.003*sacrum+.002*band(p[i+1],.858,.042));
       // Slight rolled return at the actual edge of each leg. Fade out
       // inside the gusset so the two legs can pass during a cross step.
       const roll=band(p[i+1],.783+.040*edge,.012)*smooth(ax,.032,.08);
       p[i]+=dx*.024*roll;
       p[i+2]+=z*.021*roll;
+      // Bring the return back towards the hamstring. Ease it out before
+      // the widest part so the hem follows the leg without a shelf.
+      const returnEdge=(1-smooth(p[i+1],.752,.832))*smooth(-z,.034,.086);
+      p[i+2]+=.014*returnEdge;
       // The raised cuff compresses the side panel vertically. Blend its
       // outer arc into the thigh over the corresponding range of heights.
       p[i]*=1-.050*band(p[i+1],.864,.082);
@@ -2507,6 +2503,7 @@ export class Character {
     this.fitY = null; this.fitSpeed = this.fitOffset = this.fitRate = this.travel = 0;
     this.tug = new THREE.Vector2();
     this.hemFit = new THREE.Vector4(0,0,0,0);
+    this.projection=this.court?rearDepth(look):0;
     this.seat = new THREE.Vector4(0,0,0,0);
     this.cloth = new THREE.Vector3(1, 1, 1);
     // A shared skin swatch keeps the face, fingers, ears, neck and
@@ -2519,7 +2516,7 @@ export class Character {
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
-      uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+      uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uProjection:{value:this.projection}, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     this.fu.uMark={value:new THREE.Vector4(...(look.shape?.mark||[0,0,0,0]))};
     const traits=look.shape||{};
@@ -2597,8 +2594,9 @@ export class Character {
     if(E!==before.eye)for(let i=0;i<3;i++)u['uI'+i].value.set(E[i]);
     if(look.skin!==before.skin)this.tintSkin(u.uSkin.value.set(look.skin));
     if(!this.volume)return;
-    if(['waist','hips','thigh'].some(id=>look.sculpt?.[id]!==before.sculpt?.[id])){
+    if(['waist','hips','thigh','projection'].some(id=>look.sculpt?.[id]!==before.sculpt?.[id])){
       this.cut.copy(courtCut(look));
+      u.uProjection.value=this.projection=rearDepth(look);
       this.patternDirty=true;
     }
     if(look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing){
@@ -3269,21 +3267,32 @@ export class Character {
     const split=clampN(s.speed-speed,-.74,.74);
     s.speed=speed;
     s.bank=bank;
-    const frame=clampN((this.cut.z-.025)/.036,0,1);
-    const stiff=850-145*frame, drag=25-4*frame;
-    const steps=Math.ceil(180*dt), h=dt/steps;
+    const frame=clampN((this.cut.z-.014)/.052,0,1);
+    const spring=clampN((this.look.sculpt?.rebound||0)/100,-1,1);
+    const give=1+.46*spring;
+    // A run loads alternating thighs. Braking loads the trailing fabric
+    // in depth. A landing acts on both panels at once. Use the same
+    // short spring in preview and on court, including slow-motion shots.
+    const stiff=(700-105*frame)*(1-.17*spring);
+    const drag=21.8-2.1*frame-2.5*spring;
+    const steps=Math.ceil(240*dt), h=dt/steps;
+    const stride=clampN(bank,-.027,.027);
     for(let i=0;i<4;i++) {
-      const vertical=i<2;
-      const load=vertical ? clampN(dv.y,-2.6,2.6)+(i?-split:split) : clampN(i===2?dv.x:dv.z,-1.8,1.8);
-      const impulse=load*(vertical?.54:.35)/dt;
+      const vertical=i<2, side=i===1?-1:1;
+      const load=vertical ? clampN(dv.y,-2.6,2.6)+side*split*1.35 : clampN(i===2?dv.x:dv.z,-1.85,1.85);
+      // Gravity and the stance leg subtly change the contact pressure.
+      // Pelvic yaw is already in 'at'. Never feed the camera into this.
+      const rest=vertical ? side*stride*.137 : i===2?stride*.071:.0;
+      const impulse=give*(load*(vertical?.61:i===2?.41:.47)/dt+stiff*rest);
+      const k=stiff*(vertical?1:i===2?1.19:1.08);
       let x=s.pos.getComponent(i), v=s.rate.getComponent(i);
       for(let j=0;j<steps;j++) {
-        v+=(impulse-stiff*x-drag*v)*h;
+        v+=(impulse-k*x-drag*v)*h;
         x+=v*h;
       }
       s.pos.setComponent(i,x);
       s.rate.setComponent(i,v);
-      const limit=vertical?.013+.006*frame:i===2?.009:.007;
+      const limit=(vertical?.0162+.0027*frame:i===2?.00895:.00698)*(1+.28*spring);
       out.setComponent(i,limit*Math.tanh(x/limit));
     }
   }
@@ -3359,7 +3368,7 @@ export class Character {
       if(lift.value===0 && this.liftRate<0)this.liftRate=0;
     }
   }
-  sway(dt, wind) {
+  sway(dt, wind, freeStride=false) {
     this.updateFit(dt);
     this.seatSway(dt);
     if (this.uniform && dt > 0) {
@@ -3387,7 +3396,12 @@ export class Character {
         }
       }
     }
-    this.dtc = dt; this.clearArms();
+    this.dtc=dt;
+    if(freeStride){
+      this.curl();
+      for(let k=0;k<2;k++)feel(this.u.uFg.value,k*5,this.bind[9],this.pts[k]);
+      if(this.hsm)for(const v of this.hsm)v.set(0,0,0);
+    }else this.clearArms();
     const s = this.scale, HQ = this.wq[5], hc = t3.set(0, .122 * s * this.headFit, -.002 * s).applyQuaternion(HQ).add(this.wp[5]), hx = hc.x, hy = hc.y, hz = hc.z, cr = .124 * s * this.headFit, SX = tX.set(1, 0, 0).applyQuaternion(this.wq[2]), HX = tY.set(1, 0, 0).applyQuaternion(this.wq[0]), body = (p, R) => { keepOut(p, this.wp[4], this.wp[1], R * s, SX, .30); keepOut(p, this.wp[1], this.wp[0], R * s, HX, .22); keepOut(p, this.wp[20], this.wp[21], .105 * s, HX, 0); keepOut(p, this.wp[24], this.wp[25], .105 * s, HX, 0); }; const gd = tG.set(0, 9.8, 0).applyQuaternion(HQ), gx = gd.x + (wind ? wind.x : 0), gy = gd.y - 9.8 + (wind ? wind.y : 0), gz = gd.z + (wind ? wind.z : 0); const st = Math.min(dt, .08), n = st > 1e-5 ? Math.ceil(st / .009) : 0, h = st / Math.max(n, 1); // a frozen moment moves nothing
     const floatHair=this.u.uHairLift.value, draft=this.u.uDraft.value;
     for (const c of this.chains) {

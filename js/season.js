@@ -347,4 +347,3 @@ export class Season {
     return true;
   }
 }
-

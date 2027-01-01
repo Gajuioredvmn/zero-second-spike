@@ -197,4 +197,3 @@
 .hmN+.hmG small{text-wrap:pretty}
 @container (max-aspect-ratio: 7/14){.hmG small{line-height:1.45}}
 @container (min-aspect-ratio: 53/100){#hm{gap:9px}.hmG{padding:13px 46px 14px 19px}.hmG::after{right:22px;border-left-width:15px}.hmG b{font-size:8.65cqw;gap:8px}.hmN b{font-size:16cqw}.hmWho h3{font-size:7.5cqw}.hmWho small{padding:4px 7px}}
-

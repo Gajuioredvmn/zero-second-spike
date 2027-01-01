@@ -234,7 +234,7 @@ export class Tale {
       const L=this.away(),id=this.pro.challenger;
       const r=await this.io.league(id,{saga:1,defend:1,season:1+Math.floor(this.pro.d.defenses/7),
         sta:Object.fromEntries(HOME.map(k=>[k,this.sta(k)]))});
-      this.spend(r.sta);W.back(L);this.resume();this.keep();
+      if(r.quit)this.spend(r.sta);W.back(L);this.resume();this.keep();
       if(!r.quit)this.news(r.won?'衛冕成功　'+this.pro.d.run+' 連勝':'再挑戰　'+TEAMS[id].name);
     }
   }
@@ -255,21 +255,24 @@ export class Tale {
     }
     this.spend(g.breath());this.io.save.put();
   }
-  seasonHub(tab){seasonHub(this,tab);}
+  seasonHub(tab,notice){seasonHub(this,tab,notice);}
   async seasonGame(options){
     const W=this.io.world;
     this.keep();
     const old=this.away();
+    let result;
     try{
       const sta=Object.fromEntries(HOME.map(k=>[k,this.sta(k)]));
-      await this.io.league(this.season.awayId,{...options,sta});
+      result=await this.io.league(this.season.awayId,{...options,sta});
+      if(result.quit&&result.sta)this.spend(result.sta);
     }finally{
-      W.back(old);this.resume();this.keep();this.seasonHub();
+      W.back(old);this.resume();this.keep();
+      this.seasonHub('home',!result||result.failed?'球賽載入失敗，賽程已保留。請再試一次。':null);
     }
   }
   // the real thing, six against six
   async official() {
-    const S = this.S, C = this.C, W = this.io.world, { film, league } = this.io; this.keep(); S.at = [10, -2.6]; const L = this.away(); if (S.ch === 0 && !S.op) { S.op = 1; await film('open'); } const r = await league(C.rival, { saga: 1, final: C.final, scout: (S.info[S.ch] || []).length, rank: this.rank, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])) }); this.spend(r.sta); let after = null; if (r.quit) { W.back(L); W.hero.p.x = 10; W.hero.p.z = -2.6; return this.resume(); }
+    const S = this.S, C = this.C, W = this.io.world, { film, league } = this.io; this.keep(); S.at = [10, -2.6]; const L = this.away(); if (S.ch === 0 && !S.op) { S.op = 1; await film('open'); } const r = await league(C.rival, { saga: 1, final: C.final, scout: (S.info[S.ch] || []).length, rank: this.rank, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])) }); if (r.quit) this.spend(r.sta); let after = null; if (r.quit) { W.back(L); W.hero.p.x = 10; W.hero.p.z = -2.6; return this.resume(); }
     if (r.won) { await film(C.film); after = C.win; } else after = C.lose;
     W.back(L); W.us.forEach((w, i) => { w.p.x = 10 + (i ? i === 1 ? -.9 : .9 : 0); w.p.z = -2.6 + (i ? .9 : 0); W.rest(w, 0); }); W.trail = [[10, -2.6]]; this.resume(); W.mode = 'talk';
     if (r.won) { const cap = TEAMS[C.rival].cap, g = { id: 'cap', kind: 'talk', team: C.rival, keys: [cap], at: [10, -4.6], yaw: 0 }; g.d = 1; W.cast.set('cap', g); g.L = null; await W.wake(g); W.mode = 'talk'; if (g.L) await W.say(after, g); W.send(g); this.news(`第 ${this.rank} 名！`); this.io.snd.fanfare?.(true); this.refresh(); if (this.done) await W.say(this.cast3(AFTER)); else await this.begin(); } else { await W.say(this.cast3(after)); this.refresh(); }

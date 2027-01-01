@@ -228,4 +228,3 @@ export class StreetStands {
     for(let i=0;i<2;i++)this.chant[i]+=(.115-this.chant[i])*(1-Math.exp(-dt*.56));
   }
 }
-

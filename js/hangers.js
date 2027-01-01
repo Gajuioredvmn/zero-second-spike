@@ -93,4 +93,3 @@ export function hanger(k,id,dye){
   else{oval(50,46,21,21,null,'#8399b0',3);draw('M34 61L66 30',null,3,'#8399b0')}
   return canvas;
 }
-

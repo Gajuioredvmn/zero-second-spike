@@ -8,6 +8,7 @@ import { CityGait } from './city-gait.js';
 import { Pepper } from './pepper.js';
 import { TeamPrint } from './teamprint.js';
 import { Town, COURTS, areaOf } from './town.js';
+import { passage, strollPast } from './footway.js';
 import { routeTo, reachOf, distanceLeft, bearing } from './itinerary.js';
 import { TW, paintTown } from './ground.js';
 import { sign } from './signs.js';
@@ -25,7 +26,6 @@ export function stickSpeed(length) {
   return RUN*u*(.79+.21*u);
 }
 const RUN = 5.3, WAKE = 30, FAR = 27, PM = new THREE.Matrix4(), FR = new THREE.Frustum(), SP = new THREE.Sphere();
-const CHAT = ['ask', 'own', 'offer', 'two', 'close', 'short', 'nod', 'grin', 'call', 'promise', 'shy'];
 export const ICON = { pk:'PK', rest:'＋', train:'練', talk: '…', main: '！', foe: '戰', chase: '追', door: '▼', info: '？', gift: '★' };
 
 const manner={
@@ -37,7 +37,7 @@ const manner={
 function smallTalk(k,topic,reply,n){
   const style=NATURE[k], moves=manner[style]||manner.gentle;
   const quiet=['shy','stoic','cool','gentle','dreamy'].includes(style);
-  let move=moves[(n+Number(reply)+(PLAYERS[k].no%3))%3], mood=quiet?'warm':'smile';
+  let move=moves[(n+Number(reply)+(Number(PLAYERS[k].no)||0))%3], mood=quiet?'warm':'smile';
   if(topic==='loss'){move=reply?'nod':quiet?'offer':'promise';mood=reply?'relief':quiet?'warm':'focus';}
   if(topic==='win'){move=reply?'grin':quiet?'offer':'high';mood=quiet?'smile':'grin';}
   if(topic==='near'){move=reply?'nod':'line';mood=reply?'smile':'think';}
@@ -95,24 +95,26 @@ export class World {
     const h=this.hero.p,n=this.route,{path,g}=n,q=this.where(g),[ex,ez]=q?[q.x,q.z]:g.at;
     if(g.gone||g.shut){this.stopGuide();return;}
     const d=hyp(h.x-ex,h.z-ez);
-    if(d<reachOf(g)-.31||g.L?.some(w=>hyp(w.p.x-h.x,w.p.z-h.z)<reachOf(g)-.29)){
+    if(d<reachOf(g)-.31 || (path.length<=1&&d<reachOf(g)-.115) || g.L?.some(w=>hyp(w.p.x-h.x,w.p.z-h.z)<reachOf(g)-.29)){
       this.stopGuide();
       h.goal.face=Math.atan2(ex-h.x,ez-h.z);h.dir=null;
-      h.vx=h.vz=h.goal.spd=0;h.goal.x=h.x;h.goal.z=h.z;
+      h.goal.spd=0;h.goal.x=h.x;h.goal.z=h.z;
       this.arrived=g;this.calm=1.8;
       return;
     }
-    while(path.length&&hyp(path[0][0]-h.x,path[0][1]-h.z)<.26){
+    // Keep the final waypoint until interaction is possible, including
+    // very small timesteps when a player can straddle the arrival radius.
+    while(path.length&&hyp(path[0][0]-h.x,path[0][1]-h.z)<(path.length>1?.21:.042)){
       path.shift();n.stuck=0;n.best=Infinity;
     }
     if(!path.length||n.stuck>1){
-      if(!path.length&&!q&&d<reachOf(g)){n.el.textContent='快到了';return;}
+      if(!path.length&&!q&&d<reachOf(g)){n.el.textContent='快到了';h.dir={x:0,z:0};return;}
       if(n.tries<3&&this.guide(g,true)){this.route.tries=n.tries+1;return;}
       this.stopGuide();this.io.warn?.('前方有人，請手動靠近');return;
     }
     const [x,z]=path[0], dx=x-h.x,dz=z-h.z,l=hyp(dx,dz);
     if(l+.05<n.best){n.best=l;n.stuck=0;}else n.stuck+=dt;
-    const room=Math.max(.015,d-reachOf(g)+.305);
+    const room=Math.max(.013,d-reachOf(g)+(path.length<=1?.115:.305));
     const sp=Math.min(RUN*.91,Math.sqrt(l*21),.30+Math.sqrt(room*22));
     h.dir={x:dx/l*sp,z:dz/l*sp};h.goal.x=x;h.goal.z=z;h.goal.spd=sp;
     const left=Math.ceil(distanceLeft(h,path));
@@ -134,8 +136,8 @@ export class World {
     const old = this.us || [], pos = at ? { x: at[0], z: at[1] } : old[0] ? { x: old[0].p.x, z: old[0].p.z } : { x: 10, z: -2 }; const L = []; for (const k of keys) L.push(old.find(w => w.k === k) || await this.make(k, 'gale')); for (const w of old) if (!L.includes(w)) this.drop(w); this.us = L; L.forEach((w, i) => { w.lead = i === 0; const p = w.p; if (at || !old.includes(w)) { const s_ = i === 1 ? -1 : 1, q = i ? { x: pos.x - Math.cos(yaw) * s_ * 1.3 + Math.sin(yaw) * (i === 1 ? .95 : .35), z: pos.z + Math.sin(yaw) * s_ * 1.3 + Math.cos(yaw) * (i === 1 ? .95 : .35) } : { ...pos }; this.town.clear(q); p.x = q.x; p.z = q.z; p.yaw = yaw; this.rest(w, yaw); } }); this.hero = L[0]; this.trail = []; for (let i = 0; i < 14; i++) this.trail.push([pos.x, pos.z + i * .25]); this.cut = !!at || this.cut;
   }
   async make(k, team) { const c = await this.io.figure(k, team), p = new Player(k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; const w = { k, team, p, c, a: null }; this.anim(w); if(!this.view||this.view==='title')this.io.outfit?.(w); c.group.visible=false; return w; }
-  anim(w) { const { snd } = this.io; w.c.armPad = .045; /* loose shirts stand off the body when she stops */ const a = w.a = new Animator(w.c, w.p); a.m = this.m; a.inTown=true; if(!w.ball)a.cityGait=new CityGait(a); a.camP = this.io.cam.position; for (const h of w.c.chains) h.init = false; a.placeFeet(); a.onStep = (sp, pos) => { const d = this.hero ? hyp(pos.x - this.hero.p.x, pos.z - this.hero.p.z) : 9; if (d < 6 && sp > .6) snd.stepS(clamp((.10 + sp * .05) * (1 - d / 7), .02, .34), 0); }; this.m.players.push(w.p); this.an.set(w.p, a); this.scene.add(w.c.group); w.c.group.visible = true; w.c.fd = 1; w.c.fade?.(1, 9); }
-  rest(w, face) { w.laneState=null; const p = w.p; p.vx = p.vz = 0; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; if (face !== undefined) p.goal.face = p.yaw = face; w.a.placeFeet(); for (const h of w.c.chains) h.init = false; w.a.update(this.m.t, 1 / 60, 1 / 60, this.m, this.m.ball); /* so that the lens knows at once where her face is */ }
+  anim(w) { const { snd } = this.io; w.c.armPad = .007; const a = w.a = new Animator(w.c, w.p); a.m = this.m; a.inTown=true; if(!w.ball)a.cityGait=new CityGait(a,NATURE[w.k]); a.camP = this.io.cam.position; for (const h of w.c.chains) h.init = false; a.placeFeet(); a.onStep = (sp, pos) => { const d = this.hero ? hyp(pos.x - this.hero.p.x, pos.z - this.hero.p.z) : 9; if (d < 6 && sp > .6) snd.stepS(clamp((.10 + sp * .05) * (1 - d / 7), .02, .34), 0); }; this.m.players.push(w.p); this.an.set(w.p, a); this.scene.add(w.c.group); w.c.group.visible = true; w.c.fd = 1; w.c.fade?.(1, 9); }
+  rest(w, face) { w.laneState=null; const p = w.p; p.stuck=p.vx=p.vz=p.fx=p.fz=0; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; if (face !== undefined) p.goal.face = p.yaw = face; w.a.placeFeet(); for (const h of w.c.chains) h.init = false; w.a.update(this.m.t, 1 / 60, 1 / 60, this.m, this.m.ball); /* so that the lens knows at once where her face is */ }
   // the same person in a new body (the page where she is made): she stays where she is
   async remake(w, team, accept=()=>true) { const c = await this.io.figure(w.k, team); if (!accept() || !this.us?.includes(w)) return c.free(); const old = w.c; this.m.players = this.m.players.filter(p => p !== w.p); this.an.delete(w.p); old.group.removeFromParent(); const p = new Player(w.k, 0, 'OH'); Object.assign(p, { on: true, s: 1, x: w.p.x, z: w.p.z, yaw: w.p.yaw, act: { k: 'talk', t0: this.m.t, v: .3 }, tight: .55 }); w.p = p; w.c = c; this.anim(w); this.rest(w, p.yaw); old.free(); }
   // the friends beside her, at once
@@ -154,16 +156,37 @@ export class World {
   people(L) { const ids = new Set(L.map(g => g.id)); for (const g of [...this.cast.values()]) if (!ids.has(g.id)) this.send(g); for (const q of L) { const g = this.cast.get(q.id); if (g && g.team === q.team && g.keys?.join() === q.keys?.join()) { const moved = q.at && (g.at[0] !== q.at[0] || g.at[1] !== q.at[1]); Object.assign(g, q); if (moved && g.L) this.place(g); } else { if (g) this.send(g); this.cast.set(q.id, { ...q, L: null, st: 'home' }); } } this.dirty = true; }
   send(g) { for (const w of g.L || []) this.drop(w); g.gone = true; this.cast.delete(g.id); this.icons.get(g.id)?.remove(); this.icons.delete(g.id); if (this.near === g) this.near = null; }
   async wake(g) { if (g.L || g.busy || !g.keys?.length) return; g.busy = true; const L = []; try { for (const k of g.keys) L.push(await this.make(k, g.team || 'gale')); } finally { g.busy = false; } if (g.gone || g.L || !this.on) { for (const w of L) this.drop(w); return; } g.L = L; this.place(g); }
-  place(g) { const n = g.L.length, y = (g.yaw ?? 0) * D; g.L.forEach((w, i) => { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], y); w.p.x = x; w.p.z = z; const q = { x, z }; this.town.clear(q); w.p.x = q.x; w.p.z = q.z; this.rest(w, f); }); g.st = 'home'; void n; }
+  place(g) { const y = (g.yaw ?? 0) * D; g.L.forEach((w, i) => { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], y); w.p.x = x; w.p.z = z; const q = { x, z }; this.town.clear(q); w.p.x = q.x; w.p.z = q.z; this.rest(w, f); }); g.st = 'home'; g.chatter=null; }
   // how a group of three stands: the captain in front, the other two beside and behind her, a little turned to each other
   spot(g, i, x, z, y) { if (g.row) { const o = (i === 0 ? 0 : i === 1 ? -1 : 1) * 1.35; return [x + Math.cos(y) * o, z - Math.sin(y) * o, y]; } if (!i) return [x, z, y]; const s = i === 1 ? -1 : 1, a = 1.0, b = .62; return [x + Math.cos(y) * s * a - Math.sin(y) * b, z - Math.sin(y) * s * a - Math.cos(y) * b, y - s * .30]; }
   where(g) { if (g.kind === 'door' || g.kind === 'item') return { x: g.at[0], z: g.at[1] }; const w = g.L?.[0]; return w ? w.p : null; }
 
   // ---------- how somebody moves ----------
   step(p, dt) {
-    const g = p.goal; let tx, tz; if (p.dir) { tx = p.dir.x; tz = p.dir.z; } else { const dx = g.x - p.x, dz = g.z - p.z, d = hyp(dx, dz), sp = d < .04 ? 0 : Math.min(g.spd, Math.sqrt(2 * 8 * d) * .8, d * 9); tx = d > .002 ? dx / d * sp : 0; tz = d > .002 ? dz / d * sp : 0; }
-    p.bvx = tx; p.bvz = tz; tx += p.fx || 0; tz += p.fz || 0; const ax = tx - p.vx, az = tz - p.vz, l = hyp(ax, az), mx = 17 * dt; if (l > mx) { p.vx += ax / l * mx; p.vz += az / l * mx; } else { p.vx = tx; p.vz = tz; } const x0 = p.x, z0 = p.z; p.x += p.vx * dt; p.z += p.vz * dt; if (this.town.clear(p, p.wide || .34) && dt > 0) { const vx = (p.x - x0) / dt, vz = (p.z - z0) / dt, v = hyp(vx, vz), m = hyp(p.vx, p.vz); if (v < m + .5) { p.vx = lerp(p.vx, vx, .6); p.vz = lerp(p.vz, vz, .6); } p.stuck = (p.stuck || 0) + dt; } else p.stuck = 0;
-    const v = hyp(p.vx, p.vz), want = v > .45 && !p.shuffle ? Math.atan2(p.vx, p.vz) : typeof g.face === 'number' ? g.face : p.yaw; p.yaw += turnTo(p.yaw, want) * (1 - Math.exp(-dt * (v > .45 ? 11 : 6)));
+    const g=p.goal;
+    const dx=g.x-p.x,dz=g.z-p.z,d=hyp(dx,dz);
+    const sp=d<.04?0:Math.min(g.spd,Math.sqrt(10.24*d),d*9);
+    let tx=p.dir?p.dir.x:d>.002?dx/d*sp:0, tz=p.dir?p.dir.z:d>.002?dz/d*sp:0;
+    p.bvx=tx;p.bvz=tz;
+    // A stopped player must not be steered by arriving team-mates.
+    // Slow down predictive swerves at a standstill; hard separation still
+    // prevents bodies from occupying the same space.
+    const steer=clamp(hyp(tx,tz)*.98,0,1);
+    tx+=(p.fx||0)*steer;tz+=(p.fz||0)*steer;
+    const top=(p===this.hero.p?RUN:RUN*1.18),cap=Math.min(1,top/Math.max(.01,hyp(tx,tz)));
+    tx*=cap;tz*=cap;
+    const ax=tx-p.vx,az=tz-p.vz,l=hyp(ax,az),mx=17*dt;
+    if(l>mx){p.vx+=ax/l*mx;p.vz+=az/l*mx;}
+    else {p.vx=tx;p.vz=tz;}
+    const x0=p.x,z0=p.z;
+    p.x+=p.vx*dt;p.z+=p.vz*dt;
+    if(this.town.clear(p,p.wide||.34)&&dt>0){
+      const vx=(p.x-x0)/dt,vz=(p.z-z0)/dt,v=hyp(vx,vz),m=hyp(p.vx,p.vz);
+      if(v<m+.5){p.vx=lerp(p.vx,vx,.6);p.vz=lerp(p.vz,vz,.6);}
+      p.stuck=(p.stuck||0)+dt;
+    }else p.stuck=0;
+    const v=hyp(p.vx,p.vz),want=v>.45&&!p.shuffle?Math.atan2(p.vx,p.vz):typeof g.face==='number'?g.face:p.yaw;
+    p.yaw+=turnTo(p.yaw,want)*(1-Math.exp(-dt*(v>.45?11:6)));
   }
   drive(dt) {
     const h = this.hero.p, s = this.stick; let x = s.x, y = s.y; for (const k in this.keys) { const q = this.keys[k]; x += q[0]; y += q[1]; if (q[2]) { this.turn += q[2] * dt * 2.2; this.free = 1; } } const l = hyp(x, y); this.pull = null;
@@ -174,7 +197,8 @@ export class World {
     for (let i = 1; i < this.us.length; i++) for (let j = 0; j < i; j++) { const a = this.us[i].p, b = this.us[j].p, dx = a.x - b.x, dz = a.z - b.z, l = hyp(dx, dz); if (l < .74) { const u = l > .01 ? (.74 - l) / l : 1, k = Math.min(1, dt * 12), X = l > .01 ? dx : .1, Z = dz; a.x += X * u * k; a.z += Z * u * k; if (j) { b.x -= X * u * k * .4; b.z -= Z * u * k * .4; } this.town.clear(a); } }
     const T = this.trail, q = T[0]; if (hyp(h.x - q[0], h.z - q[1]) > .22) { T.unshift([h.x, h.z]); if (T.length > 60) T.length = 60; }
     if(this.mode!=='walk')return;
-    this.hy=this.hy===undefined?h.yaw:this.hy+turnTo(this.hy,h.yaw)*(1-Math.exp(-dt*3.1));
+    if(this.hy===undefined)this.hy=h.yaw;
+    else if(this.pull||this.route)this.hy+=turnTo(this.hy,h.yaw)*(1-Math.exp(-dt*3.1));
     for(let i=1;i<this.us.length;i++)this.partner(this.us[i],i,dt);
   }
   // A lane follows the lead continuously. Where a lane is blocked,
@@ -194,43 +218,122 @@ export class World {
     }
     const side=i===1?-.42:.42,trail={x:x-dz*side,z:z+dx*side};
     town.clear(trail,.35);
-    const g=w.laneState??={weight:1};
-    const beside=hyp(p.x-x,p.z-z)<7 && !town.clear(lane,g.weight>.5?.36:.49);
-    g.weight+=((beside?1:0)-g.weight)*(1-Math.exp(-dt*(beside?5:9)));
+    const g=w.laneState??={weight:1,cool:0};
+    g.cool-=dt;
+    const can=(q,r)=>passage(town,p.x,p.z,q.x,q.z,r);
+    // Test the next stride as well as the place where the shoulder
+    // would be now. Leave the lane before it runs into a post.
+    const anticip=run>.01?Math.min(.48,2.28/run):0;
+    const ahead={x:lane.x+h.vx*anticip,z:lane.z+h.vz*anticip};
+    const beside=hyp(p.x-h.x,p.z-h.z)<6 && can(lane,.354)
+      && passage(town,lane.x,lane.z,ahead.x,ahead.z,g.weight>.55?.394:.496);
+    g.weight+=((beside?1:0)-g.weight)*(1-Math.exp(-dt*(beside?4:6)));
     const target={x:lerp(trail.x,lane.x,g.weight),z:lerp(trail.z,lane.z,g.weight)};
-    town.clear(target);
     const d=hyp(target.x-p.x,target.z-p.z);
-    // Match the velocity of the lead. Without this term a partner near
-    // her slot brakes on every frame and starts running to catch up again.
-    const anticip=run>.01?Math.min(.46,1.75/run):0;
-    const catchUp=Math.max(0,d-.075);
     const goal={x:target.x+h.vx*anticip,z:target.z+h.vz*anticip};
-    town.clear(goal);
-    p.goal.x=goal.x;p.goal.z=goal.z;
-    p.goal.spd=clamp(run+catchUp*2.65,0,RUN*1.18);
-    if(run<.25 && d<.66) {
-      p.goal.x=p.x;p.goal.z=p.z;p.goal.spd=0;
+    let speed=clamp(run+Math.max(0,d-.075)*2.65,0,RUN*1.18);
+    if(can(goal,.362)){
+      g.path=null;
+    }else{
+      // Follow the visible piece of the leader's path around a bend.
+      // Never teleport a visible partner to the front of the group.
+      let found=false;
+      const chase=q=>{
+        goal.x=q[0];goal.z=q[1];found=true;
+      };
+      for(let j=0;j<T.length;j++){
+        const q=T[j];
+        if((p.x-q[0])**2+(p.z-q[1])**2<.24)break;
+        if(passage(town,p.x,p.z,q[0],q[1],.354)){
+          chase(q);g.path=null;break;
+        }
+      }
+      if(!found){
+        if(g.path){
+          while(g.path.length&&hyp(p.x-g.path[0][0],p.z-g.path[0][1])<.257)g.path.shift();
+        }
+        if(!g.path?.length&&g.cool<=0&&hyp(p.x-h.x,p.z-h.z)>1.25){
+          g.path=routeTo(town,p.x,p.z,[h.x,h.z],.93);
+          g.cool=.31;
+        }
+        if(g.path?.length){
+          while(g.path.length>1&&passage(town,p.x,p.z,...g.path[1],.36))g.path.shift();
+          chase(g.path[0]);
+        }
+      }
+      if(found)speed=Math.min(speed,.25+Math.sqrt(21*hyp(goal.x-p.x,goal.z-p.z)));
+      else if(can(trail,.332)){goal.x=trail.x;goal.z=trail.z;}
+      else if(can(lane,.329)){goal.x=lane.x;goal.z=lane.z;}
+      else {goal.x=p.x;goal.z=p.z;speed=0;}
+    }
+    // Where an obstacle separates the two lanes, stand near the leader
+    // instead of repeatedly turning to face an unreachable empty slot.
+    if(run<.25 && (d<.59 || (!beside&&hyp(p.x-h.x,p.z-h.z)<1.92))){
+      goal.x=p.x;goal.z=p.z;speed=0;
       const f=Math.atan2(h.x-p.x,h.z-p.z);
       if(Math.abs(turnTo(p.goal.face??f,f))>.9)p.goal.face=f+(i===1?.35:-.35);
     }
-    if(d>9 || p.stuck>1.4 && d>2.2) {
-      p.x=trail.x;p.z=trail.z;
-      this.rest(w);p.stuck=0;
-    }
+    p.goal.x=goal.x;p.goal.z=goal.z;p.goal.spd=speed;
   }
   // passers-by: only the ones round the corner exist, at most three at a time
   stroll(dt) {
     if (this.view) return;
-    const h = this.hero.p, S = this.folks = this.folks || WAYS.map((q, i) => ({ ...q, i: 0, d: 1, u: (i * .37) % 1, w: null })); if (this.mode !== 'walk') { for (const q of S) if (q.w) { const p = q.w.p; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; } return; }
-    const n = S.filter(q => q.w || q.busy).length; for (const q of S) {
-      if (!q.w) { if (q.busy || n >= 3 || this.busyF || S.some(o => o !== q && o.k === q.k && (o.w || o.busy))) continue; if (q.x === undefined) { const [a, b] = q.p, u = q.u; q.x = a[0] + (b[0] - a[0]) * u; q.z = a[1] + (b[1] - a[1]) * u; q.i = 1; } const d = hyp(q.x - h.x, q.z - h.z); if (d > 30 || d < 9) continue; q.busy = this.busyF = true; folk(q.k).then(c => { q.busy = this.busyF = false; if (!this.on||this.mode!=='walk') return c.free(); const p = new Player(q.k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; p.x = q.x; p.z = q.z; const w = q.w = { k: q.k, team: '', p, c, a: null }; this.anim(w); this.rest(w, 0); }).catch(e => { console.warn(e); q.busy = this.busyF = false; }); return; }
-      const p = q.w.p, d = hyp(p.x - h.x, p.z - h.z); q.x = p.x; q.z = p.z; if (d > 38) { this.drop(q.w); q.w = null; continue; } const t = q.p[q.i], e = hyp(t[0] - p.x, t[1] - p.z); if (e < .7) { if (q.i + q.d < 0 || q.i + q.d >= q.p.length) q.d *= -1; q.i += q.d; }
-      // she walks round whoever is in her way, and stops for a moment if there is no room
-      let gx = t[0], gz = t[1], sp = 1.25; for (const o of [...this.us, ...S.map(o => o.w)]) { if (!o || o === q.w) continue; const dx = o.p.x - p.x, dz = o.p.z - p.z, l = hyp(dx, dz); if (l > 2.2 || !e) continue; const f = (dx * (t[0] - p.x) + dz * (t[1] - p.z)) / (l * e); if (f > .3) { const s = (dx * (t[1] - p.z) - dz * (t[0] - p.x)) > 0 ? 1 : -1; gx = p.x + (t[0] - p.x) / e * 1.2 - dz / l * s * 1.1; gz = p.z + (t[1] - p.z) / e * 1.2 + dx / l * s * 1.1; if (l < .8) sp = 0; } }
-      p.goal.x = gx; p.goal.z = gz; p.goal.spd = sp; if (!sp) { p.goal.x = p.x; p.goal.z = p.z; p.goal.face = Math.atan2(h.x - p.x, h.z - p.z); } if (p.stuck > 1.5) { p.stuck = 0; q.d *= -1; q.i = clamp(q.i + q.d, 0, q.p.length - 1); }
+    const h=this.hero.p,people=this.folks??=WAYS.map((q,i)=>({
+      ...q,i:1,d:1,u:(i*.37)%1,w:null
+    }));
+    // Load at most one new model. Do not cut any other person's step
+    // short on the frame we call for a new passer-by.
+    let count=0,next=null,near=30;
+    for(const q of people){
+      if(q.w){
+        const p=q.w.p;
+        q.x=p.x;q.z=p.z;
+        if(this.mode!=='walk'){
+          p.goal.x=p.x;p.goal.z=p.z;p.goal.spd=0;
+        }else if(hyp(p.x-h.x,p.z-h.z)>38){
+          this.drop(q.w);q.w=null;q.passing=null;
+          continue;
+        }else strollPast(this.town,q,this.us,people,dt);
+        count++;
+        continue;
+      }
+      if(this.busyF || this.mode!=='walk')continue;
+      if(q.x===undefined){
+        const [a,b]=q.p;
+        q.x=lerp(a[0],b[0],q.u);q.z=lerp(a[1],b[1],q.u);
+      }
+      const d=hyp(q.x-h.x,q.z-h.z);
+      if(d>near || d<9 || people.some(o=>o.k===q.k && o.w))continue;
+      near=d;next=q;
+    }
+    if(next && count<3)this.addWalker(next);
+  }
+  async addWalker(q){
+    const job=this.busyF={q};
+    try{
+      const c=await folk(q.k);
+      if(this.busyF!==job || !this.on || this.view || this.mode!=='walk' ||
+          hyp(this.hero.p.x-q.x,this.hero.p.z-q.z)>38) return c.free();
+      const p=new Player(q.k,0,'OH');
+      Object.assign(p,{on:true,s:1,act:{k:'talk',t0:this.m.t,v:.3},tight:.55,x:q.x,z:q.z});
+      const w=q.w={k:q.k,team:'',p,c,a:null};
+      this.anim(w);
+      const [x,z]=q.p[q.i];
+      q.veer=0;q.passing=null;
+      this.rest(w,Math.atan2(x-q.x,z-q.z));
+    }catch(e){
+      console.warn(e);
+    }finally{
+      if(this.busyF===job)this.busyF=null;
     }
   }
-  unfolk() { this.pepper?.stop(this); for (const q of this.folks || []) if (q.w) { this.drop(q.w); q.w = null; } }
+  unfolk(){
+    this.pepper?.stop(this);
+    this.busyF=null;
+    for(const q of this.folks||[])if(q.w){
+      this.drop(q.w);q.w=null;q.passing=null;
+    }
+  }
   // people who stand and wait, and the few who come after you
   others(dt) {
     const h = this.hero.p; this.close = null; let bd = 9; for (const g of this.cast.values()) {
@@ -241,10 +344,46 @@ export class World {
         const home = hyp(lead.x - g.at[0], lead.z - g.at[1]); if (g.chase && this.calm <= 0) { if (g.st === 'home' && d < 8.5 && home < 3) { g.st = 'see'; g.t = .62; this.io.saw?.(g); } else if (g.st === 'see') { if ((g.t -= dt) <= 0) g.st = 'run'; } else if (g.st === 'run' && (home > 15 || d > 13)) g.st = 'back'; else if (g.st === 'back' && home < .6) g.st = 'home'; else if (g.st === 'back' && d < 5 && home < 9) g.st = 'run'; } else if (g.st === 'run' || g.st === 'see') g.st = 'back';
         if ((!this.route||this.route.g===g)&&d < (g.st === 'run' ? 1.05 : .95) && this.calm <= 0) { this.io.act(g, true); return; }
       }
-      const run = g.st === 'run', back = g.st === 'back'; g.L.forEach((w, i) => { const p = w.p; if (run) { const [x, z] = i ? this.spot(g, i, lead.x, lead.z, lead.yaw) : [h.x + h.vx * .25, h.z + h.vz * .25]; p.goal.x = x; p.goal.z = z; p.goal.spd = i ? 5.2 : 4.35; } else if (back) { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], (g.yaw ?? 0) * D); p.goal.x = x; p.goal.z = z; p.goal.face = f; p.goal.spd = 2.6; } else if (this.mode === 'walk') { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], (g.yaw ?? 0) * D); if (hyp(p.x - x, p.z - z) > .5) { p.goal.x = x; p.goal.z = z; p.goal.spd = 1.5; } const look = d < (g.st === 'see' ? 12 : 4.2); p.goal.face = look ? Math.atan2(h.x - p.x, h.z - p.z) : f; } });
-      // a small life of their own while nobody is near
-      if (this.mode === 'walk' && d < FAR) for (const w of g.L) { if (!run && (w.next === undefined || this.m.t > w.next)) { w.next = this.m.t + 3.5 + Math.random() * 6; const A = ACTIONS[CHAT[Math.random() * CHAT.length | 0]], o = g.L.find(q => q !== w); this.gesture(w, A, 2.2, ['calm', 'smile', 'grin', 'think', 'warm'][Math.random() * 5 | 0], .1, o); } else if (run && w.a.card) w.a.card = null; }
+      const run = g.st === 'run', back = g.st === 'back'; g.L.forEach((w, i) => { const p = w.p; if (run) { const [x, z] = i ? this.spot(g, i, lead.x, lead.z, lead.yaw) : [h.x + h.vx * .25, h.z + h.vz * .25]; p.goal.x = x; p.goal.z = z; p.goal.spd = i ? 5.2 : 4.35; } else if (back) { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], (g.yaw ?? 0) * D); p.goal.x = x; p.goal.z = z; p.goal.face = f; p.goal.spd = 2.6; } else if (this.mode === 'walk') { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], (g.yaw ?? 0) * D); if (hyp(p.x - x, p.z - z) > .5) { p.goal.x = x; p.goal.z = z; p.goal.spd = 1.5; } const look=d<(g.st==='see'?12:i===0?4.2:i===1?2.75:2.08);
+        p.goal.face=look?Math.atan2(h.x-p.x,h.z-p.z):f; } });
+      this.chatNearby(g,d);
     }
+  }
+  // Leave space between gestures. Only one neighbour at a time takes
+  // the floor. Others turn towards her and take their own turn later.
+  chatNearby(g,d){
+    const L=g.L, t=this.m.t;
+    if(!L.length)return;
+    if(this.mode!=='walk' || g.st!=='home' || d>18){
+      if(g.chatter){
+        for(const w of L){
+          if(w.a.card?.ambient)w.a.card=null;
+          w.a.townListen=null;
+        }
+        g.chatter=null;
+      }
+      return;
+    }
+    if(!g.chatter){
+      const salt=Math.abs(Math.round(7*g.at[0]+13*g.at[1]));
+      g.chatter={turn:salt%L.length,n:salt,next:t+.42+(salt%13)*.123};
+    }
+    const chat=g.chatter;
+    if(t<chat.next || L.some(w=>hyp(w.p.vx,w.p.vz)>.32))return;
+    const i=chat.turn, w=L[i], next=(i+1)%L.length;
+    const other=L.length>1?L[next]:null;
+    const [seq,face,dur]=smallTalk(w.k,d<4.2&&!other?'near':'idle',chat.n%2===1,chat.n);
+    if(!w.a.card || t>=w.a.card.t0+w.a.card.T) {
+      this.gesture(w,seq,dur,face,.07,other);
+      w.a.card.ambient=true;
+      if(other){
+        const start=t+.26+.075*i;
+        other.a.townListen={start,end:start+dur+.58,at:w.c};
+      }
+    }
+    chat.turn=next;
+    chat.n+=1+(L.length===3&&next===0?1:0);
+    chat.next=t+dur+1.84+(next===0?1.24:0)+(chat.n*.37%1.8);
   }
   // arms and head for something she says: three poses, like in the films
   gesture(w, seq, dur, f, d0 = .1, at) { const K = [`0 @${f}`], pose = (time, data, dt) => { const [arm, other, ...body] = data.split(' '), rest = ['n0', 't0', 'w0', 'p1'].filter(v => !body.some(q => q[0] === v[0])); K.push(`${time} - - ${[...rest, ...body].join(' ')} /${dt}`, `${time + .065} ${arm} - /${dt}`, `${time + .14} - ${other} /${dt}`); }; pose(0, seq[0], .34); pose(d0 + .1, seq[1], .42); pose(d0 + dur, seq[2], .5); w.a.card = { nm: 'film', J: sign(K.join(' | ') + ' =99'), t0: this.m.t, T: dur + d0 + 1.6, at: at ? at.c : null }; }

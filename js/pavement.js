@@ -76,4 +76,3 @@ export const stone=`
     return c+vec3(.046,.057,.093)*gloss*gloss*near;
   }
 `;
-

@@ -24,7 +24,7 @@ function field(town,roof) {
 
 export function routeTo(town,x,z,end,r=1) {
   if(!end||!Number.isFinite(x+z+end[0]+end[1])||(x>150)!==(end[0]>150))return null;
-  const [ex,ez]=end, {w,h,n,closed,x0,z0,boxes}=field(town,x>150);
+  const [ex,ez]=end, map=field(town,x>150), {w,h,n,closed,x0,z0,boxes}=map;
   const X=i=>x0+i%w*STEP,Z=i=>z0+Math.floor(i/w)*STEP;
   // Sweep the same capsule we use to walk. Avoid rechecking the whole
   // town for each point on a line, especially on a phone.
@@ -57,7 +57,10 @@ export function routeTo(town,x,z,end,r=1) {
     if(!closed[k]&&d<best&&(line(x,z,X(k),Z(k),.328)||(d<=.84&&town.free((x+X(k))*.5,(z+Z(k))*.5,.327)))){best=d;start=k;}
   }
   if(start===-1)return null;
-  const came=new Int32Array(n), seen=new Uint8Array(n), cost=new Float32Array(n);
+  // Synchronous searches for the guide and any separated companion
+  // can share one scratch buffer without collecting in the next frame.
+  const {came,seen,cost}=map.work??={came:new Int32Array(n),seen:new Uint8Array(n),cost:new Float32Array(n)};
+  seen.fill(0);cost.fill(0);
   const heap=[], score=k=>cost[k]+Math.hypot(ex-X(k),ez-Z(k))/STEP;
   function add(k) {
     const item={k,f:score(k)};let j=heap.length;
@@ -116,4 +119,3 @@ export function distanceLeft(h,path){
   for(const point of path){d+=Math.hypot(x-point[0],z-point[1]);[x,z]=point;}
   return d;
 }
-

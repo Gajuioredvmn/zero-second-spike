@@ -62,7 +62,7 @@ function travel(keys,t){
 // Use the same arm lengths, finger bends, chest contacts, eyelids and
 // secondary motion as the court. One-shots have a short neutral bridge.
 export class StudioPose {
-  constructor(c,key){
+  constructor(c,key,inTown=false){
     this.c=c;
     this.a=new Animator(c,{key,d:PLAYERS[key],yaw:0,team:0,s:1,on:true});
     this.a.placeFeet();
@@ -81,7 +81,7 @@ export class StudioPose {
     this.shift=V();
     this.ankle=V();
     c.view(1500,true);
-    c.shadow.visible=false;
+    if(!inTown)c.shadow.visible=false;
     c.group.visible=true;
   }
   play(move){
@@ -90,7 +90,7 @@ export class StudioPose {
     this.phase=0;
     this.blend=.24;
   }
-  step(dt){
+  step(dt,anchor){
     const {a,c,move,pose}=this;
     this.t+=dt;
     this.phase+=dt;
@@ -154,25 +154,31 @@ export class StudioPose {
       mix(pose,this.previous,pose,gain);
       if(shift)this.shift.multiplyScalar(gain);
     }
-    a.pose(pose,0,lift*c.scale,0,0,0);
+    // Town reuses the walking model. The pose and wind stay in her
+    // local frame, independent of the fitting room camera.
+    const heading=anchor?.yaw??0;
+    a.pose(pose,anchor?.x??0,lift*c.scale,anchor?.z??0,heading,0);
     c.fk();
     if(shift){
+      if(heading)this.shift.applyAxisAngle(Y,heading);
       for(const f of a.feet){
         this.ankle.subVectors(c.wp[f.ft],this.shift);
         a.bend(f.th,f.sh,f.ft,this.ankle,null);
         c.wp[f.toe].sub(this.shift);
       }
     }
-    if(idle){
+    if(idle&&!anchor){
       // Look down the original lens, retaining the breathing cycle.
       c.wq[5].slerp(quiet,.94);
       c.fkFrom(28);
     }
     const turn=Math.sin(t*TAU/CLIP.run.dur);
-    c.runWind(dt,0,run?4:0,run?turn:0,false);
+    const forward=run?4:0;
+    c.runWind(dt,forward*Math.sin(heading),forward*Math.cos(heading),run?turn:0,false);
     c.liftHair(dt,lift,speed,run?1:0,run?turn:0,whip);
     c.u.uBreath.value=.28+.19*Math.sin(this.t*2.19);
     this.wind.set(0,0,run?-2.7:0);
+    if(heading)this.wind.applyAxisAngle(Y,heading);
     this.wind.strike=whip;
     c.sway(dt,this.wind);
     c.clearChest();

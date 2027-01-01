@@ -209,7 +209,7 @@ export function tools(c,top,root){
 }
 
 
-function slider(c,parent,k,title,value,change,min=-100,max=100,suffix=''){
+export function slider(c,parent,k,title,value,change,min=-100,max=100,suffix=''){
   const s=el('input'),v=el('output'),reset=btn('acZero','還原'+title,()=>{
     s.value=k==='mix'?100:0;s.oninput();s.onchange();
   });
@@ -282,4 +282,3 @@ export function personalize(c,P,B){
   }
   if(hair)swatches(c,B,'band','髮圈和配件',BANDS);
 }
-
