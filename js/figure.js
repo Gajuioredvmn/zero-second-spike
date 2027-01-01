@@ -3272,10 +3272,13 @@ export class Character {
       this.sideVX=vx;
       this.sideVZ=vz;
       const speed = (y - this.fitY) / dt;
-      // Limit an impulse in velocity units. The old per-frame acceleration
-      // clamp coupled the response to the display rate on take-off.
+      // Split the measured change of velocity between the immediate
+      // strap load and the pull over this interval. Their sum is the
+      // same impulse at every frame rate. The unfitted rig is unchanged.
       const dv=this.fitSpeed-speed;
-      const target = this.restFit ? clampN(dv,-3.7,3.7)/(G*dt) : clampN(dv,-.85,.70)/(G*dt);
+      const impulse=this.restFit ? clampN(dv,-3.7,3.7) : clampN(dv,-.85,.70);
+      const takeup=this.restFit ? impulse*.5 : 0;
+      const target=(impulse-takeup)/(G*dt);
       const tiltSpeed = (bank - this.bank) / dt;
       const tilt = clampN(this.bankSpeed - tiltSpeed, -.48, .48) / (G * dt);
       this.bankSpeed = tiltSpeed;
@@ -3286,6 +3289,7 @@ export class Character {
       const damping = this.restFit ? 22 - 2 * this.fullness + 6*hold - 2.4*soft : 30;
       const stiffness = this.restFit ? 310+76*hold-21*soft : 550;
       const bias = this.restFit ? Math.tanh(5*shoulders + 2.6*arms) : 0;
+      this.fitRate+=stiffness*takeup/G;
       for (let i = 0; i < steps; i++) {
         this.fitRate += ((target - this.fitOffset) * stiffness - damping * this.fitRate) * h;
         this.fitOffset += this.fitRate * h;

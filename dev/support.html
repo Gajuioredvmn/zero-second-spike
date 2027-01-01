@@ -20,7 +20,7 @@
   </header>
   <section id="stage" aria-label="球員動作預覽" aria-busy="true">
     <canvas id="view" aria-label="水平滑動旋轉視角"></canvas>
-    <span id="phase">落地</span>
+    <span id="phase">下沉</span>
     <button id="zoom" aria-pressed="false">看全身</button>
     <div id="angles" role="group" aria-label="視角">
       <button data-angle="0">正面</button><button data-angle="45">斜側</button><button data-angle="90" aria-pressed="true">側面</button>
@@ -34,16 +34,20 @@
     <div class="row" id="size" role="group" aria-label="胸型大小">
       <span>尺寸</span><button data-value="-100">−100</button><button data-value="0">原始</button><button data-value="100" aria-pressed="true">＋100</button>
     </div>
-    <div class="readout"><span>前片上下位移 <small>最高到最低</small></span><strong id="span">—</strong></div>
+    <div class="readout">
+      <span>前片位移 <strong id="offset">—</strong></span>
+      <span>全程高低差 <b id="span">—</b></span>
+    </div>
     <div id="plot">
       <svg viewBox="0 0 320 54" preserveAspectRatio="none" aria-hidden="true">
         <path id="zero"/><path id="previous"/><path id="trace"/>
+        <circle id="low" r="3"/><circle id="high" r="3"/>
       </svg>
       <i id="needle"></i>
       <input type="range" id="timeline" min="0" max="168" step="1" value="77" aria-label="拖曳至指定畫格">
     </div>
     <div class="marks" role="group" aria-label="動作時間點">
-      <button data-frame="0">站姿</button><button data-frame="39">起跳</button><button data-frame="54">騰空</button><button data-frame="77">落地</button><button data-frame="126">回穩</button>
+      <button data-frame="0">站姿</button><button data-frame="39">起跳</button><button data-frame="54">騰空</button><button id="dip" data-frame="77">下沉</button><button id="rebound" data-frame="96">回彈</button><button data-frame="144">回穩</button>
     </div>
     <div class="transport">
       <button id="play">播放</button>
@@ -53,7 +57,7 @@
       <button id="rate" aria-label="切換播放速度">1×</button>
     </div>
   </fieldset>
-  <footer>橫滑球員可轉視角，拖曳曲線可選時間。實線為球衣相對軀幹的位移，虛線為預設支撐。60 Hz 模擬，不會改動存檔。</footer>
+  <footer>左右滑動可轉視角。點「下沉」「回彈」跳到該球員的最低點與回彈頂點。實線為球衣前片相對站姿的位移，已扣除軀幹移動。虛線為預設支撐。60 Hz 模擬，不會改動存檔。</footer>
 </main>
 <script type="module" src="dev/support.js"></script>
 </body>

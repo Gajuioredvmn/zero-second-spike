@@ -5,6 +5,16 @@ import {clothPoint,Surface} from './cloth-surface.mjs';
 import {StudioPose} from '../js/studio-view.js';
 
 export const FPS=60, LAST=168;
+// The studio hop has a fixed clock. Pick the measured minimum and the
+// first recovery crest separately for each garment, never a fixed pose.
+export function landingFrames(samples,hz=FPS){
+  function peak(start,end,sign){
+    let i=Math.ceil(start*hz);
+    for(let j=i+1;j<end*hz;j++)if(sign*samples[j]>sign*samples[i])i=j;
+    return i;
+  }
+  return {dip:peak(1.12,1.43,-1),rebound:peak(1.43,1.73,1)};
+}
 export function panelProbe(c){
   const A=c.layers[1][1].attributes,P=A.position;
   const panel=new Surface(c).ids.filter(i=>A.aX.getX(i)===28 && P.getZ(i)>.060 &&

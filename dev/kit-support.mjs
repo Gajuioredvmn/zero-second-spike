@@ -7,7 +7,7 @@ import {lookOf,PLAYERS} from '../js/looks.js';
 import '../js/streetfolk.js';
 import {fresh,dress} from '../js/career.js';
 import {loadMotion} from '../js/motion.js';
-import {panelProbe,settle} from './landing-sample.js';
+import {landingFrames,panelProbe,settle} from './landing-sample.js';
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 T.TextureLoader.prototype.load=(_,ok)=>ok(new T.Texture());
 await loadMotion();
@@ -22,18 +22,21 @@ async function check(key){
   function jump(size,tension,softness=0,fps=60){
     c.refit(lookOf(key,{size,tension,softness}));
     const a=settle(c,key), front=probe.front();
-    const base=probe.point().clone(), vertical=[],horizontal=[],recovery=[];
-    let fall=0,t=0;
+    const base=probe.point().clone(),vertical=[0],horizontal=[0];
     for(let j=1;j<=Math.floor(2.8*fps);j++){
       a.step(1/fps);
       const post=probe.point(),dy=post.y-base.y;
       vertical.push(dy);horizontal.push(post.x-base.x);
-      if(j/fps>1.43&&j/fps<1.73)recovery.push(dy);
-      if(j/fps>1.12&&dy<fall){fall=dy;t=j/fps}
     }
+    const {dip,rebound}=landingFrames(vertical,fps);
+    assert.equal(vertical[dip],Math.min(...vertical.slice(Math.floor(1.12*fps)+1)));
+    const secondary=vertical.slice(Math.ceil(1.73*fps),Math.floor(2*fps));
+    const tail=vertical.slice(Math.ceil(2.4*fps));
     return {size,tension,front:mm(front),top:mm(c.restFit+c.band.z),
-      vertical:mm(span(vertical)),lateral:mm(span(horizontal)),down:mm(-fall),
-      rebound:mm(Math.max(...recovery)),nadir:Math.round(1000*t)};
+      vertical:mm(span(vertical)),lateral:mm(span(horizontal)),down:mm(-vertical[dip]),
+      rebound:mm(vertical[rebound]),nadir:Math.round(1000*dip/fps),
+      peak:Math.round(1000*rebound/fps),second:mm(-Math.min(...secondary)),
+      tail:mm(Math.max(...tail.map(Math.abs)))};
   }
   // The displacement is a peak-to-peak surface measurement in the torso's
   // frame, not a world-space jump height or an anthropometric target.
@@ -54,6 +57,13 @@ async function check(key){
     const [small,mid,large]=rows.map(row=>row[k]);
     assert(small.vertical<mid.vertical && mid.vertical<large.vertical,'Lost size response');
     assert(small.front<mid.front && mid.front<large.front,'Lost size grading');
+    assert(small.rebound<mid.rebound && mid.rebound<large.rebound,'Lost mass response');
+    // The first return should cross neutral, crest and then settle.
+    // Test the actual surface even with the firmest band.
+    assert(large.rebound>.25*large.down && large.rebound<.49*large.down,'First rebound');
+    assert(large.second>0 && large.second<.60*large.rebound,'Uncontrolled second return');
+    assert(large.tail<2,'Late oscillation');
+    assert(large.peak-large.nadir>=240 && large.peak-large.nadir<380,'Rebound timing');
   }
   assert(rows[2][0].front-rows[2][2].front>20,'Compression not visible in profile');
   assert.deepEqual(jump(0,0),rows[1][1],'Preview drift after changing the fit');
@@ -66,6 +76,8 @@ async function check(key){
           assert(Math.abs(r[axis]/target[axis]-1)<.07,fps+' Hz motion drift on '+axis);
         }
         assert(Math.abs(r.nadir-target.nadir)<42,fps+' Hz landing timing');
+        assert(Math.abs(r.peak-target.peak)<42,fps+' Hz first return timing');
+        assert(Math.abs(r.rebound-target.rebound)<1.2,fps+' Hz first return height');
       }
     }
   }

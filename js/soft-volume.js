@@ -23,7 +23,7 @@ function side(sign){
   return {sign,at:V(),last:V(),speed:V(),move:V(),rate:V(),target:V(),
     stress:V(),stressRate:V(),pressure:V(),axis:V(),contact:0,
     centre:V(),focus:V(),local:0,
-    strain:V(),strainRate:V(),rest:V(),accelY:0};
+    strain:V(),strainRate:V(),rest:V()};
 }
 
 // Sample the outside of the tailored shirt. A few dozen points are
@@ -79,6 +79,13 @@ export class SoftVolume {
     // Only the moving part of the load reaches the free section. The
     // main support at the ribs already responds to the same impulse.
     this.vertical=.363*compliance;
+    // Keep the side response and the static cut independent. The band
+    // limits excursion even when the outer material follows a little
+    // later. Only the rib motion drives this spring (see dev/kit-support).
+    this.verticalK=(194-23*size+5*hold-14*soft)/mass;
+    this.rollK=705-158*size-112*soft+19*hold;
+    this.verticalDrag=(.74-.25*size-.02*soft)*Math.sqrt(this.verticalK);
+    this.verticalLag=.17+.74*size+.045*hold-.03*soft;
     this.gravityShare=.26*this.strength;
     this.droop=.026+.013*size-.005*hold;
     this.lower=.245-.072*hold+.062*soft;
@@ -161,9 +168,10 @@ export class SoftVolume {
         l.rest.y+.11*travel,
         .019*k*depth-.29*travel
       );
-      // force is negative change in anchor velocity in the rib frame.
-      // Convert once to m/s². A constant velocity contributes no force.
-      l.accelY=reset?0:this.vertical*bound(force.y,3.4)/dt;
+      // Difference of the previous and current interval velocities.
+      // Their centres straddle the start of this frame. Apply that
+      // impulse here so a long frame does not delay the free section.
+      l.rate.y+=this.vertical*bound(force.y,3.4);
       this.contacts(c,l,travel,landing);
       // Only a narrow object leaves a local impression. The floor acts
       // on the whole section. Ease a sliding contact in material space
@@ -189,8 +197,14 @@ export class SoftVolume {
       }
     }else{
       const count=Math.ceil(240*dt), h=dt/count;
+      // A quiet band should absorb the tail of a landing, but an
+      // instant of zero velocity in a repeated jump isn't rest. Use
+      // both extension and rate, normalized by nominal band stiffness.
+      const drive=c.fitOffset*c.fitOffset+c.fitRate*c.fitRate/310;
+      const settle=9-7.2*smooth(drive,.002,.028);
       const step=h*this.k, loss=1/(1+h*this.damping);
       const shape=h*this.shapeK, drag=1/(1+h*1.16*Math.sqrt(this.shapeK));
+      const roll=h*this.rollK, rollDrag=1/(1+h*1.16*Math.sqrt(this.rollK));
       for(let i=0;i<count;i++){
         delta.subVectors(L.move,R.move).multiplyScalar(.078);
         for(const l of this.halves){
@@ -206,16 +220,20 @@ export class SoftVolume {
           const extension=l.rest.y-l.move.y;
           const load=smooth(extension,0,this.droop);
           const slack=smooth(-extension,0,this.droop);
-          const spring=this.k*(extra.y+extension*(this.lower*load-.185*slack));
-          const damping=this.damping*(1+.12*load-.07*slack);
-          l.rate.y=(l.rate.y+h*(l.accelY+spring))/(1+h*damping);
+          const spring=this.verticalK*(extra.y+extension*(this.lower*load-.185*slack));
+          // Twice the specific energy (m²/s²). Keep the first rebound
+          // compliant, dissipate the tail and brake exceptional impacts.
+          const energy=l.rate.y*l.rate.y+this.verticalK*extension*extension;
+          const damping=this.verticalDrag*(1+.12*load-.07*slack)
+            +settle*(1-smooth(energy,.002,.017))+2.7*smooth(energy,.22,.60);
+          l.rate.y=(l.rate.y+h*spring)/(1+h*damping);
           l.rate.z=(l.rate.z+1.28*step*extra.z)*loss;
           l.move.addScaledVector(l.rate,h);
           // A second, faster deformation mode follows the moving load.
           // On reversal the leading edge still rolls while the anchored
           // edge is already unloading. Static gravity must not pump it.
           const v=l.strainRate, e=l.strain;
-          v.y=(v.y+shape*(l.move.y-l.rest.y-e.y))*drag;
+          v.y=(v.y+roll*(l.move.y-l.rest.y-e.y))*rollDrag;
           v.x=(v.x+shape*(l.move.x-l.rest.x-e.x))*drag;
           e.y+=v.y*h;
           e.x+=v.x*h;
@@ -231,6 +249,12 @@ export class SoftVolume {
     this.write(R,12,c.support.y);
   }
 
+  // Interpolate between the free section and its trailing edge. Use
+  // the same height for arm/floor contact and the rendered surface.
+  liftAt(l){
+    return bound(l.move.y+this.verticalLag*(l.strain.y+l.rest.y-l.move.y),this.lift);
+  }
+
   contacts(c,l,travel,landing){
     const sign=l.sign;
     l.pressure.setScalar(0);
@@ -240,7 +264,7 @@ export class SoftVolume {
     let total=0;
     const x=sign*this.x+c.u.uDrift.value, y=this.y+travel;
     const z=this.z;
-    predicted.set(bound(l.move.x,this.sway),bound(l.move.y,this.lift),bound(l.move.z,this.reach));
+    predicted.set(bound(l.move.x,this.sway),this.liftAt(l),bound(l.move.z,this.reach));
     // Test capsules first. Reject the back of the shoulder and loose
     // hands at the waist before touching the fitted surface samples.
     for(let i=0;i<7;i++){
@@ -355,7 +379,7 @@ export class SoftVolume {
     const tx=bound(m.x+this.lag*(l.strain.x+l.rest.x-m.x),this.sway)+l.sign*(.13*dz+.007*rise);
     // The anchored yoke limits upward travel when the band rides up.
     // Load the free edge in depth instead of bunching it at the collar.
-    const ty=bound(m.y,this.lift);
+    const ty=this.liftAt(l);
     const cap=Math.max(0,ty)*smooth(travel,-.006,.031);
     const push=(.012+.006*this.size)*stress*this.elasticity;
     const j=o===0?24:32;

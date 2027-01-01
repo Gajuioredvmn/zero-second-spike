@@ -28,6 +28,10 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 * [網前回合](kit.html?shot=stuff&lines=1)用固定的比賽輸入讓引擎重新演算。以 `shot=stuff`、`touch`、`low`、`miss` 切換攔下、擦手、低球與漏過。實際玩到的不同回合不一定會得到相同結果。
 * [球員動作](kit.html?shot=dive&player=lefty&lines=1)用固定練習情境單獨檢視每位球員。以 `player` 指定球員代號，`shot` 可填 `stand`、`serve`、`receive`、`dive`、`set`、`spike` 或 `tip`。切換動作後可直接分享網址。
 
+* [跳躍與落地對照](support.html)可逐幀檢查球衣。橫滑球員改變視角。切換支撐或尺寸會保留同一幀，點「下沉」或「回彈」會重新定位到該設定的轉折點。數值來自同一個布面頂點，扣除了骨架平移與轉動。
+  * 用 `node dev/jersey-response.mjs` 測單次減速、持續上下移動和接觸回復。兩段參考動作的週期約為 0.56 秒與 0.455 秒，依肩頸和前片的格紋追蹤估計相對位移的延遲。測試用正弦輸入檢查時序，振幅採遊戲內設定。
+  * 用 `FULL=1 node dev/kit-support.mjs` 檢查各模型的三段尺寸與支撐，包含落地後的第一、二次回彈和收斂。用 `node dev/landing-check.mjs http://localhost:8123/game/dev/support.html` 檢查直式頁面與回放。
+
 ## 生涯與造型
 
 純數值測試可以直接在專案根目錄跑。觸控測試請先開本機伺服器，使用 `PORT` 指定連接埠，並讓 `/game/` 指向專案根目錄。截圖會寫入系統暫存目錄。

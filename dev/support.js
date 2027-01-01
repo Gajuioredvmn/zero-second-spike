@@ -5,14 +5,15 @@ import {PLAYERS,TEAMS} from '../js/config.js';
 import {lookOf,kitOf} from '../js/looks.js';
 import {loadMotion} from '../js/motion.js';
 import {Replay} from '../js/replay.js';
-import {FPS,LAST,panelProbe,settle} from './landing-sample.js';
+import {FPS,LAST,landingFrames,panelProbe,settle} from './landing-sample.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('view'),player=$('player'),wait=$('loading');
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(25,1,.03,20);
 const target=new T.Vector3(),framing=new T.Vector3(0,.049,.066),clock=$('timeline'),dpr=Math.min(devicePixelRatio||1,2);
 const rates=[1,.5,.25],zero=new T.Vector3(),out={};
-const mark=t=>t<14?'站姿':t<36?'預備':t<46?'起跳':t<68?'騰空':t<83?'落地':'回穩';
+const mark=t=>t<14?'站姿':t<36?'預備':t<46?'起跳':t<68?'騰空':t<72?'落地':
+  t<=tape.events.dip?'下沉':t<=tape.events.rebound?'回彈':'回穩';
 const clamp=T.MathUtils.clamp, tick=()=>new Promise(r=>requestAnimationFrame(r));
 const press=(el,value)=>el.setAttribute('aria-pressed',String(value));
 let renderer,key='me',size=100,tension=100,frame=77,yaw=Math.PI/2,wide=false;
@@ -82,6 +83,7 @@ async function capture(support,id){
       start=performance.now();
     }
   }
+  clip.events=landingFrames(clip.samples);
   cache.set(support,clip);
   return clip;
 }
@@ -89,6 +91,12 @@ function graph(){
   const samples=tape.samples,ref=cache.get(0).samples;
   const y=mm=>27-mm*.36;
   const path=arr=>arr.map((v,i)=>(i?'L':'M')+(i*320/LAST).toFixed(2)+' '+y(v).toFixed(2)).join('');
+  for(const [point,id] of [['low','dip'],['high','rebound']]){
+    const i=tape.events[id];
+    $(id).dataset.frame=i;
+    $(point).setAttribute('cx',i*320/LAST);
+    $(point).setAttribute('cy',y(samples[i]));
+  }
   $('zero').setAttribute('d','M0 27H320');
   $('trace').setAttribute('d',path(samples));
   $('previous').setAttribute('d',tension?path(ref):'');
@@ -123,8 +131,10 @@ function show(n,force=false){
   frame=i;clock.value=i;
   const phase=mark(i);
   $('phase').textContent=phase;
+  const mm=tape.samples[i].toFixed(1);
+  $('offset').textContent=(+mm>0?'+':'')+(+mm===0?'0.0':mm)+' mm';
   $('time').textContent=(i/FPS).toFixed(2)+' 秒';
-  clock.setAttribute('aria-valuetext',phase+'，'+$('time').textContent);
+  clock.setAttribute('aria-valuetext',phase+'，'+$('time').textContent+'，'+$('offset').textContent);
   $('back').disabled=i===0;$('next').disabled=i===LAST;
   for(const el of document.querySelectorAll('[data-frame]'))press(el,+el.dataset.frame===i);
   const f=i/LAST;
@@ -135,7 +145,6 @@ function show(n,force=false){
 async function load(){
   const id=++generation;
   stop();
-  firstPlay=true;
   const changed=loadedKey!==player.value;
   key=player.value;
   if(changed||!rig||size!==loadedSize)cache.clear();

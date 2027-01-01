@@ -11,6 +11,7 @@ import {loadMotion} from '../js/motion.js';
 import {StudioPose} from '../js/studio-view.js';
 import {clothPoint,Surface} from './cloth-surface.mjs';
 import {fitVolume} from '../js/soft-volume.js';
+import {panelProbe} from './landing-sample.js';
 
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 T.TextureLoader.prototype.load=(_,ok)=>ok(new T.Texture());
@@ -149,6 +150,46 @@ for(const hz of [24,30,60,120]){
   console.log(hz,'Hz. Drop at 0.8 / 2.4 m/s (mm), time to low point (ms)',
     mm(small.drop),mm(hard.drop),mm(hard.time));
   c.free();
+}
+
+// A moving band is different from a single impact. Two measured cycles
+// in the reference were about 560 and 455 ms long, with the front panel
+// trailing the shoulders by roughly 147 and 177 ms in the torso frame.
+// Drive only the skeleton with a sinusoid. No reference animation or
+// screen-space amplitude is used. Project the measured response onto
+// the input frequency after the initial transient has decayed.
+function phaseLag(c,probe,hz,period,amplitude){
+  const w=2*Math.PI/period;
+  c.q.forEach(q=>q.identity());
+  function move(y,dt){
+    c.hip.copy(c.bind[0]);
+    c.hip.y+=y;
+    c.hip.multiplyScalar(c.scale);
+    c.fk();c.updateFit(dt);
+  }
+  move(0,.2);
+  const base=probe.point().y;
+  let x=0,y=0;
+  for(let i=1;i<=Math.floor(6*period*hz);i++){
+    const t=i/hz;
+    move(amplitude*Math.cos(w*t),1/hz);
+    if(t<3*period)continue;
+    const dy=probe.point().y-base;
+    x+=dy*Math.cos(w*t);
+    y+=dy*Math.sin(w*t);
+  }
+  return 1000*Math.atan2(y,x)/w;
+}
+{
+  const supported=new Character(model,lookOf('me',{size:100,tension:100}),kit,{height:PLAYERS.me.h});
+  const probe=panelProbe(supported);
+  for(const [period,amplitude,lag] of [[.56,.045,147],[.455,.027,177]]){
+    const times=[24,30,60,120].map(hz=>phaseLag(supported,probe,hz,period,amplitude));
+    assert(times.every(t=>Math.abs(t-lag)<1000/60),'Panel lag '+period+' s '+times);
+    assert(span(times)<9,'Frame-dependent rebound '+times);
+    console.log('Vertical cycle',period,'s, lag at 24/30/60/120 Hz (ms)',times.map(Math.round));
+  }
+  supported.free();
 }
 
 // A forearm across two different rows of the jersey. Isolate the
