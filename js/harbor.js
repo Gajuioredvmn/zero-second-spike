@@ -61,8 +61,7 @@ function pier(t){
   for(const i of both)for(const j of both)b.box(i*1.23,-1.32,j*1.08,.13,1.19,.12,cream);
   b.box(0,-.62,0,2.63,.27,2.29,white);
   b.box(0,-2.54,0,2.32,.62,2,white);
-  const base=b.done(),cars=new THREE.InstancedMesh(base.geometry,new THREE.MeshBasicMaterial({vertexColors:true}),count);
-  base.material.dispose();
+  const base=b.done(),cars=new THREE.InstancedMesh(base.geometry,base.material,count);
   for(const [i] of L.entries())cars.setColorAt(i,new THREE.Color(colors[i%colors.length]).lerp(new THREE.Color(white),.26));
   cars.boundingSphere=new THREE.Sphere(new THREE.Vector3(),r+4);origin.add(cars);
   const mat=new THREE.Matrix4();
@@ -167,7 +166,7 @@ function skyline(t){
       for(let j=i;j<Math.min(i+4,count);j++){
         const [x,z,n]=f(j);tower(b,x,z,9+(j*7%4),9+(j*3%5),n+1,j,base);
       }
-      structure(t,b,0,0,0);
+      t.horizons.push({mesh:structure(t,b,0,0,0),deck:base<0});
     }
   };
   band(12,i=>[-85+15*i,-84-Math.sin(i*1.73)*6,6+Math.floor(6*(1+Math.sin(i*4.14))*.5)]);

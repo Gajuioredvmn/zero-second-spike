@@ -2,6 +2,7 @@
 // Whatever stands between the lens and the one we follow is thinned out in a fine screen, so nobody ever disappears behind a house.
 import { courtAtlas } from './courtpaint.js';
 import * as THREE from './vendor/three.module.min.js';
+import { cullTown } from './districts.js';
 import { shared } from './figure.js';
 import { Builder, col, GL } from './props.js';
 
@@ -31,7 +32,14 @@ const END = `c=focus(c,uDim); c=mix(c,vec3(1.),uInk);`;
 export const SKIN = { flat: 0, wall: 1, siding: 2, tile: 3, glass: 5, wood: 6, metal: 7, stone: 8, shop: 9, roof: 10 };
 export function townMat(o = {}) {
   return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: uni({ uMap: { value: o.map || null }, uSway: { value: o.sway || 0 } }), side: o.side ?? THREE.FrontSide, defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.leaf ? { LEAF: 1 } : {}) }, vertexColors: true,
-    vertexShader: `in vec4 k; out vec3 vN,vW,vC,vP; out vec2 vU; flat out vec4 vK; uniform float uSway,uTime; uniform vec2 uOrg; void main(){ vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz-vec3(uOrg.x,0.,uOrg.y); if(uSway>0.) w.xz+=uSway*smoothstep(.6,5.,w.y)*vec2(sin(uTime*1.3+w.x*.7+w.z*.4),cos(uTime*1.1+w.z*.6))*.05; vW=w.xyz; vC=color; vU=uv; vK=k; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    vertexShader: `in vec4 k; out vec3 vN,vW,vC,vP; out vec2 vU; flat out vec4 vK; uniform float uSway,uTime; uniform vec2 uOrg; void main(){ vec4 local=vec4(position,1.);vec3 N=normal;vC=color;
+    #ifdef USE_INSTANCING
+      local=instanceMatrix*local;N=mat3(instanceMatrix)*N;
+    #endif
+    #ifdef USE_INSTANCING_COLOR
+      vC*=instanceColor;
+    #endif
+    vN=normalize(mat3(modelMatrix)*N); vec4 w=modelMatrix*local; vP=w.xyz-vec3(uOrg.x,0.,uOrg.y); if(uSway>0.) w.xz+=uSway*smoothstep(.6,5.,w.y)*vec2(sin(uTime*1.3+w.x*.7+w.z*.4),cos(uTime*1.1+w.z*.6))*.05; vW=w.xyz; vU=uv; vK=k; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `precision highp float; in vec3 vN,vW,vC,vP; in vec2 vU; flat in vec4 vK; out vec4 outC; uniform sampler2D uMap,uLeafT; uniform vec3 uLight; uniform float uInk,uDim; ${GL} ${CUT} ${FOG} ${SUNL} ${PANE}
       void main(){ thin(vW); vec3 a=vC, p=vP; vec3 n=normalize(vN); float dist=length(cameraPosition-vW), nr=1.-smoothstep(9.,30.,dist); float kd=floor(vK.x+.5); vec3 c;
       #ifdef MAP
@@ -70,7 +78,7 @@ export class Sunlight {
     const cx = x + Math.sin(yaw) * 15, cz = z + Math.cos(yaw) * 15; if (!force && this.at && Math.hypot(cx - this.at[0], cz - this.at[1]) < 7) return; this.at = [cx, cz]; const g = town.g, ox = g.position.x, oz = g.position.z, L = shared.uLight.value, up = new THREE.Vector3(0, 0, -1); g.updateMatrixWorld(true);
     for (const [cam, k] of [[this.S, 'uSunM'], [this.O, 'uTopM']]) { const y0 = x > 150 ? 0 : 0, d = new THREE.Vector3(cx + ox, y0, cz + oz); if (cam === this.S) cam.position.copy(d).addScaledVector(L, 70); else cam.position.copy(d).setY(56); cam.up.copy(up); cam.lookAt(d); cam.updateMatrixWorld(true); cam.updateProjectionMatrix(); TW[k].value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(new THREE.Matrix4().makeTranslation(ox, 0, oz)); }
     const keep = [], vis = []; for (const m of g.children) { const c = town.cast.get(m); vis.push([m, m.visible]); if (!c) m.visible = false; else { keep.push([m, m.material]); m.material = c === 2 ? leafM : depthM; } }
-    const rt = r.getRenderTarget(), ac = r.autoClear, p = g.parent; r.autoClear = true; g.parent = null; const mu = g.matrixWorldAutoUpdate; for (const [t, cam] of [[this.a, this.S], [this.b, this.O]]) { r.setRenderTarget(t); r.clear(); r.render(g, cam); } g.parent = p; g.matrixWorldAutoUpdate = mu; r.setRenderTarget(rt); r.autoClear = ac; for (const [m, q] of keep) m.material = q; for (const [m, v] of vis) m.visible = v; TW.uHasSun.value = 1;
+    const rt = r.getRenderTarget(), ac = r.autoClear, p = g.parent; r.autoClear = true; g.parent = null; const mu = g.matrixWorldAutoUpdate; for (const [t, cam] of [[this.a, this.S], [this.b, this.O]]) { cullTown(town,cam,x>150,true);r.setRenderTarget(t); r.clear(); r.render(g, cam); } g.parent = p; g.matrixWorldAutoUpdate = mu; r.setRenderTarget(rt); r.autoClear = ac; for (const [m, q] of keep) m.material = q; for (const [m, v] of vis) m.visible = v; TW.uHasSun.value = 1;
   }
 }
 // one bunch of leaves, painted once and used for every tree

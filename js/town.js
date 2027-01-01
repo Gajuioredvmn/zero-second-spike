@@ -1,6 +1,7 @@
 // A small town by the sea that exists nowhere: main street, shopping street, the hall, the company, a park, the river bank, a hill with stairs, a beach. x to the right, z towards the lens, north is up.
 // Everything stands on the ground, doors are higher than people, signs hang on walls and are smaller than the wall.
 import * as THREE from './vendor/three.module.min.js';
+import { addDistrict, cullTown } from './districts.js';
 import { Ground, Solid, Signs, water, sky, townMat, ring, TW, Sunlight, leafPaint } from './ground.js';
 import { motor, moped, bicycle } from './vehicles.js';
 import { indexOfCourt } from './courtpaint.js';
@@ -38,7 +39,7 @@ export const areaOf = (x, z) => AREAS.find(a => x >= a.r[0] && x < a.r[2] && z >
 
 export class Town {
   constructor(scene) {
-    seed = 7; this.scene = scene; this.g = new THREE.Group(); scene.add(this.g); this.rects = []; this.rounds = []; this.high = []; this.nets = {}; this.gates = {}; this.sh = []; this.cast = new Map(); leafPaint(); this.sun = new Sunlight(); this.S = new Signs(4096); this.gr = new Ground(); this.leafs = []; this.sky = sky(); this.g.add(this.sky);
+    seed = 7; this.scene = scene; this.g = new THREE.Group(); scene.add(this.g); this.rects = []; this.rounds = []; this.high = []; this.nets = {}; this.gates = {}; this.blocks=[];this.horizons=[];this.sh = []; this.cast = new Map(); leafPaint(); this.sun = new Sunlight(); this.S = new Signs(4096); this.gr = new Ground(); this.leafs = []; this.sky = sky(); this.g.add(this.sky);
     this.land(); this.main(); this.hall(); this.work(); this.hill(); this.shops(); this.plaza(); this.park(); this.river(); this.homes(); this.beach(); this.roof(); this.edge(); this.extras=new Signs(2048); this.garden=new Garden(this,this.extras); this.harbor=new Harbor(this,this.extras); this.sideline=new Courtside(this,this.extras,COURTS); this.g.add(this.extras.mesh()); { const near = (P, w) => (x, z) => { for (let i = 0; i < P.length - 1; i++) { const [a, b] = P[i], [c, d] = P[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)); if (Math.hypot(x - a - (c - a) * t, z - b - (d - b) * t) < w) return true; } return false; }, court = k => (x, z) => Math.abs(x - COURTS[k].x) < 8 && Math.abs(z - COURTS[k].z) < 13.8, p1 = near([[-50, 5], [-50, 14], [-52, 22], [-51.5, 30], [-50, 40], [-50, 50]], 1.9), p2 = near([[-52, 13], [-66, 11.5], [-76, 14]], 1.5), p3 = near([[-50.5, 40], [-44, 41], [-39, 40]], 1.5), p4 = near([[-22, 56], [-22, 62], [-19, 66]], 1.6), p5 = near([[20, 56], [20, 63], [6, 66]], 1.6), cp = court('park'), cr = court('river'); this.meadow(-57, 7, -37.6, 48, 1500, (x, z) => !p1(x, z) && !p2(x, z) && !p3(x, z) && !cp(x, z) && Math.hypot(x + 43, z - 19) > 5.6); this.meadow(-81, 7, -57, 48, 900, (x, z) => !p2(x, z) && !cp(x, z)); for (const x of [-60, -34, -8, 18]) this.meadow(x, 57, x + 26, 88, 1000, (a, z) => !p4(a, z) && !p5(a, z) && !cr(a, z) && !(a > 29.5)); } this.bars(); this.open([]); this.wall(-36.6, 5.6, -35, 49); this.wall(-9.2, 5.6, -8.6, 7.4);
     if (this.W_) this.g.add(this.W_.done()); this.g.add(this.gr.mesh(), this.wet, this.S.mesh()); { // the painted ground leaves no depth behind; this does, so that nothing below shows through it
       const g = new THREE.BufferGeometry(), P = []; for (const [a, b, c, d] of [[-140, -90, 160, 150], [221.9, -19.1, 258.1, 19.1]]) P.push(a, -.03, b, c, -.03, d, c, -.03, b, a, -.03, b, a, -.03, d, c, -.03, d); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false })); m.renderOrder = -18; m.frustumCulled = false; this.g.add(m); } this.g.traverse(o => { if (o.isMesh) o.matrixWorldNeedsUpdate = true; });
@@ -55,7 +56,8 @@ export class Town {
   reach(ax, az, bx, bz, r = .25) { let m = 1; const dx = bx - ax, dz = bz - az; for (const [x0, z0, x1, z1] of this.high) { let t0 = 0, t1 = 1, ok = true; for (const [o, d, a, b] of [[ax, dx, x0 - r, x1 + r], [az, dz, z0 - r, z1 + r]]) { if (Math.abs(d) < 1e-6) { if (o < a || o > b) { ok = false; break; } } else { let p = (a - o) / d, q = (b - o) / d; if (p > q) [p, q] = [q, p]; t0 = Math.max(t0, p); t1 = Math.min(t1, q); if (t0 > t1) { ok = false; break; } } } if (ok && t0 < m && t0 > 0) m = t0; } return m; }
   free(x, z, r = .4) { const p = { x, z }; return !this.clear(p, r); }
   // a mesh of its own for each part: only what is in the picture is drawn
-  part(f) { const b = new Solid(), l = new Solid(); this.L = l; f(b, l); const add = (q, k, mt) => { const n = q.done(mt); this.g.add(n); this.cast.set(n, k); }; add(b, 1); if (l.i.length) add(l, 2, townMat({ leaf: 1, sway: 1, side: THREE.DoubleSide })); this.sh.push(...b.sh, ...l.sh); }
+  part(f) { const b = new Solid(), l = new Solid(); this.L = l; f(b, l); addDistrict(this,b,1); if (l.i.length) addDistrict(this,l,2, townMat({ leaf: 1, sway: 1, side: THREE.DoubleSide })); this.sh.push(...b.sh, ...l.sh); }
+  cull(cam,x){cullTown(this,cam,x>150);}
   sign(b, ...a) { this.S.board(b.M, ...a); }
 
   // ================= ground =================
