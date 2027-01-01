@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { PLAYERS, TEAMS, SP_COL } from './config.js';
 import { Match, Player } from './sim.js';
-import { Animator } from './anim.js';
+import { Animator, NATURE } from './anim.js';
 import { TeamPrint } from './teamprint.js';
 import { Town, COURTS, areaOf } from './town.js';
 import { routeTo, reachOf, distanceLeft, bearing } from './itinerary.js';
@@ -19,6 +19,24 @@ const el = (t, c, x) => { const e = document.createElement(t); if (c) e.classNam
 const RUN = 5.3, WAKE = 30, FAR = 27, PM = new THREE.Matrix4(), FR = new THREE.Frustum(), SP = new THREE.Sphere();
 const CHAT = ['ask', 'own', 'offer', 'two', 'close', 'short', 'nod', 'grin', 'call', 'promise', 'shy'];
 export const ICON = { pk:'PK', rest:'＋', train:'練', talk: '…', main: '！', foe: '戰', chase: '追', door: '▼', info: '？', gift: '★' };
+
+const manner={
+  hot:['own','promise','offer'],fierce:['line','own','short'],sunny:['grin','ask','high'],
+  clever:['ask','line','close'],cool:['nod','line','short'],gentle:['offer','close','nod'],
+  stoic:['nod','own','short'],dreamy:['shy','grin','ask'],queen:['own','high','offer'],
+  prank:['two','grin','ask'],shy:['shy','nod','offer']
+};
+function smallTalk(k,topic,reply,n){
+  const style=NATURE[k], moves=manner[style]||manner.gentle;
+  const quiet=['shy','stoic','cool','gentle','dreamy'].includes(style);
+  let move=moves[(n+Number(reply)+(PLAYERS[k].no%3))%3], mood=quiet?'warm':'smile';
+  if(topic==='loss'){move=reply?'nod':quiet?'offer':'promise';mood=reply?'relief':quiet?'warm':'focus';}
+  if(topic==='win'){move=reply?'grin':quiet?'offer':'high';mood=quiet?'smile':'grin';}
+  if(topic==='near'){move=reply?'nod':'line';mood=reply?'smile':'think';}
+  if(topic==='tired'){move=reply?'offer':'shy';mood=reply?'warm':'worry';}
+  return [ACTIONS[move],mood,(reply?.78:1.18)+(quiet?.32:0)];
+}
+
 
 export class World {
   // io: { $, snd, renderer, cam, size, figure, at, act(target), touch }
@@ -103,6 +121,7 @@ export class World {
   }
   // who walks: the first one is steered
   async trio(keys, at, yaw = 0) {
+    this.exchange=null;this.banterAt=0;this.quiet=0;this.banterNo=-1;
     const old = this.us || [], pos = at ? { x: at[0], z: at[1] } : old[0] ? { x: old[0].p.x, z: old[0].p.z } : { x: 10, z: -2 }; const L = []; for (const k of keys) L.push(old.find(w => w.k === k) || await this.make(k, 'gale')); for (const w of old) if (!L.includes(w)) this.drop(w); this.us = L; L.forEach((w, i) => { w.lead = i === 0; const p = w.p; if (at || !old.includes(w)) { const s_ = i === 1 ? -1 : 1, q = i ? { x: pos.x - Math.cos(yaw) * s_ * 1.3 + Math.sin(yaw) * (i === 1 ? .95 : .35), z: pos.z + Math.sin(yaw) * s_ * 1.3 + Math.cos(yaw) * (i === 1 ? .95 : .35) } : { ...pos }; this.town.clear(q); p.x = q.x; p.z = q.z; p.yaw = yaw; this.rest(w, yaw); } }); this.hero = L[0]; this.trail = []; for (let i = 0; i < 14; i++) this.trail.push([pos.x, pos.z + i * .25]); this.cut = !!at || this.cut;
   }
   async make(k, team) { const c = await this.io.figure(k, team), p = new Player(k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; const w = { k, team, p, c, a: null }; this.anim(w); c.group.visible=false; return w; }
@@ -232,9 +251,56 @@ export class World {
 
   // she does not just stand there while one looks at her
   pose(dt) { this.pz = (this.pz ?? .8) - dt; if (this.pz > 0) return; this.pz = 4.2 + Math.random() * 2; const L = [['fl.P.soft hang.soft p3', 'fh.i.read hang.soft n-5 w4', 'fc.P.soft hang.soft n1 w2'], ['fl.P.soft hang.soft p5', 'ct.i.fist hang.soft n-3 p2', 'rb.i.fist hang.soft n2'], ['lo.n.soft hang.soft t-4', 'cu.i.soft hang.soft p5 t4', 'fl.P.soft hang.soft p3 t-1']], i = this.pi = ((this.pi ?? -1) + 1) % 3; this.gesture(this.hero, L[i], 2.4, ['grin', 'bold', 'smile'][i], .1); }
+  // One teammate starts a conversation, another answers after a beat. Keep
+  // this layer separate from story animation and never turn the walking camera.
+  around(dt){
+    if(this.mode!=='walk'||this.view||this.route||this.us.length<2||
+        this.us.some(({p})=>hyp(p.vx,p.vz)>.32||hyp(p.goal.x-p.x,p.goal.z-p.z)>.36)){
+      if(this.exchange){
+        for(const w of this.us)if(w.a.card?.townChat)w.a.card=null;
+        this.exchange=null;
+      }
+      this.quiet=0;
+      return;
+    }
+    const elapsed=this.quiet=(this.quiet||0)+dt;
+    let q=this.exchange;
+    if(!q){
+      if(elapsed<.88 || this.t<(this.banterAt||0))return;
+      const n=this.banterNo=(this.banterNo??-1)+1;
+      const a=this.us[1+n%(this.us.length-1)];
+      const b=n%3===0&&this.us.length>2?this.us[2]:this.hero;
+      const partner=b===a?this.hero:b;
+      const buddy=this.recent?.buddy;
+      const speaker=n===0&&buddy?this.us.find(w=>w.k===buddy)||a:a;
+      const reply=partner===speaker?this.hero:partner;
+      const last=this.recent;
+      const tired=this.fatigue?.[speaker.k]<.38;
+      const topic=tired?'tired':n===0&&last?last.won?'win':'loss':this.close?'near':'idle';
+      const [seq,f,dur]=smallTalk(speaker.k,topic,false,n);
+      this.gesture(speaker,seq,dur,f,.06,reply);
+      speaker.a.card.townChat=true;
+      q=this.exchange={speaker,reply,topic,n,t:this.t,delay:dur*.61+.39,until:this.t+dur+2.55};
+      this.banterAt=q.until+2.65+((n*1.71)%3.2);
+    }
+    if(this.t>q.until){this.exchange=null;return;}
+    if(!q.answered && this.t>=q.t+q.delay){
+      const [seq,f,dur]=smallTalk(q.reply.k,q.topic,true,q.n);
+      this.gesture(q.reply,seq,dur,f,.12,q.speaker);
+      q.reply.a.card.townChat=true;
+      q.answered=true;
+    }
+    for(const w of this.us)if(w!==this.hero){
+      const p=w.p, to=(w===q.speaker?q.reply:q.speaker).p;
+      const rel=turnTo(this.hy??this.hero.p.yaw,Math.atan2(to.x-p.x,to.z-p.z));
+      p.goal.face=(this.hy??this.hero.p.yaw)+clamp(rel,-1.49,1.49);
+    }
+  }
+
   // ---------- once per frame ----------
   frame(dt) {
     if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view&&this.mode!=='career'){ this.drive(dt); this.stroll(dt); this.others(dt); } if (!this.on) return;
+    this.around(dt);
     m.update(dt); m.ev.length=0;
     const h=this.hero.p;
     const profile=this.mode==='career', print=profile||this.view==='face';

@@ -74,7 +74,11 @@ export class Tale {
       add({id:'park-rest',role:'bench',kind:'door',at:GARDEN.rest,r:1.9,y:2.1,icon:'rest',name:'池畔涼亭',verb:'小歇'});
       add({id:'park-pair',role:'practice',kind:'door',at:GARDEN.practice,r:2.3,y:2.35,icon:'train',name:'公園晨練',verb:'約練'});
     }
-    if (goal && goal[0] < 150 && W.hero?.p.x > 150) goal = LIFT; W.people(L); W.goal = goal; this.banner(); T.table(this.table()); if (S.st >= 1 && !S.tip) this.teach();
+    if (goal && goal[0] < 150 && W.hero?.p.x > 150) goal = LIFT; W.people(L); W.goal = goal;
+    const last=this.pro.d.diary[0];
+    if(W.recent!==last){W.banterNo=-1;W.banterAt=0;W.recent=last;}
+    W.fatigue=S.sta;
+    this.banner(); T.table(this.table()); if (S.st >= 1 && !S.tip) this.teach();
   }
   tri(id) { const T = TEAMS[id]; return [T.six[1], T.six[0], T.six[3]]; }
   courtNear(at) { let b = 'plaza', bd = 1e9; for (const k in COURTS) { const c = COURTS[k], d = Math.hypot(c.x - at[0], c.z - at[1]); if (d < bd && (k !== 'roof' || at[0] > 150)) { bd = d; b = k; } } return b; }
