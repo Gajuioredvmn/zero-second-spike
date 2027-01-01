@@ -542,8 +542,8 @@ function buffer(n){
 }
 
 export class FanRows {
-  constructor(parent,seats,attributes,uniforms,home,away,faces){
-    const {shirts,palettes}=wardrobe(home,away);
+  constructor(parent,seats,attributes,uniforms,home,away,faces,compact=false){
+    const {shirts,palettes}=wardrobe(home,away,compact);
     const pigment=t=>({value:new THREE.Color(was(t.id)==='gale' || was(t.id)==='iron'?t.col.acc:t.col.main).convertLinearToSRGB()});
     const homeInk=pigment(home),awayInk=pigment(away);
     this.members=casting(seats,attributes,palettes);
@@ -572,7 +572,7 @@ export class FanRows {
       return {geo,joints,heads,visible:[]};
     });
   }
-  frame(cam,playing=false){
+  frame(cam,playing=false,rangeLimit=Infinity){
     this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     for(const l of this.levels)l.visible.length=0;
     const lens=cam.projectionMatrix.elements[5],detail=this.detail;
@@ -580,7 +580,7 @@ export class FanRows {
     for(const member of this.members){
       if(!this.frustum.intersectsSphere(member.bounds))continue;
       const range=cam.position.distanceToSquared(member.bounds.center);
-      if(range<1.36 || (cam.userData.fanTrio && !member.row && member.x>0 &&
+      if(range>rangeLimit*rangeLimit || range<1.36 || (cam.userData.fanTrio && !member.row && member.x>0 &&
           Math.abs(member.z-cam.userData.fanTrio)<.93))continue;
       const size=lens*lens/range;
       // Keep detail on the nearest readable rows on the playing camera,
@@ -718,7 +718,7 @@ export function writeFan(person,u,out,start){
   const hx=.019*sway+.015*charge*Math.sin(3*pulse)+rest*(v-.5)*.028;
   const hy=mix(.505,.935+.75*(size-1),stand)+hop,hz=.04+.262*stand;
   const ct=Math.cos(lean),st=Math.sin(lean);
-  const ball=u.uWatch.value;
+  const ball=person.court || u.uWatch.value;
   const across=Math.atan2(co*(ball.x-x)-si*(ball.z-z),si*(ball.x-x)+co*(ball.z-z));
   const gaze=clamp(across*.76+.108*Math.sin(pulse*.68),-.86,.86);
   const turn=mix(gaze,pair*1.24,glance);

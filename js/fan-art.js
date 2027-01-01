@@ -416,11 +416,11 @@ function rally(c,t,i,pal){
 }
 
 // 24 shirt textures and 8 large rally designs use the existing atlas.
-export function wardrobe(home,away){
+export function wardrobe(home,away,compact=false){
   // Each tile wraps all the way around a torso. Give the horizontal
   // lettering two samples per unit while keeping one shared atlas.
-  const c=sheet(4096,1024),palettes=[palette(home),palette(away),palette(null)];
-  c.scale(2,1);
+  const c=compact?sheet(2048,512):sheet(4096,1024),palettes=[palette(home),palette(away),palette(null)];
+  if(compact)c.scale(1,.5);else c.scale(2,1);
   [home,away,null].forEach((team,club)=>{
     palettes[club].forEach((col,i)=>{
       const [base,trim,edge]=col;
