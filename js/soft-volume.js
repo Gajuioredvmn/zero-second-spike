@@ -48,6 +48,7 @@ export class SoftVolume {
     this.halves=[side(1),side(-1)];
     this.field=c.u.uVolume.value;
     this.ready=false;
+    this.verticalLoad=0;
     this.fit(c,true);
   }
   fit(c,remeasure){
@@ -110,9 +111,21 @@ export class SoftVolume {
       p.lerp(extra,smooth(p.y,1.196,1.354));
     }
     const landing=w[2].y<.36*s && g.z>.25;
-    // A vertical landing tensions the underband on both sides.
-    const grip=1-.43*smooth(Math.abs(c.support.x+c.support.y),.018,.064);
     reset=reset || !this.ready;
+    // During push-off and landing a taut band resists side slip. Measure
+    // the vertical drive against the pattern's own travel, not a fixed
+    // number of mm (a smaller or firmer fit may never reach that value).
+    // Release more slowly than the take-up so that a frame of zero speed
+    // at the bottom of a landing cannot send the panel sideways.
+    const speed=Math.abs(c.fitSpeed||0);
+    const rise=smooth(speed,.21,1.05);
+    const load=Math.max(rise,.75*smooth(Math.abs(c.travel||0),.17,.63));
+    if(reset)this.verticalLoad=0;
+    else this.verticalLoad+=(load-this.verticalLoad)*
+      (1-Math.exp(-(load>this.verticalLoad?45:8)*dt));
+    // Smaller grades have less slack under the armhole. Their power
+    // step still drives a full transfer, but a hop should read vertically.
+    const grip=1-(.78+.08*(c.look.tension||0)-.09*this.size)*this.verticalLoad;
     this.ready=true;
     for(const l of this.halves){
       // Separate anchors mean a planted torso twist has opposite effects
