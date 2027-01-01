@@ -15,8 +15,10 @@ const P = [
   ['w_d', 'longwave', '#fde4d8', ['#4a2f36', '#7a5058', '#cfa0a4', '#f48aa8'], ['#3a1a2a', '#8a4a62', '#ecb0c4'], -.1, 1.64, 'body_track', ['#8fb6d8', '#ffffff', '#3f5a86']],
   ['w_e', 'shortpony', '#f3cba8', ['#2f2a26', '#55493f', '#a8978a', '#ffd84a'], ['#33221a', '#8a5f3c', '#edc48c'], .2, 1.69, 'body_polo', ['#f2c14e', '#ffffff', '#4a5a52']],
   ['w_f', 'inkbob', '#fae6dc', ['#22222c', '#3a3a4a', '#9696ae', '#ffffff', '#5b86c4'], ['#2a2e3a', '#6f7a94', '#d6def0'], 0, 1.60, 'body_track', ['#c9b6dc', '#fff8f0', '#5a4a6e']],
+  ['w_g','shortpony','#f4c4a4',['#2f2534','#543345','#9b735f','#f77045'],['#643214','#b4753f','#f5cf87'],.05,1.71,'body_track',['#31779b','#ecf8eb','#233d65']],
+  ['w_h','crop','#dd9f76',['#1a2233','#363e5f','#64698a','#62b6a5'],['#322735','#88534b','#ebcc80'],.17,1.75,'body_polo',['#ec6d4d','#fffae2','#5f4552']],
 ];
-const LIKE = { w_a: 'c_goggle', w_b: 't_rill', w_c: 'p_grove', w_d: 'f_prism', w_e: 'i_wave', w_f: 'r_echo' }, WEAR = {};
+const LIKE = { w_g:'ace',w_h:'setter',w_a: 'c_goggle', w_b: 't_rill', w_c: 'p_grove', w_d: 'f_prism', w_e: 'i_wave', w_f: 'r_echo' }, WEAR = {};
 for (const [k, style, skin, hair, eye, build, h, wear, c] of P) {
   PLAYERS[k] = { m: k, name: '路人', no: '', age: 30, h, pos: '後排', pow: .4, jump: .4, spd: .5, rec: .5, blk: .3, srv: .4 }; LOOKS[k] = { style, skin, hair, root: [.25, 1], eye, shape: shape({}), build, line: .02 }; const [a, b, t] = c; WEAR[k] = [wear, { k: [a, b, t, t, t, b, t, b], s: ['#ffffff', t, '#ffffff'], pat: 5.25, illustrated: true }];
   const d = LIKE[k]; takesAfter(k, d); MINE[k] = MINE[d].slice(); PAIRS[k] = PAIRS[d]; SIGN[k] = SIGN[d]; for (const T of [HABIT, NATURE, WAY, RHYTHM]) if (T[d] !== undefined && T[k] === undefined) T[k] = T[d];

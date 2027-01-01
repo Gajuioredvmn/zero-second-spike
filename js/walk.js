@@ -4,6 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { PLAYERS, TEAMS, SP_COL } from './config.js';
 import { Match, Player } from './sim.js';
 import { Animator, NATURE } from './anim.js';
+import { Pepper } from './pepper.js';
 import { TeamPrint } from './teamprint.js';
 import { Town, COURTS, areaOf } from './town.js';
 import { routeTo, reachOf, distanceLeft, bearing } from './itinerary.js';
@@ -154,7 +155,7 @@ export class World {
   step(p, dt) {
     const g = p.goal; let tx, tz; if (p.dir) { tx = p.dir.x; tz = p.dir.z; } else { const dx = g.x - p.x, dz = g.z - p.z, d = hyp(dx, dz), sp = d < .04 ? 0 : Math.min(g.spd, Math.sqrt(2 * 8 * d) * .8, d * 9); tx = d > .002 ? dx / d * sp : 0; tz = d > .002 ? dz / d * sp : 0; }
     p.bvx = tx; p.bvz = tz; tx += p.fx || 0; tz += p.fz || 0; const ax = tx - p.vx, az = tz - p.vz, l = hyp(ax, az), mx = 17 * dt; if (l > mx) { p.vx += ax / l * mx; p.vz += az / l * mx; } else { p.vx = tx; p.vz = tz; } const x0 = p.x, z0 = p.z; p.x += p.vx * dt; p.z += p.vz * dt; if (this.town.clear(p, p.wide || .34) && dt > 0) { const vx = (p.x - x0) / dt, vz = (p.z - z0) / dt, v = hyp(vx, vz), m = hyp(p.vx, p.vz); if (v < m + .5) { p.vx = lerp(p.vx, vx, .6); p.vz = lerp(p.vz, vz, .6); } p.stuck = (p.stuck || 0) + dt; } else p.stuck = 0;
-    const v = hyp(p.vx, p.vz), want = v > .45 ? Math.atan2(p.vx, p.vz) : typeof g.face === 'number' ? g.face : p.yaw; p.yaw += turnTo(p.yaw, want) * (1 - Math.exp(-dt * (v > .45 ? 11 : 6)));
+    const v = hyp(p.vx, p.vz), want = v > .45 && !p.shuffle ? Math.atan2(p.vx, p.vz) : typeof g.face === 'number' ? g.face : p.yaw; p.yaw += turnTo(p.yaw, want) * (1 - Math.exp(-dt * (v > .45 ? 11 : 6)));
   }
   drive(dt) {
     const h = this.hero.p, s = this.stick; let x = s.x, y = s.y; for (const k in this.keys) { const q = this.keys[k]; x += q[0]; y += q[1]; if (q[2]) { this.turn += q[2] * dt * 2.2; this.free = 1; } } const l = hyp(x, y); this.pull = null;
@@ -178,7 +179,7 @@ export class World {
       p.goal.x = gx; p.goal.z = gz; p.goal.spd = sp; if (!sp) { p.goal.x = p.x; p.goal.z = p.z; p.goal.face = Math.atan2(h.x - p.x, h.z - p.z); } if (p.stuck > 1.5) { p.stuck = 0; q.d *= -1; q.i = clamp(q.i + q.d, 0, q.p.length - 1); }
     }
   }
-  unfolk() { for (const q of this.folks || []) if (q.w) { this.drop(q.w); q.w = null; } }
+  unfolk() { this.pepper?.stop(this); for (const q of this.folks || []) if (q.w) { this.drop(q.w); q.w = null; } }
   // people who stand and wait, and the few who come after you
   others(dt) {
     const h = this.hero.p; this.close = null; let bd = 9; for (const g of this.cast.values()) {
@@ -300,7 +301,8 @@ export class World {
   // ---------- once per frame ----------
   frame(dt) {
     if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view&&this.mode!=='career'){ this.drive(dt); this.stroll(dt); this.others(dt); } if (!this.on) return;
-    this.around(dt);
+    const pepper=this.pepper??=new Pepper();
+    pepper.prepare(this);this.around(dt);
     m.update(dt); m.ev.length=0;
     const h=this.hero.p;
     const profile=this.mode==='career', print=profile||this.view==='face';
@@ -315,6 +317,7 @@ export class World {
     if(portrait)walkers.push(this.hero);
     else {
       walkers.push(...this.us);
+      pepper.before(this,dt,FR,walkers);
       for(const g of this.cast.values())if(g.L)walkers.push(...g.L);
       for(const q of this.folks||[])if(q.w)walkers.push(q.w);
     }
@@ -331,15 +334,16 @@ export class World {
       if(w.off){w.off=false;a.placeFeet();for(const q of c.chains)q.init=false;}
       const dc=cam.position.distanceTo(c.wp[5]);
       a.near=dc<4?.8:.3;
-      a.update(m.t,dt,dt,m,m.ball);a.wristCap?.(16,16);
+      a.update(m.t,dt,dt,m,w.ball||m.ball);a.wristCap?.(16,16);
       c.shadow.material.uniforms.uSun.value.copy(TW.uBearing.value);
       c.upload();
       // A dense phone display does not make a distant teammate a close-up.
       // Keep the hero, speakers and close-ups at native pixel density.
       const projected=w.lead||speaking||dc<3.4?px:crowd;
       c.view(projected/Math.max(.4,dc),true);
-      c.fade(this.mode==='talk'&&dc<.5||this.mode==='walk'&&!w.lead&&dc<2.3?0:1,dt);
+      c.fade(w.ball?pepper.opacity:this.mode==='talk'&&dc<.5||this.mode==='walk'&&!w.lead&&dc<2.3?0:1,dt);
     }
+    pepper.after(cam,dt);
     if(!print){
       this.town.sun.look(r,this.town,h.x,h.z,this.turn,this.sunS!==this.town.g.position.x);
       this.sunS=this.town.g.position.x;this.town.cull(cam,h.x);
