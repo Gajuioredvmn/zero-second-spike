@@ -889,7 +889,7 @@ function adapt(ms,view) {
   shared.uDpr.value=pr;
 }
 function loop(now) {
-  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { adapt(ms, 'town'); world.frame(dt); } else if (V_ && (screen === 'card' || screen === 'studio')) V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
+  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { if(!world.mapOpen){adapt(ms, 'town');world.frame(dt);} } else if (V_ && (screen === 'card' || screen === 'studio')) V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
   adapt(ms,screen); G_.tF = performance.now(); G_.frame(dt);
 }
 async function boot() {

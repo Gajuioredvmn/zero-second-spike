@@ -352,8 +352,8 @@ const districtOf=(t,g)=>{
 export function atlas(t,focusId){
   const {world:W,$,snd}=t.io,B=$('tMap');
   if(W.mode!=='walk'||!t.S.st)return;
-  W.stopGuide();W.mode='note';W.ui();W.stick.x=W.stick.y=0;W.stick.id=W.look.id=null;W.knob();W.keys={};
-  const close=()=>{B.className='hide';B.replaceChildren();W.mode='walk';W.calm=1;W.ui();};
+  W.stopGuide();W.mode='note';W.mapOpen=true;W.ui();W.stick.x=W.stick.y=0;W.stick.id=W.look.id=null;W.knob();W.keys={};
+  const close=()=>{B.className='hide';B.replaceChildren();W.mapOpen=false;W.mode='walk';W.calm=1;W.ui();};
   const hero=W.hero.p;
   const goal=t.mainStop(), main=W.cast.get(goal),base=W.cast.get(focusId)||main;
   let id=districtOf(t,base),g=base,mode='places';

@@ -104,7 +104,7 @@ export class World {
   async trio(keys, at, yaw = 0) {
     const old = this.us || [], pos = at ? { x: at[0], z: at[1] } : old[0] ? { x: old[0].p.x, z: old[0].p.z } : { x: 10, z: -2 }; const L = []; for (const k of keys) L.push(old.find(w => w.k === k) || await this.make(k, 'gale')); for (const w of old) if (!L.includes(w)) this.drop(w); this.us = L; L.forEach((w, i) => { w.lead = i === 0; const p = w.p; if (at || !old.includes(w)) { const s_ = i === 1 ? -1 : 1, q = i ? { x: pos.x - Math.cos(yaw) * s_ * 1.3 + Math.sin(yaw) * (i === 1 ? .95 : .35), z: pos.z + Math.sin(yaw) * s_ * 1.3 + Math.cos(yaw) * (i === 1 ? .95 : .35) } : { ...pos }; this.town.clear(q); p.x = q.x; p.z = q.z; p.yaw = yaw; this.rest(w, yaw); } }); this.hero = L[0]; this.trail = []; for (let i = 0; i < 14; i++) this.trail.push([pos.x, pos.z + i * .25]); this.cut = !!at || this.cut;
   }
-  async make(k, team) { const c = await this.io.figure(k, team), p = new Player(k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; const w = { k, team, p, c, a: null }; this.anim(w); return w; }
+  async make(k, team) { const c = await this.io.figure(k, team), p = new Player(k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; const w = { k, team, p, c, a: null }; this.anim(w); c.group.visible=false; return w; }
   anim(w) { const { snd } = this.io; w.c.armPad = .045; /* loose shirts stand off the body when she stops */ const a = w.a = new Animator(w.c, w.p); a.m = this.m; a.camP = this.io.cam.position; for (const h of w.c.chains) h.init = false; a.placeFeet(); a.onStep = (sp, pos) => { const d = this.hero ? hyp(pos.x - this.hero.p.x, pos.z - this.hero.p.z) : 9; if (d < 6 && sp > .6) snd.stepS(clamp((.10 + sp * .05) * (1 - d / 7), .02, .34), 0); }; this.m.players.push(w.p); this.an.set(w.p, a); this.scene.add(w.c.group); w.c.group.visible = true; w.c.fd = 1; w.c.fade?.(1, 9); }
   rest(w, face) { const p = w.p; p.vx = p.vz = 0; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; if (face !== undefined) p.goal.face = p.yaw = face; w.a.placeFeet(); for (const h of w.c.chains) h.init = false; w.a.update(this.m.t, 1 / 60, 1 / 60, this.m, this.m.ball); w.c.upload(); /* so that the lens knows at once where her face is */ }
   // the same person in a new body (the page where she is made): she stays where she is
@@ -151,7 +151,7 @@ export class World {
     if (this.view) return;
     const h = this.hero.p, S = this.folks = this.folks || WAYS.map((q, i) => ({ ...q, i: 0, d: 1, u: (i * .37) % 1, w: null })); if (this.mode !== 'walk') { for (const q of S) if (q.w) { const p = q.w.p; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; } return; }
     const n = S.filter(q => q.w || q.busy).length; for (const q of S) {
-      if (!q.w) { if (q.busy || n >= 3 || this.busyF || S.some(o => o !== q && o.k === q.k && (o.w || o.busy))) continue; if (q.x === undefined) { const [a, b] = q.p, u = q.u; q.x = a[0] + (b[0] - a[0]) * u; q.z = a[1] + (b[1] - a[1]) * u; q.i = 1; } const d = hyp(q.x - h.x, q.z - h.z); if (d > 30 || d < 9) continue; q.busy = this.busyF = true; folk(q.k).then(c => { q.busy = this.busyF = false; if (!this.on) return c.free(); const p = new Player(q.k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; p.x = q.x; p.z = q.z; const w = q.w = { k: q.k, team: '', p, c, a: null }; this.anim(w); this.rest(w, 0); }).catch(e => { console.warn(e); q.busy = this.busyF = false; }); return; }
+      if (!q.w) { if (q.busy || n >= 3 || this.busyF || S.some(o => o !== q && o.k === q.k && (o.w || o.busy))) continue; if (q.x === undefined) { const [a, b] = q.p, u = q.u; q.x = a[0] + (b[0] - a[0]) * u; q.z = a[1] + (b[1] - a[1]) * u; q.i = 1; } const d = hyp(q.x - h.x, q.z - h.z); if (d > 30 || d < 9) continue; q.busy = this.busyF = true; folk(q.k).then(c => { q.busy = this.busyF = false; if (!this.on||this.mode!=='walk') return c.free(); const p = new Player(q.k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; p.x = q.x; p.z = q.z; const w = q.w = { k: q.k, team: '', p, c, a: null }; this.anim(w); this.rest(w, 0); }).catch(e => { console.warn(e); q.busy = this.busyF = false; }); return; }
       const p = q.w.p, d = hyp(p.x - h.x, p.z - h.z); q.x = p.x; q.z = p.z; if (d > 38) { this.drop(q.w); q.w = null; continue; } const t = q.p[q.i], e = hyp(t[0] - p.x, t[1] - p.z); if (e < .7) { if (q.i + q.d < 0 || q.i + q.d >= q.p.length) q.d *= -1; q.i += q.d; }
       // she walks round whoever is in her way, and stops for a moment if there is no room
       let gx = t[0], gz = t[1], sp = 1.25; for (const o of [...this.us, ...S.map(o => o.w)]) { if (!o || o === q.w) continue; const dx = o.p.x - p.x, dz = o.p.z - p.z, l = hyp(dx, dz); if (l > 2.2 || !e) continue; const f = (dx * (t[0] - p.x) + dz * (t[1] - p.z)) / (l * e); if (f > .3) { const s = (dx * (t[1] - p.z) - dz * (t[0] - p.x)) > 0 ? 1 : -1; gx = p.x + (t[0] - p.x) / e * 1.2 - dz / l * s * 1.1; gz = p.z + (t[1] - p.z) / e * 1.2 + dx / l * s * 1.1; if (l < .8) sp = 0; } }
@@ -233,11 +233,45 @@ export class World {
   pose(dt) { this.pz = (this.pz ?? .8) - dt; if (this.pz > 0) return; this.pz = 4.2 + Math.random() * 2; const L = [['fl.P.soft hang.soft p3', 'fh.i.read hang.soft n-5 w4', 'fc.P.soft hang.soft n1 w2'], ['fl.P.soft hang.soft p5', 'ct.i.fist hang.soft n-3 p2', 'rb.i.fist hang.soft n2'], ['lo.n.soft hang.soft t-4', 'cu.i.soft hang.soft p5 t4', 'fl.P.soft hang.soft p3 t-1']], i = this.pi = ((this.pi ?? -1) + 1) % 3; this.gesture(this.hero, L[i], 2.4, ['grin', 'bold', 'smile'][i], .1); }
   // ---------- once per frame ----------
   frame(dt) {
-    if (!this.on || !this.hero) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); this.drive(dt); this.stroll(dt); this.others(dt); if (!this.on) return;
-    m.update(dt); m.ev.length = 0; const h = this.hero.p; this.town.garden.update(this.t,h.x,h.z); this.town.harbor.update(this.t); this.lens(dt); PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); FR.setFromProjectionMatrix(PM); const px = 1.75 / (2 * Math.tan(cam.fov * .008727)) * H * r.getPixelRatio(), L = [...this.us, ...[...this.cast.values()].flatMap(g => g.L || []), ...(this.folks || []).map(q => q.w).filter(Boolean)];
-    for (const w of L) { const p = w.p, c = w.c, d = hyp(p.x - h.x, p.z - h.z); SP.center.set(p.x, 1, p.z); SP.radius = 1.4; const seen = w.lead || this.mode!=='make' && this.mode!=='career' && (this.mode === 'talk' && (w === this.sp || w === this.li) || d < FAR + 8 && FR.intersectsSphere(SP)); c.group.visible = seen; if (!seen && !w.lead) { w.off = true; continue; } if (w.off) { w.off = false; w.a.placeFeet(); for (const q of c.chains) q.init = false; } const dc = cam.position.distanceTo(c.wp[5]); w.a.near = dc < 4 ? .8 : .3; w.a.update(m.t, dt, dt, m, m.ball); w.a.wristCap?.(16, 16);
+    if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); this.drive(dt); this.stroll(dt); this.others(dt); if (!this.on) return;
+    m.update(dt); m.ev.length=0;
+    const h=this.hero.p;
+    this.town.garden.update(this.t,h.x,h.z);this.town.harbor.update(this.t);
+    this.lens(dt);PM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+    FR.setFromProjectionMatrix(PM);
+    const portrait=this.mode==='make'||this.mode==='career';
+    const lens=1.75*H/(2*Math.tan(cam.fov*Math.PI/360));
+    const px=lens*r.getPixelRatio(), crowd=lens*Math.min(1.10,r.getPixelRatio());
+    const walkers=this.walkers??=[];
+    walkers.length=0;
+    if(portrait)walkers.push(this.hero);
+    else {
+      walkers.push(...this.us);
+      for(const g of this.cast.values())if(g.L)walkers.push(...g.L);
+      for(const q of this.folks||[])if(q.w)walkers.push(q.w);
+    }
+    if(portrait&&!this.inPortrait){
+      for(const a of this.an.values())a.c.group.visible=false;
+    }
+    this.inPortrait=portrait;
+    for(const w of walkers){
+      const {p,c,a}=w, speaking=this.mode==='talk'&&(w===this.sp||w===this.li);
+      SP.center.set(p.x,1,p.z);SP.radius=1.31;
+      const seen=w.lead||speaking||((p.x-h.x)**2+(p.z-h.z)**2<(FAR+8)**2&&FR.intersectsSphere(SP));
+      c.group.visible=!!seen;
+      if(!seen){w.off=true;continue;}
+      if(w.off){w.off=false;a.placeFeet();for(const q of c.chains)q.init=false;}
+      const dc=cam.position.distanceTo(c.wp[5]);
+      a.near=dc<4?.8:.3;
+      a.update(m.t,dt,dt,m,m.ball);a.wristCap?.(16,16);
       c.shadow.material.uniforms.uSun.value.copy(TW.uBearing.value);
-      c.upload(); c.view(px / Math.max(.4, dc), seen); c.fade(this.mode === 'talk' && dc < .5 || this.mode === 'walk' && !w.lead && dc < 2.3 ? 0 : 1, dt); }
+      c.upload();
+      // A dense phone display does not make a distant teammate a close-up.
+      // Keep the hero, speakers and close-ups at native pixel density.
+      const projected=w.lead||speaking||dc<3.4?px:crowd;
+      c.view(projected/Math.max(.4,dc),true);
+      c.fade(this.mode==='talk'&&dc<.5||this.mode==='walk'&&!w.lead&&dc<2.3?0:1,dt);
+    }
     this.town.sun.look(r, this.town, h.x, h.z, this.turn, this.sunS !== this.town.g.position.x); this.sunS = this.town.g.position.x; this.town.cull(cam,h.x); this.town.sideline.frame(this.town,cam,TEAMS.gale,TEAMS.iron,!this.view&&this.mode!=='career'); r.info.reset(); r.setRenderTarget(null); r.autoClear = true; paintTown(r,this.scene,cam,this.mode==='make'||this.mode==='career'); this.labels(W, H);
     const A = areaOf(h.x, h.z); if (A && A.id !== this.area && this.mode === 'walk') { this.area = A.id; const e = $('tPlace'); e.textContent = A.n; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); this.io.enter?.(A.id); }
     if (this.close !== this.near) { this.near = this.close; this.ui(); }
@@ -247,7 +281,10 @@ export class World {
     if (this.view) return;
     const box = this.io.$('tIcons'), cam = this.io.cam, talk = this.mode !== 'walk'; box.classList.toggle('off', talk); if (talk) return; const v = V();
     for (const g of this.cast.values()) { let e = this.icons.get(g.id); const want = g.icon && (g.L || g.kind === 'door' || g.kind === 'item') && g.d < 22; if (!want) { if (e) e.style.display = 'none'; continue; } if (!e) { e = el('div', 'tI'); this.icons.set(g.id, e); box.append(e); } const ic = g.st === 'run' || g.st === 'see' ? 'saw' : g.icon; if (e.dataset.i !== ic || e.dataset.n !== (g.name || '')) { e.dataset.i = ic; e.dataset.n = g.name || ''; e.className = 'tI ' + ic; e.replaceChildren(el('b', '', ic === 'saw' ? '！' : ICON[ic]), ...(g.name ? [el('small', '', g.name)] : [])); } const q = this.where(g); v.set(q.x, g.kind === 'door' ? g.y ?? 2.9 : g.kind === 'item' ? 1.1 : 2.16, q.z).project(cam); e.style.display = v.z > 1 ? 'none' : ''; e.style.transform = `translate(${((v.x * .5 + .5) * W).toFixed(1)}px,${((.5 - v.y * .5) * H).toFixed(1)}px)`; e.classList.toggle('near', this.near === g); }
-    const a = this.io.$('tWay'), G = this.route?.path[0]||this.goal; if (!G) { a.classList.add('hide'); return; } v.set(G[0], 1, G[1]).project(cam); const sx = v.x * .5 + .5, sy = .5 - v.y * .5, h = this.hero.p, d = hyp(G[0] - h.x, G[1] - h.z), out = v.z > 1 || sx < .06 || sx > .94 || sy < .14 || sy > .86; a.classList.toggle('hide', !out); if (out) { const w = bearing(this.turn,G[0]-h.x,G[1]-h.z), cx = W / 2, cy = H * .5, R = Math.min(W * .42 / Math.max(.02, Math.abs(Math.cos(w))), H * .30 / Math.max(.02, Math.abs(Math.sin(w)))); a.style.transform = `translate(${(cx + Math.cos(w) * R).toFixed(1)}px,${(cy + Math.sin(w) * R).toFixed(1)}px)`; a.firstChild.style.transform = `rotate(${w}rad)`; a.lastChild.textContent = Math.round(d) + ' 公尺'; }
+    const a = this.io.$('tWay'), G = this.route?.path[0]||this.goal; if (!G) { a.classList.add('hide'); return; } v.set(G[0], 1, G[1]).project(cam); const sx = v.x * .5 + .5, sy = .5 - v.y * .5, h = this.hero.p, d = hyp(G[0] - h.x, G[1] - h.z), out = v.z > 1 || sx < .06 || sx > .94 || sy < .14 || sy > .86; a.classList.toggle('hide', !out); if (out) { const w = bearing(this.turn,G[0]-h.x,G[1]-h.z), cx = W / 2, cy = H * .5, R = Math.min(W * .42 / Math.max(.02, Math.abs(Math.cos(w))), H * .30 / Math.max(.02, Math.abs(Math.sin(w)))); a.style.transform = `translate(${(cx + Math.cos(w) * R).toFixed(1)}px,${(cy + Math.sin(w) * R).toFixed(1)}px)`; a.firstChild.style.transform = `rotate(${w}rad)`; const metres=Math.round(this.route?distanceLeft(h,this.route.path):d);
+        if(a.dataset.metres!==String(metres)){
+          a.lastChild.textContent=metres+' 公尺';a.dataset.metres=metres;
+        } }
   }
   ui() { const { $ } = this.io, g = this.near, b = $('tAct'), W = this.mode === 'walk'; $('town').dataset.mode = this.mode; b.classList.toggle('hide', !W || !g); if (g && W) { const t = g.verb || { foe: '挑戰', talk: '說話', door: '進去', item: '看看' }[g.kind]; b.replaceChildren(el('b', '', t), ...(g.name ? [el('small', '', g.name)] : [])); b.className = 'tA ' + g.kind; } }
 
@@ -255,6 +292,6 @@ export class World {
   // hands over everybody who is going to play; the town goes with them
   lend(L) { this.unfolk(); const M = new Map(); for (const w of L) { this.drop(w, true); w.c.group.visible = true; w.c.armPad = 0; M.set(w.k, w.c); } this.on = false; return M; }
   back(L) { this.scene.add(this.town.g); for (const w of L) { w.p.act = { k: 'talk', t0: this.m.t, v: .3 }; w.p.down = -9; w.p.air = null; w.p.y = 0; this.anim(w); this.rest(w, w.p.goal.face ?? w.p.yaw); } this.on = true; this.cut = true; }
-  leave() { for(const g of this.cast.values())g.gone=true;this.stopGuide(); this.on = false; this.unfolk(); for (const g of [...this.cast.values()]) { for (const w of g.L || []) this.drop(w); g.L = null; } for (const e of this.icons.values()) e.remove(); this.icons.clear(); this.cast.clear(); for (const w of this.us || []) this.drop(w); this.us = null; this.hero = null; this.near = null; }
+  leave() { this.mapOpen=false;this.inPortrait=false; for(const g of this.cast.values())g.gone=true;this.stopGuide(); this.on = false; this.unfolk(); for (const g of [...this.cast.values()]) { for (const w of g.L || []) this.drop(w); g.L = null; } for (const e of this.icons.values()) e.remove(); this.icons.clear(); this.cast.clear(); for (const w of this.us || []) this.drop(w); this.us = null; this.hero = null; this.near = null; }
 }
 export { COURTS, mug };
