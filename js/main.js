@@ -52,6 +52,7 @@ import { stylePlayer } from './accessories.js';
 import { World } from './walk.js';
 import { reportCard } from './citybook.js';
 import { Scorebook } from './pro.js';
+import { Box } from './seasonstats.js';
 import { Tale, streetPage } from './tale.js';
 import { STREET } from './streetfolk.js';
 import { Album, Book, Booth, photos, crew } from './album.js';
@@ -106,7 +107,8 @@ class Game {
     this.blockPoints = 0;
     this.pro=(!o.demo&&!o.drill&&joinedTeam&&tale.t&&(o.street||o.saga||!o.league))?tale.t.pro:null;
     if(this.pro)this.logbook=new Scorebook();
-    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { six: squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
+    if(o.fixture)this.leagueBook=new Box();
+    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { six: o.fixture?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
     this.arena = o.street ? new StreetArena(this.scene, o.street.town, o.street.court, TEAMS.gale, TEAMS[away]) : new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, league.plan)); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
     const mk = this.mark = new THREE.Group(); const rm = (r0, r1, c, seg = 40) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, seg), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; return m; };
     this.mFoot = rm(.34, .43, 0xffd36b); this.mAim = new THREE.Group(); this.aimO = rm(.40, .52, 0xffffff); this.aimI = rm(0, .10, 0xffffff, 16); this.aimC = [0, 1, 2, 3].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.09, .26), this.aimO.material); m.rotation.x = -Math.PI / 2; m.rotation.z = i * Math.PI / 2; const a = i * Math.PI / 2; m.position.set(Math.sin(a) * .60, 0, Math.cos(a) * .60); return m; }); this.mAim.add(this.aimO, this.aimI, ...this.aimC); this.mLand = rm(.20, .28, 0xff3b1f); this.mLandIn = rm(0, .07, 0xff3b1f, 12); mk.add(this.mFoot, this.mAim, this.mLand, this.mLandIn); this.film = new Film(this, snd, save.d); this.scene.add(mk); this.swingInk = new RushInk(this.scene); this.ghosts = new Ghosts(this.scene); this.speed = new Streaks(this.scene); this.skids = new Skids(this.scene); { const c = q => { const k = new THREE.Color(q); return [k.r, k.g, k.b]; }, W_ = c('#ffffff'); this.pal = [[W_, W_, W_, c('#ffd23e'), c('#ff5436'), c('#1b2547')], [W_, W_, c(TEAMS[away].col.acc), c(TEAMS[away].col.acc), c(TEAMS[away].col.dark)]]; } this.arts = new Arts(this); for (const x of [this.mFoot, this.mAim, this.mLand, this.mLandIn]) x.visible = false;
@@ -138,7 +140,7 @@ class Game {
       if (sp > 4.6) this.fx.bits.dust(pos.x, pos.z, 1, .35);
     };
     this.ch.set(p, c); this.an.set(p, a); this.all_ = null; if (this.rep) this.rep = new Replay(this.ch); return a; }
-  async build() { if (!this.demo) snd.calls.cast(this.m.players); for (const tm of this.m.teams) for (const p of tm.all) this.join(p, this.o.street?.body.get(p.key) || await figure(p.key, tm.id)); { const c = new Character(await loadModel('ref', 'body_polo'), lookOf('ref'), kitOf('ref'), { height: 1.74 }); this.scene.add(c.group); this.ref = new Referee(c); if (this.arena.posts[2]) this.arena.posts[2].also = c.group; } this.staff = this.st ? NOSTAFF : await new Staff(this.scene, this.arena).build({ ...TEAMS.gale, off: this.demo ? null : squad.off() }, TEAMS[this.away]); this.hd = new Huddle(this, { $, show, snd, squad, figure, at: toStage }); if (!this.demo) { this.staff.snd = snd; snd.onLip = (p, lip, at) => { if (!lip || this.gone) return; const q = typeof p === 'string' ? this.m.players.find(a => a.key === p) : p, a = q && this.an.get(q); if (!a) return; if (at > .02) this.lips.push({ a, t: at, lip }); else a.mi.talk(lip); }; } this.smash = new Smash(this); this.focus = new Focus(this); this.rep = new Replay(this.ch); this.dir = new Director(cam, this.m, this.fx, this.ch); this.dir.cutNow = true; const hid = []; this.fx.o.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); this.scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); // Finish GPU linking before a quick exit can dispose an undrawn program.
+  async build() { if (!this.demo) snd.calls.cast(this.m.players); for (const tm of this.m.teams) for (const p of tm.all) this.join(p, this.o.street?.body.get(p.key) || await figure(p.key, tm.id)); { const c = new Character(await loadModel('ref', 'body_polo'), lookOf('ref'), kitOf('ref'), { height: 1.74 }); this.scene.add(c.group); this.ref = new Referee(c); if (this.arena.posts[2]) this.arena.posts[2].also = c.group; } this.staff = this.st ? NOSTAFF : await new Staff(this.scene, this.arena).build({ ...TEAMS.gale, off: this.demo ? null : squad.off(this.o.fixture?.six) }, TEAMS[this.away]); this.hd = new Huddle(this, { $, show, snd, squad, figure, at: toStage }); if (!this.demo) { this.staff.snd = snd; snd.onLip = (p, lip, at) => { if (!lip || this.gone) return; const q = typeof p === 'string' ? this.m.players.find(a => a.key === p) : p, a = q && this.an.get(q); if (!a) return; if (at > .02) this.lips.push({ a, t: at, lip }); else a.mi.talk(lip); }; } this.smash = new Smash(this); this.focus = new Focus(this); this.rep = new Replay(this.ch); this.dir = new Director(cam, this.m, this.fx, this.ch); this.dir.cutNow = true; const hid = []; this.fx.o.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); this.scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); // Finish GPU linking before a quick exit can dispose an undrawn program.
     try {
       await Promise.all([
         renderer.compileAsync(this.scene, cam), renderer.compileAsync(this.fx.o, this.fx.cam),
@@ -180,6 +182,18 @@ class Game {
   // ---------------- match events -> film, effects, sound ----------------
   on(e) {
     if(!this.ended)this.logbook?.see(e,this.m);
+    if(!this.ended&&this.leagueBook){
+      this.leagueBook.see(e,this.m);
+      const f=this.o.fixture,match=this.m;
+      if(e.type==='point'&&!e.over&&!this.called&&!f.starter&&
+         !match.teams[0].rot.some(q=>q.key==='me')&&match.subs>0&&
+         (e.score[0]+e.score[1]>=f.early||e.score[1]-e.score[0]>=2)){
+        // A substitution at a dead ball uses the existing huddle, with
+        // both tactical timeouts still available to the human player.
+        this.callDue=true;
+        if(match.wantT===undefined){match.wantT=0;match.tmo[0]++;}
+      }
+    }
     // Two contacts can share a tick. Keep the server, scorer and
     // input logic on the live path while the shot shows both hands.
     const strike=this.inkMeet;
@@ -742,7 +756,7 @@ const lgp = new LeaguePage({ $, show, snd, squad, league, portrait, story, photo
 const six_ = () => { $('sixF').replaceChildren(...squad.six.map(k => face(k))); };
 $('lv').onclick = e => { const l = e.target.dataset.l; if (l) { save.d.lv = l; save.put(); openPick.mark(); snd.tap(); } };
 $('pBack').onclick = () => { snd.tap(); show('title'); }; let howFrom = 'title';
-home = new Home({ $, snd, me: () => joinedTeam ? save.d.me : null, saga: () => tale().ticket(), on: () => !!save.d.snd, open: { go: () => joinedTeam ? openTown() : creator.open(draft), fresh: () => { try { localStorage.removeItem(draftKey); } catch {} for (const k of ['me', 'saga', 'rpg', 'six', 'turn', 'form', 'bond', 'seen', 'stk', 'prac', 'won']) delete save.d[k]; save.d.won = {}; save.put(); location.reload(); }, how: () => { howFrom = 'title'; show('how'); }, sound: () => $('uSnd').click() } });
+home = new Home({ $, snd, me: () => joinedTeam ? save.d.me : null, saga: () => tale().ticket(), on: () => !!save.d.snd, open: { go: () => joinedTeam ? openTown() : creator.open(draft), fresh: () => { try { localStorage.removeItem(draftKey); } catch {} for (const k of ['me', 'saga', 'rpg', 'six', 'turn', 'form', 'bond', 'seen', 'stk', 'prac', 'won', 'clubLockers']) delete save.d[k]; save.d.won = {}; save.put(); location.reload(); }, how: () => { howFrom = 'title'; show('how'); }, sound: () => $('uSnd').click() } });
 const creator = new Creator({ $, snd, show, world: getWorld, studio: section => openStudio(true, section), remake:(t,accept)=>world.remake(world.hero,t,accept),
   draft(me){
     try{localStorage.setItem(draftKey,JSON.stringify(me));return true;}catch{return false;}
@@ -761,7 +775,7 @@ const creator = new Creator({ $, snd, show, world: getWorld, studio: section => 
       return snap(renderer,S,L,144,148).toDataURL('image/jpeg',.91);
     }finally{c.free();}
   },
-  back: () => { draft = creator.me; world.view = 'title'; show('title'); }, done: async me => { save.d.me = me; for (const k of ['saga', 'rpg', 'six', 'bond', 'seen']) delete save.d[k]; growth.d = save.d.rpg = {}; growth.wipe(); bond.d = save.d.bond = {}; tale.t = null; signOn(me); save.put(); try { localStorage.removeItem(draftKey); } catch {} home.wipe(async () => { show('load'); await mugOf(); titleOff(); openTown(); }); } });
+  back: () => { draft = creator.me; world.view = 'title'; show('title'); }, done: async me => { save.d.me = me; for (const k of ['saga', 'rpg', 'six', 'bond', 'seen', 'clubLockers']) delete save.d[k]; growth.d = save.d.rpg = {}; growth.wipe(); bond.d = save.d.bond = {}; tale.t = null; signOn(me); save.put(); try { localStorage.removeItem(draftKey); } catch {} home.wipe(async () => { show('load'); await mugOf(); titleOff(); openTown(); }); } });
 // from here on her team is ours
 function signOn(me) { join(me); joinedTeam = true; growth.check(); squad.check(); }
 // her portrait for all the menus

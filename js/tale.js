@@ -5,6 +5,8 @@ import { STREET } from './streetfolk.js';
 import { GOALS } from './street.js';
 import { AREAS, COURTS } from './town.js';
 import { HOME } from './growth.js';
+import { Season } from './season.js';
+import { seasonHub } from './seasonhub.js';
 import { DRILLS } from './drill.js';
 import { gainRow } from './locker.js';
 import { face } from './faces.js';
@@ -24,6 +26,7 @@ export class Tale {
   constructor(io) {
     this.io = io; const { $, snd } = io, d = io.save.d; const S = this.S = d.saga = { ch: 0, st: 0, trio: [], at: [10, 11], n: {}, rest: {}, talk: {}, work: {}, info: {}, fights: 0, lost: 0, ...(d.saga || {}) }; const T3 = TEAMS.gale.six; if (S.trio.length !== 3 || S.trio[0] !== 'me' || new Set(S.trio).size < 3 || !S.trio.every(k => HOME.includes(k))) S.trio = ['me', ...[T3[0], T3[1], T3[2]].filter(k => k !== 'me').slice(0, 2)];
     this.pro=new Pro(io.save);
+    this.season=new Season(io.save,this.pro);
     $('tWalk').onclick=()=>this.navigate();
     $('tProfile').onclick=()=>{snd.start();snd.card(.6);this.menu();};
     $('tMapB').innerHTML = SVG.map; $('tMenuB').innerHTML = SVG.menu; $('tMapB').onclick = $('tQuest').onclick = () => { snd.start(); snd.card(.6); this.map(); }; $('tMenuB').onclick = () => { snd.start(); snd.card(.6); this.menu('more'); };
@@ -223,7 +226,7 @@ export class Tale {
   sheet(h, L, o = {}) { const { $, snd } = this.io, W = this.io.world, B = $('tCard'); W.mode = 'note'; W.ui(); return new Promise(r => { const p = el('div', 'mn'); p.append(el('h3', '', h)); for (const [t, w, v, c] of L) { const b = el('button', c || ''); b.append(el('b', '', t), ...(w ? [el('small', '', w)] : [])); b.onclick = () => { snd.go(); end(v); }; p.append(b); } const x = el('button', 'x', o.x || '回鎮上'); const end = v => { B.classList.add('hide'); W.mode = 'walk'; W.calm = 1.2; W.ui(); r(v); }; x.onclick = () => { snd.tap(); end(); }; p.append(x); B.replaceChildren(p); B.className = 'mnC'; }); }
   async on_hall() {
     const S = this.S, C = this.C, T = TEAMS[C.rival], ready = this.done || S.st >= 3, n = (S.info[Math.min(S.ch, 6)] || []).length, A = this.done ? [['衛冕戰　對'+TEAMS[this.pro.challenger].name,`已成功衛冕 ${this.pro.d.defenses} 次，七戰一輪獎金 170 萬`,'title','big'],['打一場', '找聯盟裡任何一隊', 'any']] : ready ? [[`名次賽　對${T.name}`, `贏了就是第 ${this.rank - 1} 名　看穿 ${n} / 3`, 'go', 'big']] : [['名次賽', S.st <= 1 ? '先照上面的目標做' : `先去見見${T.name}`, 'no', 'big off']];
-    const v = await this.sheet('市民球館', [...A, ['練球', '發球、接扣球、托球。練得好有經驗', 'dr'], ['排先發', '決定哪六個人先上場', 'six']]); if (v === 'no') return this.on_hall(); if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'any') { this.keep(); this.leave(); return this.io.pick(); }
+    const v = await this.sheet('市民球館', [...A, ['職業球季　'+this.season.fixtureName,this.season.subtitle,'season'], ['練球', '發球、接扣球、托球。練得好有經驗', 'dr'], ['排先發', '決定哪六個人先上場', 'six']]); if(v==='season')return this.seasonHub(); if (v === 'no') return this.on_hall(); if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'any') { this.keep(); this.leave(); return this.io.pick(); }
     if (v === 'dr') { const k = await this.sheet('練球', Object.keys(DRILLS).map(k => [DRILLS[k].n, DRILLS[k].how.split('\n')[0], k])); if (!k) return; this.keep(); const L = this.away(); await this.io.drill(k); this.io.world.back(L); this.resume(); return; }
     if (v === 'go') return this.official();
     if(v==='title'&&this.done) {
@@ -245,11 +248,24 @@ export class Tale {
     if(!g.o.saga||g.settled||!g.m.over)return;
     const S=this.S;
     g.settled=true;
-    if(!g.o.defend&&!this.done&&S.st===3&&this.C.rival===g.away){
+    if(g.o.fixture)this.season.record(g);
+    else if(!g.o.defend&&!this.done&&S.st===3&&this.C.rival===g.away){
       if(won){S.ch++;S.st=S.ch>=7?9:0;S.lost=0;}
       else S.lost++;
     }
     this.spend(g.breath());this.io.save.put();
+  }
+  seasonHub(tab){seasonHub(this,tab);}
+  async seasonGame(options){
+    const W=this.io.world;
+    this.keep();
+    const old=this.away();
+    try{
+      const sta=Object.fromEntries(HOME.map(k=>[k,this.sta(k)]));
+      await this.io.league(this.season.awayId,{...options,sta});
+    }finally{
+      W.back(old);this.resume();this.keep();this.seasonHub();
+    }
   }
   // the real thing, six against six
   async official() {

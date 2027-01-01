@@ -98,6 +98,7 @@ export function present(t,section='player'){
     switch(section){
       case 'player':{
         add(div('cpVitals',...[[d.fans,'球迷'],[d.trust,'教練信任'],[d.wins+' / '+d.games,'勝場 / 場次'],[p.grade,'上場評價']].map(([n,txt])=>div('',num(typeof n==='number'?nfmt(n):n),sm(txt)))));
+        add(button('cpSchedule cpSeason',()=>{back();t.seasonHub();},div('',b('職業球季　'+t.season.fixtureName),sm(t.season.subtitle)),b('進入 ›')));
         add(row('能力值',pill(LEVELS[p.role][1]),sm('可用點數 '+pt)));
         const o=div('cpAttrs');
         for(const [k,n] of Object.entries(ATTRS)){

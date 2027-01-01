@@ -1,0 +1,120 @@
+/* League spreads sit inside the same safe portrait stage as the town. */
+#pro .cpSeason{background:linear-gradient(111deg,#172c5b 0%,#1e3966 80%,#255078 80%);color:white;border-left:5px solid #ffce43}
+#pro .cpSeason small{color:#bedde9}#pro .cpSeason>b{color:#ffda68}
+#pro.ss{--navy:#162b53;--ice:#e8f3f8;--pale:#d7e6ef;--sea:#087277;--coral:#e84331;--gold:#ffd04d;--text:#506783;
+ display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+ padding:var(--st) var(--sr) var(--sb) var(--sl);background:#eff7fa;color:var(--navy);font:700 clamp(13px,3.8cqmin,16px)/1.4 var(--t);isolation:isolate}
+.ss *{box-sizing:border-box}
+.ss button,.ss select{border:none;font:inherit;color:inherit;cursor:pointer}
+.ss button:active{transform:translateY(1px);filter:brightness(.95)}
+.ss button:disabled{opacity:.42}
+.ss button:focus-visible,.ss select:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+.ss b{font-weight:900}
+.ss small{font:700 clamp(11px,3.2cqmin,13px)/1.5 var(--t);color:var(--text);display:block}
+.ss strong{font:400 clamp(22px,6.5cqmin,31px)/1.15 var(--n);font-variant-numeric:tabular-nums}
+.ssHeader,.ssNav,.ssSection,.ssFooter,.ssPlayer,.ssBusy,.ssHeroInfo,.ssEyebrow,.ssNumbers,.ssMatch,.ssTeam,.ssTr,.ssContractName,.ssReporter,.ssPager,.ssPlay,.ssReply{display:flex;align-items:center;gap:9px}
+.ssHeader,.ssSection,.ssEyebrow,.ssHeroInfo,.ssPager,.ssPlay,.ssNumbers,.ssReply{justify-content:space-between}
+.ssHeader{background:linear-gradient(108deg,#172a53 0 63%,#203969 63% 84%,#284774 84%);color:white;padding:10px 14px}
+.ssHeader>b{font:400 clamp(21px,5.9cqmin,28px)/1.1 var(--b);letter-spacing:.07em}
+.ssHeader>small{color:var(--gold);text-align:right;min-width:72px;font-size:14px}
+.ssHeader .ssBack{border:1px solid #ffffff63;background:#142955ad;border-radius:7px;min-height:39px;font-size:13px;padding:0 9px}
+.ssNav{gap:0;background:#fff;box-shadow:0 3px 10px #14366112;position:relative;z-index:1}
+.ssNav button{background:white;border-bottom:4px solid transparent;font-weight:900;padding:12px 0 9px;flex:1;white-space:nowrap;border-radius:0}
+.ssNav button[aria-pressed=true]{color:var(--sea);border-bottom-color:#09aaa7;background:#edfcfa}
+.ssContent{height:auto;overflow:auto;min-width:0;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;padding:14px max(13px,calc(50% - 284px)) 22px}
+.ssContent>*{margin:0 0 12px}
+.ssContent>.ssSection{margin:17px 1px 8px;border-left:4px solid #ff654a;padding-left:8px}
+.ssContent>.ssSection:first-child{margin-top:3px}
+.ssSection b{font-size:1.16em}
+.ssSection small{font-weight:900}
+.ssHero,.ssPress{position:relative;overflow:hidden;background:
+ radial-gradient(circle at 103% 0,#3f678f56,transparent 60%),
+ linear-gradient(118deg,#163465 0 60%,#1b416e 60% 65%,#1b3c67 65%);
+ color:white;border-radius:14px;padding:14px 16px;isolation:isolate;box-shadow:0 5px 12px #122d5018}
+.ssHero::before,.ssPress::before{content:'';position:absolute;z-index:-1;width:74%;aspect-ratio:1;right:-35%;top:-32%;border:1px solid #fff2;border-radius:50%;box-shadow:0 0 0 9px #ffffff06,0 0 0 10px #ffffff0d,0 0 0 19px #ffffff06,0 0 0 20px #fff1}
+.ssHero small,.ssPress small{color:#dceefd}
+.ssHero .ssEyebrow>small:first-child,.ssPress>small:first-child,.ssChamp>small:first-child{color:var(--gold);font-size:1em}
+.ssHeroInfo{border-top:1px solid #ffffff36;padding-top:9px}
+.ssHeroInfo>b{font-size:.9em}
+.ssHeroInfo>small{white-space:nowrap}
+.ssShield{--stripe:orange;display:grid;place-content:center;background:linear-gradient(135deg,var(--crest) 52%,var(--stripe) 52% 61%,var(--crest) 61%);
+  width:26px;height:29px;flex:none;color:white;text-shadow:0 1px 3px #141e34,0 -1px 3px #141e34;
+  font:400 16px/1 var(--b);clip-path:polygon(50% 0,100% 11%,96% 73%,50% 100%,4% 73%,0 11%)}
+.ssMatch{gap:7px;justify-content:center;text-align:center}
+.ssMatch>b{flex:1;text-align:left}
+.ssMatch>b+b,.ssMatch>strong+b{text-align:right}
+.ssMatch>strong{min-width:27%;text-align:center;white-space:nowrap}
+.ssHero .ssMatch{min-height:78px;padding:12px 0;gap:7px}
+.ssHero .ssMatch .ssShield{width:clamp(37px,10.5cqmin,56px);height:auto;aspect-ratio:.85;font-size:clamp(23px,6cqmin,28px)}
+.ssHero .ssMatch b{font:400 clamp(18px,5.7cqmin,27px)/1 var(--b);white-space:nowrap}
+.ssHero .ssMatch strong{min-width:16%;font:400 clamp(25px,7.4cqmin,41px)/1.08 var(--n);color:var(--gold);transform:skew(-6deg)}
+.ssCard,.ssSix,.ssBlank,.ssTable,.ssReply,.ssSelect{padding:13px;background:white;border:1px solid #ddecf3;border-radius:10px;box-shadow:0 3px 7px #1529550b}
+.ssPlayer{gap:11px}
+.ssFlex{flex:1;min-width:0}
+.ssPlayer .ssFlex>b,.ssContractName .ssFlex>b{font-size:1.14em}
+.ssPlayer strong{color:var(--sea)}
+.ssCoach .ssPlayer strong{font:400 1.5em/1.3 var(--b);color:var(--coral)}
+.ss .ssFace{display:block;flex:none;width:46px;height:46px;aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 2px #fff,0 1px 0 3px #cde6f1;background-color:#dfedf6}
+.ssNumbers{margin-top:13px;align-items:start;gap:4px}
+.ssNumber{text-align:center;flex:1}
+.ssNumber:not(:last-child){border-right:1px solid #839ebe3b}
+.ssNumber>strong{display:block;font-size:1.56em}
+.ssTrack{height:6px;background:var(--ice);border-radius:6px;margin:11px 0;overflow:hidden}
+.ssTrack i{display:block;height:100%;background:linear-gradient(90deg,#0b8782,#2dcab5);border-radius:6px}
+.ssCoach>b,.ssNews>b{display:block;line-height:1.55}
+.ssCoach>small,.ssNews>small{margin-top:5px}
+.ssSix,.ssChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 7px}
+.ssMate{display:grid;justify-items:center;text-align:center;min-width:0}
+.ssMate b{margin-top:5px;font-size:.96em;overflow-wrap:anywhere}
+.ssNotice{background:#fff0bd;padding:11px 13px;border-radius:8px;color:#6d4314}
+.ssFooter{background:white;padding:10px 14px 13px;box-shadow:0 -4px 12px #152e4d0a}
+.ssFooter>*{width:100%;text-align:center}
+.ssPlay,.ssAlt,.ssBusy,.ssDetail{min-height:49px;border-radius:9px}
+.ss button.ssPlay{color:white;background:linear-gradient(110deg,#fa5035 0 82%,#ef4228 82%);font:400 21px var(--b);padding:6px 21px 6px 47px;box-shadow:0 3px 0 #bd3825}
+.ssPlay b{flex:1;font-weight:400}
+.ssPlay span{font:900 29px/1 var(--t)}
+.ssBusy{justify-content:center;color:var(--sea)}
+.ss .ssAlt{width:100%;background:var(--ice);font-weight:900}
+.ssTable{padding:0;overflow:hidden}
+.ssTr{display:grid;grid-template-columns:30px 1fr 8.5% 8.5% 18%;gap:3px;padding:7px 8px;text-align:center}
+.ssTr:not(.labels){border-top:1px solid #e4eef3}
+.ssTr.self{background:#ffefb3}
+.ssTr:nth-child(2)>strong,.ssTr:nth-child(3)>strong{color:var(--sea)}
+.ssTeam{gap:6px;justify-content:start}
+.ssTr.labels{background:#213e69;color:white;font-size:.86em}
+.ssTr.labels b:nth-child(2){text-align:left;padding-left:5px}
+.ssTr.labels small{color:white}
+.ssTr>strong{font-size:1.38em}
+.ssPager{margin:16px 0 10px}
+.ssPager button{border-radius:8px;width:41px;height:39px;background:#fff;font:900 24px/1 var(--t)}
+.ssPairings{padding:3px 0;overflow:hidden}
+.ssPairings .ssMatch{padding:8px 14px}
+.ssPairings .ssMatch.mine{background:#cfefec}
+.ssPairings .ssMatch+.ssMatch,.ssBoard .ssPlayer+.ssPlayer{border-top:1px solid #e3ebf2}
+.ssChoices{gap:6px}
+.ssChoices button{background:white;min-height:40px;border-radius:5px;padding:5px 1px;font-size:.94em}
+.ssChoices button[aria-pressed=true]{background:var(--sea);color:white}
+.ssMy{border-left:4px solid var(--gold)}
+.ssBoard{padding:2px 11px}
+.ssBoard .ssPlayer{padding:9px 0}
+.ssBoard .ssPlayer>strong:first-child{min-width:26px;text-align:center;color:var(--text);font-size:1.3em}
+.ssBoard .ssFace{width:36px;height:36px}
+.ssPress h2,.ssChamp h2{font:400 clamp(21px,6.1cqmin,29px)/1.4 var(--b);margin:10px 0}
+.ssReporter{margin:14px 0 5px}
+.ssReporter strong{color:var(--gold);margin-left:auto}
+.ssAnswers{display:grid;gap:9px}
+.ss button.ssReply{width:100%;background:white;min-height:64px;text-align:left;font-weight:900}
+.ssReply small{color:var(--sea);white-space:nowrap}
+.ssContractName>.ssShield{width:32px;height:37px;margin-right:3px;font-size:19px}
+.ssContractName>b{color:var(--sea)}
+.ssContract>small{text-align:center;margin-top:10px}
+.ss button.ssDetail{width:100%;background:#daf2ef;min-height:44px;color:#075e65;font-weight:900;margin-top:10px}
+.ss .ssSelect{width:100%;min-height:50px;background:#1a3862;color:white}
+.ssBlank{padding:24px 14px;text-align:center;color:var(--text)}
+@container (max-height:680px) {
+ .ssHeader{padding:7px 11px}.ssNav button{padding:8px 0 7px}.ssContent{padding:10px}
+ .ssHero,.ssPress,.ssCard{padding:10px}.ssPairings{padding:2px 0}.ss .ssFace{width:37px;height:37px}
+ .ssHero .ssMatch{min-height:62px}.ssFooter{padding:7px 10px 10px}.ssPlay,.ssAlt{min-height:43px}
+ .ssContent>.ssSection{margin-top:10px}.ssTr{padding:5px 6px}
+}
+
