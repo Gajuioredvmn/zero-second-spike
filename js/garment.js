@@ -302,6 +302,13 @@ function measure(c){
   }
   for(const ring of [shirt,hip,left,right])ring.seal();
 
+  // Precompute the turned strap's local offset once per cut. During IK
+  // the current upper-arm elevation drives it, before any GPU upload.
+  function strap(x,y,z){
+    const ax=Math.abs(x), outer=smooth(ax,.083,.144);
+    const k=smooth(ax,.063,.112)*smooth(y,1.311,1.39);
+    return V().set(-.013*Math.sign(x),-.011-.033*outer,-.020*outer*smooth(z,-.018,.047)).multiplyScalar(k);
+  }
   // Across the top of a shoulder a horizontal slice can have two
   // disjoint intervals. Keep samples of the actual bias tape as well.
   const edges=new Map();
@@ -315,7 +322,7 @@ function measure(c){
       const cell=8192*Math.floor(x/.010)+64*Math.floor((y-1.3)/.010)+Math.floor(z/.010);
       // Keep the outside point in a voxel, not its hidden lining.
       const score=v.x*v.x+v.z*v.z+1.65*(v.y-1.315)**2;
-      if((edges.get(cell)?.score??-1)<score)edges.set(cell,{...v,score});
+      if((edges.get(cell)?.score??-1)<score)edges.set(cell,{...v,score,fold:strap(x,y,z)});
     }
     // Across the curved upper front the jersey is skinned to the
     // ribs and to a moving strap. Keep the measured blend per vertex.
@@ -330,7 +337,7 @@ function measure(c){
       const cell=clamp(Math.floor(7+x/.024),0,13);
       yoke[cell].push({x:v.x,y:v.y,z:v.z,rib,strap:v.f,ax:x,az:z,
         bx:x*.027*breath,by:.005*breath*smooth(z,-.08,.105),bz:z*.058*breath,
-        weight,bias:smooth(x,-.062,.062)});
+        weight,bias:smooth(x,-.062,.062),fold:strap(x,y,z)});
     }
     if(tag===30 && y<.958){
       const j=Math.floor(norm(Math.atan2(v.z,v.x)*RATE)*4+.5)%brim.length;
@@ -404,8 +411,13 @@ function shoulder(c,side,out){
   const m=relative(c,c.wp[a],3,out).sub(c.bind[a]);
   const h=aux.subVectors(c.wp[a+1],c.wp[a]).normalize()
     .applyQuaternion(inv.copy(c.wq[3]).invert()).y;
-  m.y+=clamp(.025+.031*h-m.y,-.012,.022);
-  return m;
+  const lift=clamp(.025+.031*h-m.y,-.012,.022);
+  m.y+=lift;
+  // shoulderSkin tapers its correction to zero at the elbow. Use the
+  // corrected direction of the upper arm, as in shoulderFold.
+  const k=lift/Math.abs(c.off[a+1].x);
+  const vertical=(h-k)/Math.sqrt(1+k*(k-2*h));
+  return smooth(smooth(vertical,-.54,.96),.21,.98);
 }
 // Convert the local distance and tangential slope to a normal displacement.
 // At an open edge, clamp to the nearest ring and roll around its lip.
@@ -458,13 +470,13 @@ function yokeHit(c,p,profile,r,out){
   ribPoint.subVectors(c.wp[2],c.wp[3]).applyQuaternion(q).multiplyScalar(1/s).add(c.bind[3]);
   q.multiply(c.wq[2]);
   const breath=c.u.uBreath.value,support=c.support,drift=c.u.uDrift.value;
-  let best=reach-Math.sqrt(min),found=false,lastSide=0;
+  let best=reach-Math.sqrt(min),found=false,lastSide=0,tension=0;
   for(let k=0;k<profile.yoke.length;k++){
     if(Math.abs(pt.x-(k-6.5)*.024)>.053+best)continue;
     const side=k<7?-1:1;
-    if(side!==lastSide){shoulder(c,side,shift);lastSide=side;}
+    if(side!==lastSide){tension=shoulder(c,side,shift);lastSide=side;}
     for(const v of profile.yoke[k]){
-      if(Math.abs(v.x-pt.x)>.044+best || Math.abs(v.y-pt.y)>.059+best)continue;
+      if(Math.abs(v.x-pt.x)>.044+best || Math.abs(v.y-pt.y)>.059+best+.044*tension)continue;
       const b=v.weight;
       surface.set(v.x+breath*v.bx+drift*b,v.y+breath*v.by+b*(support.y+(support.x-support.y)*v.bias),v.z+breath*v.bz);
       if(c.tug.x){
@@ -475,7 +487,7 @@ function yokeHit(c,p,profile,r,out){
       }
       fitVolume(c,surface);
       if(v.rib)surface.lerp(aux.copy(surface).sub(c.bind[2]).applyQuaternion(q).add(ribPoint),v.rib);
-      surface.addScaledVector(shift,v.strap);
+      surface.addScaledVector(shift,v.strap).addScaledVector(v.fold,tension);
       const d2=surface.distanceToSquared(pt);
       if(d2>=best*best)continue;
       best=Math.sqrt(d2);found=true;
@@ -499,14 +511,14 @@ function rim(c,profile,r,braid){
     for(let k=0;k<8;k++){
       const side=k&4?1:-1;
       if(x*side<-.058-best || z*(k&2?1:-1)<-.075-best)continue;
-      if(k&1 ? y<1.353-best : y>1.44+best)continue;
-      shoulder(c,side,shift);
+      if(k&1 ? y<1.31-best : y>1.44+best)continue;
+      const tension=shoulder(c,side,shift);
       for(const v of profile.straps[k]){
-        let dx=x-v.x-v.f*shift.x;
+        let dx=x-v.x-v.f*shift.x-tension*v.fold.x;
         if(Math.abs(dx)>=best+.008*Math.abs(c.tug.x))continue;
-        let dy=y-v.y-v.f*shift.y;
+        let dy=y-v.y-v.f*shift.y-tension*v.fold.y;
         if(Math.abs(dy)>=best+.012*Math.abs(c.tug.x))continue;
-        let dz=z-v.z-v.f*shift.z;
+        let dz=z-v.z-v.f*shift.z-tension*v.fold.z;
         if(c.tug.x && v.z>0){
           const t=Math.hypot((v.x-Math.sign(c.tug.x)*.057)/.155,(v.y-1.384)/.162);
           const stretch=Math.abs(c.tug.x)*(1-smooth(t,.04,1))*smooth(v.z,.01,.065);
@@ -545,7 +557,8 @@ function shirt(c,profile,r,braid){
     ring.read(x,y,z);
     const f=ring.weight(ring.bridge);
     if(f>.002) {
-      const m=shoulder(c,x,delta);
+      const m=delta;
+      shoulder(c,x,m);
       ring.read(x-f*m.x,y-f*m.y,z-f*m.z);
       sample.addScaledVector(m,-.5*(f+ring.weight(ring.bridge)));
     }

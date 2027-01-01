@@ -16,7 +16,10 @@ const mark=t=>t<14?'站姿':t<36?'預備':t<46?'起跳':t<68?'騰空':t<72?'落�
   t<=tape.events.dip?'下沉':t<=tape.events.rebound?'回彈':'回穩';
 const clamp=T.MathUtils.clamp, tick=()=>new Promise(r=>requestAnimationFrame(r));
 const press=(el,value)=>el.setAttribute('aria-pressed',String(value));
-let renderer,key='me',size=100,tension=100,frame=77,yaw=Math.PI/2,wide=false;
+// Direct links to a pose use the same frame as the timeline and replay.
+const params=new URLSearchParams(location.search),initial=params.get('frame');
+let frame=/^\d{1,3}$/.test(initial)&&+initial<=LAST?+initial:77;
+let renderer,key='me',size=100,tension=100,yaw=Math.PI/2,wide=false;
 let generation=0,playing=false,firstPlay=true,rate=0,start=0,origin=0,raf,rig,probe,tape,drag;
 let loadedKey,loadedSize;
 const cache=new Map();
@@ -32,6 +35,7 @@ for(const [id,team] of Object.entries(TEAMS)){
   }
   player.append(group);
 }
+if(clubs.has(params.get('player')))player.value=params.get('player');
 
 // Keep the match interpolation. Only the live camera and ball are absent.
 class Jump extends Replay {
@@ -237,6 +241,7 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail(new Error
 try{
   renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,stencil:true});
   renderer.setPixelRatio(dpr);
+  if(['0','45','90'].includes(params.get('angle')))orbit(Number(params.get('angle'))*Math.PI/180);
   new ResizeObserver(paint).observe(canvas);
   load();
 }catch(e){fail(e)}

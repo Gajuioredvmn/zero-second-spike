@@ -61,6 +61,22 @@ export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes,before){
     tmp.set(B[q]*x+B[q+1]*y+B[q+2]*z+B[q+3],B[q+4]*x+B[q+5]*y+B[q+6]*z+B[q+7],B[q+8]*x+B[q+9]*y+B[q+10]*z+B[q+11]);
     out.addScaledVector(tmp,wt/255);
   }
+  // Compare the contact shell with the post-skin strap, including the
+  // player and shoulder orientation that the renderer interpolates.
+  const ax=Math.abs(a);
+  if(shirt && c.restFit && b>1.311 && ax>.063){
+    const side=Math.sign(a),j=12*(side>0?7:14);
+    const lift=side*(B[37]*B[j]+B[41]*B[j+4]+B[45]*B[j+8])
+      /(c.scale*Math.hypot(B[j],B[j+4],B[j+8]));
+    const raised=smooth(lift,-.54,.96);
+    const t=smooth(raised,.21,.98)*smooth(ax,.063,.112)*smooth(b,1.311,1.39);
+    if(t){
+      const outer=smooth(ax,.083,.144);
+      const dx=.013*side,dy=.011+.033*outer,dz=.020*outer*smooth(d,-.018,.047);
+      tmp.set(B[36]*dx+B[37]*dy+B[38]*dz,B[40]*dx+B[41]*dy+B[42]*dz,B[44]*dx+B[45]*dy+B[46]*dz);
+      out.addScaledVector(tmp,-t);
+    }
+  }
   if(out.y<.012 && shirt && c.restFit && b>1.02)
     out.y=.002+.010*MathUtils.clamp((out.y+.008)/.020,0,1)**2;
   return out;

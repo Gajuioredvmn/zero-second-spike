@@ -24,6 +24,18 @@ export const rounds={
 };
 export const drills={receive:'接重扣',dive:'雙臂撲救',set:'舉球',spike:'扣球',tip:'輕吊',serve:'發球準備',stand:'站定持球'};
 
+// Centre a close inspection on the recorded upper spine. Live world
+// positions refer to the end of the drill and can't be used on rewind.
+export function ribView(c,aim,dir,angle){
+  const b=c.B, joint=c.bind[3],y=joint.y+.042,z=joint.z+.018;
+  const s=Math.sin(angle),f=Math.cos(angle);
+  for(let i=0;i<3;i++){
+    const k=36+i*4;
+    aim.setComponent(i,b[k]*joint.x+b[k+1]*y+b[k+2]*z+b[k+3]);
+    dir.setComponent(i,b[k]*s+b[k+2]*f);
+  }
+  return dir.normalize();
+}
 const vector=V(),start=V(),ray=V();
 function nearest(c,b,pass){
   let gap=Infinity,piece,hand;const spot=V();

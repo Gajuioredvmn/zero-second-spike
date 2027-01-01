@@ -4,7 +4,7 @@ import { kitOf,lookOf,isLibero } from '../js/looks.js';
 import { loadMotion } from '../js/motion.js';
 import { PLAYERS,TEAMS } from '../js/config.js';
 import { Arena } from '../js/arena.js';
-import { capture,clubs,members,clubOf,drills,rounds } from './kit-motion.js';
+import { capture,ribView,clubs,members,clubOf,drills,rounds } from './kit-motion.js';
 import { ShellView } from './kit-lines.js';
 
 const $=id=>document.getElementById(id);
@@ -23,7 +23,32 @@ let active=has(drills,state.get('shot'))?'practice':'duel';
 let scene,cam,renderer,net,tape,shell,room,frame=-1,playing=false,time=0,rate=.5,serial=0;
 let full=false,wire=state.get('lines')==='1',touched=false;
 let yaw=0,pitch=0,zoom=1,angle=0,tilt=0;
-const aim=V(),look=V();
+const aim=V(),look=V(),direction=V();
+// Optional practice links can start a fixed number of 60 Hz frames
+// after contact. Use one camera bearing per selection, never auto-orbit.
+let offset=/^-?\d{1,3}$/.test(state.get('after'))?Number(state.get('after')):0;
+const sideView=/^-?\d{1,3}$/.test(state.get('side'))?Number(state.get('side')):null;
+let profile=false;
+const reviewing=mode=>active==='practice' && mode===state.get('shot') &&
+  (sideView!==null || state.has('after'));
+function reviewLink(mode){
+  profile=false;
+  if(!reviewing(mode))return;
+  time=clamp(tape.tc+offset/60,tape.f[0].t,tape.f.at(-1).t);
+  if(sideView===null)return;
+  tape.show(time,cam);
+  ribView(tape.ch[0],aim,direction,THREE.MathUtils.degToRad(sideView));
+  pitch=Math.asin(clamp(direction.y,-1,1));
+  yaw=Math.atan2(direction.x,-direction.z);
+  profile=true;
+}
+// Remember a paused comparison across roster changes and shared links.
+// Avoid replacing history on every animation frame or slider input.
+function remember(){
+  if(!tape||!reviewing(tape.mode))return;
+  offset=Math.round((clamp(time,tape.f[0].t,tape.f.at(-1).t)-tape.tc)*60);
+  syncUrl();
+}
 const pointer=new Map();
 let pinch;
 const pauseForPaint=()=>new Promise(resolve=>requestAnimationFrame(resolve));
@@ -110,11 +135,20 @@ function choices(){
   $('player').hidden=duel;$('scoreboard').hidden=!duel;
   text('origin',duel?'測試賽回放':'動作練習');
   text('foot',duel?'用比賽引擎重跑的回合，並非上傳原片。':'練習姿勢沿用比賽骨架。選擇球員即可換人。');
-  const url=new URL(location.href);
+  syncUrl();
+}
+function syncUrl(){
+  const duel=active==='duel',url=new URL(location.href);
   url.searchParams.set('shot',duel?shot:action);
   if(duel)url.searchParams.delete('player');else url.searchParams.set('player',key);
+  if(reviewing(action)){
+    url.searchParams.set('after',offset);
+    if(sideView!==null)url.searchParams.set('side',sideView);
+  }else{
+    url.searchParams.delete('after');url.searchParams.delete('side');
+  }
   if(wire)url.searchParams.set('lines','1');else url.searchParams.delete('lines');
-  history.replaceState(null,'',url);
+  if(url.href!==location.href)history.replaceState(null,'',url);
   for(const use of document.querySelectorAll('use'))use.setAttribute('href',url.href.split('#')[0]+'#'+use.getAttribute('href').split('#').at(-1));
 }
 function describe(){
@@ -203,6 +237,7 @@ async function load(){
     rate=mode==='stand'?1:.5;
     text('rate',rate+'×');
     time=tape.tc;
+    reviewLink(mode);
     tools();render();
     bar.value=1;
     await pauseForPaint();
@@ -278,9 +313,15 @@ function render(){
       aim.y=mode==='receive'?.89:mode==='dive'?.67:attack?1.49:1.08;
     }
   }
+  if(profile&&!full){
+    ribView(tape.ch[0],aim,direction,0);
+    w=ht=.86*tape.ch[0].scale;
+  }
   if(full&&mode==='stand'){
     aim.y=.943*tape.ch[0].scale;w=1.42;ht=2.38*tape.ch[0].scale;
   }else if(full){w=isWall?3.25:1.98;ht=isWall||attack?3.83:2.74;}
+  const fov=profile&&!full?28:34;
+  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix();}
   const span=Math.max(ht,w/cam.aspect)/zoom;
   const r=span*.5/Math.tan(cam.fov*Math.PI/360);
   const cp=Math.cos(pitch);
@@ -293,6 +334,11 @@ function render(){
   $('seek').parentNode.style.setProperty('--pos',frac*100+'%');
   $('seek').parentNode.style.setProperty('--mark',(tape.tc-min)/dt*100+'%');
   const n=Math.round((time-tape.tc)*1000);
+  if(reviewing(mode) && (mode==='spike'||mode==='tip')){
+    const delta=Math.round((time-tape.tc)*60);
+    const label=delta===0?'觸球幀':(delta<0?'擊球前 ':'擊球後 ')+Math.abs(delta)+' 幀';
+    if($('origin').textContent!==label)text('origin',label);
+  }
   $('seek').setAttribute('aria-valuetext',n===0?'標記幀':(n>0?'後':'前')+Math.abs(n)+' 毫秒');
 }
 function step(d){
@@ -300,7 +346,7 @@ function step(d){
   start(false);
   const f=tape.f;
   const at=d<0?f.findLast(o=>o.t<time-.0001)||f[0]:f.find(o=>o.t>time+.0001)||f.at(-1);
-  time=at.t;render();
+  time=at.t;remember();render();
 }
 function start(on){
   playing=!!(on&&tape);
@@ -320,10 +366,10 @@ function start(on){
   }
   frame=requestAnimationFrame(next);
 }
-$('go').onclick=()=>start(!playing);
+$('go').onclick=()=>{start(!playing);if(!playing)remember();};
 $('back').onclick=()=>step(-1);
 $('next').onclick=()=>step(1);
-$('meet').onclick=()=>{if(tape){start(false);time=tape.tc;render();}};
+$('meet').onclick=()=>{if(tape){start(false);time=tape.tc;remember();render();}};
 $('rate').onclick=()=>{
   rate=rate===.5?1:rate===1?.25:.5;
   text('rate',rate+'×');
@@ -334,9 +380,10 @@ $('seek').oninput=()=>{
   time=lerp(tape.f[0].t,tape.f.at(-1).t,+$('seek').value*.001);
   render();
 };
+$('seek').onchange=remember;
 $('shell').onclick=()=>{wire=!wire;tools();choices();render();};
 $('wide').onclick=()=>{full=!full;zoom=1;tools();render();};
-$('reset').onclick=()=>{yaw=angle;pitch=tilt;zoom=1;render();};
+$('reset').onclick=()=>{profile=false;yaw=angle;pitch=tilt;zoom=1;render();};
 const distance=()=>{
   const [p,z]=pointer.values();
   return z?Math.max(1,Math.hypot(z.x-p.x,z.y-p.y)):0;

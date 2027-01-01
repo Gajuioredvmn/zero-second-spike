@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from '../js/vendor/three.module.min.js';
 import { loadModel } from '../js/figure.js';
 import { PLAYERS, lookOf } from '../js/looks.js';
+import '../js/streetfolk.js';
+import { fresh,dress } from '../js/career.js';
 
 globalThis.fetch = async path => ({
   json: async () => JSON.parse(await readFile(new URL('../' + path, import.meta.url))),
@@ -13,6 +15,8 @@ THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 function check(g,name) {
   const { position:p, aX, aT, aW, aJ, uv }=g.attributes;
   const edges=new Map(), faces=[0,0], first=g.index.array;
+  const stitches=new Set();
+  const panel=i=>p.getZ(i)>.025 && p.getY(i)>1.115 && p.getY(i)<1.308;
   const isLining=i=>aX.getX(i)===29 && aT.getW(i)>63;
   // Include the rig in the key. A coincident seam in the bind pose can
   // split under an overhead stroke if its joint blend differs.
@@ -36,12 +40,19 @@ function check(g,name) {
     for(let j=0;j<3;j++) {
       const i=first[k+j], t=first[k+(j+1)%3];
       assert.equal(lined,isLining(i),name);
+      // A split on just one side of a material boundary leaves a
+      // T-junction. It opens when the shirt rolls onto the lower row.
+      if(panel(i) && panel(t)){
+        const id=key(i)+'/'+key(t), reverse=key(t)+'/'+key(i);
+        if(!stitches.delete(reverse))stitches.add(id);
+      }
       if(!lined && (Math.abs(p.getX(i))<.09 || p.getY(i)<1.25)) continue;
       const id=key(i)+'/'+key(t);
       if(!edges.has(id)) edges.set(id,[]);
       edges.get(id).push(lined);
     }
   }
+  assert.equal(stitches.size,0,name+' open jersey edge '+stitches.values().next().value);
   assert(faces.every(n=>n>=31),name+' missing panel '+faces);
   for(const [id,values] of edges) {
     if(!values.includes(true)) continue;
@@ -50,6 +61,7 @@ function check(g,name) {
     assert.equal(edges.get(reverse)?.length,1,name+' open edge '+id);
   }
 }
+dress({...fresh(),no:11});
 for(const id of Object.keys(PLAYERS)) {
   const model=await loadModel(lookOf(id).style);
   check(model.geo,id+' near');

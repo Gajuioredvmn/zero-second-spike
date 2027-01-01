@@ -132,7 +132,8 @@ if(c.court){
   }
   assert.equal(larger.size,0);
   assert.equal(courtDepth({}),0);
-  assert.equal(c.jerseyDepth(rest),depth*c.band.x);
+  assert.equal(c.jerseyDepth(c.panelHeight()),depth*c.band.x);
+  assert(c.jerseyDepth(rest)<c.jerseyDepth(c.panelHeight()));
   assert(c.band.x<.90 && c.band.x>.83,'neutral support must compress the standing jersey');
   assert.equal(c.jerseyDepth(1.43),0);
   assert.equal(c.jerseyDepth(1.03),0);
@@ -154,7 +155,7 @@ if(c.court){
 function frontSection(rig, px) {
   rig.view(px, true);
   const {index, attributes:{position, aX}} = rig.uniform.geometry;
-  const y=rig.restFit+.014, ray=new THREE.Ray(), hit=new THREE.Vector3();
+  const y=rig.panelHeight()+.014, ray=new THREE.Ray(), hit=new THREE.Vector3();
   ray.direction.set(0,0,-1);
   const tri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
   const xs=[-.115,-.07,0,.07,.115], z=xs.map(()=>-Infinity);
@@ -353,7 +354,9 @@ for(const key of Object.keys(PLAYERS)){
   assert(rig.layers[1][1].index.count > rig.layers[0][1].index.count,
     key+' missing close-up refinement');
   const rest=rig.restFit;
-  const peak=rig.jerseyFront(.076,rest);
+  const turn=rig.panelHeight();
+  assert(rest-turn>=.036 && rest-turn<=.049,key+' support to front turn');
+  const peak=rig.jerseyFront(.076,turn);
   // Run the same landing through every kit size. An unchanged cut
   // retains the old excursion. Large sizes must also settle completely.
   const base=.051+.365*player.chestDepth;
@@ -374,7 +377,7 @@ for(const key of Object.keys(PLAYERS)){
     assert(rig.support.length()<.00001,key+' return at '+fps);
   }
   for (const x of [0,.022,.050,.076,.095,.134,.16]) {
-    for (const y of [rest-.166,rest-.150,rest-.110,rest-.055,rest,rest+.065,rest+.135]) {
+    for (const y of [turn-.166,turn-.150,turn-.110,turn-.055,turn,rest,rest+.065,rest+.135]) {
       const d=rig.jerseyFront(x,y);
       assert(d>=0 && d<=rig.jerseyDepth(y)+1e-9);
       assert.equal(d,rig.jerseyFront(-x,y));
@@ -383,22 +386,22 @@ for(const key of Object.keys(PLAYERS)){
   // The knit returns more gradually beneath the print. Catch both a
   // hard cutoff at the old hem and inconsistent reach for the hands.
   for(const x of [.024,.076,.108]){
-    let prev=rig.jerseyFront(x,rest);
+    let prev=rig.jerseyFront(x,turn);
     for(let mm=1;mm<=166;mm++){
-      const y=rest-mm*.001, z=rig.jerseyFront(x,y);
+      const y=turn-mm*.001, z=rig.jerseyFront(x,y);
       assert(z>=0 && z<=prev+1e-9 && z<=rig.jerseyDepth(y)+1e-9,key+' discontinuous front panel');
       assert(prev-z<.002,key+' sharp fold');
       prev=z;
     }
     assert(prev<1e-9,key+' panel detached at waist');
   }
-  assert(rig.jerseyFront(.076,rest-.146)>0,key+' short fabric return');
+  assert(rig.jerseyFront(.076,turn-.146)>0,key+' short fabric return');
   // A moving support must translate the cap once, without moving the
   // print across its surface or changing the bind-space profile.
   rig.support.set(.018,-.002);
   rig.fit.y=rest+.008;
-  assert.equal(rig.jerseyFront(.076,rest),peak);
-  assert(rig.jerseyDepth(rest+.018)>=peak);
+  assert.equal(rig.jerseyFront(.076,turn),peak);
+  assert(rig.jerseyDepth(turn+.018)>=peak);
   assert.equal(rig.jerseyFront(.076,1.41),0);
   // The squared outer radius follows the same curve as the shader.
   assert(rig.panelDepth(.04)>.97*rig.fit.x);

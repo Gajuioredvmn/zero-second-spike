@@ -13,9 +13,9 @@ const inv=Q(), invTop=Q(), axes=Q(), predicted=V(), patch=V();
 const POINTS=Array.from({length:8},V);
 const down=new Vector3(0,-1,0);
 const bound=(x,k)=>k*Math.tanh(x/k);
-// Two affine fields plus two local contacts. The last four vec4s are
-// also interpolated by the replay. Keep each focus at rest on release.
-export const VOLUME_SIZE=40;
+// Two affine fields, two local contacts and a panel load (11 vec4s).
+// Replay interpolates all of them, including the direction of gravity.
+export const VOLUME_SIZE=44;
 const centroid=V(), spot=V();
 const FOCUS_RADIUS=.142;
 
@@ -31,7 +31,8 @@ function side(sign){
 // any residual overlap after the jersey yields.
 function samples(c){
   const skin=c.garment.shirt, rows=[];
-  for(let j=-2;j<=2;j++){
+  // Include the bottom of the curved return below the support.
+  for(let j=-3;j<=2;j++){
     const y=c.restFit+.033*j;
     for(let i=0;i<=7;i++){
       const x=Math.cos(.49+.154*i), z=Math.sin(.49+.154*i);
@@ -48,6 +49,7 @@ export class SoftVolume {
     this.halves=[side(1),side(-1)];
     this.field=c.u.uVolume.value;
     this.ready=false;
+    this.pitch=0;
     this.verticalLoad=0;
     this.fit(c,true);
   }
@@ -55,7 +57,8 @@ export class SoftVolume {
     if(remeasure)this.points=samples(c);
     this.x=.069+(c.look.spacing||0);
     this.y=1.265+(c.look.level||0)+(.136-c.band.z);
-    const fit=clamp((c.look.chestDepth-.005)/.044,0,1), edit=c.look.size||0;
+    // Reserve the two slider endpoints even for the shortest stock cut.
+    const fit=clamp((c.look.chestDepth-.003)/.048,0,1), edit=c.look.size||0;
     const size=fit+Math.abs(edit)*((edit>0?1:0)-fit);
     this.size=size;
     this.z=.095+.40*c.depth*c.band.x;
@@ -109,6 +112,15 @@ export class SoftVolume {
     inv.copy(q[2]).invert();
     invTop.copy(q[3]).invert();
     g.copy(down).applyQuaternion(axes);
+    // At the end of a forward swing the knit pulls diagonally across
+    // the ribs. Match both sides to the available stretch at the band.
+    this.pitch=smooth(g.z,.19,.70);
+    const reach=this.pitch*smooth(-g.y,.11,.50);
+    const weight=(.62+.38*this.size)*this.elasticity*reach;
+    const f=this.field;
+    f[40]=clamp(c.panelHeight()-.034,1.172,1.255);
+    f[41]=Math.min(1.07,weight);
+    f[42]=clamp(-2.05*g.x,-1,1);
     // Map the actual pose to the two rib frames blended by the kit.
     for(let i=0;i<8;i++){
       const j=i<4?i+7:i+10;
@@ -238,21 +250,43 @@ export class SoftVolume {
           e.y+=v.y*h;
           e.x+=v.x*h;
           const push=l.contact>0 && l.pressure.lengthSq()>l.stress.lengthSq();
-          const k=push?3100:this.recovery;
+          // Critical damping while loaded, free rebound once released.
+          const k=push?3600:this.recovery;
           l.stressRate.addScaledVector(l.pressure,h*k).addScaledVector(l.stress,-h*k)
-            .multiplyScalar(1/(1+h*(push?84:this.release)));
+            .multiplyScalar(1/(1+h*(push?120:this.release)));
           l.stress.addScaledVector(l.stressRate,h);
         }
       }
     }
     this.write(L,0,c.support.x);
     this.write(R,12,c.support.y);
+    // The fabric is a continuous sling. When inertia carries it across
+    // the ribs, spread the turn over the lower panel. Sample the mean
+    // motion of the two supported areas, not a camera or an action ID.
+    const x=this.x,y=f[40]+.020,z=this.z+.055;
+    const across=(f[0]-f[12])*x+(f[1]+f[13])*y+(f[2]+f[14])*z+f[3]+f[15];
+    const up=(f[4]-f[16])*x+(f[5]+f[17])*y+(f[6]+f[18])*z+f[7]+f[19];
+    f[43]=.013*smooth(Math.abs(across),.032,.066)+.015*(smooth(up,-.046,.046)-.5);
   }
 
   // Interpolate between the free section and its trailing edge. Use
   // the same height for arm/floor contact and the rendered surface.
   liftAt(l){
-    return bound(l.move.y+this.verticalLag*(l.strain.y+l.rest.y-l.move.y),this.lift);
+    const y=bound(l.move.y+this.verticalLag*(l.strain.y+l.rest.y-l.move.y),this.lift);
+    const taut=this.pitch*this.tensionAt(l);
+    // Tension limits upward travel monotonically, including at full stretch.
+    return y>0 ? y+taut*(bound(y,.004)-y) : y;
+  }
+
+  // A hard swing draws the cloth taut across the ribs. Share the
+  // available stretch between shear and projection. Keep both the
+  // pressure probes and the surface on the same bounded displacement.
+  tensionAt(l){
+    return smooth(Math.abs(l.strain.x)+Math.abs(l.strain.y),.032,.089);
+  }
+
+  reachAt(l,taut=this.tensionAt(l)){
+    return bound(l.move.z,this.reach*(1-(l.move.z>0 ? .55*taut : 0)));
   }
 
   contacts(c,l,travel,landing){
@@ -264,7 +298,7 @@ export class SoftVolume {
     let total=0;
     const x=sign*this.x+c.u.uDrift.value, y=this.y+travel;
     const z=this.z;
-    predicted.set(bound(l.move.x,this.sway),this.liftAt(l),bound(l.move.z,this.reach));
+    predicted.set(bound(l.move.x,this.sway),this.liftAt(l),this.reachAt(l));
     // Test capsules first. Reject the back of the shoulder and loose
     // hands at the waist before touching the fitted surface samples.
     for(let i=0;i<7;i++){
@@ -372,7 +406,9 @@ export class SoftVolume {
     const {x,y,z}=normal;
     const amount=stress*(.17+.09*this.size)*this.elasticity;
     const a=1-amount, b=1/Math.sqrt(a), d=a-b;
-    const dz=bound(m.z,this.reach);
+    const tension=this.tensionAt(l);
+    const dz=this.reachAt(l,tension);
+    const taut=tension*smooth(m.z,.002,.024);
     const reach=1+dz*4.2, across=1/Math.sqrt(reach);
     const side=Math.tanh(l.strain.x/.044)*this.strength;
     const rise=Math.tanh(l.strain.y/.036)*this.strength;
@@ -385,7 +421,8 @@ export class SoftVolume {
     const j=o===0?24:32;
     f[j]=l.focus.x; f[j+1]=l.focus.y; f[j+2]=l.focus.z;
     f[j+3]=1/(FOCUS_RADIUS*FOCUS_RADIUS);
-    const load=-push*l.local*(.77+.12*this.size);
+    const slope=smooth(l.focus.y-this.y,0,.05);
+    const load=-push*l.local*(.77+.12*this.size+.15*slope);
     f[j+4]=load*x; f[j+5]=load*y; f[j+6]=load*z;
     f[j+7]=Math.abs(load);
 
@@ -411,7 +448,7 @@ export class SoftVolume {
     // Spread during compression, narrow while stretching. Opposite
     // changes of section on a lateral turn preserve volume on each side.
     const width=1+.095*rise+.104*l.sign*side;
-    const height=1-.125*rise-.026*l.sign*side;
+    const height=1-(.125-.102*taut)*rise-.026*l.sign*side;
     const depth=1/(width*height);
     for(let i=0;i<3;i++){
       f[o+i]*=width;
@@ -421,7 +458,7 @@ export class SoftVolume {
     f[o]+=width-1; f[o+5]+=height-1; f[o+10]+=depth-1;
     // Roll over the support. As the front rises, the upper curve
     // retreats before the lower one, keeping the shoulder seam open.
-    const roll=-cap*8.5-.089*rise;
+    const roll=-cap*(8.5-3*taut)-.089*rise-.081*this.pitch*tension;
     const tail=-.20*side;
     for(let i=0;i<3;i++){
       const vertical=f[o+4+i]+(i===1?1:0);
@@ -430,7 +467,7 @@ export class SoftVolume {
     }
     f[o+3]=tx-push*x;
     f[o+7]=ty-.47*cap-push*y;
-    f[o+11]=dz+.29*cap-push*z;
+    f[o+11]=dz+(.29-.28*taut)*cap-push*z;
     for(let i=o;i<o+12;i+=4)f[i+3]-=f[i]*l.sign*this.x+f[i+1]*this.y+f[i+2]*this.z;
   }
 }
@@ -458,6 +495,17 @@ function warp(f,x,y,z,out){
     l*(f[8]*x+f[9]*y+f[10]*z+f[11])+r*(f[20]*x+f[21]*y+f[22]*z+f[23]));
   dent(f,24,x,y,z,out,l);
   dent(f,32,x,y,z,out,r);
+  if(f[41]){
+    const h=(y-f[40])/.116;
+    const mask=f[41]*smooth(z,.035,.125)*(1-smooth(Math.abs(x),.082,.172));
+    const q=mask*Math.max(0,1-h*h)**2;
+    const u=2*smooth(x,-.105,.105)-1, side=u*f[42];
+    const centre=Math.max(0,1-(x/.071)**2);
+    const upper=mask*smooth(y,f[40]-.026,f[40]+.085)*(1-smooth(y,1.263,1.378));
+    out.x+=q*(.005*u-.004*f[42]);
+    out.y+=q*(-.021+.009*side+.031*h-.85*f[43]);
+    out.z+=q*(-.016+.018*h+f[43]-.012*centre*centre)+upper*(.014-.004*side);
+  }
   return out;
 }
 const displacement=V(), probe=V(), residual=V();
@@ -493,7 +541,7 @@ export function fitVolume(c,p,inverse=false){
 }
 
 export const SOFT_VERTEX = /* glsl */`
-uniform vec4 uVolume[10];
+uniform vec4 uVolume[${VOLUME_SIZE/4}];
 void pressureFit(vec3 p,vec4 centre,vec4 load,inout vec3 move,inout mat3 grad){
   if(load.w<.00001)return;
   vec3 r=p-centre.xyz;
@@ -527,6 +575,34 @@ void softFit(inout vec3 p, inout vec3 n){
   j[0]+=d.x*dm;j[1]+=d.y*dm;j[2]+=d.z*dm;
   vec3 seam=(a-b)*(m*6.*s*(1.-s)/.104);
   j[0].x+=seam.x;j[1].x+=seam.y;j[2].x+=seam.z;
+  vec4 hang=uVolume[10];
+  if(hang.y!=0.){
+    float h=(p.y-hang.x)/.116;
+    float core=max(0.,1.-h*h);
+    vec3 len=vec3(.090,.090,.210);
+    vec3 uv=clamp(vec3(.172-abs(p.x),p.z-.035,p.x+.105)/len,0.,1.);
+    vec3 t=uv*uv*(3.-2.*uv),dt=6.*uv*(1.-uv)/len;
+    float mask=t.x*t.y*hang.y;
+    vec3 slope=hang.y*vec3(-sign(p.x)*dt.x*t.y,0.,t.x*dt.y);
+    float q=core*core*mask;
+    vec3 g=core*core*slope;
+    g.y=-4.*h*core*mask/.116;
+    float across=2.*t.z-1.,side=across*hang.z;
+    float centre=max(0.,1.-p.x*p.x/(.071*.071));
+    vec3 drift=vec3(.005*across-.004*hang.z,-.021+.009*side+.031*h-.85*hang.w,
+        -.016+.018*h+hang.w-.012*centre*centre);
+    j[0]+=g*drift.x;j[0].x+=q*.010*dt.z;
+    j[1]+=g*drift.y;j[1].xy+=q*vec2(.018*dt.z*hang.z,.031/.116);
+    j[2]+=g*drift.z;j[2].xy+=q*vec2(.048*centre*p.x/(.071*.071),.018/.116);
+    // Carry the upper arc into the anchored yoke as the bottom rolls.
+    float v=clamp((p.y-hang.x+.026)/.111,0.,1.);
+    float ledge=v*v*(3.-2.*v),upper=ledge*w.z,depth=.014-.004*side;
+    j[2]+=depth*upper*slope;
+    j[2].x-=.008*dt.z*hang.z*mask*upper;
+    j[2].y+=depth*mask*(6.*v*(1.-v)*w.z/.111-ledge*dw.z);
+    p+=q*drift;
+    p.z+=mask*upper*depth;
+  }
   n=normalize(vec3(dot(cross(j[1],j[2]),n),dot(cross(j[2],j[0]),n),dot(cross(j[0],j[1]),n)));
   p+=m*d;
 }
