@@ -51,8 +51,9 @@ export const GROUPS = [
     ['eyeTone','眼睛'],['eyeHue','瞳色色相'],['eyeLight','瞳色明暗'],
     ['skinTone','膚色'],['skinWarm','膚色冷暖'],['skinLight','膚色明暗']
   ]],
-  ['kit','胸型',[
-    ['size','大小'],['level','高低'],['space','間距'],['tension','球衣支撐'],['softness','柔軟度']
+  ['kit','身形',[
+    ['size','大小'],['level','高低'],['space','間距'],['tension','球衣支撐'],['softness','柔軟度'],
+    ['waist','腰圍'],['hips','胯寬'],['thigh','大腿圍']
   ]]
 ];
 
@@ -153,8 +154,11 @@ function tint(hex,hue=0,light=0,warm=0){
 
 export function sculpt(base,input){
   const edit=cleanEdit(input);
-  if(!Object.keys(edit).length)return base;
+  if(!Object.keys(edit).length)return base.sculpt?{...base,sculpt:edit}:base;
   const shape={...base.shape}, look={...base,shape};
+  // The preview can override an existing saved look (including reset).
+  // Preserve the actual edit on the temporary rig too.
+  if(edit.waist||edit.hips||edit.thigh||base.sculpt)look.sculpt=edit;
   // The bind map stores eye height relative to width. The editor exposes
   // independent horizontal and vertical controls in the viewer's frame.
   const vertical=shape.eye+shape.eyeH;

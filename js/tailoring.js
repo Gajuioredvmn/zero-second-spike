@@ -52,7 +52,8 @@ float slength(float x){
   return uBlouse.z;
 }
 float waist(float x){
-  return uTrouser.y-(uWear.y==26.?.024*(1.-smoothstep(.0,.146,abs(x))):.0);
+  float side=smoothstep(.022,.162,abs(x));
+  return uTrouser.y+.008*(side-.48)-(uWear.y==26.?.024*(1.-smoothstep(.0,.146,abs(x))):.0);
 }
 float tHem(vec3 p) {
   float s=uWear.x;
@@ -61,7 +62,17 @@ float tHem(vec3 p) {
 float endLeg(vec3 p){
   float id=uWear.y,a=abs(p.x);
   if(id==30.&&p.x>0.)return .194;
-  return uTrouser.x+(id==27.?.062*(a-.10)/.14:id==13.||id==14.||id==24.?.05*smoothstep(.086,.187,a):0.);
+  float cut=uTrouser.x;
+  if(cut>.66){
+    float side=smoothstep(.072,.174,a);
+    float back=1.-smoothstep(-.105,.065,p.z);
+    float runner=id==13.||id==14.||id==24.||id==27.||id==22.?1.:.0;
+    float slit=1.-smoothstep(.0,.055,abs(p.z+.009));
+    cut+=.009-.018*back+(.014+.020*runner)*side;
+    if(id==27.)cut+=.041*(a-.084)/.14;
+    if(id==13.||id==22.||id==24.)cut+=.023*slit*side;
+  }
+  return cut;
 }
 bool kneeGear(float part,vec3 p){
   return part==25.||(part==21.&&p.y<.60);
@@ -70,15 +81,102 @@ bool kneeGear(float part,vec3 p){
 export const STREET_GEOMETRY=/* glsl */`
 #ifdef CIVIL
 ${FIT}
-void streetFit(inout vec3 p,float part){
+// Remap the fitted kit's individual front, side and lining panels onto
+// a common waist section. Follow the pelvis, not a lifted jersey fold.
+// Radii are in metres, the rear curve opens into the seat below the iliac crest.
+vec3 midriff(float y){
+  float t=clamp((1.071-y)/.204,.0,1.);
+  float hip=t*t*(3.-2.*t);
+  float rib=smoothstep(1.057,1.226,y);
+  float low=1.-smoothstep(.862,.945,y);
+  float frame=clamp(uBuild,-.5,1.);
+  float waistEdit=(.162-uCut.x)*(1.-hip)*(1.-rib);
+  float hipEdit=(uCut.z-.043)*hip;
+  return vec3(.112+.004*frame+.057*hip+.024*rib+.125*waistEdit+.155*hipEdit,
+              .079+.005*frame+.017*hip+.015*rib+.017*low+.083*waistEdit+.082*hipEdit,
+             -.003-.012*hip+.012*rib-.011*low);
+}
+void contour(inout vec3 p,inout vec3 n,float part,float w){
+  float y=position.y,top=y-tHem(position),belt=waist(position.x)-y;
+  vec3 shape=midriff(y);
+  vec2 radial=vec2(position.x,position.z-shape.z);
+  vec2 dir=radial/shape.xy;
+  dir/=max(.0001,length(dir));
+  float seam=1.-smoothstep(.0,.012,abs(top-.004));
+  float flare=1.-smoothstep(.0,.24,max(.0,top));
+  float trim=uBlouse.w*(.55+.45*flare)*(.95+.05*cos(position.x*68.));
+  if(uWear.x==4.||uWear.x==20.||uWear.x==26.)trim*=smoothstep(.0,.047,top);
+  float ease=(.003+.0025*seam+trim)*smoothstep(-.005,.009,top);
+  ease+=.0035*smoothstep(-.004,.004,belt)*(1.-smoothstep(.0,.045,belt));
+  // The undershell stays clear of the visible waist. No depth bias or
+  // doubled outline where the two source meshes overlap.
+  ease+=part==21.?-.006*smoothstep(.909,.936,y):-.006*(1.-smoothstep(.917,.936,y));
+  shape.xy+=ease;
+  vec2 delta=dir*shape.xy+vec2(0.,shape.z);
+  p=mix(p,vec3(delta.x,y,delta.y),w);
+  vec3 slope=(midriff(y+.003)-midriff(y-.003))/.006;
+  vec2 nx=normalize(dir/shape.xy);
+  vec3 normal=normalize(vec3(nx.x,-dot(nx,dir*slope.xy+vec2(0.,slope.z)),nx.y));
+  n=normalize(mix(n,normal,w));
+}
+void streetFit(inout vec3 p,inout vec3 n,float part){
   if(part<19.5)return;
   float a=abs(position.x),y=position.y;
   if(kneeGear(part,position)&&uTrim.z<.5){
     // The stock kneepads are separate closed shells over the legs.
     p.xz=mix(p.xz,vec2(sign(p.x)*.105,.007),.89);return;
   }
+  // The competition jersey has a raised piping tube on both sides
+  // of a deep V. Seat that tube inside the continuous shoulder mesh.
+  // The skin and shell use the same collar profile, including undercuts.
+  if(y>1.29&&a<.178&&(part==20.||part>=28.&&part<=30.)){
+    float root=1.-smoothstep(.098,.178,a);
+    float tip=smoothstep(1.29,1.415,y)*root;
+    float end=smoothstep(1.415,1.456,y);
+    if(part>=28.){
+      float height=clamp((y-1.305)/.15,.0,1.);
+      float radius=.095-.067*height*height-.013*height;
+      float front=smoothstep(.0,.067,position.z);
+      float back=smoothstep(.0,.07,-position.z);
+      float outer=radius*(1.-.24*smoothstep(.012,.127,a));
+      float visible=1.-smoothstep(.089,.148,a);
+      float loose=smoothstep(1.312,1.408,y)*visible;
+      float drop=step(29.5,part)*.007;
+      float fz=outer-drop+.004;
+      float bz=-.084+.032*height+.018*end+drop;
+      float fd=min(p.z,fz);
+      float bd=max(p.z,bz);
+      p.z=mix(p.z,fd,loose*front);
+      p.z=mix(p.z,bd,loose*back);
+      p.y-=end*(.012+.012*smoothstep(.06,.144,a));
+      p.x*=1.-.028*end;
+    }else{
+      float throat=1.-smoothstep(1.42,1.478,y);
+      p.z+=tip*throat*position.z*.156;
+    }
+  }
+  if(part==21.&&y>.878){
+    float seat=1.-smoothstep(.878,.93,y);
+    p.z+=.013*smoothstep(.023,.090,-position.z)*seat;
+    contour(p,n,part,smoothstep(.878,.936,y));
+    return;
+  }
   if(part>=28.&&part<=30.){
     float d=y-tHem(position);
+    if(uBlouse.y>.965&&y<1.207){
+      contour(p,n,part,1.-smoothstep(1.117,1.207,y));
+      return;
+    }
+    if(uBlouse.y<=.965&&y<1.16){
+      contour(p,n,part,1.-smoothstep(1.04,1.16,y));
+      p.y-=max(.0,.924-uBlouse.y)*(1.-smoothstep(.918,1.044,y));
+      return;
+    }
+    if(position.z>.025&&uBlouse.x<1.295&&y>1.19&&y<1.407){
+      float line=smoothstep(1.19,1.276,y)*(1.-smoothstep(1.304,1.407,y));
+      float depth=(.003+.083*uFit.x)*line*smoothstep(.025,.088,position.z);
+      p.z-=depth*(1.-smoothstep(.0,.045,a));
+    }
     vec2 outwards=p.xz-vec2(0.,-.015);
     float flare=1.-smoothstep(.0,.28,max(d,.0));
     float edge=1.-smoothstep(.0,.025,abs(d));
@@ -96,10 +194,52 @@ void streetFit(inout vec3 p,float part){
     float lift=smoothstep(-.004,.007,d)*smoothstep(.13,.215,a);
     float r=lift*(.0035+uBlouse.w*.39+.003*(1.-smoothstep(.006,.016,d)));
     vec2 v=p.yz-vec2(1.382,mix(-.012,.002,smoothstep(.18,.5,a)));
+    if(a>.252&&a<.331&&part==20.){
+      vec2 hub=vec2(1.382,-.009);
+      vec2 elbow=normalize(position.yz-hub);
+      float width=.033+.004*uBuild;
+      float w=smoothstep(.252,.302,a)*(1.-smoothstep(.31,.331,a));
+      p.yz=mix(p.yz,hub+width*elbow,w);
+      n=normalize(mix(n,vec3(.04*sign(p.x),elbow),w));
+    }
+    if(a>.30&&a<.559){
+      // Re-use the flexible elbow shell for bare forearms. Its original
+      // ribbed cuff must recede *inside* the skin of the wrist.
+      float t=smoothstep(.373,.565,a);
+      vec2 span=mix(vec2(.033,.035),vec2(.0175,.020),t);
+      vec2 hub=vec2(1.382,-.010+.010*t);
+      span+=uBuild*vec2(.0025,.003)*(1.-.52*t);
+      vec2 ray=(position.yz-hub)/span;
+      ray/=max(.0001,length(ray));
+      float wt=smoothstep(.30,.335,a)*(1.-smoothstep(.528,.559,a));
+      if(part==31.){
+        wt=smoothstep(.3,.327,a);
+        span-=.005*smoothstep(.51,.54,a);
+      }
+      p.yz=mix(p.yz,hub+ray*span,wt);
+      n=normalize(mix(n,vec3(.075*sign(p.x),ray),wt));
+      v=ray;
+    }
     p.yz+=v*r/max(length(v),.018);return;
+  }
+  if((part==24.||part==33.)&&y>.190){
+    // The stitched sock bands are separate annuli. Keep them inside
+    // the continuous calf so the short sock cannot leave stray rings.
+    vec2 shin=vec2(sign(position.x)*.118,-.016);
+    p.xz=mix(p.xz,shin,(part==33.?.52:.38)*smoothstep(.190,.216,y));
   }
   if(y>.075&&y<1.08&&part<26.){
     float d=y-endLeg(position);
+    if(part==21.&&y>.73&&position.z<-.023){
+      // Ease the turned hem into the thigh. The old volleyball shorts
+      // have a pronounced rear ledge that would jut through light cuts.
+      float rear=smoothstep(.023,.090,-position.z);
+      float join=1.-smoothstep(.746,.834,y);
+      p.z+=rear*join*(.014+.006*smoothstep(.032,.084,a));
+      p.z+=rear*(.009+.004*smoothstep(.78,.833,y))*(1.-smoothstep(.843,.944,y));
+      float floorZ=-.093-.032*smoothstep(.742,.849,y);
+      p.z=mix(p.z,max(p.z,floorZ),.68*rear*(1.-smoothstep(.856,.928,y)));
+    }
     vec2 axis=vec2(sign(position.x)*mix(.122,.09,smoothstep(.10,.83,y)),
       -.021+.023*smoothstep(.24,.53,y)-.020*smoothstep(.60,.90,y));
     vec2 v=p.xz-axis;float amp=mix(uTrouser.z,uTrouser.w,smoothstep(.38,.67,y));
@@ -108,11 +248,16 @@ void streetFit(inout vec3 p,float part){
     if(uCuff.z==5.&&position.x>0.)amp=.002;
     float edge=1.-smoothstep(.004,.021,abs(d));
     amp=(amp+edge*.002)*smoothstep(-.01,.016,d)*(1.-smoothstep(.75,.926,y));
-    if(part==21.&&y>.70)amp+=.003*(1.-smoothstep(.81,.95,y));
+    if(y>.64&&uTrouser.x>.66){
+      float drape=clamp((uTrouser.w-.002)*105.,0.,1.);
+      float bell=.003+(.003+.005*drape)*(1.-smoothstep(.0,.052,d));
+      amp=(.6*uTrouser.w+bell)*smoothstep(-.009,.012,d)*(1.-smoothstep(.787,.878,y));
+      if(part==21.)amp+=.002*(1.-smoothstep(.78,.85,y));
+    }
     if(part==24.||part==33.)amp-=.002;
-    vec2 n=v/max(length(v),.025);
-    if(n.x*p.x<.0)n.x*=smoothstep(.0,.066,a);
-    p.xz+=amp*n;
+    vec2 radial=v/max(length(v),.025);
+    if(radial.x*p.x<.0)radial.x*=smoothstep(.0,.066,a);
+    p.xz+=amp*radial;
   }
 }
 #endif
@@ -127,11 +272,22 @@ float neckEdge(vec3 p) {
   float n=uCuff.x, a=abs(p.x), y=p.y, b=uBlouse.x;
   if(n==7.)return y-b-.08*a-min(max(a-.147,.0)*1.7,.164);
   if(n==6.)return y-b-.82*p.x;
-  if(p.z<-.01)return min(1.502,y)-1.408-1.55*a;
+  if(p.z<-.01){
+    if(n==1.||n==9.||n==3.||uWear.x==12.){
+      // A separate back cut, independent of the opening at the chest.
+      float width=n==9.?.062:.089;
+      return min((width-a)*2.4,y-(n==3.?1.285:1.329)-.133*pow(a/width,2.4));
+    }
+    return min(1.502,y)-1.408-1.55*a;
+  }
   float r=n==1.?.090:n==3.?.095:n==8.?.064:n==9.?.074:.072;
   float f=min(2.,a/r);
-  if(n==2.||n==5.)return y-b-(1.46-b)*f;
-  if(n==3.)return min(y-b,(r-a)*3.);
+  if(n==2.||n==5.){
+    float cut=y-b-(1.46-b)*f;
+    if(n==2.&&uWear.x==12.)cut=y-b-.011-(1.442-b)*pow(f,1.44);
+    return cut;
+  }
+  if(n==3.)return min(y-b-1.86*a*a,(r-a)*3.);
   if(n==4.)return y-b-.78*a-9.*a*a;
   if(n==8.)return min(y-b,(.063-a)*2.);
   return min(y-b-(1.47-b)*f*f*.9,(r-a)*2.);
@@ -140,7 +296,7 @@ float armHole(vec3 p){
   // Inner binding follows the top of the shoulder into the armhole.
   float r=abs(p.x), n=uCuff.x;
   if(n==6.&&p.x>0.||n==7.)return -1.;
-  float w=n==9.?.077:n==3.?.110:n==8.?.085:.134;
+  float w=n==9.?.077:n==3.?.118:n==8.?.085:.127;
   if(uWear.x==21.)w=.147;
   return r-mix(.176,w,smoothstep(1.228,1.415,p.y));
 }
@@ -193,16 +349,6 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
   vec3 a=uCotton[0],b=uCotton[1],k=uCotton[2],c=a;
   float inside=step(.015,p.z), seam=ln(cuff,.008,px);
   vec3 dermis=skinShade(nl);
-  if(r<.178&&y<1.182&&hem<.0){
-    float dh=waist(p.x)-y;
-    if(dh>.0){
-      c=mix(uCotton[3],uCotton[4],.32*on(dh-.029,px));
-      c=mix(c,uCotton[5],ln(dh-.028,.002,px)*.74);
-      return cottonShade(c,nl,edge,px)*(.87+.13*smoothstep(.0,.026,-hem));
-    }
-    float belly=length((p.xy-vec2(.0,1.035))*vec2(1.,.85));
-    return mix(dermis,uSkin,smoothstep(.015,.076,p.z)*.77)*(.83+.17*smoothstep(.001,.019,-hem))*(1.-.22*on(belly-.004,px)*inside);
-  }
   if(r>.148&&y>1.268){
     bool band=uCuff.w>0.&&!((uCuff.w==2.||uCuff.w==5.)&&p.x<.0||(uCuff.w==3.||uCuff.w==6.)&&p.x>.0);
     float trim=uCuff.w;
@@ -215,9 +361,22 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
     }
   }
   if(skin>=1.){
-    float fold=inside*(1.-smoothstep(.022,.06,r))*smoothstep(1.195,1.26,y)*(1.-smoothstep(1.27,1.34,y));
-    float glow=(1.-smoothstep(.047,.096,r))*inside*smoothstep(1.20,1.30,y)*(1.-smoothstep(1.39,1.468,y));
-    return mix(dermis,uSkin,.82*glow)*(.91+.09*smoothstep(0.,.018,cuff))*(1.-.085*fold);
+    float glow=(1.-smoothstep(.044,.112,r))*inside*smoothstep(1.19,1.30,y)*(1.-smoothstep(1.382,1.468,y));
+    float armLift=smoothstep(1.28,1.365,y)*smoothstep(.110,.153,r)*(1.-smoothstep(.188,.248,r));
+    vec3 tone=mix(dermis,uSkin,.72*glow+.85*armLift)*(.92+.08*smoothstep(0.,.016,cuff));
+    if(inside>.0&&r<.102&&y<1.424&&uBlouse.x<1.32){
+      // Split the light on the upper chest with a taper that follows
+      // the moving support. A soft warm return, never a drawn centre line.
+      float t=y-uRest;
+      float side=r-.012*(1.-smoothstep(-.06,.025,t))-.19*max(.0,t);
+      float v=smoothstep(-.069,-.024,t)*(1.-smoothstep(.01,.091,t));
+      float fade=v*smoothstep(.028,.078,p.z)*smoothstep(.0,.087,uFit.x);
+      float arc=(1.-smoothstep(.0,.027,abs(side)))*fade;
+      float rim=(1.-smoothstep(.0,.038,abs(r-.055)))*fade;
+      tone*=1.-vec3(.096,.23,.23)*arc;
+      tone+=vec3(.042,.031,.022)*rim;
+    }
+    return tone;
   }
   // The motif is fitted between the binding and the bottom of each cut.
   float ty=mix(1.336,1.311,step(.5,n));
@@ -264,7 +423,7 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
   // Rib, return, seam and contact shadow, all on the same moving panel.
   float border=n>=5.&&n!=8.?.005:.009;
   c=mix(c,b,ln(cuff,border,px)*.95);
-  if(n==2.||n==8.||id==21.)c=mix(c,k,ln(cuff+.015,.0025,px));
+  if(n==2.||n==8.||id==21.)c=mix(c,k,ln(cuff+.015,.0025,px)*(1.-smoothstep(.08,.115,r)));
   c=mix(c,b,.62*ln(hem-.007,.008,px));
   c=mix(c,k,ln(hem-.018,.0017,px)*.84);
   c*=1.-.19*ln(hem-.002,.0015,px)-.10*ln(cuff+border+.002,.001,px);
@@ -274,6 +433,36 @@ vec3 streetTop(float part,vec3 p,float nl,float edge,float px){
   return mix(cottonShade(c,nl,edge,px),dermis*.94,skin);
 }
 
+float axialPleat(float rise,float h,float x){
+  float f=clamp((uTrouser.w-.002)*93.,.0,1.);
+  float seam=1.-smoothstep(.0,.012,abs(.167-x-.43*h));
+  return f*seam*smoothstep(.01,.055,h)*(1.-smoothstep(.085,.153,h));
+}
+vec3 midColour(vec3 p,float nl,float edge,float px){
+  float rise=waist(p.x)-p.y,hem=tHem(p)-p.y;
+  float front=smoothstep(.007,.062,p.z),back=1.-smoothstep(-.08,-.012,p.z);
+  float x=abs(p.x);
+  if(rise>.0){
+    vec3 a=uCotton[3],b=uCotton[4],k=uCotton[5];
+    float elastic=step(.013,uTrouser.w)+step(12.5,uWear.y)*step(uWear.y,14.5);
+    float deep=uTrouser.y>.99?.050:.033;
+    float band=on(rise-deep,px);
+    vec3 c=mix(a,b,.16*band);
+    float ribs=ln(mod(rise,.011)-.003,.0008,px);
+    float gather=sin(p.x*415.+p.z*252.+1.85*cos(p.x*121.));
+    c*=1.-.067*ribs*band-.061*max(.0,gather)*min(1.,elastic)*smoothstep(deep-.009,deep+.004,rise);
+    c=mix(c,k,ln(rise-deep,.0012,px)*.29);
+    c*=1.-.16*ln(rise-.001,.001,px)-.09*ln(rise-deep-.003,.0015,px);
+    return cottonShade(c,nl,edge,px)*(.85+.15*smoothstep(.0,.020,hem));
+  }
+  vec3 skin=mix(skinShade(nl),uSkin,.59+.28*back+.14*front);
+  float shade=.115*(1.-smoothstep(.0,.024,hem))+.067*(1.-smoothstep(.0,.012,-rise));
+  float flank=smoothstep(.075,.139,x);
+  float hollow=1.-smoothstep(.0,.025,abs(x-.013*(1.-smoothstep(.94,1.095,p.y))));
+  float dimple=length((p.xy-vec2(.0,1.028))*vec2(1.,.68));
+  shade+=.069*flank+.039*hollow*back+.27*front*on(dimple-.003,px);
+  return skin*(1.-vec3(.56,1.12,1.03)*shade);
+}
 vec3 streetLeg(float part,vec3 p,float nl,float edge,float px){
   float id=uWear.y,y=p.y,x=abs(p.x),h=y-endLeg(p),rise=waist(p.x)-y;
   float side=smoothstep(.119,.162,x);
@@ -290,11 +479,20 @@ vec3 streetLeg(float part,vec3 p,float nl,float edge,float px){
     if(depth>.256)uv.y=fract((rise-.032)/min(depth,.315));
     c=inkPrint(a,b,k,uWear.w,uv,px);
     if(x<.035&&rise<.152)c=mix(a,c,smoothstep(.0,.035,x));
-    c=mix(c,b,ln(rise-.018,.018,px)*.32);
-    c=mix(c,k,ln(rise-.035,.002,px)*.7);
-    float stripe=ln(x-.148+.044*(1.-smoothstep(.24,.72,y)),.004,px);
-    if(id==13.||id==15.||id==8.||id==24.||id==20.||id==31.)c=mix(c,b,.82*side);
-    if(id==13.||id==14.||id==10.||id==8.||id==15.)c=mix(c,k,stripe);
+    float strip=abs(p.z+.012+.008*sin(22.*y))-.019;
+    float racer=smoothstep(.094,.14,x);
+    if(id==13.||id==15.||id==8.||id==24.||id==20.||id==31.){
+      c=mix(c,b,.79*racer*on(strip,px));
+    }
+    if(id==13.||id==14.||id==10.||id==8.||id==15.){
+      c=mix(c,k,.94*racer*ln(strip,.0023,px));
+    }
+    if(uTrouser.x>.66){
+      float fold=axialPleat(rise,h,x);
+      float vent=(1.-smoothstep(.0,.083,h))*smoothstep(.090,.145,x);
+      c=mix(c,b,.19*vent);
+      c*=1.-.12*fold-.14*vent*ln(strip-.007,.002,px);
+    }
     if(id==15.)c=mix(c,k,step(.13,x)*on(length(vec2(x-.143,mod(y,.077)-.043))-.006,px));
     if(id==7.||id==6.||id==11.){
       float bag=max(abs(y-.689)-.060,.116-x);
@@ -343,7 +541,12 @@ vec3 streetShoe(float part,vec3 p,float nl,float edge,float px){
 }
 vec3 streetPaint(float part,vec3 p,float nl,float edge,float px){
   if(part==26.||part==32.||part==33.&&p.y<.17)return streetShoe(part,p,nl,edge,px);
-  if(p.y<.914||part==21.&&p.y<tHem(p))return streetLeg(part,p,nl,edge,px);
+  if(p.y<tHem(p)&&p.y>.882){
+    vec3 waistTone=midColour(p,nl,edge,px);
+    if(p.y>=.911)return waistTone;
+    return mix(streetLeg(part,p,nl,edge,px),waistTone,smoothstep(.882,.911,p.y));
+  }
+  if(p.y<.914||part==21.)return streetLeg(part,p,nl,edge,px);
   return streetTop(part,p,nl,edge,px);
 }
 #endif

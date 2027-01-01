@@ -91,6 +91,11 @@ export class Creator {
   }
   look(){
     const w=this.io.world();
+    if(this.tab==='body'&&this.stage!=='team'){
+      if(w.view!=='frame'){w.fitYaw=0;w.fitZoom=1;w.cut=true;}
+      w.view='frame';return;
+    }
+    if(w.view==='frame'){w.fitYaw=0;w.fitZoom=1.1;w.cut=true;}
     w.view=this.stage==='team'?'team':this.tab==='face'||this.tab==='hair'?'face':'make';
   }
   set(k,v){
@@ -142,7 +147,7 @@ export class Creator {
     const h=t=>B.append(el('h4','',t));
     if(this.tab==='face'||this.tab==='hair')personalize(this,P,B);
     if(this.tab==='body'){
-      const b=el('button','mkFine','調整胸型和球衣支撐');
+      const b=el('button','mkFine','調整腰胯、胸型與支撐');
       b.onclick=()=>{snd.tap();this.io.studio('kit');};B.append(b);
     }
     if (this.tab === 'body') { h('身高'); const r = el('div', 'mkR'), i = el('input'), v = el('b', '', me.h + ' 公分'); Object.assign(i, { type: 'range', min: 158, max: 192, value: me.h }); i.oninput = () => { me.h = +i.value; v.textContent = me.h + ' 公分'; }; i.onchange = () => { this.finish(); this.draw(1); }; r.append(i, v); B.append(r); h('體格'); const s = el('div', 'mkG'); BUILD.forEach((n, j) => { const b = el('button', me.build === j ? 'on' : '', n); b.onclick = () => this.set('build', j); s.append(b); }); B.append(s, this.bars()); }

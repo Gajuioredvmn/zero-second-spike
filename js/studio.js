@@ -39,7 +39,7 @@ export function studio(io){
     '<button class="st-save">'+svg('check')+'儲存</button></header>'+
     '<div class="st-rails"><button class="st-mode"></button><button class="st-freeze"></button>'+
     button('zoom','拉近')+button('unzoom','拉遠')+'</div>'+
-    '<div class="st-angles">'+svg('turn')+'<button>正面</button><button>斜側</button><button>側面</button></div>'+
+    '<div class="st-angles">'+svg('turn')+'<button>正面</button><button>斜側</button><button>側面</button><button>背面</button></div>'+
     '<section class="st-sheet"><nav aria-label="調整部位"></nav>'+
     '<div class="st-rows pg"></div><footer>'+button('before','復原')+button('after','重做')+
     button('reset','還原原始設定','還原')+button('compare','按住看原貌','按住看原貌')+'</footer></section>'+
@@ -119,14 +119,21 @@ export function studio(io){
     rows.append(row);
     const input=$(row,'input');
     if(id==='freckles')input.min=0;
+    function focusPart(){
+      if(!view.kit)return;
+      const full=id==='waist'||id==='hips'||id==='thigh';
+      if(full!==view.frameEdit){view.frameEdit=full;view.zoom=1;}
+    }
+    input.onfocus=focusPart;
     input.oninput=()=>{
+      focusPart();
       if(!sliding){prior=edit;sliding=true;}
       edit={...edit,[id]:input.valueAsNumber};
       pending=true; update();
     };
     input.onchange=input.onblur=input.onpointerup=input.onpointercancel=finish;
     for(const dir of [-1,1])$(row,dir<0?'.st-minus':'.st-plus').onclick=()=>{
-      finish();
+      focusPart();finish();
       stage({...edit,[id]:(edit[id]||0)+dir});
     };
   }
@@ -147,6 +154,7 @@ export function studio(io){
     finish();
     const was=view.kit;
     group=GROUPS[tab=i];view.kit=group[0]==='kit';
+    view.frameEdit=false;
     root.classList.toggle('st-kit',view.kit);
     if(was!==view.kit){
       action=0;
@@ -188,7 +196,7 @@ export function studio(io){
   compare.onlostpointercapture=compare.onpointerup=compare.onpointercancel=compare.onblur=()=>compareTo(false);
   compare.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();compareTo(true);}};
   compare.onkeyup=()=>compareTo(false);
-  const angles=[0,.56,Math.PI/2];
+  const angles=[0,.56,Math.PI/2,Math.PI];
   each(root,'.st-angles button',(b,i)=>b.onclick=()=>view.orbit(angles[i]));
   const zoom=n=>view.zoom=Math.min(1.75,Math.max(.62,n));
   el('zoom').onclick=()=>zoom(view.zoom*1.16);

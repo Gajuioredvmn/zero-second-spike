@@ -317,7 +317,7 @@ export class StudioView {
     const s=c.scale,idle=actor.move==='idle2',run=actor.move==='run';
     const study=actor.move==='turn'||actor.move==='bend'||actor.move==='hop'||actor.move==='pass';
     const margin=Math.max(0,(76-height*.18)/height);
-    const center=idle?this.kit?-.093+.36*margin:.064+.38*margin:run?-.109:-.034;
+    const center=idle?this.kit?(this.frameEdit?-.356:-.093)+.36*margin:.064+.38*margin:run?-.109:-.034;
     this.aim.copy(c.wp[5]);this.aim.y+=center*s;
     if(actor.move==='shift'){
       // A steady lens lets the player judge how the fabric follows a stop.
@@ -328,7 +328,7 @@ export class StudioView {
       this.aim.z*=.55;
     }
     this.target.lerp(this.aim,idle?1:u);
-    const h=(idle?this.kit?.953:.508:(run||actor.move==='shift')?1.19:study?(actor.move==='turn'?1.05:1.39):1.97)*s/this.zoom;
+    const h=(idle?this.kit?(this.frameEdit?1.45:.953):.508:(run||actor.move==='shift')?1.19:study?(actor.move==='turn'?1.05:1.39):1.97)*s/this.zoom;
     const target=h/(2*Math.tan(cam.fov*Math.PI/360))*Math.max(1,(idle?.88:.78)*height/width);
     this.distance+=(target-this.distance)*u;
     const d=this.distance*Math.cos(this.pitch);

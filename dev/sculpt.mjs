@@ -133,7 +133,8 @@ for(const k of players){
     assert(c.patternDirty);
     c.finishFit();
     assert.notDeepEqual(c.face.P0,stock);
-    assert.deepEqual(c.cut,cut);
+    assert(d*(cut.x-c.cut.x)>0 && d*(cut.y-c.cut.y)>0,k+' waist');
+    assert(d*(c.cut.z-cut.z)>0 && d*(c.cut.w-cut.w)>0,k+' hip and thigh');
     assert(d*(c.depth-normal)>0,k+' projection');
     assert(Math.abs(c.restFit-c.fit.y)<.05);
     assert.notEqual(c.garment.key,outer);
@@ -145,7 +146,11 @@ for(const k of players){
     saveEdit(k,{});
     assert.deepEqual(lookOf(k),base);
   }
+  // Editing the upper support alone must never resize the lower body.
+  c.refit(lookOf(k,{size:100,level:100,space:-100}));
+  assert.deepEqual(c.cut,cut);
   c.refit(base);
+  assert.deepEqual(c.cut,cut);
   assert.deepEqual(c.face.P0,stock);
   assert.equal(c.garment.key,outer);
   assert.equal(c.depth,normal);

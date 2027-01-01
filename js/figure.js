@@ -612,7 +612,33 @@ void fitJersey(inout vec3 p,inout vec3 n){
 const DEFORM = /* glsl */`
 #ifdef HAIR_PASS
 const bool hair=true;
-vec3 deform(inout vec3 n){ return skinP(tuft(position)); }
+uniform vec4 uCap;
+vec3 deform(inout vec3 n){
+  vec3 p=tuft(position);
+  if(uCap.z>0.&&aX.x==7.&&position.y>1.57){
+    vec3 root=vec3(0.,1.506,-.008);
+    vec3 local=p-root;
+    float seat=uCap.z-.032*local.z;
+    float weight=smoothstep(seat-.040,seat+.012,local.y);
+    // Preserve tied hair exiting the back opening. Clamp the crown as
+    // the loose strands move, with a soft transition under the band.
+    float tail=smoothstep(.082,.144,-local.z)*(1.-smoothstep(.196,.239,local.y));
+    if(aJ.x>=27.5)tail=max(tail,1.-smoothstep(-.07,.022,local.z));
+    weight*=1.-tail;
+    float t=max(.0,(local.y-seat)/.123);
+    if(uCap.w>.0){
+      local.y-=weight*max(.0,local.y-seat-.072)*.72;
+      local.y=min(local.y,seat+.114+tail*.22);
+    }
+    float cover=uCap.w>.0?sqrt(max(.09,1.-.8*min(t*t,1.))):1.;
+    if(uCap.w<.0)weight*=1.-smoothstep(seat+.036,seat+.063,local.y);
+    vec2 cap=uCap.xy*cover;
+    float r=length(local.xz/cap);
+    local.xz*=mix(1.,1./max(1.,r),weight);
+    p=root+local;
+  }
+  return skinP(p);
+}
 #else
 const bool hair=false;
 ${STREET_GEOMETRY}
@@ -622,7 +648,7 @@ vec3 deform(inout vec3 n){
   p+=n*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.);
   fitJersey(p,n);
 #ifdef CIVIL
-  streetFit(p,aX.x);
+  streetFit(p,n,aX.x);
 #endif
   p=skinP(p);
   // Resolve the final millimetres in world space, after the interpolated
@@ -637,6 +663,9 @@ vec3 deform(inout vec3 n){
 // Grazing angles can put a shirt fold and the surface beneath it
 // within one depth sample. Give the outer fabric priority there.
 float waistBias(){
+#ifdef CIVIL
+  return 0.;
+#endif
   if(hair || aX.x!=21. || uRest<=0.) return 0.;
   return .013*smoothstep(.889,.950,position.y);
 }
@@ -1301,7 +1330,9 @@ void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5);
   // The varsity binding folds inward at the old V collar, armholes and hem.
   // Keep those hidden returns out of the ink pass when a new cut is worn.
   if(pt==30.||(pt>=28.&&pt<=29.&&((vBind.y>1.26&&abs(vBind.x)<.137)||vBind.y<.96)))discard;
+  if(pt>=28.&&pt<=29.&&vBind.y>1.274&&abs(vBind.x)>.112&&foreSkin(vBind,pt)>-.002)discard;
   if(pt==31.||pt==24.&&vBind.y>.195||pt==33.&&vBind.y>.195)discard;
+  if(pt==20.&&((vBind.y>1.22&&abs(vBind.x)<.231)||vBind.y<.226||abs(vBind.x)>.51))discard;
 #endif
   vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,pt>=28.?vBind.xy:vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
   if(pt==7.)c=mix(a*.42,vec3(.153,.062,.100),.46);
@@ -1325,6 +1356,7 @@ varying float uMO;
 #else
 ${FRINGE}
 uniform vec3 uSkin, uFwd, uUp;
+uniform vec4 uCap;
 uniform vec3 uSweat;
 uniform vec4 uMark;
 uniform vec2 uPigment;
@@ -1575,6 +1607,13 @@ void main(){
     }
     #endif
     if(uOver>0.) al*=part<8.5?.38:.62; if(al<.01) discard; }
+#ifndef IN_STANDS
+  if(uCap.z>0.&&vBind.z>.0){
+    float level=1.506+uCap.z-.049+.27*abs(vBind.x);
+    float fall=smoothstep(level-.009,level+.016,vBind.y);
+    c*=1.-vec3(.107,.164,.156)*fall*abs(uCap.w);
+  }
+#endif
   c=hallTint(c,vW);
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,1.-max(dot(N,V),0.))*.85*step(part,3.5));
   if(uInk>.001){ float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(smoothstep(.40,.44,l)),uInk); }
@@ -2275,9 +2314,11 @@ function tailorKit(p, parts) {
       p[i]-=dx*.126*rim*edge;
       p[i+2]-=z*.092*rim;
       // Round the rear panels over the seat and fade out below the belt.
-      const seat=band(p[i+1],.866,.112)*smooth(-z,.024,.102);
-      p[i+2]-=.053*seat*band(Math.hypot(x,.018),.079,.129);
-      p[i]+=x*.048*seat;
+      // Blend the whole rear panel into the sacrum and upper thigh. Two
+      // short separate bulges over the leg axes left a ledge in profile.
+      const seat=band(p[i+1],.844,.156)*smooth(-z,.016,.107);
+      p[i+2]-=.024*seat*(.90+.10*band(Math.hypot(x,.018),.067,.128));
+      p[i]+=x*.029*seat;
       // Slight rolled return at the actual edge of each leg. Fade out
       // inside the gusset so the two legs can pass during a cross step.
       const roll=band(p[i+1],.783+.040*edge,.012)*smooth(ax,.032,.08);
@@ -2315,6 +2356,12 @@ function personalKit(kit, style) {
     const side=1-THREE.MathUtils.smoothstep(u,.084,.143);
     const top=1-THREE.MathUtils.smoothstep(y,1.355,1.40);
     p[i+2]-=.026*band(y,1.306,.125)*front*side*top;
+    // Finish the V under the neckline. The seam previously stood off
+    // the collarbone when viewed in profile, especially on the far strap.
+    if(y>1.351&&u<.104){
+      const f=THREE.MathUtils.smoothstep(y,1.351,1.407)*(1-THREE.MathUtils.smoothstep(u,.065,.104));
+      p[i+2]-=Math.max(0,p[i+2]-(.076-.43*(y-1.351)))*f;
+    }
   }
   return refine(p,n);
 }
@@ -2389,8 +2436,13 @@ export function courtCut(look) {
   const frame=clampN(((look.build||0)+.4)/1.4,0,1);
   const fit=clampN(((look.chestDepth||0)-.005)/.044,0,1);
   const waist=.044+.022*(1-frame)+.012*fit;
-  return new THREE.Vector4(.119+.881*waist,.074+.64*waist,
-    .025+.017*frame+.019*fit,.016+.044*frame);
+  // Distribute a frame edit across adjacent sections, never around a
+  // single point. Gameplay height, jump and the bone lengths stay fixed.
+  const w=clampN((look.sculpt?.waist||0)/100,-1,1);
+  const h=clampN((look.sculpt?.hips||0)/100,-1,1);
+  const q=clampN((look.sculpt?.thigh||0)/100,-1,1);
+  return new THREE.Vector4(.119+.881*waist-.053*w-.009*h,.074+.64*waist-.036*w-.006*h,
+    .025+.017*frame+.019*fit+.044*h+.008*q,.016+.044*frame+.031*q+.008*h);
 }
 const band=(y,centre,span)=>Math.max(0,1-((y-centre)/span)**2)**2;
 
@@ -2462,6 +2514,7 @@ export class Character {
     const skin=col(look.skin);
     this.tintSkin(skin);
     this.u = {
+      uCap:{value:new THREE.Vector4(0,0,0,0)},
       uSpacing: { value:look.spacing||0 },
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
@@ -2544,6 +2597,10 @@ export class Character {
     if(E!==before.eye)for(let i=0;i<3;i++)u['uI'+i].value.set(E[i]);
     if(look.skin!==before.skin)this.tintSkin(u.uSkin.value.set(look.skin));
     if(!this.volume)return;
+    if(['waist','hips','thigh'].some(id=>look.sculpt?.[id]!==before.sculpt?.[id])){
+      this.cut.copy(courtCut(look));
+      this.patternDirty=true;
+    }
     if(look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing){
       this.depth=courtDepth(look);
       this.fullness=fullness(look);

@@ -225,7 +225,11 @@ export class World {
     // while they are still finding their places the picture stays up in the air; then it cuts to whoever speaks
     const off = this.mode === 'talk' && this.sp && this.t - (this.gather || 0) < 1.15 && [this.sp, this.li].some(w => w && hyp(w.p.x - w.p.goal.x, w.p.z - w.p.goal.z) > .28); if (off) this.wait_ = true; else if (this.wait_) { this.wait_ = false; this.cut = true; }
     if (this.view) { // the first pages: she stands in front of the hall and looks at us
-      const v = this.view, y = h.yaw+(v==='face'?this.fitYaw||0:0), s = Math.sin(y), c = Math.cos(y), z = this.hero.c.wp[5].y || h.y + 1.6, hh = PLAYERS[this.hero.k].h || 1.74, up = V(0, 1, 0), T_ = { title: [3.27,.68,hh-.44,0,47,0,0], face: tall ? [1.75, hh - .12, hh - .42, 0, 34, 0, 0] : [1.7, hh - .1, hh - .22, .52, 32, 0, 0], make: tall ? [4.3, 1.1, .42, 0, 44, 0, 0] : [3.8, 1.1, .92, .95, 40, 0, 0], team: tall ? [4.0, .95, .30, 0, 44, 0, 0] : [3.6, .95, .92, .9, 40, 0, 0] }[v]; void up; void z;
+      const v = this.view, y = h.yaw+(v==='face'||v==='frame'?this.fitYaw||0:0), s = Math.sin(y), c = Math.cos(y), z = this.hero.c.wp[5].y || h.y + 1.6, hh = PLAYERS[this.hero.k].h || 1.74, up = V(0, 1, 0), T_ = { frame:[4.44,1.12,.52,0,44,0,0], title: [3.27,.68,hh-.44,0,47,0,0], face: tall ? [1.75, hh - .12, hh - .42, 0, 34, 0, 0] : [1.7, hh - .1, hh - .22, .52, 32, 0, 0], make: tall ? [4.3, 1.1, .42, 0, 44, 0, 0] : [3.8, 1.1, .92, .95, 40, 0, 0], team: tall ? [4.0, .95, .30, 0, 44, 0, 0] : [3.6, .95, .92, .9, 40, 0, 0] }[v]; void up; void z;
+      if(v==='frame'){
+        const zoom=this.fitZoom||1;
+        T_[0]*=hh/1.74/zoom;T_[2]=hh*(.62-.374/zoom);
+      }
       if(v==='face'){
         const zoom=this.fitZoom||1;
         T_[0]/=zoom;T_[2]=hh-.135-.285/zoom;
@@ -311,7 +315,7 @@ export class World {
     pepper.prepare(this);this.around(dt);
     m.update(dt); m.ev.length=0;
     const h=this.hero.p;
-    const profile=this.mode==='career'||this.mode==='wardrobe', print=profile||this.view==='face';
+    const profile=this.mode==='career'||this.mode==='wardrobe', print=profile||this.view==='face'||this.view==='frame';
     if(!print){this.town.garden.update(this.t,h.x,h.z);this.town.harbor.update(this.t);}
     this.lens(dt);PM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     FR.setFromProjectionMatrix(PM);

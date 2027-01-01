@@ -131,6 +131,48 @@ function earrings(b,id,[,stone,thread,rim]){
     }
   }
 }
+// Fit a hat once per haircut, in unscaled head coordinates. A percentile
+// keeps a loose high strand, ribbon or ponytail from widening the whole band.
+const measurements=new WeakMap();
+export function sizeBand(c){
+  const geo=c.hairGeo[1];
+  if(measurements.has(geo))return measurements.get(geo);
+  const {position:p,aX,aJ}=geo.attributes, width=[],length=[];
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i);
+    if(y<1.615||y>1.676||aX.getX(i)!==7||aJ.getX(i)!==5)continue;
+    width.push(Math.abs(p.getX(i)));
+    length.push(Math.abs(p.getZ(i)+.008));
+  }
+  const pick=(a,f)=>a.sort((a,b)=>a-b)[Math.floor(.974*a.length)]||f;
+  const x=T.MathUtils.clamp(pick(width,c.hairX)+.007,.125,.148);
+  const z=T.MathUtils.clamp(pick(length,c.hairZ)+.007,.139,.161);
+  const y=T.MathUtils.clamp(.134+.17*(c.crown-1.765),.128,.141);
+  const fit={x,y,z};
+  measurements.set(geo,fit);
+  return fit;
+}
+function fittedCap(b,c,id,dye){
+  if(!id)return;
+  const {x,y,z}=sizeBand(c);
+  const seat=y+(id===8?.009:0);
+  const shade=id===7?-1:id===1||id===11||id===10||id===9?.90:id===3||id===4?.76:.29;
+  c.u.uCap.value.set(x-.004,z-.004,seat,shade);
+  cap(b,id,dye);
+  const underside=new T.Color(dye[1]).multiplyScalar(.42);
+  knit(b,[[.126,.165],[.141,.158],[.152,.160],[.155,.165]],underside,.96);
+  const sx=x/.148, sz=z/.155, sy=id===8?.944:.946;
+  for(let i=0;i<b.p.length;i+=3){
+    const X=b.p[i]*sx,Z=b.p[i+2]*sz;
+    const pitch=Z>0?.041:.078;
+    b.p[i]=X;b.p[i+1]=seat+(b.p[i+1]-.16)*sy-pitch*Z;
+    b.p[i+2]=Z;
+    const n=b.n;
+    n[i]/=sx;n[i+1]/=sy;n[i+2]=n[i+2]/sz+n[i+1]*pitch;
+    const len=Math.hypot(n[i],n[i+1],n[i+2])||1;
+    for(let j=i;j<i+3;j++)n[j]/=len;
+  }
+}
 function attach(c,a){
   const fixed=['neat','goggle'].includes(c.look.style);
   const glass=fixed?0:a?.glass||0;
@@ -138,7 +180,7 @@ function attach(c,a){
   if(tag===(c.gearTag||''))return;
   c.releaseAccessories?.();if(!tag)return;
   const b=new Builder();
-  cap(b,a.hat,DYES[a.hatDye]);frames(b,glass,DYES[a.glassDye],c.face.eye);earrings(b,a.ear,DYES[a.earDye]);
+  fittedCap(b,c,a.hat,DYES[a.hatDye]);frames(b,glass,DYES[a.glassDye],c.face.eye);earrings(b,a.ear,DYES[a.earDye]);
   const mesh=b.mesh({side:T.DoubleSide});
   c.gearTag=tag;c.headwear=mesh;
   mesh.frustumCulled=false;mesh.renderOrder=3.4;
@@ -149,6 +191,7 @@ function attach(c,a){
     mesh.visible=c.seen!==false&&c.fd>.38;
   };
   c.releaseAccessories=()=>{
+    c.u.uCap.value.set(0,0,0,0);
     mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();
     c.gearTag='';c.headwear=null;c.syncAccessories=c.releaseAccessories=null;
   };
