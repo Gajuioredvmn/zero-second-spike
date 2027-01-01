@@ -5,7 +5,8 @@ import { face } from './faces.js';
 import { STOPS, CIRCUIT, JOB, DEALS, LEVELS, TASKS, ATTRS, SCOREKEYS } from './pro.js';
 import { GOALS } from './street.js';
 import { AREAS } from './town.js';
-import { OFFICE } from './saga.js';
+import { OFFICE, LIFT } from './saga.js';
+import {routeTo,reachOf,distanceLeft} from './itinerary.js';
 
 function el(tag,c,...items){
   const node=document.createElement(tag);
@@ -216,61 +217,128 @@ export function present(t,section='player'){
 const LOCK={park:'第二章開放',river:'第三章開放',roof:'第四章開放',hill:'第五章開放',beach:'第六章開放'};
 
 
-// Map coordinates share the road, park and court origins of Town.land.
-// The roof has its own scene, so its city marker is at the elevator.
+// The city is drawn in court metres. There is no straight line through a shop:
+// the yellow trail and the Walk button share a route planner, including lifts.
 const districts=[
- ['hill','坡道',-65,-19,'#bc7059'],['work','公司',-31,-17,'#627897'],['hall','球館',10,-18,'#008eaa'],
- ['homes','住宅',43,22,'#aa774c'],['shops','商店街',-22,23,'#de573e'],['plaza','廣場',12,28,'#e87c2b'],
- ['park','公園',-60,24,'#308857'],['river','河堤',-9,71,'#008c86'],['beach','海灘',68,30,'#1e88ca']
+ ['hill','坡道',-66,-33,'#ad533d'], ['work','公司',-31,-32,'#50698a'], ['hall','球館',9,-34,'#007797'],
+ ['homes','住宅',41,36,'#935733'], ['shops','商店街',-23,39,'#d84934'], ['plaza','廣場',12,40,'#c35421'],
+ ['park','公園',-65,36,'#23804e'], ['river','河堤',-9,82,'#007a76'], ['beach','海灘',69,43,'#1364a2']
 ];
-const spots=['hill','roof','plaza','park','river','beach'];
-function mapArt(t,select,focus){
+function mapArt(t,select,target,stop,locked,selected){
   const W=t.io.world,P=W.hero.p,onRoof=P.x>150;
   const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
   const add=(tag,o,n,parent=svg)=>{
-    const a=document.createElementNS(ns,tag);for(const k in o)a.setAttribute(k,o[k]);
+    const a=document.createElementNS(ns,tag);
+    for(const k in o)a.setAttribute(k,o[k]);
     if(n!=null)a.textContent=n;parent.append(a);return a;
   };
   const rect=(x,y,width,height,fill,rx=0)=>add('rect',{x,y,width,height,fill,rx});
+  const dot=(cx,cy,r,fill)=>add('circle',{cx,cy,r,fill});
   const road=(d,stroke,width)=>add('path',{d,fill:'none',stroke,'stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round'});
-  svg.setAttribute('viewBox','-85 -44 174 138');svg.setAttribute('class','cpArt');
-  rect(-85,-44,174,138,'#6dcfe5');rect(-85,-44,169,134,'#f4e7c6');
-  rect(-85,-44,35,37,'#deb49c');rect(-50,-44,103,37,'#d7e6ee');
-  rect(-85,5,49,45,'#88c990',2);rect(-36,5,27,45,'#ffc2a4',2);
-  rect(-9,5,39,45,'#f8dca0');rect(-85,56,138,34,'#9ad6a0');
-  rect(53,-44,30,134,'#ffdda0');rect(80,-44,2,134,'#fff6dd');
-  for(const [x,z,w,h] of [[-42,-34,21,25],[-6,-36,33,27],[31,-35,19,25],[-35,7,7,40],[-17,7,7,40],[42,7,10,40],[21,63,18,10]]){
-    rect(x,z+1.2,w,h,'#a0b4c6',1);rect(x,z,w,h,'#fafaff',1);rect(x+1,z+1,w-2,h-2,'#cad9e6',.8);
-  }
-  for(const [x,z,s] of [[-43,19,5],[-74,69,10],[-51,74,8],[11,82,4]])add('circle',{cx:x,cy:z,r:s,fill:x===-43?'#62cbe0':'#78bc83'});
-  for(const [x,z] of [[-65,-21],[12,29],[-62,31],[-8,73],[67,31]]){
-    rect(x-7.5,z-13.2,15,26.4,'#fff',.7);rect(x-6.9,z-12.6,13.8,25.2,'#4bb5bb',.5);
-    rect(x-6.9,z-.5,13.8,1,'#fff');
-  }
-  road('M-50 0 V10 L-52 24 L-50 52 M-22 5 V60 L-19 66 M21 52 V63 L6 66','#fff4dc',3);
-  const street='M-86 0H55 M36 0V52 M-86 53H55';
-  road(street,'white',8);road(street,'#95a9be',5);
-  add('path',{d:street,stroke:'#fbfdfd','stroke-width':.5,fill:'none','stroke-dasharray':'2 2'});
-  for(const [id,name,x,y,c] of districts){
-    const lock=spots.includes(id)&&id!=='plaza'&&!t.opened.includes(id);
-    const a=add('g',{transform:`translate(${x} ${y})`,class:'cpDistrict',role:'button','aria-label':name,tabindex:0});
-    const w=name.length*6+8;
-    add('rect',{x:-w/2,y:-6,width:w,height:12,rx:2.7,fill:lock?'#66758b':c,stroke:'#fff','stroke-width':1},null,a);
-    add('text',{y:2.2,'text-anchor':'middle',fill:'#fff'},name,a);
-    if(lock)add('path',{d:'M-3 -9V-12Q0 -17 3 -12V-9M-4 -10H4V-5H-4Z',fill:'#657080',stroke:'#fff','stroke-width':1},null,a);
-    a.onclick=()=>select(id);a.onkeydown=e=>{if(e.key==='Enter')select(id);};
-  }
-  const flag=(x,z,color)=>{
-    const a=add('g',{transform:`translate(${x} ${z})`,'pointer-events':'none'});
-    add('path',{d:'M0 0Q-1 -2 -4 -5A5 5 0 1 1 4 -5Z',fill:color,stroke:'#fff','stroke-width':1.3},null,a);
-    add('circle',{cx:0,cy:-8,r:1.6,fill:'#fff'},null,a);
+  const paint=(d,fill)=>add('path',{d,fill});
+  const tree=(x,y,i)=>{
+    dot(x+.6,y+.85,1.97,'#518f7c');dot(x,y,1.92,i%4?'#61aa73':'#f7938f');
+    dot(x-.56,y-.65,.99,i%4?'#a2d971':'#ffcead');
   };
-  if(focus)flag(...(focus[0]>150?OFFICE:focus),'#ff533b');
+  svg.setAttribute('viewBox','-88 -47 180 145');svg.setAttribute('class','cpArt');
+  rect(-88,-47,180,145,'#47b5d7',5);
+  paint('M-88 -41Q-88 -47 -82 -47H77C89 -19 74 0 83 23S77 61 84 91H-88Z','#b5eff2');
+  paint('M-88 -41Q-88 -47 -82 -47H75C85 -19 72 0 80 23S75 61 82 89H-88Z','#fff5df');
+  rect(-86,-45,36,40,'#ddb493',4);rect(-49,-45,102,41,'#c6dde4',2);
+  rect(-86,4,49,45,'#91ce8f',3);rect(-36,4,27,45,'#f0af8a',2);
+  rect(-8,4,38,45,'#f4d49d',2);rect(-87,56,140,31,'#8bcd9e',2);
+  paint('M53 -45H73C76 -20 71 0 78 24S73 61 80 87H53Z','#ffe49b');
+  for(let k=0;k<8;k++){
+    const z=-35+k*16;
+    road(`M86 ${z}q-1 3 0 6M90 ${z+4}l-.4 2`,'#acf3f4',.86);
+    road(`M${k*22-83} 94h10`,'#8ce3e8',1.1);
+  }
+  paint('M-85 -6L-62 -42H-49V-28L-70 -7Z','#caa28e');
+  road('M-50 0V11L-52 21L-50 51M-52 12L-67 11L-78 14M-22 4V60L-19 66M18 52V63L6 66M-50 37L-42 40L-36 40','#fff4dc',3);
+  const street='M-85 0H53 M36 0V52 M-85 53H53';
+  road(street,'white',8);road(street,'#8298ad',5);
+  road(street,'#fbfdfd',.52).setAttribute('stroke-dasharray','2 2');
+  for(const x of [-50,-22,10])for(let n=0;n<4;n++)rect(x-2.55+1.5*n,-2.4,.88,4.8,'#fff');
+  // Roofs, market awnings and the concourse have the same silhouettes as
+  // the buildings seen at street level. Lettering remains flat for legibility.
+  function roof(x,z,w,h,c){
+    rect(x+1.2,z+2.5,w,h,'#11194124',1);
+    rect(x,z,w,h+1.7,'#6486a3',1);rect(x,z,w,h,'#fff9ed',1);
+    rect(x+.5,z+.5,w-1,h-1,c,.8);
+    rect(x+w*.15,z+.6,w*.7,h*.29,'#ffffff52');
+  }
+  roof(-41,-36,19,24,'#77a3c6');roof(-47,-29,6,17,'#809eba');
+  for(const x of [-14.7,21.8])roof(x,-33,12,20,'#3f78a5');
+  roof(-6.2,-38,32.6,24,'#4f82aa');
+  for(let i=0;i<5;i++)rect(-5+i*6,-28,4.7,14,'#8ec4d9');
+  rect(-1,-14,22,4.6,'#16294e',1);dot(10,-17,5.8,'#153769');dot(10,-17,5.1,'#fff6d5');
+  paint('M5 -17L8 -21.7L15 -17L11 -16L8 -19Z','#ff6342');
+  paint('M6 -14L9 -17L14.6 -15L11 -12.1Z','#3b7fba');
+  for(let i=0;i<5;i++)for(const x of [-35,-18]){
+    const y=6+i*8.3;roof(x,y,8,6.5,['#4a6591','#cf6a51','#239699'][i%3]);
+    const a=x===-35?x+6.7:x-.6;
+    for(let k=0;k<6;k++)rect(a,y+.2+k,2.3,1,k%2?'#ffedce':'#e14e38');
+  }
+  for(let i=-3;i<5;i++)for(const x of i<0?[36,44]:[42]){
+    roof(x,i*9+5,7,6,['#e78561','#5c90bd','#529b94'][(i+3)%3]);
+  }
+  for(let i=0;i<17;i++){
+    tree(-82+i*4.3,58+1.1*Math.sin(i*3),i);
+    if(i<9)tree(-81,9+i*4.25,i);
+    if(i<6)tree(-57+i*3.1,7+Math.sin(i),i+1);
+    if(i<8)tree(26,9+i*4.96,i);
+  }
+  dot(-44,19,5.4,'#e4f1d3');dot(-44,19,4.55,'#5cbbd5');
+  road('M-47 19Q-44 14 -41 19M-45 21H-42','#ddf8fc',.71);
+  roof(-47,28,7,5,'#448275');
+  for(const [x,z,col] of [[-65,-21,'#dc7962'],[12,29,'#28a6b8'],[-62,31,'#4aa06e'],[-8,73,'#db9853'],[67,31,'#edb45a']]){
+    rect(x-7.5,z-13.2,15,26.4,'#fff',.7);
+    rect(x-6.9,z-12.6,13.8,25.2,col,.5);
+    road(`M${x-4.5} ${z-9}h9v18h-9ZM${x-6.9} ${z}h13.8M${x-4.5} ${z-3}h9M${x-4.5} ${z+3}h9`,'#fff',.54);
+  }
+  const coord=target[0]>150?OFFICE:target;
+  const cross=onRoof!==(target[0]>150);
   const [px,pz]=onRoof?OFFICE:[P.x,P.z];
-  add('circle',{cx:px,cy:pz,r:3.6,fill:'#fff',stroke:'#163366','stroke-width':.65,'pointer-events':'none'});
-  add('path',{transform:`translate(${px} ${pz}) rotate(${-W.turn*180/Math.PI})`,d:'M0 3L-2.35 -2.2L0 -1.1L2.35 -2.2Z',fill:'#1e4cbb','pointer-events':'none'});
-  return svg;
+  let distance=null;
+  if(!locked){
+    const end=cross?(onRoof?LIFT:OFFICE):target;
+    const path=routeTo(W.town,P.x,P.z,end,cross?1.4:stop?Math.max(.6,reachOf(stop)-.42):.75);
+    if(path){
+      distance=Math.round(distanceLeft(P,path));
+      if(!onRoof&&path.length){
+        const d='M'+[[P.x,P.z],...path].map(q=>q.join(' ')).join('L');
+        road(d,'#12466b',2.88);road(d,'#fff6bf',1.8);
+        road(d,'#ff6b22',1.5).setAttribute('stroke-dasharray','2 2');
+      }
+    }
+  }
+  const mark=locked?null:coord;
+  for(const [id,name,x,y,c] of districts){
+    const lock=!!LOCK[id]&&!t.opened.includes(id),active=id===selected;
+    const w=name.length*6+8, h=14;
+    // Select the closest position that doesn't cover the player or pin.
+    const clash=(a,b)=>Math.abs(x-a)<w*.5+4.6&&Math.abs(y-b)<h*.5+5;
+    const up=y>17;
+    const dy=clash(px,pz)||(mark&&clash(mark[0],mark[1]))?(up?-15:15):0;
+    const a=add('g',{transform:`translate(${x} ${y+dy})`,class:'cpDistrict',role:'button','aria-label':name,tabindex:0,'aria-pressed':active});
+    add('rect',{x:-w*.5-1,y:-11,width:w+2,height:22,fill:'transparent'},null,a);
+    add('rect',{x:-w*.5,y:-h*.5+1.25,width:w,height:h,rx:3,fill:'#1e3a5466'},null,a);
+    add('rect',{x:-w*.5,y:-h*.5,width:w,height:h,rx:3,fill:lock?'#61738b':c,stroke:active?'#ffd757':'#fff','stroke-width':active?1.7:.9},null,a);
+    add('text',{y:2.16,'text-anchor':'middle',fill:'#fff'},name,a);
+    if(lock)add('path',{d:'M-2.6 -9V-11Q0 -16 2.6 -11V-9M-4 -10H4V-5H-4Z',fill:'#657080',stroke:'#fff','stroke-width':.96},null,a);
+    a.onclick=()=>select(id);a.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(id);}};
+  }
+  if(mark){
+    const [x,z]=mark;
+    dot(x,z,4.4,'#fff');dot(x,z,3.26,'#eb4626');dot(x,z,1.12,'#fff');
+  }
+  add('circle',{cx:px,cy:pz,r:4.15,fill:'#fff',stroke:'#163366','stroke-width':.7,'pointer-events':'none'});
+  add('path',{transform:`translate(${px} ${pz}) rotate(${-W.turn*180/Math.PI})`,d:'M0 3.54L-2.86 -2.69L0 -1.32L2.86 -2.69Z',fill:'#1e4cbb','pointer-events':'none'});
+  let note=locked?LOCK[selected]:cross?'經公司電梯':distance==null?'點選地區':distance?'步行 '+distance+' 公尺':'已抵達';
+  if(onRoof&&!cross)note=distance?'天台 '+distance+' 公尺':'在天台';
+  return {svg,note};
 }
+
 const districtOf=(t,g)=>{
   if(!g)return 'plaza';
   if(g.role==='court')return g.court==='roof'?'work':g.court;
@@ -312,7 +380,10 @@ export function atlas(t,focusId){
   function draw(){
     const area=origin(id),locked=!!LOCK[id]&&!t.opened.includes(id);
     const q=button('cpMain',()=>main?walk(goal):set('hall'),div('',sm(t.quest[0]),b(t.quest[1])),b('前往 ›'));
-    view.replaceChildren(q,mapArt(t,set,g?.at||area.at),div('cpLegend',sm('▲　妳的位置'),sm('●　目的地'),sm('點選地區')));
+    const person=g&&W.where(g);
+    const at=person?[person.x,person.z]:g?.at||(id==='work'?[-31.5,-3.4]:area.at);
+    const {svg,note}=mapArt(t,set,at,g,locked,id);
+    view.replaceChildren(q,svg,div('cpLegend',sm('▲ 妳的位置'),sm('● 目的地'),sm(note)));
     const keys={places:'地點',games:'約戰',friends:'相遇',rank:'排名'};
     tabs.replaceChildren(...Object.entries(keys).map(([k,n])=>button(k===mode?'on':'',()=>{mode=k;snd.tap();draw();},n)));
     list.replaceChildren();
