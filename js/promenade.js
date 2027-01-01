@@ -138,32 +138,36 @@ function arcade(t,b,S){
 
 // Kerb lines, storm drains, cast-iron inspection covers and brass reflectors.
 function street(b){
+  // Walkable surfaces share the sole plane (0). Keep relief in the available
+  // 30 mm above the ground depth mask, including the tops of the studs.
   const iron='#5c6c7f',deep='#364257';
+  const plate=(x,z,w,d,top,color,yaw=0)=>b.box(x,top-.004,z,w,.008,d,color,yaw);
+  const disc=(x,z,r,top,color,sides=22)=>b.cyl(x,top-.004,z,r,.008,color,r,sides);
   for(const d of sides){
     for(const [a,e] of [[-82,-52.6],[-47.4,-24.6],[-19.4,7.4],[12.6,31.2],[40.8,53.4]]){
       for(let x=a;x<e;x+=2.1){
         const len=Math.min(2.1,e-x);
         if(len<.12)continue;
-        b.as('stone').box(x+len*.5,.013,3.24*d,len-.018,.051,.24,'#e3decc');
-        b.box(x+len*.5,.006,3.095*d,len-.018,.023,.065,'#9da3a6');
+        b.as('stone');plate(x+len*.5,3.24*d,len-.018,.24,-.001,'#e3decc');
+        plate(x+len*.5,3.095*d,len-.018,.065,-.006,'#9da3a6');
       }
     }
     for(let i=-7;i<=4;i++){
       const x=i*10+4,z=d*2.83;
       if(Math.abs(x+22)<5||Math.abs(x-36)<6)continue;
-      b.as('metal').box(x,.011,z,.67,.021,.278,iron);b.box(x,.023,z,.58,.018,.23,deep);
-      for(let k=-4;k<=4;k++)b.box(x+.064*k,.033,z,.018,.015,.23,steel);
+      b.as('metal');plate(x,z,.67,.278,-.014,iron);plate(x,z,.58,.23,-.008,deep);
+      for(let k=-4;k<=4;k++)plate(x+.064*k,z,.018,.23,-.001,steel);
     }
   }
   for(const x of [-76,-57,-33,-10,4,18,34,47]){
     const z=Math.sin(x)*.53;
-    b.as('metal').cyl(x,.003,z,.35,.011,iron,.35,22);
-    b.cyl(x,.013,z,.29,.01,deep,.29,22);
-    b.cyl(x,.021,z,.268,.011,iron,.268,22);
+    b.as('metal');disc(x,z,.35,-.02,iron);
+    disc(x,z,.29,-.014,deep);
+    disc(x,z,.268,-.008,iron);
     for(let i=0;i<8;i++){
       const t=i*.785;
-      b.cyl(x+Math.cos(t)*.236,.029,z+Math.sin(t)*.236,.012,.01,steel,.012,4);
-      b.box(x+Math.cos(t)*.154,.029,z+Math.sin(t)*.154,.061,.009,.027,steel,-t);
+      disc(x+Math.cos(t)*.236,z+Math.sin(t)*.236,.012,-.001,steel,4);
+      plate(x+Math.cos(t)*.154,z+Math.sin(t)*.154,.061,.027,-.001,steel,-t);
     }
   }
 }

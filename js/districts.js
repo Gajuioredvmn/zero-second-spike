@@ -7,6 +7,66 @@ const view = new THREE.Frustum(), clip = new THREE.Matrix4();
 const cellSize = 23;
 const box = new THREE.Box3(), point = new THREE.Vector3();
 const from = new THREE.Vector3();
+
+// An obstruction belongs to the whole object. Its paint, lettering and
+// solid parts live in different batches, but share one visibility bit.
+// Negative k.w values are reserved for this in the two vertex buffers.
+export function streetObject(t,b,x,z,width,depth,yaw,height){
+  const signs=t.labels,first=b.k.length,label=signs.k.length;
+  return ()=>{
+    const list=t.sight??=[];
+    if(list.length>=128)throw new RangeError('Street visibility mask is full');
+    const id=-1-list.length;
+    list.push({x,z,w:width*.5,d:depth*.5,c:Math.cos(yaw),s:Math.sin(yaw),height});
+    for(let i=first+3;i<b.k.length;i+=4)b.k[i]=id;
+    for(let i=label+3;i<signs.k.length;i+=4)signs.k[i]=id;
+  };
+}
+
+// Clip a segment to an oriented footprint, including the height at which
+// the view ray would cross it. A lamp behind someone or a low bench seen
+// over her shoulder must stay visible. Use a slightly wider release bound
+// so a step along a kerb can't toggle the prop every frame.
+function covers(o,eye,x,z,target,pad){
+  const a=eye.x-o.x,b=eye.z-o.z;
+  const dx=x-eye.x,dz=z-eye.z;
+  const u=a*o.c-b*o.s,v=a*o.s+b*o.c;
+  const du=dx*o.c-dz*o.s,dv=dx*o.s+dz*o.c;
+  const w=o.w+pad,d=o.d+pad;
+  let lo=0,hi=1;
+  if(Math.abs(du)<1e-6){if(Math.abs(u)>w)return false;}
+  else{
+    const t=-u/du,r=w/Math.abs(du);
+    lo=Math.max(lo,t-r);hi=Math.min(hi,t+r);
+    if(hi<lo)return false;
+  }
+  if(Math.abs(dv)<1e-6){if(Math.abs(v)>d)return false;}
+  else{
+    const t=-v/dv,r=d/Math.abs(dv);
+    lo=Math.max(lo,t-r);hi=Math.min(hi,t+r);
+    if(hi<lo)return false;
+  }
+  return eye.y+(target-eye.y)*(eye.y>target?hi:lo)<o.height+.075;
+}
+
+export function streetSight(items,mask,eye,party,reset){
+  if(reset || !items)mask.fill(0);
+  if(!items)return;
+  for(let i=0;i<items.length;i++){
+    const o=items[i],j=i>>>5,bit=1<<(i&31);
+    const ux=o.x-eye.x,uz=o.z-eye.z;
+    const pad=(mask[j]&bit) ? .29 : .17;
+    let hide=false;
+    if(ux*ux+uz*uz<144){
+      for(let h=0;h<party.length;h++){
+        const p=party[h].p;
+        if(covers(o,eye,p.x,p.z,.58,pad)){hide=true;break;}
+      }
+    }
+    if(hide)mask[j]|=bit;
+    else mask[j]&=~bit;
+  }
+}
 function chunk(town,mesh,box,kind,deck){
   const g=mesh.geometry;
   g.boundingBox=box.clone().expandByScalar(kind===2?.13:.025);

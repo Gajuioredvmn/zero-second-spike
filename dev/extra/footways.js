@@ -90,6 +90,33 @@ const state=await p.evaluate(async()=>{
     [[42,-2],[44,-4.5],[51.1,-3.75],[43.2,3.9],[29.4,4.3],[25.1,-3.3],[14.5,-3.3],[-31.98,-4.1],[-67,2.4]]
   ];
   for(const rate of [20,30,45,60,90,120])for(const path of paths)trial(path,rate);
+  // The lens can pass through a parked vehicle. Feet still have to go
+  // round it. Cover the real coordinates from the shop and two machines.
+  const {streetSight}=await load('districts');
+  const mask=new Int32Array(4),props=town.sight;
+  const bit=i=>!!(mask[i>>>5] & (1<<(i&31)));
+  const testView=(eye,x,z,teammate)=>{
+    const party=[{p:{x,z}}];if(teammate)party.push({p:teammate});
+    streetSight(props,mask,eye,party,true);
+  };
+  const id=(x,z)=>props.findIndex(o=>o.x===x&&o.z===z);
+  const red=id(-46.8,-6.4),blue=id(-45.7,-6.4),van=id(-37,-2.1);
+  check(Math.min(red,blue,van)>=0,'missing shop props');
+  testView({x:-47.994,y:1.929,z:-6.719},-44.8,-4.18,{x:-43.073,z:-4.11});
+  check(bit(red),'red machine across the team on resume');
+  testView({x:-45.74,y:1.929,z:-8.78},-45.68,-4.7);
+  check(bit(blue),'camera behind the blue machine');
+  testView({x:-42.8,y:1.929,z:-.6},-44.8,-4.18);
+  check(!bit(red)&&!bit(blue),'machines disappeared behind the player');
+  testView({x:-37.9,y:1.929,z:-1.74},-33.8,-1.75);
+  check(bit(van)&&town.reach(-33.8,-1.75,-37.9,-1.74,.28)>.96,'van pushed camera into hair');
+  check(!passage(town,-33.8,-1.75,-37.9,-1.74),'van lost collision');
+  for(let i=0;i<props.length;i++){
+    const o=props[i];
+    testView({x:o.x-o.s*(o.d+.65),y:1.35,z:o.z-o.c*(o.d+.65)},o.x+o.s*(o.d+.75),o.z+o.c*(o.d+.75));
+    check(bit(i),'obscured by prop '+i);
+  }
+  stats.occluders=props.length;
   for(const S of [town.S,town.extras]){
     check(S.y+S.h<=S.S&&!S.full,'street artwork overflow');
     for(const array of [S.p,S.n,S.u])check(array.every(Number.isFinite),'invalid artwork');
@@ -98,6 +125,34 @@ const state=await p.evaluate(async()=>{
     for(const a of Object.values(mesh.geometry.attributes))
       check(a.array.every(Number.isFinite),'invalid scenery');
   }
+  // All three vertices must agree or the clipped triangle will streak.
+  const tested=new Set(),labels=new Set();
+  // All eight covers, both rows of grates and kerbs sit just inside the
+  // 30 mm ground layer. Test the actual metal / stone vertex positions.
+  const samples=[[-33,Math.sin(-33)*.53,.36,.36,7],[-36,2.83,.35,.145,7],
+                 [-34,-3.24,1.1,.13,8]].map(([x,z,w,d,m])=>({x,z,w,d,m,top:-Infinity}));
+  for(const obj of town.g.children){
+    const g=obj.geometry,k=g?.attributes.k;
+    if(!k||k.itemSize!==4||!g.index||tested.has(g.index))continue;
+    tested.add(g.index);
+    const ix=g.index.array;
+    const pos=g.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),z=pos.getZ(i);
+      if(x< -36.4||x> -32.6||Math.abs(z)>3.4)continue;
+      for(const s of samples)if(Math.abs(x-s.x)<s.w&&Math.abs(z-s.z)<s.d&&k.getX(i)===s.m)
+        s.top=Math.max(s.top,pos.getY(i));
+    }
+    for(let i=0;i<ix.length;i+=3){
+      const a=k.getW(ix[i]),b=k.getW(ix[i+1]),c=k.getW(ix[i+2]);
+      if(Math.min(a,b,c)>=0)continue;
+      check(a===b && b===c && -a<=props.length,'split object tag');
+      if(obj.material.defines?.MAP)labels.add(-a-1);
+    }
+  }
+  for(const {x,z,top} of samples)
+    check(top>-.03&&top<=0,'bad pavement depth '+[x,z,top]);
+  check(labels.has(red)&&labels.has(blue)&&labels.has(van),'floating decals');
   return stats;
 });
 console.log('Footways',JSON.stringify(state));

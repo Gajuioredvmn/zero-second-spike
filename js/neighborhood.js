@@ -1,4 +1,5 @@
 // Harbor district. Furniture in real metres, printed artwork in Signs' shared atlas.
+import {streetObject} from './districts.js';
 import * as T from './vendor/three.module.min.js';
 import {art,stamp} from './street-print.js';
 const H=Math.PI*.5, facing=new T.Euler(H,0,0), iron='#35455e', steel='#70889c',
@@ -60,6 +61,7 @@ function busLogo(g,W,h){
 }
 export function busStop(t,b){
   const mk=b.mk;
+  const shelter=streetObject(t,b,45,-6.2,3.66,1.53,0,2.62);
   b.at(45,-6.2).as('metal');
   for(const s of both){
     const x=s*1.5;
@@ -102,6 +104,8 @@ export function busStop(t,b){
   b.shade(0,-.05,3.6,1.5,2.5);
   b.end();
   t.wall(43.4,-6.9,46.6,-6);
+  shelter();
+  const sign=streetObject(t,b,47.4,-5.2,.66,.29,0,2.81);
   b.at(47.4,-5.2).as('metal');
   b.cyl(0,.09,0,.207,.18,steel,.177,12);
   b.cyl(0,1.2,0,.041,2.4,iron,.041,8);
@@ -118,11 +122,12 @@ export function busStop(t,b){
       for(let y=146;y<202;y+=12)line(steel,3,9,y,111,y);
     },239,ry);
   }
-  b.end();b.mk=mk;t.post(47.4,-5.2,.205);
+  b.end();b.mk=mk;t.post(47.4,-5.2,.205);sign();
 }
 
 
 export function crossing(t,b,x,z,ry){
+  const finish=streetObject(t,b,x,z,.41,.48,ry,3.2);
   b.at(x,z,ry).as('metal');
   b.cyl(0,1.6,0,.064,3.2,'#bccad6',.054,9);
   b.cyl(0,.132,0,.121,.264,steel,.094,8);
@@ -153,7 +158,7 @@ export function crossing(t,b,x,z,ry){
     const {line}=art(g,W,h,52,52);
     line(paper,6,6,26,47,26,30,10);line(paper,6,47,26,30,42);
   },293);
-  b.end().as('flat');t.post(x,z,.134);
+  b.end().as('flat');t.post(x,z,.134);finish();
 }
 
 export function lightTrim(b,x,z){
@@ -244,6 +249,7 @@ function convex(g,W,h){
 }
 export function mailAndMirror(t,b){
   const k=b.mk;
+  const mirror=streetObject(t,b,42.9,5,.34,.27,0,3.34);
   b.at(42.9,5).as('metal');
   b.cyl(0,1.5,0,.053,3,'#ff8a3c',.05,8);
   b.cyl(0,.113,0,.113,.226,steel,.1,8);
@@ -261,6 +267,8 @@ export function mailAndMirror(t,b){
     const {type,rect}=art(g,W,h,72,168);rect('#ffef93');type('慢','#a22a26',36,47,58,69);type('行','#a22a26',36,120,58,69);
   },242);
   b.end();t.post(42.9,5,.116);
+  mirror();
+  const postbox=streetObject(t,b,30.2,5.2,.54,.46,0,1.39);
   b.at(30.2,5.2);
   b.block(0,0,0,.542,.144,.48,'#606877');
   b.box(0,.679,0,.493,1.114,.447,'#d83727');
@@ -286,7 +294,7 @@ export function mailAndMirror(t,b){
   for(const s of both)stamp(t,b,'mailSide',s*.249,.873,0,.281,.205,(g,W,h)=>{
     const {line,rect}=art(g,W,h);rect('#fff5df',23,10,351,180,17);line('#e54034',12,30,23,200,118,369,23);
   },199,s*H);
-  b.end();b.mk=k;t.wall(29.9,4.95,30.5,5.509);
+  b.end();b.mk=k;t.wall(29.9,4.95,30.5,5.509);postbox();
 }
 
 

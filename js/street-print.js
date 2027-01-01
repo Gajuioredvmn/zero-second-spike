@@ -1,5 +1,6 @@
 // The little hand-painted things that make the main road feel lived in.
 // All printed surfaces are stamped into one shared atlas at town creation.
+import {streetObject} from './districts.js';
 import * as T from './vendor/three.module.min.js';
 const H=Math.PI/2, ink='#222e48', cream='#fff8e5', front=new T.Euler(H,0,0);
 export function stamp(t,b,k,x,y,z,w,h,draw,px=188,ry=0,rx=0,rz=0){
@@ -150,6 +151,7 @@ function bottle(t,b,x,y,id){
   stamp(t,b,'drink'+id,x,y+d*.49,z+r+.001,r*1.52,d*.58,label(id),565);
 }
 export function dispenser(t,b,x,z,ry,color){
+  const finish=streetObject(t,b,x,z,1,.84,ry,1.9);
   const i=['#ff5436','#3f8fe0','#62c06a','#ffb52e'].indexOf(color);
   const [, ,shadow,c,accent]=brands[i],mk=b.mk;
   b.at(x,z,ry);
@@ -210,6 +212,7 @@ export function dispenser(t,b,x,z,ry,color){
   stamp(t,b,'intake',0,.182,.368,.80,.083,intake,226);
   b.as('flat').shade(0,0,.98,.78,1.87);
   b.end();b.mk=mk;
+  finish();
   const side=Math.abs(Math.sin(ry))>.5;
   t.wall(x-(side?.42:.50),z-(side?.50:.42),x+(side?.42:.50),z+(side?.50:.42));
 }

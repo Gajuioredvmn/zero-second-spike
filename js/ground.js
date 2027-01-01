@@ -8,7 +8,7 @@ import { cullTown } from './districts.js';
 import { shared } from './figure.js';
 import { Builder, col, GL } from './props.js';
 
-export const TW = { uGold:{value:0},uDusk:{value:0},uBearing:{value:new THREE.Vector3(.42,.8,.43).normalize()}, uHero: { value: new THREE.Vector3(0, 1, 0) }, uCut: { value: 0 }, uCutR: { value: new THREE.Vector2(2.2, 3.6) }, uSky0: { value: col('#5fb4ee') }, uSky1: { value: col('#e4f5fb') }, uFog: { value: new THREE.Vector2(28, 192) }, uOrg: { value: new THREE.Vector2() },
+export const TW = { uHiddenProps:{value:new Int32Array(4)}, uStreetView:{value:0}, uGold:{value:0},uDusk:{value:0},uBearing:{value:new THREE.Vector3(.42,.8,.43).normalize()}, uHero: { value: new THREE.Vector3(0, 1, 0) }, uCut: { value: 0 }, uCutR: { value: new THREE.Vector2(2.2, 3.6) }, uSky0: { value: col('#5fb4ee') }, uSky1: { value: col('#e4f5fb') }, uFog: { value: new THREE.Vector2(28, 192) }, uOrg: { value: new THREE.Vector2() },
   uSun: { value: null }, uTop: { value: null }, uSunM: { value: new THREE.Matrix4() }, uTopM: { value: new THREE.Matrix4() }, uHasSun: { value: 0 }, uLeafT: { value: null } };
 const undoOrigin=new THREE.Matrix4(), hallKey=new THREE.Vector3();
 // Scope lighting to a single render. Photos, previews and indoor matches
@@ -34,7 +34,7 @@ const uni = o => ({ ...shared, ...TW, ...o });
 // how much of a point is left when it hides her: distance from the line between the lens and her
 const CUT = `uniform vec3 uHero; uniform float uCut; uniform vec2 uCutR;
 float bay(vec2 p){ vec2 q=mod(floor(p),4.); float i=q.x+q.y*4.; vec4 a=vec4(0.,8.,2.,10.), b=vec4(12.,4.,14.,6.), c=vec4(3.,11.,1.,9.), d=vec4(15.,7.,13.,5.); vec4 r=q.y<.5?a:q.y<1.5?b:q.y<2.5?c:d; return ((q.x<.5?r.x:q.x<1.5?r.y:q.x<2.5?r.z:r.w)+.5)/16.; }
-void thin(vec3 w){ if(uCut<.01) return; vec3 d=uHero-cameraPosition; float L=length(d); d/=L; float t=dot(w-cameraPosition,d); if(t>L-1.1) return; float r=length(w-cameraPosition-d*t); float k=(1.-smoothstep(uCutR.x,uCutR.y,r))*smoothstep(L-1.1,L-2.2,t)*uCut; k=max(k,(1.-smoothstep(w.y>1.85?2.4:1.2,w.y>1.85?4.4:2.3,length(w-cameraPosition)))*step(.3,w.y)*1.1); if(k*.94>bay(gl_FragCoord.xy)) discard; }`;
+void thin(vec3 w){ if(uCut<.01) return; vec3 d=uHero-cameraPosition; float L=max(.001,length(d)); d/=L; float t=dot(w-cameraPosition,d); if(t>L-1.1) return; float r=length(w-cameraPosition-d*t); float k=(1.-smoothstep(uCutR.x,uCutR.y,r))*(1.-smoothstep(L-2.2,L-1.1,t))*uCut; k=max(k,(1.-smoothstep(w.y>1.85?2.4:1.2,w.y>1.85?4.4:2.3,length(w-cameraPosition)))*step(.3,w.y)*1.1); if(k>bay(gl_FragCoord.xy)) discard; }`;
 const FOG = `uniform vec3 uSky0,uSky1; uniform vec2 uFog;uniform float uGold,uDusk;
 vec3 haze(vec3 c,vec3 w){
   vec3 ray=w-cameraPosition;float d=length(ray);
@@ -70,7 +70,16 @@ const END = `c=focus(c,uDim); c=mix(c,vec3(1.),uInk);`;
 export const SKIN = { flat: 0, wall: 1, siding: 2, tile: 3, glass: 5, wood: 6, metal: 7, stone: 8, shop: 9, roof: 10, lamp: 11, apartment: 12 };
 export function townMat(o = {}) {
   return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: uni({ uMap: { value: o.map || null }, uSway: { value: o.sway || 0 } }), side: o.side ?? THREE.FrontSide, defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.leaf ? { LEAF: 1 } : {}) }, vertexColors: true,
-    vertexShader: `in vec4 k; out vec3 vN,vW,vC,vP; out vec2 vU; flat out vec4 vK; uniform float uSway,uTime; uniform vec2 uOrg; void main(){ vec4 local=vec4(position,1.);vec3 N=normal;vC=color;
+    vertexShader: `uniform highp ivec4 uHiddenProps; uniform float uStreetView; in vec4 k; out vec3 vN,vW,vC,vP; out vec2 vU; flat out vec4 vK; uniform float uSway,uTime; uniform vec2 uOrg; void main(){ vec4 local=vec4(position,1.);vec3 N=normal;vC=color;
+    // All vertices of the mesh and its printed faces use the same flag.
+    // Keep this object test out of the pixel shader on mobile.
+    if(uStreetView>.5 && k.w<0.){
+      int id=int(-k.w)-1;
+      if((uHiddenProps[id>>5] & (1 << (id&31)))!=0){
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+      }
+    }
     #ifdef USE_INSTANCING
       local=instanceMatrix*local;N=mat3(instanceMatrix)*N;
     #endif
@@ -79,7 +88,8 @@ export function townMat(o = {}) {
     #endif
     vN=normalize(mat3(modelMatrix)*N); vec4 w=modelMatrix*local; vP=w.xyz-vec3(uOrg.x,0.,uOrg.y); if(uSway>0.) w.xz+=uSway*smoothstep(.6,5.,w.y)*vec2(sin(uTime*1.3+w.x*.7+w.z*.4),cos(uTime*1.1+w.z*.6))*.05; vW=w.xyz; vU=uv; vK=k; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `precision highp float; in vec3 vN,vW,vC,vP; in vec2 vU; flat in vec4 vK; out vec4 outC; uniform sampler2D uMap,uLeafT; uniform vec3 uLight; uniform float uInk,uDim; ${GL} ${CUT} ${FOG} ${SUNL} ${PANE}
-      void main(){ thin(vW); vec3 a=vC, p=vP; vec3 n=normalize(vN); float dist=length(cameraPosition-vW), nr=1.-smoothstep(9.,30.,dist); float kd=floor(vK.x+.5); vec3 c;
+      uniform float uStreetView;
+      void main(){ if(vK.w>=0. || uStreetView<.5) thin(vW); vec3 a=vC, p=vP; vec3 n=normalize(vN); float dist=length(cameraPosition-vW), nr=1.-smoothstep(9.,30.,dist); float kd=floor(vK.x+.5); vec3 c;
       #ifdef MAP
       vec4 t=texture(uMap,vU); if(t.a<.5) discard; a=t.rgb;
       #endif
@@ -101,7 +111,7 @@ export function townMat(o = {}) {
         c=mix(c,sky,(.09+fres*fres*.52+.11*spec)*(1.-.68*uDusk));
       }else
       #endif
-      if(kd==5.||kd==9.) { c=pane(p,vW,n,vec4(kd,vK.y,vK.z,kd==9.?1.+vK.w:0.),vU); c=mix(c*vec3(.72,.78,.92),c,sunny(p,n)*.6+.4); }
+      if(kd==5.||kd==9.) { c=pane(p,vW,n,vec4(kd,vK.y,vK.z,kd==9.?1.+max(0.,vK.w):0.),vU); c=mix(c*vec3(.72,.78,.92),c,sunny(p,n)*.6+.4); }
       else {
         if(kd==1.&&side>.5){ float m=nv(vec2(u,h_)*.55)*.6+nv(vec2(u,h_)*2.1)*.4; a*=.955+.075*m; a*=1.+(hv(floor(vec2(u,h_)*34.))-.5)*.05*nr; float st=nv(vec2(u*3.1,h_*.12)); a*=1.-.10*smoothstep(.62,.85,st)*smoothstep(.0,2.,mod(h_,3.)); a=mix(a*vec3(.84,.83,.80),a,smoothstep(.05,.9,h_+m*.5)); }
         else if(kd==2.&&side>.5){ float q=h_/.17, r=fract(q); a*=.96+.06*hv(vec2(floor(q),floor(u/2.6+hv(vec2(floor(q),1.))*3.))); float f=fwidth(q); a*=mix(1.,mix(.74,1.04,smoothstep(.0,.16+f,r)),clamp(1.-f*1.2,0.,1.)); }

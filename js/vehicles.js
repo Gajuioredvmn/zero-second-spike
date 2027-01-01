@@ -1,5 +1,6 @@
 // Harbour traffic. Metres, wheels on y=0, nose towards -Z. Use the same
 // sun, occlusion and cel colours as the people walking past the windows.
+import {streetObject} from './districts.js';
 import * as THREE from './vendor/three.module.min.js';
 import {badge,delivery,glass,headlamp,license,serviceStripes} from './motor-art.js';
 
@@ -55,6 +56,7 @@ function reflection(b,p,n,alt=false) {
 
 export function motor(t,b,x,z,ry,c,kind) {
   const {w,len,h,ax,r}=FLEET[kind], W=w/2,F=len/2,van=kind==='van',wagon=kind==='wagon';
+  const finish=streetObject(t,b,x,z,w+.14,len+.14,ry,h+.04);
   const courier=van && c==='#f0b429';
   const hi=tint(c,'#fffaff',.30), low=tint(c,'#2f263e',.30), dark=tint(c,ink,.56);
   const y=van?1.035:.936, rise=h-.105, f0=van?-F+.34:-F+.90, f1=f0+(van?.48:.69), r0=F-.14, r1=r0-(van?.06:wagon?.22:.39);
@@ -186,7 +188,8 @@ export function motor(t,b,x,z,ry,c,kind) {
   badge(t,b,-F-.068,.579,false);badge(t,b,F+.021,.619,true);
   b.shade(0,0,w,len,h);b.end();
   const q=Math.abs(Math.cos(ry))>.5,dx=q?W+.07:F+.053,dz=q?F+.053:W+.07;
-  t.wall(x-dx,z-dz,x+dx,z+dz,true);
+  t.wall(x-dx,z-dz,x+dx,z+dz);
+  finish();
 }
 
 function rim(b,y,z,R,tube,c,n=20){
@@ -198,6 +201,7 @@ function stand(t,x,z,ry,r,ax){
   for(const k of [-ax,0,ax])t.post(x+Math.sin(ry)*k,z+Math.cos(ry)*k,r);
 }
 export function moped(t,b,x,z,ry,c){
+  const finish=streetObject(t,b,x,z,.76,1.88,ry,1.37);
   const {r,ax}=FLEET.scooter,hi=tint(c,'#fff8eb',.42),deep=tint(c,ink,.34);
   b.at(x,z,ry).as('flat');
   for(const p of [-ax,ax]){
@@ -238,10 +242,11 @@ export function moped(t,b,x,z,ry,c){
     b.rod([s*.251,.59,.218],[s*.239,.634,.716],.009,hi);
     b.rod([s*.245,.555,.252],[s*.236,.606,.576],.011,deep);
   }
-  b.end();stand(t,x,z,ry,.28,.58);
+  b.end();stand(t,x,z,ry,.28,.58);finish();
 }
 
 export function bicycle(t,b,x,z,ry,c){
+  const finish=streetObject(t,b,x,z,.59,1.78,ry,1.12);
   const {r,ax}=FLEET.bike;
   b.at(x,z,ry).as('flat');
   for(const p of [-ax,ax]){
@@ -288,5 +293,5 @@ export function bicycle(t,b,x,z,ry,c){
   b.cyl(0,.292,.041,.092,.065,silver,.092,16,axle);
   b.rod([-.045,r,-ax],[-.046,.292,.041],.029,trim,5);
   b.rod([-.02,.288,-.09],[-.172,.011,-.25],.014,trim,5);
-  b.end();stand(t,x,z,ry,.19,.566);
+  b.end();stand(t,x,z,ry,.19,.566);finish();
 }

@@ -8,6 +8,7 @@ import { CityGait } from './city-gait.js';
 import { Pepper } from './pepper.js';
 import { TeamPrint } from './teamprint.js';
 import { Town, COURTS, areaOf } from './town.js';
+import { streetSight } from './districts.js';
 import { passage, strollPast } from './footway.js';
 import { routeTo, reachOf, distanceLeft, bearing } from './itinerary.js';
 import { TW, paintTown } from './ground.js';
@@ -508,6 +509,7 @@ export class World {
     const h=this.hero.p;
     const profile=this.mode==='career'||this.mode==='wardrobe', print=profile||this.view==='face'||this.view==='frame';
     if(!print){this.town.garden.update(this.t,h.x,h.z);this.town.harbor.update(this.t);}
+    const resetView=this.cut;
     this.lens(dt);PM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     FR.setFromProjectionMatrix(PM);
     const portrait=this.mode==='make'||profile;
@@ -561,7 +563,14 @@ export class World {
       this.scene.background=paper;this.town.g.visible=false;
       try{r.render(this.scene,cam);}
       finally{this.scene.background=bg;this.town.g.visible=shown;}
+    }else if(!this.view && this.mode==='walk'){
+      const mask=TW.uHiddenProps.value;
+      streetSight(this.town.sight,mask,cam.position,this.us,resetView||!this.wasWalking);
+      TW.uStreetView.value=1;
+      try{paintTown(r,this.scene,cam);}
+      finally{TW.uStreetView.value=0;}
     }else paintTown(r,this.scene,cam,portrait);
+    this.wasWalking=!this.view && this.mode==='walk';
     this.labels(W,H);
     const A = areaOf(h.x, h.z); if (A && A.id !== this.area && this.mode === 'walk') { this.area = A.id; const e = $('tPlace'); e.textContent = A.n; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); this.io.enter?.(A.id); }
     if (this.close !== this.near) { this.near = this.close; this.ui(); }
