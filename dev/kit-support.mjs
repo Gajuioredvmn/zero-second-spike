@@ -7,39 +7,26 @@ import {lookOf,PLAYERS} from '../js/looks.js';
 import '../js/streetfolk.js';
 import {fresh,dress} from '../js/career.js';
 import {loadMotion} from '../js/motion.js';
-import {StudioPose} from '../js/studio-view.js';
-import {clothPoint,Surface} from './cloth-surface.mjs';
+import {panelProbe,settle} from './landing-sample.js';
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 T.TextureLoader.prototype.load=(_,ok)=>ok(new T.Texture());
 await loadMotion();
 dress({...fresh(),no:11});
-const V=()=>new T.Vector3(), kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
+const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
 const mm=x=>Math.round(x*10000)/10;
 const span=xs=>Math.max(...xs)-Math.min(...xs);
 async function check(key){
   const model=await loadModel(lookOf(key).style);
   const c=new Character(model,lookOf(key),kit,{height:PLAYERS[key].h});
-  const A=c.layers[1][1].attributes,P=A.position;
-  const panel=new Surface(c).ids.filter(i=>A.aX.getX(i)===28 && P.getZ(i)>.060 && P.getX(i)>.035 && P.getX(i)<.125 && P.getY(i)>1.12 && P.getY(i)<1.38);
+  const probe=panelProbe(c);
   function jump(size,tension,softness=0,fps=60){
     c.refit(lookOf(key,{size,tension,softness}));
-    const a=new StudioPose(c,key);
-    for(let j=0;j<91;j++)a.step(1/60);
-    const pre=V(), post=V();
-    const read=i=>clothPoint(c,i,post,A,pre);
-    let front=-1, best=Infinity, ref;
-    for(const i of panel){
-      read(i);
-      front=Math.max(front,post.z);
-      const err=(P.getY(i)-1.25)**2+(P.getX(i)-.07)**2;
-      if(err<best){best=err;ref=i}
-    }
-    const base=read(ref).clone(), vertical=[],horizontal=[],recovery=[];
+    const a=settle(c,key), front=probe.front();
+    const base=probe.point().clone(), vertical=[],horizontal=[],recovery=[];
     let fall=0,t=0;
-    a.play('hop');
     for(let j=1;j<=Math.floor(2.8*fps);j++){
       a.step(1/fps);
-      const dy=read(ref).y-base.y;
+      const post=probe.point(),dy=post.y-base.y;
       vertical.push(dy);horizontal.push(post.x-base.x);
       if(j/fps>1.43&&j/fps<1.73)recovery.push(dy);
       if(j/fps>1.12&&dy<fall){fall=dy;t=j/fps}
@@ -70,7 +57,18 @@ async function check(key){
   }
   assert(rows[2][0].front-rows[2][2].front>20,'Compression not visible in profile');
   assert.deepEqual(jump(0,0),rows[1][1],'Preview drift after changing the fit');
-  if(key==='me')console.table(rows.flat());
+  if(key==='me'){
+    console.table(rows.flat());
+    for(const fps of [24,30,120]){
+      for(const target of [rows[0][2],rows[2][0],rows[2][2]]){
+        const r=jump(target.size,target.tension,0,fps);
+        for(const axis of ['vertical','lateral','down']){
+          assert(Math.abs(r[axis]/target[axis]-1)<.07,fps+' Hz motion drift on '+axis);
+        }
+        assert(Math.abs(r.nadir-target.nadir)<42,fps+' Hz landing timing');
+      }
+    }
+  }
   c.free();
 }
 const keys=process.env.FULL?Object.keys(PLAYERS):['me'];
@@ -78,4 +76,4 @@ for(const key of keys){
   try{await check(key)}
   catch(err){err.message=key+' '+err.message;throw err}
 }
-console.log(keys.length+' rigs × 9 jump conditions. Static fit, vertical landing response, lateral travel and reset OK.');
+console.log(keys.length+' rig(s) × 9 jump conditions. Static fit, vertical landing response, lateral travel and reset OK.');

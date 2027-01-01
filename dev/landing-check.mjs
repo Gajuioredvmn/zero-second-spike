@@ -1,0 +1,69 @@
+// With the game root served at /game/ or /zero-second-spike/.
+// node dev/landing-check.mjs http://localhost:8281/game/dev/support.html
+import assert from 'node:assert/strict';
+import {launch} from './pw.mjs';
+
+const url=process.argv[2]||'http://localhost:8281/game/dev/support.html';
+const browser=await launch();
+try{
+  const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:360,height:780}});
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+  await p.addInitScript(()=>{localStorage.setItem('qa-marker','do not edit')});
+  const ready=async()=>{
+    await p.waitForFunction(()=>!document.getElementById('controls')?.disabled&&
+      document.getElementById('stage')?.getAttribute('aria-busy')==='false',null,{timeout:65000});
+    assert.deepEqual(errors,[]);
+  };
+  const span=async expected=>{
+    await ready();
+    const mm=parseFloat(await p.textContent('#span'));
+    assert(Math.abs(mm-expected)<.16,mm+' mm vs '+expected);
+  };
+  const tap=selector=>p.tap(selector);
+  const at=async index=>assert.equal(await p.inputValue('#timeline'),String(index));
+  await p.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
+  await span(68.2);await at(77);
+  assert.equal(await p.locator('#player option').count(),60);
+  for(const [tension,mm] of [[-100,100.5],[0,83.7],[100,68.2]]){
+    await tap('#tension [data-value="'+tension+'"]');await span(mm);await at(77);
+  }
+  for(const [size,mm] of [[-100,43.8],[0,49],[100,68.2]]){
+    await tap('#size [data-value="'+size+'"]');await span(mm);await at(77);
+  }
+  await tap('#back');await at(76);await tap('#next');await at(77);
+  await tap('#rate');await tap('#rate');
+  assert.equal(await p.textContent('#rate'),'0.25×');
+  await tap('[data-frame="39"]');await at(39);await tap('#play');
+  await p.waitForFunction(()=>Number(document.getElementById('timeline').value)>40);
+  await tap('[data-frame="54"]');await at(54);
+  assert.equal(await p.textContent('#play'),'播放');
+  const slider=await p.locator('#timeline').boundingBox();
+  await p.touchscreen.tap(slider.x+slider.width/2,slider.y+slider.height/2);
+  await at(84);
+  await p.mouse.move(185,180);await p.mouse.down();await p.mouse.move(82,175,{steps:3});await p.mouse.up();
+  assert.equal(await p.locator('#angles [aria-pressed="true"]').count(),0);
+  await tap('[data-angle="90"]');await at(84);
+  await tap('#zoom');
+  assert.equal(await p.textContent('#zoom'),'看上身');
+  // Rapidly choose two uncached hair meshes before returning to an already
+  // loaded player. No delayed request may replace the last selection.
+  await p.evaluate(()=>{
+    const select=document.getElementById('player');
+    for(const k of ['lefty','b_libero','me','i_cannon']){
+      select.value=k;select.dispatchEvent(new Event('change'));
+    }
+  });
+  await span(68.4);await at(84);
+  await p.selectOption('#player','me');await span(68.2);await at(84);
+  for(const [width,height] of [[320,640],[360,780],[390,844],[430,932]]){
+    await p.setViewportSize({width,height});
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const layout=await p.evaluate(()=>[document.body.scrollWidth,document.querySelector('.transport').getBoundingClientRect().bottom]);
+    assert(layout[0]===width&&layout[1]<=height,'Controls outside '+[width,height]+' '+layout);
+  }
+  assert.deepEqual(await p.evaluate(()=>({...localStorage})),{'qa-marker':'do not edit'});
+  assert.deepEqual(errors,[]);
+  console.log('60 players, 3 levels, frame seek, playback, rotation, rapid changes, mobile layouts and storage isolation OK');
+}finally{await browser.close()}

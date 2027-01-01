@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<base href="../">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#122c4a">
+<title>跳躍對照 ｜ 零秒扣殺</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="assets/vb.woff2?clubs=8" as="font" crossorigin>
+<link rel="preload" href="assets/vn.woff2" as="font" crossorigin>
+<link rel="stylesheet" href="dev/support.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M16 2q-6 5 0 14 7 2 13-5M16 16Q11 24 2 20M8 5Q6 12 10 21M7 26Q16 24 21 16M22 4Q20 9 24 15"/></svg>跳躍對照</h1>
+    <select aria-label="選球員" id="player"><option value="me">自創球員 11</option></select>
+    <a href="./">回球場</a>
+  </header>
+  <section id="stage" aria-label="球員動作預覽" aria-busy="true">
+    <canvas id="view" aria-label="水平滑動旋轉視角"></canvas>
+    <span id="phase">落地</span>
+    <button id="zoom" aria-pressed="false">看全身</button>
+    <div id="angles" role="group" aria-label="視角">
+      <button data-angle="0">正面</button><button data-angle="45">斜側</button><button data-angle="90" aria-pressed="true">側面</button>
+    </div>
+    <div id="loading" role="status">載入球員中…</div>
+  </section>
+  <fieldset disabled id="controls">
+    <div class="row" id="tension" role="group" aria-label="內衣支撐">
+      <span>支撐</span><button data-value="-100">低</button><button data-value="0">預設</button><button data-value="100" aria-pressed="true">高</button>
+    </div>
+    <div class="row" id="size" role="group" aria-label="胸型大小">
+      <span>尺寸</span><button data-value="-100">−100</button><button data-value="0">原始</button><button data-value="100" aria-pressed="true">＋100</button>
+    </div>
+    <div class="readout"><span>前片上下位移 <small>最高到最低</small></span><strong id="span">—</strong></div>
+    <div id="plot">
+      <svg viewBox="0 0 320 54" preserveAspectRatio="none" aria-hidden="true">
+        <path id="zero"/><path id="previous"/><path id="trace"/>
+      </svg>
+      <i id="needle"></i>
+      <input type="range" id="timeline" min="0" max="168" step="1" value="77" aria-label="拖曳至指定畫格">
+    </div>
+    <div class="marks" role="group" aria-label="動作時間點">
+      <button data-frame="0">站姿</button><button data-frame="39">起跳</button><button data-frame="54">騰空</button><button data-frame="77">落地</button><button data-frame="126">回穩</button>
+    </div>
+    <div class="transport">
+      <button id="play">播放</button>
+      <button id="back" aria-label="前一幀"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5 9 12l9 7Z"/></svg></button>
+      <output id="time">1.28 秒</output>
+      <button id="next" aria-label="後一幀"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7Z"/></svg></button>
+      <button id="rate" aria-label="切換播放速度">1×</button>
+    </div>
+  </fieldset>
+  <footer>橫滑球員可轉視角，拖曳曲線可選時間。實線為球衣相對軀幹的位移，虛線為預設支撐。60 Hz 模擬，不會改動存檔。</footer>
+</main>
+<script type="module" src="dev/support.js"></script>
+</body>
+</html>
