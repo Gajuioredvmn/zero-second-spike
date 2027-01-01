@@ -5,6 +5,7 @@ import { PLAYERS, TEAMS, SP_COL } from './config.js';
 import { Match, Player } from './sim.js';
 import { Animator } from './anim.js';
 import { Town, COURTS, areaOf } from './town.js';
+import { routeTo, reachOf, distanceLeft, bearing } from './itinerary.js';
 import { TW } from './ground.js';
 import { sign } from './signs.js';
 import { shared } from './figure.js';
@@ -16,7 +17,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b)
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const RUN = 5.3, WAKE = 30, FAR = 27, PM = new THREE.Matrix4(), FR = new THREE.Frustum(), SP = new THREE.Sphere();
 const CHAT = ['ask', 'own', 'offer', 'two', 'close', 'short', 'nod', 'grin', 'call', 'promise', 'shy'];
-export const ICON = { talk: '…', main: '！', foe: '戰', chase: '追', door: '▼', info: '？', gift: '★' };
+export const ICON = { pk:'PK', rest:'＋', train:'練', talk: '…', main: '！', foe: '戰', chase: '追', door: '▼', info: '？', gift: '★' };
 
 export class World {
   // io: { $, snd, renderer, cam, size, figure, at, act(target), touch }
@@ -25,13 +26,74 @@ export class World {
     // left thumb walks, right thumb looks around; on a phone held upright both halves reach the edge of the picture
     P.addEventListener('pointerdown', e => { io.snd.start(); if (this.mode === 'talk') { this.next?.(); return; } if (this.mode !== 'walk') return; const [x, y] = io.at(e), [W, H] = io.size(), t = performance.now(), k = { id: e.pointerId, x0: x, y0: y, x: 0, y: 0, far: 0, t }; if (this.stick.id === null && (x < W * .56 || this.look.id !== null)) Object.assign(this.stick, k); else if (this.look.id === null) Object.assign(this.look, k); else return; P.setPointerCapture?.(e.pointerId); });
     P.addEventListener('pointermove', e => { const [x, y] = io.at(e), l_ = this.look; if (l_.id === e.pointerId) { const dx = x - l_.x0, dy = y - l_.y0; l_.far += hyp(dx, dy); l_.x0 = x; l_.y0 = y; if (l_.far > 7) { this.turn -= dx * .0078; this.tilt = clamp(this.tilt + dy * .0042, -.22, .50); this.free = 1.5; } return; } const s = this.stick; if (s.id !== e.pointerId) return; let dx = x - s.x0, dy = y - s.y0; const l = hyp(dx, dy), R = 58; s.far = Math.max(s.far, l); if (l > R) { s.x0 += dx * (1 - R / l); s.y0 += dy * (1 - R / l); dx *= R / l; dy *= R / l; } if (s.far > 9) { s.x = dx / R; s.y = dy / R; } this.knob(); });
-    const up = e => { for (const s of [this.stick, this.look]) { if (s.id !== e.pointerId) continue; const tap = s.far < 10 && performance.now() - s.t < 420; s.id = null; s.x = s.y = 0; this.knob(); if (tap) this.tap(...io.at(e)); } }; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) P.addEventListener(k, up);
-    const K = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], KeyQ: [0, 0, 1], KeyE: [0, 0, -1] }; this.keys = {}; addEventListener('keydown', e => { if (!this.on) return; if (K[e.code]) this.keys[e.code] = K[e.code]; if (['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (this.mode === 'talk') this.next?.(); else if (this.near) io.act(this.near); } }); addEventListener('keyup', e => { delete this.keys[e.code]; }); addEventListener('blur', () => { this.keys = {}; });
+    const up = e => { for (const s of [this.stick, this.look]) { if (s.id !== e.pointerId) continue; const tap = s.far < 10 && performance.now() - s.t < 420; s.id = null; s.x = s.y = 0; this.knob(); if (tap && e.type==='pointerup') this.tap(...io.at(e)); } }; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) P.addEventListener(k, up);
+    const K = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], KeyQ: [0, 0, 1], KeyE: [0, 0, -1] }; this.keys = {}; addEventListener('keydown', e => { if (!this.on || this.view || !['walk','talk'].includes(this.mode)) return; if (K[e.code]) this.keys[e.code] = K[e.code]; if (['Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (this.mode === 'talk') this.next?.(); else if (this.near) io.act(this.near); } }); addEventListener('keyup', e => { delete this.keys[e.code]; }); addEventListener('blur', () => { this.keys = {}; });
+    $('tGuide').onclick=()=>{io.snd.tap();this.stopGuide();};
     $('tAct').onclick = () => { io.snd.start(); if (this.near && this.mode === 'walk') io.act(this.near); };
   }
   knob() { const s = this.stick, K = this.io.$('tStick'); K.classList.toggle('on', s.id !== null && s.far > 9); if (s.id === null) return; K.style.transform = `translate(${s.x0.toFixed(1)}px,${s.y0.toFixed(1)}px)`; K.firstChild.style.transform = `translate(${(s.x * 40).toFixed(1)}px,${(s.y * 40).toFixed(1)}px)`; }
   // a finger on somebody in the picture: speak to her if she is near, else walk there
-  tap(x, y) { const [W, H] = this.io.size(); let best = null, bd = 70; for (const g of this.cast.values()) { const q = this.where(g); if (!q) continue; const v = V(q.x, 1, q.z).project(this.io.cam); const d = hyp((v.x * .5 + .5) * W - x, (.5 - v.y * .5) * H - y); if (d < bd) { bd = d; best = g; } } if (best && best === this.near) return this.io.act(best); if (best && this.near && bd > 40) return this.io.act(this.near); if (!best && this.near && y > H * .4) { /* nothing */ } }
+  tap(x,y) {
+    if(this.mode!=='walk')return;
+    const [W,H]=this.io.size();let best=null,bd=42;
+    for(const g of this.cast.values()) {
+      const q=this.where(g);if(!q||g.shut||g.d>24)continue;
+      const y0=g.kind==='door'?g.y??2.9:g.kind==='item'?1.1:2.16;
+      for(const up of [1,y0]){
+        const v=V(q.x,up,q.z).project(this.io.cam);if(v.z>1||v.z< -1)continue;
+        const d=hyp((v.x*.5+.5)*W-x,(.5-v.y*.5)*H-y);
+        if(d<bd){bd=d;best=g;}
+      }
+    }
+    if(best===this.near&&best)return this.io.act(best);
+    if(best)this.guide(best);
+  }
+  stopGuide() {
+    this.route=null;this.arrived=null;
+    this.io.$('tGuide').classList.add('hide');
+  }
+  guide(g,quiet=false) {
+    this.stopGuide();
+    if(!g||this.mode!=='walk')return false;
+    const h=this.hero.p, q=this.where(g), end=q?[q.x,q.z]:g.at;
+    const path=routeTo(this.town,h.x,h.z,end,Math.max(.6,reachOf(g)-.42));
+    if(path===null){if(!quiet)this.io.warn?.('這條路目前不通');return false;}
+    const e=this.io.$('tGuide');
+    e.querySelector('b').textContent=g.name||'前往目標';
+    e.classList.remove('hide');
+    this.route={g,path,stuck:0,best:Infinity,tries:0,el:e.querySelector('small')};
+    this.calm=.8;return true;
+  }
+  follow(dt) {
+    const h=this.hero.p,n=this.route,{path,g}=n,q=this.where(g),[ex,ez]=q?[q.x,q.z]:g.at;
+    if(g.gone||g.shut){this.stopGuide();return;}
+    const d=hyp(h.x-ex,h.z-ez);
+    if(d<reachOf(g)-.31||g.L?.some(w=>hyp(w.p.x-h.x,w.p.z-h.z)<reachOf(g)-.29)){
+      this.stopGuide();
+      h.goal.face=Math.atan2(ex-h.x,ez-h.z);h.dir=null;
+      h.vx=h.vz=h.goal.spd=0;h.goal.x=h.x;h.goal.z=h.z;
+      this.arrived=g;this.calm=1.8;
+      return;
+    }
+    while(path.length&&hyp(path[0][0]-h.x,path[0][1]-h.z)<.26){
+      path.shift();n.stuck=0;n.best=Infinity;
+    }
+    if(!path.length||n.stuck>1){
+      if(!path.length&&!q&&d<reachOf(g)){n.el.textContent='快到了';return;}
+      if(n.tries<3&&this.guide(g,true)){this.route.tries=n.tries+1;return;}
+      this.stopGuide();this.io.warn?.('前方有人，請手動靠近');return;
+    }
+    const [x,z]=path[0], dx=x-h.x,dz=z-h.z,l=hyp(dx,dz);
+    if(l+.05<n.best){n.best=l;n.stuck=0;}else n.stuck+=dt;
+    const sp=Math.min(RUN*.91,Math.sqrt(l*21));
+    h.dir={x:dx/l*sp,z:dz/l*sp};h.goal.x=x;h.goal.z=z;h.goal.spd=sp;
+    const left=Math.ceil(distanceLeft(h,path));
+    if(left!==n.left){n.left=left;n.el.textContent=left+' 公尺';}
+    if(this.look.id===null&&!this.free){
+      const f=Math.atan2(dx,dz),y=turnTo(this.turn,f);
+      this.turn+=clamp(y*(1-Math.exp(-dt*3)),-dt*1.95,dt*1.95);
+    }
+  }
 
   // ---------- setting up ----------
   async enter(o) { // o: { trio: [keys], at: [x, z], yaw }
@@ -66,7 +128,10 @@ export class World {
     const v = hyp(p.vx, p.vz), want = v > .45 ? Math.atan2(p.vx, p.vz) : typeof g.face === 'number' ? g.face : p.yaw; p.yaw += turnTo(p.yaw, want) * (1 - Math.exp(-dt * (v > .45 ? 11 : 6)));
   }
   drive(dt) {
-    const h = this.hero.p, s = this.stick; let x = s.x, y = s.y; for (const k in this.keys) { const q = this.keys[k]; x += q[0]; y += q[1]; if (q[2]) { this.turn += q[2] * dt * 2.2; this.free = 1; } } const l = hyp(x, y); this.pull = null; if (this.mode !== 'walk' || l < .14) { h.dir = this.mode === 'walk' ? { x: 0, z: 0 } : null; if (this.mode === 'walk') { h.goal.x = h.x; h.goal.z = h.z; h.goal.face = h.yaw; } } else { const u = Math.min(1, l), sp = u < .55 ? lerp(1.3, 2.4, (u - .14) / .41) : lerp(3.6, RUN, (u - .55) / .45); const cs = Math.cos(this.turn), sn = Math.sin(this.turn), X = x / l, Y = -y / l; /* the way she is pulled is seen from the lens */ h.dir = { x: (sn * Y - cs * X) * sp, z: (cs * Y + sn * X) * sp }; this.pull = [X, Y, u]; h.goal.x = h.x + h.dir.x * .5; h.goal.z = h.z + h.dir.z * .5; h.goal.spd = sp; }
+    const h = this.hero.p, s = this.stick; let x = s.x, y = s.y; for (const k in this.keys) { const q = this.keys[k]; x += q[0]; y += q[1]; if (q[2]) { this.turn += q[2] * dt * 2.2; this.free = 1; } } const l = hyp(x, y); this.pull = null;
+    if ((this.route||this.arrived)&&(l>=.14||this.mode!=='walk'))this.stopGuide();
+    if(this.route){this.calm=.9;this.follow(dt);}
+    else if (this.mode !== 'walk' || l < .14) { h.dir = this.mode === 'walk' ? { x: 0, z: 0 } : null; if (this.mode === 'walk') { h.goal.x = h.x; h.goal.z = h.z; h.goal.face = h.yaw; } } else { const u = Math.min(1, l), sp = u < .55 ? lerp(1.3, 2.4, (u - .14) / .41) : lerp(3.6, RUN, (u - .55) / .45); const cs = Math.cos(this.turn), sn = Math.sin(this.turn), X = x / l, Y = -y / l; /* the way she is pulled is seen from the lens */ h.dir = { x: (sn * Y - cs * X) * sp, z: (cs * Y + sn * X) * sp }; this.pull = [X, Y, u]; h.goal.x = h.x + h.dir.x * .5; h.goal.z = h.z + h.dir.z * .5; h.goal.spd = sp; }
     // nobody walks through anybody
     for (let i = 1; i < this.us.length; i++) for (let j = 0; j < i; j++) { const a = this.us[i].p, b = this.us[j].p, dx = a.x - b.x, dz = a.z - b.z, l = hyp(dx, dz); if (l < .74) { const u = l > .01 ? (.74 - l) / l : 1, k = Math.min(1, dt * 12), X = l > .01 ? dx : .1, Z = dz; a.x += X * u * k; a.z += Z * u * k; if (j) { b.x -= X * u * k * .4; b.z -= Z * u * k * .4; } this.town.clear(a); } }
     const T = this.trail, q = T[0]; if (hyp(h.x - q[0], h.z - q[1]) > .22) { T.unshift([h.x, h.z]); if (T.length > 60) T.length = 60; }
@@ -89,11 +154,11 @@ export class World {
   others(dt) {
     const h = this.hero.p; this.close = null; let bd = 9; for (const g of this.cast.values()) {
       const q = this.where(g), hx = g.at[0] - h.x, hz = g.at[1] - h.z, far = hyp(hx, hz); if (!q) { if (far < WAKE && this.mode === 'walk') this.wake(g); continue; } if (g.L && far > WAKE + 16 && this.m.players.length > 22) { for (const w of g.L) this.drop(w); g.L = null; continue; } const d = g.L ? Math.min(...g.L.map(w => hyp(w.p.x - h.x, w.p.z - h.z))) : hyp(q.x - h.x, q.z - h.z); g.d = d;
-      if (this.mode === 'walk' && !g.shut) { const reach = g.kind === 'door' ? g.r || 2.0 : g.kind === 'item' ? 1.3 : g.row ? 2.6 : 2.0; if (d < reach && d < bd) { bd = d; this.close = g; } }
+      if (this.mode === 'walk' && !g.shut) { const reach=reachOf(g); if (d < reach && (g===this.arrived||d<bd)) { bd = g===this.arrived?-1:d; this.close = g; } }
       if (!g.L) continue; const lead = g.L[0].p;
       if (g.kind === 'foe' && this.mode === 'walk' && !g.shut) {
         const home = hyp(lead.x - g.at[0], lead.z - g.at[1]); if (g.chase && this.calm <= 0) { if (g.st === 'home' && d < 8.5 && home < 3) { g.st = 'see'; g.t = .62; this.io.saw?.(g); } else if (g.st === 'see') { if ((g.t -= dt) <= 0) g.st = 'run'; } else if (g.st === 'run' && (home > 15 || d > 13)) g.st = 'back'; else if (g.st === 'back' && home < .6) g.st = 'home'; else if (g.st === 'back' && d < 5 && home < 9) g.st = 'run'; } else if (g.st === 'run' || g.st === 'see') g.st = 'back';
-        if (d < (g.st === 'run' ? 1.05 : .95) && this.calm <= 0) { this.io.act(g, true); return; }
+        if ((!this.route||this.route.g===g)&&d < (g.st === 'run' ? 1.05 : .95) && this.calm <= 0) { this.io.act(g, true); return; }
       }
       const run = g.st === 'run', back = g.st === 'back'; g.L.forEach((w, i) => { const p = w.p; if (run) { const [x, z] = i ? this.spot(g, i, lead.x, lead.z, lead.yaw) : [h.x + h.vx * .25, h.z + h.vz * .25]; p.goal.x = x; p.goal.z = z; p.goal.spd = i ? 5.2 : 4.35; } else if (back) { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], (g.yaw ?? 0) * D); p.goal.x = x; p.goal.z = z; p.goal.face = f; p.goal.spd = 2.6; } else if (this.mode === 'walk') { const [x, z, f] = this.spot(g, i, g.at[0], g.at[1], (g.yaw ?? 0) * D); if (hyp(p.x - x, p.z - z) > .5) { p.goal.x = x; p.goal.z = z; p.goal.spd = 1.5; } const look = d < (g.st === 'see' ? 12 : 4.2); p.goal.face = look ? Math.atan2(h.x - p.x, h.z - p.z) : f; } });
       // a small life of their own while nobody is near
@@ -132,6 +197,12 @@ export class World {
     if (this.view) { // the first pages: she stands in front of the hall and looks at us
       const v = this.view, y = h.yaw, s = Math.sin(y), c = Math.cos(y), z = this.hero.c.wp[5].y || h.y + 1.6, hh = PLAYERS[this.hero.k].h || 1.74, up = V(0, 1, 0), T_ = { title: tall ? [3.5, .55, 1.30, -.06, 47, 0, 0] : [3.3, .62, 1.12, -.95, 44, 0, 0], face: tall ? [1.75, hh - .12, hh - .42, 0, 34, 0, 0] : [1.7, hh - .1, hh - .22, .52, 32, 0, 0], make: tall ? [4.3, 1.1, .42, 0, 44, 0, 0] : [3.8, 1.1, .92, .95, 40, 0, 0], team: tall ? [4.0, .95, .30, 0, 44, 0, 0] : [3.6, .95, .92, .9, 40, 0, 0] }[v]; void up; void z;
       const [d, py, ly, sd, fv] = T_, w = Math.sin(this.t * .32) * .10; P.set(h.x + s * d + c * (sd * .4 + w), py, h.z + c * d - s * (sd * .4 + w)); L.set(h.x + c * sd, ly, h.z - s * sd); f = fv; k = 4.5; TW.uHero.value.set(h.x, 1, h.z); TW.uCutR.value.set(.5, 1); this.lastSp = null;
+    } else if(this.mode==='career') {
+      const y=h.yaw+(this.portraitTurn||0)+Math.sin(this.t*.37)*.055, s=Math.sin(y),c=Math.cos(y);
+      const hh=PLAYERS.me.h,sd=tall?0:Math.min(1.22,W/H*.484),d=tall?3.02:2.78;
+      P.set(h.x+s*d+c*sd,hh-.24,h.z+c*d-s*sd);
+      L.set(h.x+c*sd,tall?hh-.80:hh-.71,h.z-s*sd);
+      f=tall?34:39;k=8;TW.uHero.value.set(h.x,1.12,h.z);TW.uCutR.value.set(.96,1.6);
     } else if (this.mode === 'talk' && this.sp && !off) {
       const s = this.sp.c.wp[5], l = (this.li || this.hero).c.wp[5], n = (this.shotN || 0) % 3, mid = V().addVectors(s, l).multiplyScalar(.5), ax = V(s.x - l.x, 0, s.z - l.z); const far = Math.min(1.45, Math.max(.9, ax.length())); if (ax.lengthSq() < .05) ax.copy(this.axis); ax.normalize(); let sd = V(-ax.z, 0, ax.x); if (sd.z < 0) sd.multiplyScalar(-1);
       if (n === 0) { P.copy(s).addScaledVector(ax, -far - 1.30).addScaledVector(sd, .98); P.y = l.y + .16; L.copy(s).addScaledVector(ax, -.12).addScaledVector(sd, .10); L.y -= tall ? .27 : .14; f = tall ? 36 : 32; } else if (n === 1) { P.copy(s).addScaledVector(ax, -1.62).addScaledVector(sd, .62); P.y = s.y + .02; L.copy(s); L.y -= tall ? .20 : .07; f = tall ? 40 : 29; } else { P.copy(s).addScaledVector(ax, -1.10).addScaledVector(sd, 1.12); P.y = s.y - .26; L.copy(s); L.y -= tall ? .13 : .05; f = tall ? 38 : 28; roll = .035; }
@@ -142,16 +213,16 @@ export class World {
       if (this.cut) { this.turn = h.yaw; this.tilt = .10; this.dist = 0; } const run = clamp(hyp(h.vx, h.vz) / RUN, 0, 1), sn = Math.sin(this.turn), cs = Math.cos(this.turn), ct = Math.cos(this.tilt), st = Math.sin(this.tilt), want = foe ? 2.6 : tall ? lerp(3.9, 4.4, run) : lerp(2.9, 3.35, run), side = tall ? .30 : .62, A = this.aim = this.aim || V(h.x, 0, h.z); if (this.cut) A.set(h.x, 0, h.z); else A.lerp(V(h.x, 0, h.z), 1 - Math.exp(-dt * 13));
       const ex = A.x - cs * side, ez = A.z + sn * side; let d = this.town.reach(A.x, A.z, ex - sn * want * ct, ez - cs * want * ct, .28) * want; d = Math.max(.75, d); this.dist = this.dist && !this.cut ? (d < this.dist ? d : this.dist + (d - this.dist) * (1 - Math.exp(-dt * 3))) : d; const q = this.dist, s_ = side * clamp(q / 2, .3, 1);
       P.set(A.x - cs * s_ - sn * q * ct, Math.max(.35, 1.52 + st * q), A.z + sn * s_ - cs * q * ct); L.set(A.x - cs * s_ + sn * 4, 1.52 - st * 4 + (tall ? -.18 : -.10), A.z + sn * s_ + cs * 4); f = (tall ? 58 : 44) + run * 5; k = 40; TW.uHero.value.set(h.x, 1.15, h.z); TW.uCutR.value.set(.42, .85); this.lastSp = null; }
-    if (this.cut) { cam.position.copy(P); this.l_ = L.clone(); this.f_ = f; this.r_ = roll; this.cut = false; } else { const u = 1 - Math.exp(-dt * k); cam.position.lerp(P, u); this.l_.lerp(L, u); this.f_ += (f - this.f_) * u; this.r_ += (roll - this.r_) * u; } cam.clearViewOffset(); cam.up.set(Math.sin(this.r_), Math.cos(this.r_), 0); cam.fov = this.f_; cam.aspect = W / H; cam.near = .1; cam.far = 260; cam.lookAt(this.l_); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); TW.uCut.value = this.mode === 'talk' ? 1.12 : 1; /* in the talks nothing at all may stay in front of a face */
+    if (this.cut) { cam.position.copy(P); this.l_ = L.clone(); this.f_ = f; this.r_ = roll; this.cut = false; } else { const u = 1 - Math.exp(-dt * k); cam.position.lerp(P, u); this.l_.lerp(L, u); this.f_ += (f - this.f_) * u; this.r_ += (roll - this.r_) * u; } cam.clearViewOffset(); cam.up.set(Math.sin(this.r_), Math.cos(this.r_), 0); cam.fov = this.f_; cam.aspect = W / H; cam.near = .1; cam.far = 260; cam.lookAt(this.l_); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); TW.uCut.value = this.mode === 'talk'||this.mode==='career' ? 1.12 : 1; /* in the talks nothing at all may stay in front of a face */
   }
 
   // she does not just stand there while one looks at her
   pose(dt) { this.pz = (this.pz ?? .8) - dt; if (this.pz > 0) return; this.pz = 4.2 + Math.random() * 2; const L = [['fl.P.soft hang.soft p3', 'fh.i.read hang.soft n-5 w4', 'fc.P.soft hang.soft n1 w2'], ['fl.P.soft hang.soft p5', 'ct.i.fist hang.soft n-3 p2', 'rb.i.fist hang.soft n2'], ['lo.n.soft hang.soft t-4', 'cu.i.soft hang.soft p5 t4', 'fl.P.soft hang.soft p3 t-1']], i = this.pi = ((this.pi ?? -1) + 1) % 3; this.gesture(this.hero, L[i], 2.4, ['grin', 'bold', 'smile'][i], .1); }
   // ---------- once per frame ----------
   frame(dt) {
-    if (!this.on || !this.hero) return; if (this.view) this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); this.drive(dt); this.stroll(dt); this.others(dt); if (!this.on) return;
+    if (!this.on || !this.hero) return; if (this.view || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); this.drive(dt); this.stroll(dt); this.others(dt); if (!this.on) return;
     m.update(dt); m.ev.length = 0; const h = this.hero.p; this.lens(dt); PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); FR.setFromProjectionMatrix(PM); const px = 1.75 / (2 * Math.tan(cam.fov * .008727)) * H * r.getPixelRatio(), L = [...this.us, ...[...this.cast.values()].flatMap(g => g.L || []), ...(this.folks || []).map(q => q.w).filter(Boolean)];
-    for (const w of L) { const p = w.p, c = w.c, d = hyp(p.x - h.x, p.z - h.z); SP.center.set(p.x, 1, p.z); SP.radius = 1.4; const seen = w.lead || this.mode === 'talk' && (w === this.sp || w === this.li) || d < FAR + 8 && FR.intersectsSphere(SP); c.group.visible = seen; if (!seen && !w.lead) { w.off = true; continue; } if (w.off) { w.off = false; w.a.placeFeet(); for (const q of c.chains) q.init = false; } const dc = cam.position.distanceTo(c.wp[5]); w.a.near = dc < 4 ? .8 : .3; w.a.update(m.t, dt, dt, m, m.ball); w.a.wristCap?.(16, 16); c.upload(); c.view(px / Math.max(.4, dc), seen); c.fade(this.mode === 'talk' && dc < .5 || this.mode === 'walk' && !w.lead && dc < 2.3 ? 0 : 1, dt); }
+    for (const w of L) { const p = w.p, c = w.c, d = hyp(p.x - h.x, p.z - h.z); SP.center.set(p.x, 1, p.z); SP.radius = 1.4; const seen = w.lead || this.mode!=='career' && (this.mode === 'talk' && (w === this.sp || w === this.li) || d < FAR + 8 && FR.intersectsSphere(SP)); c.group.visible = seen; if (!seen && !w.lead) { w.off = true; continue; } if (w.off) { w.off = false; w.a.placeFeet(); for (const q of c.chains) q.init = false; } const dc = cam.position.distanceTo(c.wp[5]); w.a.near = dc < 4 ? .8 : .3; w.a.update(m.t, dt, dt, m, m.ball); w.a.wristCap?.(16, 16); c.upload(); c.view(px / Math.max(.4, dc), seen); c.fade(this.mode === 'talk' && dc < .5 || this.mode === 'walk' && !w.lead && dc < 2.3 ? 0 : 1, dt); }
     this.town.sun.look(r, this.town, h.x, h.z, this.turn, this.sunS !== this.town.g.position.x); this.sunS = this.town.g.position.x; r.info.reset(); r.setRenderTarget(null); r.autoClear = true; r.render(this.scene, cam); this.labels(W, H);
     const A = areaOf(h.x, h.z); if (A && A.id !== this.area && this.mode === 'walk') { this.area = A.id; const e = $('tPlace'); e.textContent = A.n; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); this.io.enter?.(A.id); }
     if (this.close !== this.near) { this.near = this.close; this.ui(); }
@@ -161,7 +232,7 @@ export class World {
     if (this.view) return;
     const box = this.io.$('tIcons'), cam = this.io.cam, talk = this.mode !== 'walk'; box.classList.toggle('off', talk); if (talk) return; const v = V();
     for (const g of this.cast.values()) { let e = this.icons.get(g.id); const want = g.icon && (g.L || g.kind === 'door' || g.kind === 'item') && g.d < 22; if (!want) { if (e) e.style.display = 'none'; continue; } if (!e) { e = el('div', 'tI'); this.icons.set(g.id, e); box.append(e); } const ic = g.st === 'run' || g.st === 'see' ? 'saw' : g.icon; if (e.dataset.i !== ic || e.dataset.n !== (g.name || '')) { e.dataset.i = ic; e.dataset.n = g.name || ''; e.className = 'tI ' + ic; e.replaceChildren(el('b', '', ic === 'saw' ? '！' : ICON[ic]), ...(g.name ? [el('small', '', g.name)] : [])); } const q = this.where(g); v.set(q.x, g.kind === 'door' ? g.y ?? 2.9 : g.kind === 'item' ? 1.1 : 2.16, q.z).project(cam); e.style.display = v.z > 1 ? 'none' : ''; e.style.transform = `translate(${((v.x * .5 + .5) * W).toFixed(1)}px,${((.5 - v.y * .5) * H).toFixed(1)}px)`; e.classList.toggle('near', this.near === g); }
-    const a = this.io.$('tWay'), G = this.goal; if (!G) { a.classList.add('hide'); return; } v.set(G[0], 1, G[1]).project(cam); const sx = v.x * .5 + .5, sy = .5 - v.y * .5, h = this.hero.p, d = hyp(G[0] - h.x, G[1] - h.z), out = v.z > 1 || sx < .06 || sx > .94 || sy < .14 || sy > .86; a.classList.toggle('hide', !out); if (out) { const w = Math.atan2(G[1] - h.z, G[0] - h.x), cx = W / 2, cy = H * .5, R = Math.min(W * .42 / Math.max(.02, Math.abs(Math.cos(w))), H * .30 / Math.max(.02, Math.abs(Math.sin(w)))); a.style.transform = `translate(${(cx + Math.cos(w) * R).toFixed(1)}px,${(cy + Math.sin(w) * R).toFixed(1)}px)`; a.firstChild.style.transform = `rotate(${w}rad)`; a.lastChild.textContent = Math.round(d) + ' 公尺'; }
+    const a = this.io.$('tWay'), G = this.route?.path[0]||this.goal; if (!G) { a.classList.add('hide'); return; } v.set(G[0], 1, G[1]).project(cam); const sx = v.x * .5 + .5, sy = .5 - v.y * .5, h = this.hero.p, d = hyp(G[0] - h.x, G[1] - h.z), out = v.z > 1 || sx < .06 || sx > .94 || sy < .14 || sy > .86; a.classList.toggle('hide', !out); if (out) { const w = bearing(this.turn,G[0]-h.x,G[1]-h.z), cx = W / 2, cy = H * .5, R = Math.min(W * .42 / Math.max(.02, Math.abs(Math.cos(w))), H * .30 / Math.max(.02, Math.abs(Math.sin(w)))); a.style.transform = `translate(${(cx + Math.cos(w) * R).toFixed(1)}px,${(cy + Math.sin(w) * R).toFixed(1)}px)`; a.firstChild.style.transform = `rotate(${w}rad)`; a.lastChild.textContent = Math.round(d) + ' 公尺'; }
   }
   ui() { const { $ } = this.io, g = this.near, b = $('tAct'), W = this.mode === 'walk'; $('town').dataset.mode = this.mode; b.classList.toggle('hide', !W || !g); if (g && W) { const t = g.verb || { foe: '挑戰', talk: '說話', door: '進去', item: '看看' }[g.kind]; b.replaceChildren(el('b', '', t), ...(g.name ? [el('small', '', g.name)] : [])); b.className = 'tA ' + g.kind; } }
 
@@ -169,6 +240,6 @@ export class World {
   // hands over everybody who is going to play; the town goes with them
   lend(L) { this.unfolk(); const M = new Map(); for (const w of L) { this.drop(w, true); w.c.group.visible = true; w.c.armPad = 0; M.set(w.k, w.c); } this.on = false; return M; }
   back(L) { this.scene.add(this.town.g); for (const w of L) { w.p.act = { k: 'talk', t0: this.m.t, v: .3 }; w.p.down = -9; w.p.air = null; w.p.y = 0; this.anim(w); this.rest(w, w.p.goal.face ?? w.p.yaw); } this.on = true; this.cut = true; }
-  leave() { this.on = false; this.unfolk(); for (const g of [...this.cast.values()]) { for (const w of g.L || []) this.drop(w); g.L = null; } for (const e of this.icons.values()) e.remove(); this.icons.clear(); this.cast.clear(); for (const w of this.us || []) this.drop(w); this.us = null; this.hero = null; this.near = null; }
+  leave() { for(const g of this.cast.values())g.gone=true;this.stopGuide(); this.on = false; this.unfolk(); for (const g of [...this.cast.values()]) { for (const w of g.L || []) this.drop(w); g.L = null; } for (const e of this.icons.values()) e.remove(); this.icons.clear(); this.cast.clear(); for (const w of this.us || []) this.drop(w); this.us = null; this.hero = null; this.near = null; }
 }
 export { COURTS, mug };

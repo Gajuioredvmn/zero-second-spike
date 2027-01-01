@@ -75,7 +75,7 @@ export const AGAIN = {
 };
 export const GOALS_OF = { plaza: ['first', 'kill', 'block'], park: ['dig', 'first'], river: ['kill', 'first'], roof: ['tip', 'first'], hill: ['tool', 'block'], beach: ['first', 'one'] };
 // rivals who have lost once come back outside, stronger: where they hang about
-export const PROWL = { iron: P(33.4, 34, -90), bolt: P(-43, 1.4, 90), tide: P(-34, 53.2, 90), beat: P(-22, 40, 0), pine: P(-51.6, 43.6, 0), flare: P(58.6, 24, 60) };
+export const PROWL = { iron: P(33.4, 34, -90), bolt: P(-43, 1.4, 90), tide: P(-34, 53.2, 90), beat: P(-22, 40, 0), pine: P(-51.6, 43.6, 0), flare: P(58.6, 24, 60), crown: P(16.1, 13.6, -25) };
 
 // ---------- the friends: where she is today, what she says, what one can answer ----------
 const T = (k, at, yaw, lines, q, A, B) => ({ k, at, yaw, lines, q, a: [A, B] });
