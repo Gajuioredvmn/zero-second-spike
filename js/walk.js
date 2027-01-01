@@ -4,6 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { PLAYERS, TEAMS, SP_COL } from './config.js';
 import { Match, Player } from './sim.js';
 import { Animator, NATURE } from './anim.js';
+import { CityGait } from './city-gait.js';
 import { Pepper } from './pepper.js';
 import { TeamPrint } from './teamprint.js';
 import { Town, COURTS, areaOf } from './town.js';
@@ -17,6 +18,12 @@ import { FOLK, WAYS, folk } from './folk.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, hyp = Math.hypot, D = Math.PI / 180, turnTo = (a, b) => { let d = (b - a) % 6.283185; if (d > Math.PI) d -= 6.283185; if (d < -Math.PI) d += 6.283185; return d; };
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+// Reserve the inner ring for strolling. The same curve runs through
+// the walk / jog transition, including when the stick is released.
+export function stickSpeed(length) {
+  const u=clamp((length-.14)/.86,0,1);
+  return RUN*u*(.79+.21*u);
+}
 const RUN = 5.3, WAKE = 30, FAR = 27, PM = new THREE.Matrix4(), FR = new THREE.Frustum(), SP = new THREE.Sphere();
 const CHAT = ['ask', 'own', 'offer', 'two', 'close', 'short', 'nod', 'grin', 'call', 'promise', 'shy'];
 export const ICON = { pk:'PK', rest:'＋', train:'練', talk: '…', main: '！', foe: '戰', chase: '追', door: '▼', info: '？', gift: '★' };
@@ -105,7 +112,8 @@ export class World {
     }
     const [x,z]=path[0], dx=x-h.x,dz=z-h.z,l=hyp(dx,dz);
     if(l+.05<n.best){n.best=l;n.stuck=0;}else n.stuck+=dt;
-    const sp=Math.min(RUN*.91,Math.sqrt(l*21));
+    const room=Math.max(.015,d-reachOf(g)+.305);
+    const sp=Math.min(RUN*.91,Math.sqrt(l*21),.30+Math.sqrt(room*22));
     h.dir={x:dx/l*sp,z:dz/l*sp};h.goal.x=x;h.goal.z=z;h.goal.spd=sp;
     const left=Math.ceil(distanceLeft(h,path));
     if(left!==n.left){n.left=left;n.el.textContent=left+' 公尺';}
@@ -126,8 +134,8 @@ export class World {
     const old = this.us || [], pos = at ? { x: at[0], z: at[1] } : old[0] ? { x: old[0].p.x, z: old[0].p.z } : { x: 10, z: -2 }; const L = []; for (const k of keys) L.push(old.find(w => w.k === k) || await this.make(k, 'gale')); for (const w of old) if (!L.includes(w)) this.drop(w); this.us = L; L.forEach((w, i) => { w.lead = i === 0; const p = w.p; if (at || !old.includes(w)) { const s_ = i === 1 ? -1 : 1, q = i ? { x: pos.x - Math.cos(yaw) * s_ * 1.3 + Math.sin(yaw) * (i === 1 ? .95 : .35), z: pos.z + Math.sin(yaw) * s_ * 1.3 + Math.cos(yaw) * (i === 1 ? .95 : .35) } : { ...pos }; this.town.clear(q); p.x = q.x; p.z = q.z; p.yaw = yaw; this.rest(w, yaw); } }); this.hero = L[0]; this.trail = []; for (let i = 0; i < 14; i++) this.trail.push([pos.x, pos.z + i * .25]); this.cut = !!at || this.cut;
   }
   async make(k, team) { const c = await this.io.figure(k, team), p = new Player(k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; const w = { k, team, p, c, a: null }; this.anim(w); if(!this.view||this.view==='title')this.io.outfit?.(w); c.group.visible=false; return w; }
-  anim(w) { const { snd } = this.io; w.c.armPad = .045; /* loose shirts stand off the body when she stops */ const a = w.a = new Animator(w.c, w.p); a.m = this.m; a.camP = this.io.cam.position; for (const h of w.c.chains) h.init = false; a.placeFeet(); a.onStep = (sp, pos) => { const d = this.hero ? hyp(pos.x - this.hero.p.x, pos.z - this.hero.p.z) : 9; if (d < 6 && sp > .6) snd.stepS(clamp((.10 + sp * .05) * (1 - d / 7), .02, .34), 0); }; this.m.players.push(w.p); this.an.set(w.p, a); this.scene.add(w.c.group); w.c.group.visible = true; w.c.fd = 1; w.c.fade?.(1, 9); }
-  rest(w, face) { const p = w.p; p.vx = p.vz = 0; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; if (face !== undefined) p.goal.face = p.yaw = face; w.a.placeFeet(); for (const h of w.c.chains) h.init = false; w.a.update(this.m.t, 1 / 60, 1 / 60, this.m, this.m.ball); w.c.upload(); /* so that the lens knows at once where her face is */ }
+  anim(w) { const { snd } = this.io; w.c.armPad = .045; /* loose shirts stand off the body when she stops */ const a = w.a = new Animator(w.c, w.p); a.m = this.m; a.inTown=true; if(!w.ball)a.cityGait=new CityGait(a); a.camP = this.io.cam.position; for (const h of w.c.chains) h.init = false; a.placeFeet(); a.onStep = (sp, pos) => { const d = this.hero ? hyp(pos.x - this.hero.p.x, pos.z - this.hero.p.z) : 9; if (d < 6 && sp > .6) snd.stepS(clamp((.10 + sp * .05) * (1 - d / 7), .02, .34), 0); }; this.m.players.push(w.p); this.an.set(w.p, a); this.scene.add(w.c.group); w.c.group.visible = true; w.c.fd = 1; w.c.fade?.(1, 9); }
+  rest(w, face) { w.laneState=null; const p = w.p; p.vx = p.vz = 0; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; if (face !== undefined) p.goal.face = p.yaw = face; w.a.placeFeet(); for (const h of w.c.chains) h.init = false; w.a.update(this.m.t, 1 / 60, 1 / 60, this.m, this.m.ball); /* so that the lens knows at once where her face is */ }
   // the same person in a new body (the page where she is made): she stays where she is
   async remake(w, team, accept=()=>true) { const c = await this.io.figure(w.k, team); if (!accept() || !this.us?.includes(w)) return c.free(); const old = w.c; this.m.players = this.m.players.filter(p => p !== w.p); this.an.delete(w.p); old.group.removeFromParent(); const p = new Player(w.k, 0, 'OH'); Object.assign(p, { on: true, s: 1, x: w.p.x, z: w.p.z, yaw: w.p.yaw, act: { k: 'talk', t0: this.m.t, v: .3 }, tight: .55 }); w.p = p; w.c = c; this.anim(w); this.rest(w, p.yaw); old.free(); }
   // the friends beside her, at once
@@ -161,11 +169,54 @@ export class World {
     const h = this.hero.p, s = this.stick; let x = s.x, y = s.y; for (const k in this.keys) { const q = this.keys[k]; x += q[0]; y += q[1]; if (q[2]) { this.turn += q[2] * dt * 2.2; this.free = 1; } } const l = hyp(x, y); this.pull = null;
     if ((this.route||this.arrived)&&(l>=.14||this.mode!=='walk'))this.stopGuide();
     if(this.route){this.calm=.9;this.follow(dt);}
-    else if (this.mode !== 'walk' || l < .14) { h.dir = this.mode === 'walk' ? { x: 0, z: 0 } : null; if (this.mode === 'walk') { h.goal.x = h.x; h.goal.z = h.z; h.goal.face = h.yaw; } } else { const u = Math.min(1, l), sp = u < .55 ? lerp(1.3, 2.4, (u - .14) / .41) : lerp(3.6, RUN, (u - .55) / .45); const cs = Math.cos(this.turn), sn = Math.sin(this.turn), X = x / l, Y = -y / l; /* the way she is pulled is seen from the lens */ h.dir = { x: (sn * Y - cs * X) * sp, z: (cs * Y + sn * X) * sp }; this.pull = [X, Y, u]; h.goal.x = h.x + h.dir.x * .5; h.goal.z = h.z + h.dir.z * .5; h.goal.spd = sp; }
+    else if (this.mode !== 'walk' || l < .14) { h.dir = this.mode === 'walk' ? { x: 0, z: 0 } : null; if (this.mode === 'walk') { h.goal.x = h.x; h.goal.z = h.z; h.goal.face = h.yaw; } } else { const u = Math.min(1, l), sp = stickSpeed(u); const cs = Math.cos(this.turn), sn = Math.sin(this.turn), X = x / l, Y = -y / l; /* the way she is pulled is seen from the lens */ h.dir = { x: (sn * Y - cs * X) * sp, z: (cs * Y + sn * X) * sp }; this.pull = [X, Y, u]; h.goal.x = h.x + h.dir.x * .5; h.goal.z = h.z + h.dir.z * .5; h.goal.spd = sp; }
     // nobody walks through anybody
     for (let i = 1; i < this.us.length; i++) for (let j = 0; j < i; j++) { const a = this.us[i].p, b = this.us[j].p, dx = a.x - b.x, dz = a.z - b.z, l = hyp(dx, dz); if (l < .74) { const u = l > .01 ? (.74 - l) / l : 1, k = Math.min(1, dt * 12), X = l > .01 ? dx : .1, Z = dz; a.x += X * u * k; a.z += Z * u * k; if (j) { b.x -= X * u * k * .4; b.z -= Z * u * k * .4; } this.town.clear(a); } }
     const T = this.trail, q = T[0]; if (hyp(h.x - q[0], h.z - q[1]) > .22) { T.unshift([h.x, h.z]); if (T.length > 60) T.length = 60; }
-    this.us.forEach((w, i) => { if (!i) return; const p = w.p; if (this.mode !== 'walk') return; let left = .55 + i * .95, k = 0; while (k < T.length - 1 && left > 0) { const a = k ? T[k - 1] : [h.x, h.z]; left -= hyp(T[k][0] - a[0], T[k][1] - a[1]); k++; } const G = [...T[Math.min(k, T.length - 1)]], a = T[Math.max(0, k - 2)], dx = a[0] - G[0], dz = a[1] - G[1], l_ = hyp(dx, dz) || 1, run = hyp(h.vx, h.vz), s_ = i === 1 ? -1 : 1, d0 = hyp(p.x - G[0], p.z - G[1]), hy = this.hy = this.hy === undefined ? h.yaw : this.hy + turnTo(this.hy, h.yaw) * (1 - Math.exp(-dt * 1.6)), q_ = this.lane(i,hy), beside = d0 < 7 && !this.town.clear({ ...q_ }, .34), side = .42 * s_; if (beside) { G[0] = q_.x; G[1] = q_.z; } const d = hyp(p.x - G[0], p.z - G[1]); p.goal.x = G[0] - (beside ? 0 : dz / l_ * side); p.goal.z = G[1] + (beside ? 0 : dx / l_ * side); p.goal.spd = run < .3 && d < .9 ? 0 : clamp(run * .9 + (d - .5) * 2.4, 1.2, RUN * 1.18); if (run < .3 && d < .9) { p.goal.x = p.x; p.goal.z = p.z; const f = Math.atan2(h.x - p.x, h.z - p.z); if (Math.abs(turnTo(p.goal.face ?? f, f)) > .9) p.goal.face = f + (i === 1 ? .35 : -.35); } if (d > 9 || p.stuck > 1.4 && d > 2.2) { p.x = G[0]; p.z = G[1]; this.rest(w); p.stuck = 0; } });
+    if(this.mode!=='walk')return;
+    this.hy=this.hy===undefined?h.yaw:this.hy+turnTo(this.hy,h.yaw)*(1-Math.exp(-dt*3.1));
+    for(let i=1;i<this.us.length;i++)this.partner(this.us[i],i,dt);
+  }
+  // A lane follows the lead continuously. Where a lane is blocked,
+  // interpolate a point along the path actually travelled instead of
+  // stopping at every recorded waypoint.
+  partner(w,i,dt){
+    const h=this.hero.p,p=w.p,T=this.trail,town=this.town;
+    const run=hyp(h.vx,h.vz),lane=this.lane(i,this.hy);
+    let x=h.x,z=h.z,dx=0,dz=0,left=.55+i*.95;
+    for(const point of T){
+      const ex=x-point[0],ez=z-point[1],d=hyp(ex,ez);
+      if(d<.0001)continue;
+      dx=ex/d;dz=ez/d;
+      x-=dx*Math.min(d,left);z-=dz*Math.min(d,left);
+      left-=d;
+      if(left<=0)break;
+    }
+    const side=i===1?-.42:.42,trail={x:x-dz*side,z:z+dx*side};
+    town.clear(trail,.35);
+    const g=w.laneState??={weight:1};
+    const beside=hyp(p.x-x,p.z-z)<7 && !town.clear(lane,g.weight>.5?.36:.49);
+    g.weight+=((beside?1:0)-g.weight)*(1-Math.exp(-dt*(beside?5:9)));
+    const target={x:lerp(trail.x,lane.x,g.weight),z:lerp(trail.z,lane.z,g.weight)};
+    town.clear(target);
+    const d=hyp(target.x-p.x,target.z-p.z);
+    // Match the velocity of the lead. Without this term a partner near
+    // her slot brakes on every frame and starts running to catch up again.
+    const anticip=run>.01?Math.min(.46,1.75/run):0;
+    const catchUp=Math.max(0,d-.075);
+    const goal={x:target.x+h.vx*anticip,z:target.z+h.vz*anticip};
+    town.clear(goal);
+    p.goal.x=goal.x;p.goal.z=goal.z;
+    p.goal.spd=clamp(run+catchUp*2.65,0,RUN*1.18);
+    if(run<.25 && d<.66) {
+      p.goal.x=p.x;p.goal.z=p.z;p.goal.spd=0;
+      const f=Math.atan2(h.x-p.x,h.z-p.z);
+      if(Math.abs(turnTo(p.goal.face??f,f))>.9)p.goal.face=f+(i===1?.35:-.35);
+    }
+    if(d>9 || p.stuck>1.4 && d>2.2) {
+      p.x=trail.x;p.z=trail.z;
+      this.rest(w);p.stuck=0;
+    }
   }
   // passers-by: only the ones round the corner exist, at most three at a time
   stroll(dt) {
@@ -237,7 +288,8 @@ export class World {
       const [d, py, ly, sd, fv] = T_, w = this.mode==='make'?0:Math.sin(this.t * .32) * .10; P.set(h.x + s * d + c * (sd * .4 + w), py, h.z + c * d - s * (sd * .4 + w)); L.set(h.x + c * sd, ly, h.z - s * sd); f = fv; k = v==='face'?15:4.5; TW.uHero.value.set(h.x, 1, h.z); TW.uCutR.value.set(.5, 1); this.lastSp = null;
     } else if(this.mode==='wardrobe') {
       const y=h.yaw+(this.dressTurn||0), zoom=this.dressZoom||1, hh=PLAYERS.me.h;
-      const d=(hh+.20)/(2*Math.tan(15*D)*(H<710?.42:.466)*zoom), target=this.dressFocus??hh*.515;
+      const jump=this.dressAction?.move==='hop', lift=jump?.205*hh/1.76:0;
+      const d=(hh+.20+2.1*lift)/(2*Math.tan(15*D)*(H<710?.42:.466)*zoom), target=(this.dressFocus??hh*.515)+lift;
       P.set(h.x+Math.sin(y)*d,target+.095,h.z+Math.cos(y)*d);
       L.set(h.x,target,h.z);
       f=30;k=14;TW.uHero.value.set(h.x,1,h.z);TW.uCutR.value.set(1.,2.);
@@ -344,9 +396,12 @@ export class World {
       if(w.off){w.off=false;a.placeFeet();for(const q of c.chains)q.init=false;}
       const dc=cam.position.distanceTo(c.wp[5]);
       a.near=dc<4?.8:.3;
-      a.update(m.t,dt,dt,m,w.ball||m.ball);a.wristCap?.(16,16);
       c.shadow.material.uniforms.uSun.value.copy(TW.uBearing.value);
-      c.upload();
+      if(this.mode==='wardrobe'&&this.dressAction&&w===this.hero){
+        if(!this.dressAction.paused)this.dressAction.step(dt,p);
+      }else{
+        a.update(m.t,dt,dt,m,w.ball||m.ball);
+      }
       // A dense phone display does not make a distant teammate a close-up.
       // Keep the hero, speakers and close-ups at native pixel density.
       const projected=w.lead||speaking||dc<3.4?px:crowd;

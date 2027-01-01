@@ -164,7 +164,7 @@ export class Animator {
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
   }
-  placeFeet() { this.attackRun=null; this.c.runwayZ=0; this.setRead=null; this.takeoff=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = this.pdy = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
+  placeFeet() { this.cityGait?.reset(); this.attackRun=null; this.c.runwayZ=0; this.setRead=null; this.takeoff=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.warp.set(0, 0, 0); this.drop = this.pdy = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
   // The flight of the ball is known, so she can feel it coming: where it would pass through her head, chest or hips she sways out of its way, across the line it flies along.
   // Only the picture moves; where she stands for the rules of the match does not change. The arms still find the ball (see the reaching further down).
@@ -347,7 +347,13 @@ export class Animator {
           act('idle2',this.t*(.77+.23*this.seed)+this.seed*9,{half:.24,look:.85,stand:true});
           S.re=true; return;
         }
-        if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .30, look: .75, stand: true }); S.re = true; return; } break; } // round the coach
+        if(this.cityGait && q && t>=q.t0 && t<q.t0+q.T && v<.4) {
+          this.play(S,q,q.J,t-q.t0);
+          this.cityGait.cycle(S,this.base(a,t),v,dt);
+          S.half=.18;S.look=.75;S.re=true;
+          return;
+        }
+        if (q && !this.cityGait && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .30, look: .75, stand: true }); S.re = true; return; } break; } // round the coach
       case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
       case 'pose': this.posing(act, t, a); return;
       case 'serveIdle': {
@@ -967,6 +973,10 @@ export class Animator {
   // legs follow the ground speed: small corrections are single steps, faster movement uses the shuffle, walk or run cycle
   feetUnder(S, base, v, dt, up) {
     const p = this.p, k = p.act.k;
+    if(this.cityGait && k==='talk' && !up && !p.air) {
+      this.cityGait.cycle(S,base,v,dt);
+      return;
+    }
     const walkingServe=this.m?.serviceBeat?.p===p;
     if (this.mov ? v < .7 : v > (walkingServe ? .72 : 1.25)) this.mov = !this.mov; if (!this.mov || !p.on && v < .5) { S.u = S.l = base; S.stand = true; S.yaw = p.yaw; return; }
     const mv = Math.atan2(p.vx, p.vz), rel = wrap(mv - p.yaw), ar = Math.abs(rel), game = k === 'ready' || k === 'blk' || k === 'blkReady' || k === 'recv' || k === 'set', side = game && v < (k === 'blk' || k === 'blkReady' ? 3.9 : 3.3) && ar > 50 * D2R && ar < 130 * D2R; this.back = !walkingServe && !side && ar > (this.back ? 100 : 118) * D2R && v < (this.back ? 4.9 : 3.7); S.loco = true; S.dx = p.vx / v; S.dz = p.vz / v; let c, r;
@@ -2010,6 +2020,7 @@ export class Animator {
     const c = this.c, p = this.p, s = this.s; this.t += dt; this.dt_ = dt; this.m = m; this.choose(t, dt); const S = this.S, T = this.T, U = S.u, L = S.l, same = U === L || (U.c === L.c && U.m === L.m && Math.abs(U.t - L.t) < 1e-4);
     // target pose, and restart the blending spring when a different movement begins
     sample(L.c, L.t, T, L.m); if (!same) { sample(U.c, U.t, this.U, U.m); mix(T, T, this.U, 1, 1); } S.con = T.con;
+    if(S.pavement)this.cityGait.sampleUpper(T);
     if(S.brace)this.cushionStep(S,T);
     // A miss may still play out the fall. It must never acquire a
     // contact target, including a stale p.fell after the next assignment.
@@ -2047,7 +2058,7 @@ export class Animator {
     }
     if(S.exchange?.kind==='ready' && S.guard) this.exchange(S,S.exchange);
     const kL = L.c.name + (L.m ? '-' : ''), kU = U.c.name + (U.m ? '-' : ''), jump = (cur, last, cl) => { if (cl.loop) return false; const d = cur - last; return d < -.05 || d > dt * 3 + .09; }, nL = kL !== this.kL || jump(L.t, this.tL, L.c), nU = kU !== this.kU || jump(U.t, this.tU, U.c);
-    if (this.snap) { this.In.start(T, T, .1, 0, true); this.snap = false; } else if ((nL || nU) && dt > 0) { const e = Math.min(dt, .02), N = this.NV; sample(L.c, L.t - e, N, L.m); if (!same) { sample(U.c, U.t - e, this.U, U.m); mix(N, N, this.U, 1, 1); } if(S.brace)this.cushionStep(S,N); const h = this.In; if (nL && nU) h.start(T, N, S.half); else h.start(T, N, S.half, nU ? 1 : 2); }
+    if (this.snap) { this.In.start(T, T, .1, 0, true); this.snap = false; } else if ((nL || nU) && dt > 0) { const e = Math.min(dt, .02), N = this.NV; sample(L.c, L.t - e, N, L.m); if (!same) { sample(U.c, U.t - e, this.U, U.m); mix(N, N, this.U, 1, 1); } if(S.pavement)this.cityGait.sampleUpper(N,e); if(S.brace)this.cushionStep(S,N); const h = this.In; if (nL && nU) h.start(T, N, S.half); else h.start(T, N, S.half, nU ? 1 : 2); }
     this.kL = kL; this.kU = kU; this.tL = L.t; this.tU = U.t; this.In.apply(T, dt); this.In.shown(T, dt);
     // which way the body points; hips may run one way while the chest keeps watching the ball
     const yw = S.yaw ?? p.yaw, hy = S.hy || 0; if (S.spin !== undefined) this.yaw = wrap((this.yaw0 ??= this.yaw) + S.spin); else { this.yaw0 = undefined; this.yaw += clamp(wrap(yw - this.yaw) * (1 - Math.exp(-S.yr * dt)), -10 * dt, 10 * dt); this.yaw = wrap(this.yaw); } const tw = S.spin !== undefined ? 0 : clamp(wrap(p.yaw - this.yaw), -1.25, 1.25) * S.tw; this.tw += (tw - this.tw) * (1 - Math.exp(-14 * dt));
@@ -2477,6 +2488,7 @@ export class Animator {
     c.handsOnBall=this.grip ? (this.grip.twoHanded && this.grip.turn>.3 && !this.grip.action ? 3 :
       this.grip.hand===9?1:2) : 0;
     c.ballTurn=!!S.turnBall;
+    if(this.inTown)this.wristCap(16,16);
     c.upload(); this.finishServe(ball,t); this.mi.rt = faceDt > 1e-4 ? Math.min(8, rdt / faceDt) : 1; this.face(t, faceDt);
   }
 
@@ -4474,6 +4486,7 @@ export class Animator {
     return true;
   }
   legs(t, dt, S, air, path) {
+    if(S.pavement)return this.cityGait.solve(dt,S);
     const serving=!!(S.prep && S.stand && !S.carry && !air && !path);
     const c = this.c, s = this.s, p = this.p, [F0, F1] = this.feet; let need = serving?-.13*s:0; { const sT = S.loco ? S.ss : 1; this.sv = this.sv === undefined ? sT : this.sv + (sT - this.sv) * (1 - Math.exp(-13 * dt)); if (S.loco) { const k = this.sx === undefined ? 1 : 1 - Math.exp(-16 * dt); this.sx = lerp(this.sx || 0, S.dx, k); this.sz = lerp(this.sz || 0, S.dz, k); } else if (this.sx === undefined) this.sx = this.sz = 0; } /* stride length changes smoothly from one gait to the next */ const stand = S.stand && !air; this.fold = (this.fold || 0) + ((S.loco ? 1 : 0) - (this.fold || 0)) * (1 - Math.exp(-(S.loco ? 30 : 7) * dt));
     for (const f of this.feet) {
