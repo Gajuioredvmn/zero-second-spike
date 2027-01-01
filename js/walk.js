@@ -4,6 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { PLAYERS, TEAMS, SP_COL } from './config.js';
 import { Match, Player } from './sim.js';
 import { Animator } from './anim.js';
+import { TeamPrint } from './teamprint.js';
 import { Town, COURTS, areaOf } from './town.js';
 import { routeTo, reachOf, distanceLeft, bearing } from './itinerary.js';
 import { TW, paintTown } from './ground.js';
@@ -233,13 +234,14 @@ export class World {
   pose(dt) { this.pz = (this.pz ?? .8) - dt; if (this.pz > 0) return; this.pz = 4.2 + Math.random() * 2; const L = [['fl.P.soft hang.soft p3', 'fh.i.read hang.soft n-5 w4', 'fc.P.soft hang.soft n1 w2'], ['fl.P.soft hang.soft p5', 'ct.i.fist hang.soft n-3 p2', 'rb.i.fist hang.soft n2'], ['lo.n.soft hang.soft t-4', 'cu.i.soft hang.soft p5 t4', 'fl.P.soft hang.soft p3 t-1']], i = this.pi = ((this.pi ?? -1) + 1) % 3; this.gesture(this.hero, L[i], 2.4, ['grin', 'bold', 'smile'][i], .1); }
   // ---------- once per frame ----------
   frame(dt) {
-    if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view){ this.drive(dt); this.stroll(dt); this.others(dt); } if (!this.on) return;
+    if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view&&this.mode!=='career'){ this.drive(dt); this.stroll(dt); this.others(dt); } if (!this.on) return;
     m.update(dt); m.ev.length=0;
     const h=this.hero.p;
-    this.town.garden.update(this.t,h.x,h.z);this.town.harbor.update(this.t);
+    const profile=this.mode==='career', print=profile||this.view==='face';
+    if(!print){this.town.garden.update(this.t,h.x,h.z);this.town.harbor.update(this.t);}
     this.lens(dt);PM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     FR.setFromProjectionMatrix(PM);
-    const portrait=this.mode==='make'||this.mode==='career';
+    const portrait=this.mode==='make'||profile;
     const lens=1.75*H/(2*Math.tan(cam.fov*Math.PI/360));
     const px=lens*r.getPixelRatio(), crowd=lens*Math.min(1.10,r.getPixelRatio());
     const walkers=this.walkers??=[];
@@ -272,7 +274,21 @@ export class World {
       c.view(projected/Math.max(.4,dc),true);
       c.fade(this.mode==='talk'&&dc<.5||this.mode==='walk'&&!w.lead&&dc<2.3?0:1,dt);
     }
-    this.town.sun.look(r, this.town, h.x, h.z, this.turn, this.sunS !== this.town.g.position.x); this.sunS = this.town.g.position.x; this.town.cull(cam,h.x); this.town.sideline.frame(this.town,cam,TEAMS.gale,TEAMS.iron,!this.view&&this.mode!=='career'); r.info.reset(); r.setRenderTarget(null); r.autoClear = true; paintTown(r,this.scene,cam,this.mode==='make'||this.mode==='career'); this.labels(W, H);
+    if(!print){
+      this.town.sun.look(r,this.town,h.x,h.z,this.turn,this.sunS!==this.town.g.position.x);
+      this.sunS=this.town.g.position.x;this.town.cull(cam,h.x);
+      this.town.sideline.frame(this.town,cam,TEAMS.gale,TEAMS.iron,!this.view);
+    }
+    r.info.reset();r.setRenderTarget(null);r.autoClear=true;
+    if(print){
+      const studio=this.teamPrint??=new TeamPrint();
+      const paper=studio.background(TEAMS.gale,PLAYERS.me.no,profile,W,H);
+      const bg=this.scene.background, shown=this.town.g.visible;
+      this.scene.background=paper;this.town.g.visible=false;
+      try{r.render(this.scene,cam);}
+      finally{this.scene.background=bg;this.town.g.visible=shown;}
+    }else paintTown(r,this.scene,cam,portrait);
+    this.labels(W,H);
     const A = areaOf(h.x, h.z); if (A && A.id !== this.area && this.mode === 'walk') { this.area = A.id; const e = $('tPlace'); e.textContent = A.n; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); this.io.enter?.(A.id); }
     if (this.close !== this.near) { this.near = this.close; this.ui(); }
   }
