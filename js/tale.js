@@ -9,7 +9,7 @@ import { DRILLS } from './drill.js';
 import { gainRow } from './locker.js';
 import { face } from './faces.js';
 import { present, atlas, badge, reportCard } from './citybook.js';
-import { Pro, STOPS, CIRCUIT, TASKS, GARDEN } from './pro.js';
+import { Pro, STOPS, CIRCUIT, TASKS, GARDEN, LEVELS } from './pro.js';
 
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const CN = ['', '一', '二', '三', '四', '五', '六', '七', '八'], REST = 2; // a beaten team comes back after two other matches
@@ -35,7 +35,13 @@ export class Tale {
   // the words at the top of the picture
   get quest() { const S = this.S, C = this.C; if (this.done) return ['聯盟冠軍　衛冕第 '+(this.pro.d.defenses+1)+' 戰', '到球館迎戰'+TEAMS[this.pro.challenger].name]; const w = `第${CN[S.ch + 1]}章　${C.t}`; return [w, S.st <= 1 ? C.q1 || C.q2 : S.st === 2 ? C.q2 : `準備好了就去市民球館，對${TEAMS[C.rival].name}`]; }
   // for the banner on the title page
-  ticket() { const S = this.S; return { top: this.done ? '第 1 名' : `現在第 ${this.rank} 名`, main: S.ch || S.st ? '繼續故事' : '小鎮故事', sub: this.done ? '到處都有人想找我們打球' : S.ch || S.st ? this.quest[0].replace('　', ' ') : '第一天報到', foe: this.done ? null : this.C.rival }; }
+  ticket() {
+    const {growth}=this.io, p=this.pro, lv=growth.at('me'), {overall}=p.ratings(growth);
+    const target=this.done ? '衛冕第 '+(p.d.defenses+1)+' 戰' :
+      this.S.st===3 ? '聯盟賽 · '+TEAMS[this.C.rival].name :
+      this.S.st<2 && this.C.gate ? '挑戰'+TEAMS[this.C.gate.team].name : '會會'+TEAMS[this.C.rival].name;
+    return {overall, rank:this.rank, role:LEVELS[p.role][1], lv:lv.lv, xp:lv.top?1:lv.xp/lv.need, target};
+  }
 
   // ---------- coming in ----------
   async enter() {

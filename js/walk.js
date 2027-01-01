@@ -204,7 +204,7 @@ export class World {
     // while they are still finding their places the picture stays up in the air; then it cuts to whoever speaks
     const off = this.mode === 'talk' && this.sp && this.t - (this.gather || 0) < 1.15 && [this.sp, this.li].some(w => w && hyp(w.p.x - w.p.goal.x, w.p.z - w.p.goal.z) > .28); if (off) this.wait_ = true; else if (this.wait_) { this.wait_ = false; this.cut = true; }
     if (this.view) { // the first pages: she stands in front of the hall and looks at us
-      const v = this.view, y = h.yaw+(v==='face'?this.fitYaw||0:0), s = Math.sin(y), c = Math.cos(y), z = this.hero.c.wp[5].y || h.y + 1.6, hh = PLAYERS[this.hero.k].h || 1.74, up = V(0, 1, 0), T_ = { title: tall ? [3.5, .55, 1.30, -.06, 47, 0, 0] : [3.3, .62, 1.12, -.95, 44, 0, 0], face: tall ? [1.75, hh - .12, hh - .42, 0, 34, 0, 0] : [1.7, hh - .1, hh - .22, .52, 32, 0, 0], make: tall ? [4.3, 1.1, .42, 0, 44, 0, 0] : [3.8, 1.1, .92, .95, 40, 0, 0], team: tall ? [4.0, .95, .30, 0, 44, 0, 0] : [3.6, .95, .92, .9, 40, 0, 0] }[v]; void up; void z;
+      const v = this.view, y = h.yaw+(v==='face'?this.fitYaw||0:0), s = Math.sin(y), c = Math.cos(y), z = this.hero.c.wp[5].y || h.y + 1.6, hh = PLAYERS[this.hero.k].h || 1.74, up = V(0, 1, 0), T_ = { title: [3.27,.68,hh-.44,0,47,0,0], face: tall ? [1.75, hh - .12, hh - .42, 0, 34, 0, 0] : [1.7, hh - .1, hh - .22, .52, 32, 0, 0], make: tall ? [4.3, 1.1, .42, 0, 44, 0, 0] : [3.8, 1.1, .92, .95, 40, 0, 0], team: tall ? [4.0, .95, .30, 0, 44, 0, 0] : [3.6, .95, .92, .9, 40, 0, 0] }[v]; void up; void z;
       if(v==='face'){
         const zoom=this.fitZoom||1;
         T_[0]/=zoom;T_[2]=hh-.135-.285/zoom;
@@ -233,7 +233,7 @@ export class World {
   pose(dt) { this.pz = (this.pz ?? .8) - dt; if (this.pz > 0) return; this.pz = 4.2 + Math.random() * 2; const L = [['fl.P.soft hang.soft p3', 'fh.i.read hang.soft n-5 w4', 'fc.P.soft hang.soft n1 w2'], ['fl.P.soft hang.soft p5', 'ct.i.fist hang.soft n-3 p2', 'rb.i.fist hang.soft n2'], ['lo.n.soft hang.soft t-4', 'cu.i.soft hang.soft p5 t4', 'fl.P.soft hang.soft p3 t-1']], i = this.pi = ((this.pi ?? -1) + 1) % 3; this.gesture(this.hero, L[i], 2.4, ['grin', 'bold', 'smile'][i], .1); }
   // ---------- once per frame ----------
   frame(dt) {
-    if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); this.drive(dt); this.stroll(dt); this.others(dt); if (!this.on) return;
+    if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view){ this.drive(dt); this.stroll(dt); this.others(dt); } if (!this.on) return;
     m.update(dt); m.ev.length=0;
     const h=this.hero.p;
     this.town.garden.update(this.t,h.x,h.z);this.town.harbor.update(this.t);

@@ -90,7 +90,9 @@ async function preload(ids, onP) { const jobs = [loadMotion(), loadCrowd()]; if 
 // the living title picture
 // she herself in front of the hall, with two of her team behind her. The town is built once and stays
 function getWorld() { return world || (world = new World({ $, snd, renderer, cam, size: () => [W, H], figure, at: toStage, act: (g, t) => tale.t.act(g, t), saw: g => tale.t.saw(g), warn:t=>tale.t?.toast([t]) })); }
-async function stand(view, team) { const w = getWorld(), me = save.d.me; if (!PLAYERS.me) dress(me || fresh()); cam.clearViewOffset(); if (w.us) w.leave(); const trio = joinedTeam && view === 'title' ? ['me', ...TEAMS.gale.six.filter(k => k !== 'me').slice(0, 2)] : ['me']; w.view = view; await w.enter({ trio, at: [9.6, 14.6], yaw: .12 }); w.view = view; w.us.forEach((q, i) => { if (!i) return; q.p.x = 9.6 + (i === 1 ? -.80 : .82); q.p.z = 14.6 - 1.25; w.rest(q, i === 1 ? .22 : -.22); }); w.mode = 'walk'; w.on = true; w.cut = true; }
+async function stand(view, team) { const w = getWorld(), me = save.d.me; if (!PLAYERS.me) dress(me || fresh()); cam.clearViewOffset(); if (w.us) w.leave(); const trio = joinedTeam && view === 'title' ? ['me', ...TEAMS.gale.six.filter(k => k !== 'me').slice(0, 2)] : ['me']; w.view = view; await w.enter({ trio, at: [9.6, 14.6], yaw: .12 }); w.view = view; w.us.forEach((q, i) => { if (!i) return; const offset=Math.min(.88,Math.max(.565,W/H*1.51))*(i===1?-1:1), back=i===1?.94:1.25;
+    q.p.x=9.6+offset*Math.cos(.12)-back*Math.sin(.12);
+    q.p.z=14.6-offset*Math.sin(.12)-back*Math.cos(.12); w.rest(q,i===1?.38:-.11); }); w.mode = 'walk'; w.on = true; w.cut = true; }
 let joinedTeam = false;
 async function titleOn() { if (G_) return; await stand('title'); }
 function titleOff() { cam.clearViewOffset(); if (world?.view) { world.view = null; if (world.us) world.leave(); } }
