@@ -78,10 +78,10 @@ export function studio(io){
     each(rows,'input',input=>{
       const n=edit[input.name]||0;
       input.value=n;
-      input.style.setProperty('--val',(50+n/2)+'%');
+      input.style.setProperty('--val',100*(n-input.min)/(100-input.min)+'%');
       const row=input.parentElement;
       $(row,'output').textContent=n>0?'+'+n:n;
-      $(row,'.st-minus').disabled=n===-100;
+      $(row,'.st-minus').disabled=n===+input.min;
       $(row,'.st-plus').disabled=n===100;
     });
     each(rows,'[data-colour]',b=>b.setAttribute('aria-pressed',(edit[b.dataset.colour]||0)===+b.dataset.n));
@@ -118,6 +118,7 @@ export function studio(io){
       button('plus','增加'+label)+'<output for="'+rid+'"></output>';
     rows.append(row);
     const input=$(row,'input');
+    if(id==='freckles')input.min=0;
     input.oninput=()=>{
       if(!sliding){prior=edit;sliding=true;}
       edit={...edit,[id]:input.valueAsNumber};

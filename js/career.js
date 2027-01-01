@@ -21,6 +21,27 @@ export const BANDS = ['#ff5436', '#ffc832', '#2fc0cf', '#62c06a', '#a98bf5', '#f
 // whose hair and whose face: [key of a player who wears it, a name for it]
 export const STYLES = [['quick', '短髮'], ['setter', '鮑伯頭'], ['ace', '馬尾'], ['i_libero', '小馬尾'], ['tang', '側馬尾'], ['xia', '半丸子頭'], ['b_libero', '雙丸子'], ['b_cannon', '雙馬尾'], ['han', '長辮子'], ['c_violet', '武士髻'], ['b_wave', '長捲髮'], ['elegant', '黑長直'], ['i_violet', '公主頭'], ['i_wave', '波浪短髮'], ['b_wall', '俐落短髮'], ['lefty', '鬆軟短髮'], ['c_shadow', '齊瀏海'], ['c_queen', '女王捲'], ['p_leaf', '清爽短髮'], ['f_prism', '柔順長髮'], ['r_click', '活力短髮'], ['t_rill', '微捲長髮'], ['f_arc', '蓬鬆短髮'], ['p_ridge', '高馬尾']];
 export const FACES = [['ace', '直率'], ['setter', '聰明'], ['quick', '活潑'], ['elegant', '優雅'], ['tower', '沉穩'], ['libero', '可愛'], ['b_spark', '俏皮'], ['c_queen', '氣勢'], ['xia', '開朗'], ['c_shadow', '冷靜'], ['b_wave', '溫柔'], ['r_brass', '帥氣']];
+// Keep the indices of the original 12/24 entries. Additional design references
+// come from every club. Array order remains stable when the player swaps teams.
+const library='setter ace quick lefty elegant tower libero xia han tang i_goggle i_cannon i_wall i_violet i_wave i_giant i_libero b_shadow b_wave b_spark b_violet b_cannon b_wall b_libero c_shadow c_queen c_giant c_goggle c_violet c_spark c_libero t_chart t_wake t_reef t_sail t_rill t_bank t_pearl r_tempo r_brass r_sync r_echo r_swing r_bass r_click p_stem p_ridge p_ash p_peak p_leaf p_grove p_moss f_lens f_dawn f_arc f_glint f_prism f_halo f_lux'.split(' ');
+for(const key of library){
+  const ref=[key,PLAYERS[key].name];
+  if(!FACES.some(([id])=>id===key))FACES.push(ref);
+  if(!STYLES.some(([id])=>LOOKS[id].style===LOOKS[key].style))STYLES.push(ref);
+}
+
+const zones={eyes:['eye','eyeH','iris','tilt','gap','eyeY','lid','arc'],
+  brows:['arch','brow','stroke','tail','peak'],nose:['nose'],mouth:['mw','my','lip','crook']};
+export function features(me){
+  const q={...LOOKS[(FACES[me.face]||FACES[0])[0]].shape,mark:[0,1.575,0,0]};
+  for(const [id,keys] of Object.entries(zones)){
+    const a=me.parts?.[id];
+    if(!Array.isArray(a)||!Number.isInteger(a[0])||!FACES[a[0]]||!Number.isInteger(a[1])||a[1]<1||a[1]>100)continue;
+    const from=LOOKS[FACES[a[0]][0]].shape,t=a[1]*.01;
+    for(const key of keys)q[key]=t===1?from[key]:(1-t)*q[key]+t*from[key];
+  }
+  return q;
+}
 export const SPOTS = {
   W: { n: '主攻', t: '從左邊用力扣，也要接球。最常拿到球的人。', i: 1, s: [.74, .76, .74, .66, .52, .70], sp: '破空一擊', tip: '用盡全身力氣的一球', art: 'break', like: 'ace' },
   M: { n: '快攻', t: '在中間打最快的球，還要攔網。', i: 2, s: [.70, .84, .78, .44, .72, .52], sp: '瞬影快攻', tip: '一眨眼就落地了', art: 'flash', like: 'quick' },
@@ -40,11 +61,15 @@ export const fresh = () => ({ name: randomName(), no: 1 + Math.random() * 20 | 0
 export const dice = me => ({ ...me, name: randomName(), skin: Math.random() * 6 | 0, hair: Math.random() * HAIRS.length | 0, eye: Math.random() * EYES.length | 0, style: Math.random() * STYLES.length | 0, face: Math.random() * FACES.length | 0, band: Math.random() * BANDS.length | 0, h: 162 + Math.random() * 26 | 0, build: Math.random() * 3 | 0 });
 
 // writes her into the tables of players and looks; nothing about any team yet
+export function dressLook(me) {
+  const H=HAIRS[me.hair]||HAIRS[0],st=(STYLES[me.style]||STYLES[0])[0],hs=LOOKS[st].hair;
+  LOOKS.me = { style: LOOKS[st].style, chestDepth: .028, sculpt: me.sculpt, skin: SKINS[me.skin], hair: [...H, BANDS[me.band], ...(hs[4] ? [H[1]] : [])], root: [.25, 1], eye: EYES[me.eye], shape: features(me), line: .02, build: [-.25, .10, .55][me.build] };
+  SP_COL.me = BANDS[me.band] === '#ffffff' || BANDS[me.band] === '#1b2a5c' ? '#ff5436' : BANDS[me.band];
+}
 export function dress(me) {
-  const S = SPOTS[me.spot] || SPOTS.W, F = LOOKS[(FACES[me.face] || FACES[0])[0]], H = HAIRS[me.hair] || HAIRS[0], st = (STYLES[me.style] || STYLES[0])[0], [pow, jump, spd, rec, blk, srv] = S.s, dh = (me.h - 174) / 100, hs = LOOKS[st].hair;
+  const S = SPOTS[me.spot] || SPOTS.W, [pow, jump, spd, rec, blk, srv] = S.s, dh = (me.h - 174) / 100;
   PLAYERS.me = { m: 'me', name: me.name, no: me.no, age: 23, h: me.h / 100, pos: S.n, pow: pow + [-.03, 0, .04][me.build], jump: jump - dh * .15, spd: spd - dh * .35 + [.03, 0, -.02][me.build], rec: rec - dh * .10, blk: Math.min(.95, blk + dh * .9), srv, sp: S.sp, tip: S.tip, ...(me.spot === 'O' ? { lefty: true } : {}) };
-  LOOKS.me = { style: LOOKS[st].style, chestDepth: .028, sculpt: me.sculpt, skin: SKINS[me.skin], hair: [...H, BANDS[me.band], ...(hs[4] ? [H[1]] : [])], root: [.25, 1], eye: EYES[me.eye], shape: { ...F.shape, mark: [0, 1.575, 0, 0] }, line: .02, build: [-.25, .10, .55][me.build] };
-  SP_COL.me = BANDS[me.band] === '#ffffff' || BANDS[me.band] === '#1b2a5c' ? '#ff5436' : BANDS[me.band]; ART.me = S.art; const d = (NATURES[me.nature] || NATURES[0])[0]; PLAYERS.me.voice = d; MINE.me = MINE[d].slice(); PAIRS.me = PAIRS[d]; SIGN.me = SIGN[d]; for (let i = 0; i < responseCount; i++) OWN[`me:ack${i}`] = OWN[`${d}:ack${i}`]; for (const T of [HABIT, SIGNATURE, NATURE, WAY, RHYTHM]) if (T[d] !== undefined) T.me = T[d];
+  dressLook(me); ART.me = S.art; const d = (NATURES[me.nature] || NATURES[0])[0]; PLAYERS.me.voice = d; MINE.me = MINE[d].slice(); PAIRS.me = PAIRS[d]; SIGN.me = SIGN[d]; for (let i = 0; i < responseCount; i++) OWN[`me:ack${i}`] = OWN[`${d}:ack${i}`]; for (const T of [HABIT, SIGNATURE, NATURE, WAY, RHYTHM]) if (T[d] !== undefined) T.me = T[d];
 }
 
 const kind = k => ({ 舉球: 'S', 自由球員: 'L', 攔中: 'M', 快攻: 'M', 舉對: 'O' })[PLAYERS[k].pos] || 'W';

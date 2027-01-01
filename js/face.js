@@ -56,14 +56,18 @@ export function reshape(s) {
     const vault=sm(.028,.007,Math.abs(dx))*sm(.032,.018,Math.abs(dy));
     Y+=vault*f*(arc*sm(.002,.014,dy)+lid*sm(-.001,-.012,dy));
     let Z=z;
+    if(s.cheekZ)Z+=s.cheekZ*sm(.02,.045,u)*sm(.09,.063,u)
+      *sm(1.508,1.546,y)*sm(1.568,1.551,y)*sm(.012,.068,z);
     if(part===PT.brow){
       const position=sm(.018+.046*peak,.077+.046*peak,u);
       const lift=brow+arch*4*position*(1-position)+tail*(position-.4);
+      X+=(s.browGap||0)+(s.browLength||0)*(u-.045);
       Y+=lift;
       Z-=lift*.23;
     }
     const m=Math.exp(-((x/.032)**2)-(((y-1.51)/.020)**2))*sm(.03,.06,z);
     X*=1+mw*m;
+    if(s.lipZ)Z+=s.lipZ*m;
     Y+=(my+(lip+sg*crook)*sm(.002,.016,u))*m;
     // Shape the mandible and the cheek independently. Keep the ear
     // seated and the hairline fixed in its own space at the temple.
@@ -79,6 +83,14 @@ export function reshape(s) {
     Y-=curve*sm(0,.036,u)*(.0018+.038*jaw+cheek*.78);
     Y+=curve*(1-sm(0,.023,u))*(.00145+.020*jaw+cheek*.09);
     Z+=curve*(1-sm(.006,.041,u))*(.27*chin+.022*jaw);
+    if(s.tipW)X*=1+s.tipW*curve*sm(.055,.019,u);
+    if(s.tipZ)Z+=curve*s.tipZ*sm(.054,.01,u);
+    if(s.bridge)Z+=s.bridge*Math.exp(-((x/.014)**2)-(((y-1.561)/.019)**2))*sm(.038,.074,z);
+    if(s.noseY||s.noseW){
+      const n=Math.exp(-((x/.016)**2)-(((y-1.54)/.014)**2))*sm(.05,.08,z);
+      Y+=n*(s.noseY||0);
+      X*=1+n*(s.noseW||0);
+    }
     Z+=nose*Math.exp(-((x/.012)**2)-(((y-1.543)/.015)**2))*sm(.05,.08,z);
     if(ear && X>.099 && Z<.02)X=.099+(X-.099)*(1+ear);
     o[0]=X*sg; o[1]=Y; o[2]=Z;

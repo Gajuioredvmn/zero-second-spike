@@ -105,6 +105,7 @@ export function present(t,section='player'){
         add(o);
         const task=p.task;
         add(button('cpFocus',()=>goto('skill'),div('',sm('下場分工'),b(task.n)),div('',b(taskName(task)),sm('專長 '+starText(p.skill()))),b('›')));
+        add(button('cpSchedule',()=>launch(t.io.makeover),div('',b('球員造型'),sm('五官、髮型和收藏')),b('捏臉 ›')));
         add(row('下一步'),button('cpSchedule',()=>{back();t.map();},div('',b(t.quest[0]),sm(t.quest[1])),b('地圖 ›')));
         if(d.active){const q=DEALS[d.active];add(button('cpSchedule',()=>goto('deal'),div('',b(q.n),sm(q.t)),b(d.deals[d.active].n+' / '+q.target)));}
         foot(navLink('train','成長　'+pt+' 點'),button('cpWhite',()=>launch(t.io.locker,'me'),'更衣室'));break;

@@ -1,6 +1,5 @@
 /* 零秒扣殺 • 球員造型 */
 #title #bStudio{position:absolute;top:calc(var(--st) + 15px);right:calc(var(--sr) + 14px);z-index:4;display:flex;align-items:center;justify-content:center;gap:6px;min-width:82px;min-height:44px;padding:0 14px;color:var(--navy);background:var(--sun);font:900 16px/1 var(--t);clip-path:polygon(7% 0,100% 0,93% 100%,0 100%)}
-#title #turn:not(.hide)+#bStudio{top:calc(var(--st) + 67px)}
 #bStudio svg,#studio svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2.3;flex:none;pointer-events:none}
 #studio{--line:#dbe6f1;--blue:#038597;--canvas:clamp(264px,54cqh,calc(100cqh - 304px - var(--sb)));--rail:calc(12px + var(--sr));--cap:calc(10px + var(--st));display:grid;grid-template-columns:100%;grid-template-rows:var(--canvas) 1fr;isolation:isolate;color:var(--navy);font:800 15px/1.15 var(--t)}
 #studio button{display:flex;align-items:center;justify-content:center;gap:5px;transition:transform .12s,background-color .12s;-webkit-tap-highlight-color:transparent}
@@ -38,7 +37,7 @@
 #studio .st-angles button[aria-pressed=true]{color:var(--navy);background:var(--sun)}
 #studio .st-angles svg{width:23px;margin:0 4px}
 .st-sheet{position:relative;grid-area:2/1/3/2;display:flex;flex-direction:column;min-height:0;background:#fff;box-shadow:0 -4px 15px #0e36641a;padding:0 var(--sr) var(--sb) var(--sl)}
-.st-sheet nav{display:grid;grid-template-columns:repeat(6,1fr);background:var(--navy);padding:0 5px}
+.st-sheet nav{display:grid;grid-template-columns:repeat(7,1fr);background:var(--navy);padding:0 5px}
 .st-tab{position:relative;min-height:clamp(43px,6cqh,60px);color:#fff;font-weight:900;white-space:nowrap;font-size:clamp(13px,3.85cqmin,18px);letter-spacing:.05em}
 .st-tab[aria-pressed=true]{color:var(--navy);background:var(--sun);clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);margin:0 -3px}
 .st-rows{flex:1;display:flex;flex-direction:column;min-height:0;justify-content:safe center;overflow-y:auto;overscroll-behavior:contain;padding:6px clamp(12px,4cqmin,28px);background:linear-gradient(180deg,#edf4fa,#fff 12%);touch-action:pan-y}

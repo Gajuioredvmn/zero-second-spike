@@ -57,7 +57,7 @@ function equivalent(a,b,k){
   assert.deepEqual(a.cut,b.cut);
   assert.equal(a.depth,b.depth);
   assert.equal(a.garment.key,b.garment.key);
-  for(const name of ['uFeatures','uSkin','uBrow','uEy','uH','uI0','uI1','uI2','uRest','uSpacing']){
+  for(const name of ['uFeatures','uMark','uPigment','uSkin','uBrow','uEy','uH','uI0','uI1','uI2','uRest','uSpacing']){
     assert.deepEqual(a.fu[name].value,b.fu[name].value,k+' '+name);
   }
 }

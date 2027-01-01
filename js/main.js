@@ -62,15 +62,25 @@ const save = (() => { let d = { won: {}, lv: 'easy', tut: {}, snd: 1, mus: 1 }; 
 
 const bond = new Bond(save), squad = new Squad(save), book = new Book(save), growth = new Growth(save); let V_ = null; // V_: whoever is standing in the album
 const renderer = (() => { const o = { canvas: $('gl'), antialias: true, stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEV }; let bad; for (const q of [{}, { powerPreference: 'default' }, { powerPreference: 'default', antialias: false }]) try { return new THREE.WebGLRenderer({ ...o, ...q }); } catch (e) { bad = e; } throw bad; })(); /* some phones refuse the finer settings */ renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
-const cam = new THREE.PerspectiveCamera(44, 1.7, .08, 90), snd = new Sound(); let T_ = null, W = 1, H = 1, rot = false, wantLand = false, pr = Math.min(devicePixelRatio || 1, 2.25), G_ = null, paused = false, screen = 'load';
+const cam = new THREE.PerspectiveCamera(44, 1.7, .08, 90), snd = new Sound(); let T_ = null, W = 1, H = 1, inset = 0, scale = 1, pr = Math.min(devicePixelRatio || 1, 2.25), G_ = null, paused = false, screen = 'load';
 
 function resize() {
-  const iw = innerWidth, ih = innerHeight; rot = wantLand && ih > iw; W = rot ? ih : iw; H = rot ? iw : ih; Object.assign(stage.style, { width: W + 'px', height: H + 'px', transform: rot ? `translateX(${iw}px) rotate(90deg)` : 'none' }); renderer.setPixelRatio(pr); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); shared.uRes.value.set(W * pr, H * pr); shared.uDpr.value = pr; if (G_) G_.fx.resize(W, H); if (T_?.ready && !G_) T_.resize(W, H); $('turn').classList.toggle('hide', !(ih > iw) || !('ontouchstart' in window || DEV)); $('turn').textContent = rot ? '直著玩' : '橫著玩'; stage.classList.toggle('rot', rot);
+  // One portrait court. Keep touch, projection and the HUD in the same coordinates
+  // when the browser is wider than a phone or a keyboard covers part of the stage.
+  const iw=innerWidth, ih=innerHeight;
+  if (W>1 && iw===resize.lastW && ih<resize.lastH*.8 && document.activeElement?.matches('input:not([type=range]),textarea')) return;
+  resize.lastW=iw;resize.lastH=ih;
+  scale=Math.min(1,ih/590,iw/310);
+  H=Math.round(ih/scale); W=Math.min(Math.round(iw/scale),Math.round(H*.65));
+  inset=(iw-W*scale)*.5;
+  Object.assign(stage.style,{width:W+'px',height:H+'px',left:inset+'px',transform:scale===1?'none':'scale('+scale+')'});
+  renderer.setPixelRatio(pr); renderer.setSize(W,H,false);
+  cam.aspect=W/H;cam.updateProjectionMatrix();shared.uRes.value.set(W*pr,H*pr);shared.uDpr.value=pr;
+  if(G_)G_.fx.resize(W,H); if(T_?.ready&&!G_)T_.resize(W,H);
 }
 addEventListener('resize', resize);
-const toStage = e => rot ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];
-// turned sideways by us, the browser no longer knows which way is down: long pages are moved by hand then
-{ let D = null, mute = 0; const L = { capture: true, passive: false }; addEventListener('pointerdown', e => { if (!rot) return; const s = e.target.closest?.('.pg,#kSheet,.dim,.gR,#res,#tCard.vsC,.mn'); if (s && s.scrollHeight > s.clientHeight + 2) D = { id: e.pointerId, s, y: toStage(e)[1], v: 0, n: 0, t: performance.now() }; }, L); addEventListener('pointermove', e => { if (D?.id !== e.pointerId) return; const y = toStage(e)[1], d = D.y - y, t = performance.now(); D.y = y; D.n += Math.abs(d); if (D.n > 7) { D.s.scrollTop += d; D.v = D.v * .7 + .3 * d / Math.max(4, t - D.t); } D.t = t; }, L); const up = e => { if (D?.id !== e.pointerId) return; const q = D; D = null; if (q.n < 8) return; mute = performance.now() + 60; let v = q.v * 16; const run = () => { if (Math.abs(v) < .3 || D) return; q.s.scrollTop += v; v *= .95; requestAnimationFrame(run); }; run(); }; addEventListener('pointerup', up, L); addEventListener('pointercancel', up, L); addEventListener('click', e => { if (performance.now() < mute) { e.stopPropagation(); e.preventDefault(); } }, L); }
+addEventListener('focusout',e=>{if(e.target.matches?.('input:not([type=range]),textarea'))requestAnimationFrame(()=>{if(resize.lastH!==innerHeight)resize();});});
+const toStage=e=>[(e.clientX-inset)/scale,e.clientY/scale];
 let home = null; const show = id => { if (id) touch.hide(); if (id === 'title' && home) { home.show(); if (screen !== 'title') { const T = $('title').classList; T.remove('in'); requestAnimationFrame(() => T.add('in')); } } for (const s of ['title', 'studio', 'pick', 'lg', 'grow', 'prac', 'dres', 'album', 'card', 'six', 'huddle', 'comic', 'how', 'pause', 'res', 'load', 'vs', 'town', 'make']) $(s).classList.toggle('hide', s !== id); screen = id || 'play'; $('hud').classList.toggle('hide', !!id && id !== 'vs'); if (id && id !== 'pause' && id !== 'how') { $('hud').classList.remove('drill', 'street'); $('dr').classList.add('hide'); $('tGoal').classList.add('hide'); } };
 
 // ---------------- loading ----------------
@@ -283,7 +293,7 @@ class Game {
     snd.zero(); this.fx.lines.want = .13; this.later(.5, () => { this.fx.lines.want = 0; }); this.fx.trail.set(.65, 1, .048, .082, e.p.team ? TEAMS[this.away].col.acc : '#ffd23e');
   }
   saved(e) { // thrown away and not lost: the ball comes up from just above the floor
-    const m = this.m, fx = this.fx, h = Math.max(1, Math.round((e.pos.y - .105) * 100)); fx.shake = .45; fx.lines.want = .35; this.later(.28, () => { fx.lines.want = 0; }); snd.roar(.8, { v: .8 }); const sw = this.swT > m.rt; if (h < 16 && !sw) fx.word(`離地${h}公分！`, innerHeight > innerWidth ? { sx: .31, sy: .655 } : V(e.pos.x, e.pos.y + .30, e.pos.z), { h: innerHeight > innerWidth ? .125 : .088, c: '#ffd23e', life: 1.05, dx: 0, dy: innerHeight > innerWidth ? 0 : .05, rot: -.04 }); fx.bits.dust(e.p.x, e.p.z, 12, 1.7);
+    const m = this.m, fx = this.fx, h = Math.max(1, Math.round((e.pos.y - .105) * 100)); fx.shake = .45; fx.lines.want = .35; this.later(.28, () => { fx.lines.want = 0; }); snd.roar(.8, { v: .8 }); const sw = this.swT > m.rt; if (h < 16 && !sw) fx.word(`離地${h}公分！`, H > W ? { sx: .31, sy: .655 } : V(e.pos.x, e.pos.y + .30, e.pos.z), { h: H > W ? .125 : .088, c: '#ffd23e', life: 1.05, dx: 0, dy: H > W ? 0 : .05, rot: -.04 }); fx.bits.dust(e.p.x, e.p.z, 12, 1.7);
   }
   // Her own command: the world holds its breath for a blink while a slanted strip with her face shoots across the page, and its name is called out.
   cutIn(p, name) {
@@ -684,11 +694,12 @@ function openStudio(fromCreator=false,section='face') {
     saveSelf(edit,photo) {
       const me=this.self(), sculpt=cleanEdit(edit);
       const next={...me,sculpt};
-      if (joinedTeam) localStorage.setItem('zerospike',JSON.stringify({...save.d,me:next}));
-      else localStorage.setItem(draftKey,JSON.stringify(next));
+      if (joinedTeam && !creating) localStorage.setItem('zerospike',JSON.stringify({...save.d,me:next}));
+      else if(!joinedTeam) localStorage.setItem(draftKey,JSON.stringify(next));
       me.sculpt=LOOKS.me.sculpt=sculpt;
       if (!joinedTeam) draft=me;
-      if (photo) { ++mugVersion; setMine(photo); } else mugOf();
+      if(creating)creator.remember();
+      else if (photo) { ++mugVersion; setMine(photo); } else mugOf();
       return sculpt;
     },
     change(key,id) {
@@ -729,7 +740,25 @@ const six_ = () => { $('sixF').replaceChildren(...squad.six.map(k => face(k))); 
 $('lv').onclick = e => { const l = e.target.dataset.l; if (l) { save.d.lv = l; save.put(); openPick.mark(); snd.tap(); } };
 $('pBack').onclick = () => { snd.tap(); show('title'); }; let howFrom = 'title';
 home = new Home({ $, snd, me: () => joinedTeam ? save.d.me : null, saga: () => tale().ticket(), on: () => !!save.d.snd, open: { go: () => joinedTeam ? openTown() : creator.open(draft), fresh: () => { try { localStorage.removeItem(draftKey); } catch {} for (const k of ['me', 'saga', 'rpg', 'six', 'turn', 'form', 'bond', 'seen', 'stk', 'prac', 'won']) delete save.d[k]; save.d.won = {}; save.put(); location.reload(); }, how: () => { howFrom = 'title'; show('how'); }, sound: () => $('uSnd').click() } });
-const creator = new Creator({ $, snd, show, world: getWorld, studio: section => openStudio(true, section), remake: t => world?.us ? world.remake(world.us[0], t) : null, back: () => { draft = creator.me; world.view = 'title'; show('title'); }, done: async me => { save.d.me = me; for (const k of ['saga', 'rpg', 'six', 'bond', 'seen']) delete save.d[k]; growth.d = save.d.rpg = {}; growth.wipe(); bond.d = save.d.bond = {}; tale.t = null; signOn(me); save.put(); try { localStorage.removeItem(draftKey); } catch {} home.wipe(async () => { show('load'); await mugOf(); titleOff(); openTown(); }); } });
+const creator = new Creator({ $, snd, show, world: getWorld, studio: section => openStudio(true, section), remake:(t,accept)=>world.remake(world.hero,t,accept),
+  draft(me){
+    try{localStorage.setItem(draftKey,JSON.stringify(me));return true;}catch{return false;}
+  },
+  async saveLook(me){
+    localStorage.setItem('zerospike',JSON.stringify({...save.d,me}));
+    save.d.me=me;
+    await mugOf();
+  },
+  async thumbnail(){
+    const c=await figure('me','gale');
+    try{
+      const S=new THREE.Scene(),h=PLAYERS.me.h,L=lens(0,h-.12,1.75,0,h-.155,0,19);
+      S.background=new THREE.Color('#d6f4f9');S.add(c.group);
+      strike(c,'me',{t:.6,yaw:-7,cam:L.position,face:'smile'});c.upload();
+      return snap(renderer,S,L,144,148).toDataURL('image/jpeg',.91);
+    }finally{c.free();}
+  },
+  back: () => { draft = creator.me; world.view = 'title'; show('title'); }, done: async me => { save.d.me = me; for (const k of ['saga', 'rpg', 'six', 'bond', 'seen']) delete save.d[k]; growth.d = save.d.rpg = {}; growth.wipe(); bond.d = save.d.bond = {}; tale.t = null; signOn(me); save.put(); try { localStorage.removeItem(draftKey); } catch {} home.wipe(async () => { show('load'); await mugOf(); titleOff(); openTown(); }); } });
 // from here on her team is ours
 function signOn(me) { join(me); joinedTeam = true; growth.check(); squad.check(); }
 // her portrait for all the menus
@@ -745,7 +774,7 @@ async function mugOf() {
   } catch (e) { console.warn('mug',e); }
   finally { c?.free(); }
 }
-$('hOk').onclick = () => { snd.tap(); show(howFrom); }; $('bStart').onclick = () => { snd.start(); snd.go(); startMatch(rival); }; $('turn').onclick = () => { wantLand = !wantLand; resize(); };
+$('hOk').onclick = () => { snd.tap(); show(howFrom); }; $('bStart').onclick = () => { snd.start(); snd.go(); startMatch(rival); };
 $('menuB').onclick = () => { snd.tap(); togglePause(); }; const askTime = () => { if (!G_ || G_.demo || paused || G_.stop || screen !== 'play') return; snd.start(); if (G_.m.askTimeout(0)) snd.go(); }; $('toB').onclick = askTime; $('huddle').addEventListener('pointerdown', e => { if (e.target.closest('.sheet')) return; G_?.hd.tap(); }); $('uGo').onclick = () => { snd.tap(); togglePause(); }; $('uHow').onclick = () => { howFrom = 'pause'; show('how'); }; $('uEnd').onclick = () => { const D = G_?.dr, L = G_?.o.league, X = G_?.o.street?.end || G_?.o.end; paused = false; if (X) { home.wipe(() => X({ quit: 1 })); return; } toTitle(); if (D) openPrac(); else if (L) lgp.show(); }; $('uSnd').onclick = () => { save.d.snd ^= 1; snd.setOn(!!save.d.snd); lbl(); save.put(); }; $('uMus').onclick = () => { save.d.mus ^= 1; snd.setMusic(!!save.d.mus); lbl(); save.put(); }; const lbl = () => { $('uSnd').textContent = '聲音：' + (save.d.snd ? '開' : '關'); $('uMus').textContent = '音樂：' + (save.d.mus ? '開' : '關'); }; snd.on = !!save.d.snd; snd.music = !!save.d.mus; lbl();
 function announcerButton() {
   snd.arenaVoice = save.d.paVoice !== 'male';
@@ -821,7 +850,7 @@ function endStreet(g) {
 }
 // ---- the town ----
 const wipe = f => new Promise(r => home.wipe(() => { f?.(); r(); })), shutG = () => { if (G_) { G_.dispose(); G_ = null; } };
-const tale = () => tale.t || (tale.t = new Tale({ $, show, snd, save, growth, bond, wipe, get world() { return world; }, load: async () => { titleOff(); shutG(); snd.empty = true; getWorld(); await preload(['gale'], p => bar.style.width = 10 + p * 85 + '%'); },
+const tale = () => tale.t || (tale.t = new Tale({ $, show, snd, save, growth, bond, wipe, makeover: back=>creator.open(save.d.me,back), get world() { return world; }, load: async () => { titleOff(); shutG(); snd.empty = true; getWorld(); await preload(['gale'], p => bar.style.width = 10 + p * 85 + '%'); },
   // a street match from the first whistle to the page after it
   street: (id, st, pay) => new Promise(async r => { st.pay = pay; st.end = v => { shutG(); snd.empty = true; r(v); }; try { await startStreet(id, st); } catch (e) { console.error(e); st.end({ quit: 1 }); } }),
   league: (id, o) => new Promise(async r => { o.end = v => { shutG(); snd.empty = true; r(v); }; await startMatch(id, o); }),

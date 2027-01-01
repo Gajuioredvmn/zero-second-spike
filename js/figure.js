@@ -1278,6 +1278,7 @@ ${FRINGE}
 uniform vec3 uSkin, uFwd, uUp;
 uniform vec3 uSweat;
 uniform vec4 uMark;
+uniform vec2 uPigment;
 uniform vec4 uFeatures;
 uniform float uRest;
 uniform vec2 uSh;
@@ -1361,16 +1362,16 @@ void main(){
         float facePen=front*detailFace;
         // Pigment follows the cheek, including the laugh and exertion
         // shapes. Fade to the flat cel at ordinary playing distances.
-        if(uMark.z>.5){
-          float beauty=length(vBind.xy-uMark.xy)-.00165;
+        if(uMark.z>.001){
+          float beauty=length(vBind.xy-uMark.xy)-.00165*uMark.z;
           c=mix(c,vec3(.121,.049,.056),on(beauty,px)*facePen*.92);
         }
-        if(uMark.w>.5){
+        if(uMark.w>.001){
           vec2 spot=vec2(ax,y)+vec2(.0,.0018)*sign(vBind.x);
           float d=min(length(spot-vec2(.046,1.544))-.00125,length(spot-vec2(.057,1.541))-.0017);
           d=min(d,min(length(spot-vec2(.066,1.545))-.0012,length(spot-vec2(.034,1.54))-.0011));
           d=min(d,length(spot-vec2(.050,1.536))-.0011);
-          c=mix(c,c*vec3(.51,.31,.26),on(d,px)*facePen*.80);
+          c=mix(c,c*vec3(.51,.31,.26),on(d,px)*facePen*.80*uMark.w);
         }
         c*=1.-vec3(.092,.185,.16)*on(wedge,px)*facePen;
         c=mix(c,vec3(.26,.102,.108),on(hook,px)*facePen*.89);
@@ -1379,9 +1380,11 @@ void main(){
         // with the mouth when she speaks or calls for the ball.
         float corner=smoothstep(.003,.013,ax);
         float lipEdge=y-1.5051-(.00052+.00039*uFeatures.y)*corner;
-        float lipInk=max(abs(lipEdge)-.00062-.00031*corner,ax-.0137-.006*uFeatures.z);
+        float lipInk=max(abs(lipEdge)-.00062-uPigment.y*.00032-.00031*corner,ax-.0137-.006*uFeatures.z);
         float under=max(abs(y-1.4983-20.*ax*ax)-.00064,abs(vBind.x+.001)-.0054-.008*uFeatures.z);
-        c=mix(c,vec3(.21,.089,.106),on(lipInk,px)*facePen*(.51+.48*smoothstep(.001,.005,ax)));
+        c=mix(c,vec3(.21,.089,.106)+vec3(.16,.028,.035)*uPigment.y,on(lipInk,px)*facePen*(.51+.48*smoothstep(.001,.005,ax)));
+        float tintLip=1.-smoothstep(.002,.005,abs(lipEdge)+abs(ax)*.17);
+        c=mix(c,vec3(.84,.246,.263),max(0.,uPigment.y)*tintLip*facePen*.35);
         c*=1.-vec3(.19,.37,.35)*on(under,px)*facePen;
       }
       c*=1.-vec3(.104,.186,.196)*fringe*front*smoothstep(1.575,1.613,y);
@@ -1398,9 +1401,9 @@ void main(){
       float hatch=abs(fract(pen/.0052+.5)-.5)*.0052;
       float taper=smoothstep(.0,.021,abs(pen));
       float tick=max(hatch-.00064,abs(p.y-.16*p.x)-.0052+.004*taper);
-      c=mix(c,c*vec3(.78,.40,.38),on(tick,px)*detailFace*front*(1.-taper)*(.32+.47*smoothstep(.20,.73,uFx.x)));
+      c=mix(c,c*vec3(.78,.40,.38),on(tick,px)*detailFace*front*(1.-taper)*(.32+.47*smoothstep(.20,.73,uFx.x))*(1.+.64*uPigment.x));
       // A diffuse flush rises with the expression, even on the darker palettes.
-      c=mix(c,c*vec3(1.046,.82,.80),blush*front*(.27+.17*clamp(uFx.x,0.,1.)));
+      c=mix(c,c*vec3(1.046,.82,.80),blush*front*(.27+.17*clamp(uFx.x,0.,1.))*(1.+uPigment.x));
       #endif
       #ifndef IN_STANDS
       // Work in the unposed facial coordinates. The lip colour stays
@@ -2418,6 +2421,7 @@ export class Character {
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     this.fu.uMark={value:new THREE.Vector4(...(look.shape?.mark||[0,0,0,0]))};
     const traits=look.shape||{};
+    this.fu.uPigment={value:new THREE.Vector2(traits.blush||0,traits.lipShade||0)};
     this.fu.uFeatures={value:new THREE.Vector4((traits.nose||0)*1000,
       (traits.lip||0)*1000,traits.mw||0,.12-(traits.stroke||0)*1.55)};
     const mat = (vs, fs, u, o = {}) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vs, fragmentShader: fs, ...o }), mesh = (g, m, order) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = order; return o; };
@@ -2473,14 +2477,18 @@ export class Character {
   refit(look,drag=false) {
     const before=this.look, H=look.hair, E=look.eye, u=this.fu, s=look.shape;
     this.look=look;
-    if(Object.keys(s).some(k=>s[k]!==before.shape[k])){
+    u.uMark.value.fromArray(s.mark||[0,0,0,0]);
+    u.uPigment.value.set(s.blush||0,s.lipShade||0);
+    u.uEy.value.y=look.lashW||0;
+    const changed=k=>k!=='mark'&&k!=='lipShade'&&k!=='blush'&&s[k]!==before.shape[k];
+    if(Object.keys(s).some(changed)||Object.keys(before.shape).some(changed)){
       this.face.refit(s);
       u.uFeatures.value.set((s.nose||0)*1000,(s.lip||0)*1000,s.mw||0,.12-(s.stroke||0)*1.55);
       u.uEy.value.z=look.browW||0;
       u.uEP.value.x=look.iris||1;
     }
     if(H!==before.hair){
-      for(let i=0;i<3;i++)u.uH.value[i].set(H[i]);
+      for(let i=0;i<4;i++)if(H[i])u.uH.value[i].set(H[i]);
       u.uH.value[5].set(H[4]||H[0]);
       u.uBrow.value.set(look.browc||H[0]);
     }
