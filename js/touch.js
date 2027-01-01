@@ -5,11 +5,11 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, SLIDE = 24, KEYS = ['l', '
 
 // the first few times she is told in words; the very first time the world waits for the tap
 const LESSON = {
-  sv0: '點「發」，把球拋起來！',
-  sv: '球到最高點，再點一下！',
-  recv: '圈圈滿了就點「接」！',
-  set: '點一個名字，托給她！',
-  hit: '點發亮的字，扣下去！',
+  sv0: '點一下拋球，或按住蓄力',
+  sv: '圈亮時點一下，蓄力就放開',
+  recv: '圈亮再接，重球按住更穩',
+  set: '圈亮時點名字，或點中間給舉球員選',
+  hit: '圈亮時點扣，或按住蓄力再放開',
   cover: '她會打哪邊？點那邊去守！',
   own: '這是她自己的招式，點下去就用！',
   duo: '兩個人的合體技，點下去！',
@@ -20,6 +20,8 @@ export class Touch {
   constructor({ $, save }) {
     this.$ = $; this.save = save; this.ids = new Map(); this.el = $('btns'); this.act = $('act'); this.word = this.act.querySelector('span'); this.ring = this.act.querySelector('.rg .c'); this.ring.setAttribute('stroke-dasharray', TURN); this.tag = {};
     for (const k of KEYS) { const e = this.tag[k] = document.createElement('div'); e.className = 'tg ' + k; e.hidden = true; e.append(document.createElement('b'), document.createElement('small')); this.el.append(e); }
+    this.load=this.el.querySelector('.load');
+    this.power=this.load.querySelector('b');
     this.coach = $('coach'); this.key = ''; this.now = null;
   }
   // ---------- the glass ----------
@@ -31,7 +33,15 @@ export class Touch {
   onAct(e) { const r = this.act.getBoundingClientRect(); return Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) < r.width * .75; }
   start(id, x, y, way) { this.ids.set(id, { x, y, way }); this.press(way); }
   press(way) { if (way === 'z') this.know('duo'); else if (way === 'x' || way === 'y') this.know('own'); const e = way && this.tag[way] || this.act; e.classList.remove('dn'); void e.offsetWidth; e.classList.add('dn'); setTimeout(() => e.classList.remove('dn'), 130); }
-  move(id, x, y) { const f = this.ids.get(id); if (!f || f.way) return null; const dx = x - f.x, dy = y - f.y; if (Math.hypot(dx, dy) < SLIDE) return null; const k = Math.abs(dx) > Math.abs(dy) ? dx < 0 ? 'l' : 'r' : dy < 0 ? 'u' : 'd'; f.way = k; if (!this.M?.[k] || this.M[k][2]) return null; this.press(k); return k; }
+  move(id, x, y) {
+    const f=this.ids.get(id);
+    if (!f || typeof f.way==='object' && f.way) return null;
+    const dx=x-f.x, dy=y-f.y;
+    if (Math.hypot(dx,dy)<SLIDE) return null;
+    const k=Math.abs(dx)>Math.abs(dy) ? dx<0?'l':'r' : dy<0?'u':'d';
+    if (k===f.way || !this.M?.[k] || this.M[k][2]) return null;
+    f.way=k; this.press(k); return k;
+  }
   end(id) { return this.ids.delete(id); }
 
   // ---------- what the four words mean at this moment: [word, small word, not possible, seen through] ----------
@@ -47,8 +57,9 @@ export class Touch {
   }
   // the word a friend would whisper: always on the easy level, for the first few balls on the normal one
   hint(m, M) {
-    const D = m.drill?.kind; if (D === 'set') return M.id === 'set' ? { L: 'l', R: 'r', Q: 'u', P: 'd' }[m.setPlan?.want] : ''; const h = m.hit; if (M.id === 'cv' && h && !m.isHuman(h.p.team)) { if (this.fh !== h) { this.fh = h; this.fs = Math.random() < (m.opt.up?.film || 0); } } else this.fs = false; /* whoever has watched her on film knows her shoulders */ if (!this.fs && (m.opt.level === 'hard' || m.opt.level === 'normal' && !(m.lesson?.n < 3))) return '';
+    const D = m.drill?.kind; if (D === 'set') return M.id === 'set' ? { L: 'l', R: 'r', Q: 'u', P: 'd' }[m.setPlan?.want] : '';
     if (M.id === 'set') { const k = { L: 'l', R: 'r', Q: 'u', P: 'd' }[m.setPlan?.suggested]; return M[k] && !M[k][2] ? k : ''; }
+    const h = m.hit; if (M.id === 'cv' && h && !m.isHuman(h.p.team)) { if (this.fh !== h) { this.fh = h; this.fs = Math.random() < (m.opt.up?.film || 0); } } else this.fs = false; /* whoever has watched her on film knows her shoulders */ if (!this.fs && (m.opt.level === 'hard' || m.opt.level === 'normal' && !(m.lesson?.n < 3))) return '';
     if (M.id === 'cv' && h && !m.isHuman(h.p.team) && h.p.air && m.t - h.p.air.t0 > .05) { const y = h.p.act.dirYaw || 0; return Math.abs(y) < .07 ? '' : y < 0 ? 'l' : 'r'; }
     if (M.id === 'hit' && h) {
       if (m.street?.G.way) return m.street.G.way; // the task of this street match says how
@@ -74,12 +85,45 @@ export class Touch {
     if (key !== this.key) { this.key = key; this.word.textContent = M ? M.act : skip ? '快轉' : ''; C.toggle('small', skip); C.toggle('off', !M && !skip); C.toggle('gold', !!M && M.act === '魂'); C.toggle('wall', M?.id === 'cv'); this.act.dataset.n = M?.id || '';
       for (const k of KEYS) { const e = this.tag[k], q = M?.[k]; e.hidden = !q; e.classList.remove('sel', 'best'); if (q) { e.firstChild.textContent = q[0]; e.lastChild.textContent = q[1] || ''; e.classList.toggle('no', !!q[2]); e.classList.toggle('seen', !!q[3]); } } this.sel = this.best = ''; }
     const A = M ? m.aimNow() : null, sel = A?.duo ? 'z' : A?.cmd ? A.cmd === 2 ? 'y' : 'x' : !A || A.pt || Math.hypot(A.x, A.y) < .38 ? '' : Math.abs(A.x) >= Math.abs(A.y) ? A.x < 0 ? 'l' : 'r' : A.y > 0 ? 'u' : 'd'; if (sel !== this.sel) { this.sel = sel; for (const k of KEYS) this.tag[k].classList.toggle('sel', k === sel); }
-    const best = M ? this.hint(m, M) : ''; if (best !== this.best) { this.best = best; for (const k of KEYS) this.tag[k].classList.toggle('best', k === best); }
-    // the ring fills while the ball is on its way; full means now
-    const L_ = m.lesson, play = bt && ['recv', 'set', 'hit'].includes(bt.kind), hold = play && L_?.first && !bt.rel && bt.ideal - m.t < .21, L = play ? hold ? 0 : L_?.first && !bt.rel ? bt.ideal - m.t : m.realLeft(bt) : M?.id === 'cv' && bt?.kind === 'block' ? Math.max(0, bt.aim - m.t) / .6 : 9;
-    const u = L > 5 ? 0 : clamp(1 - Math.max(0, L) / .95, 0, 1), now = play && !(bt.rel && !bt.rel.tap) && (hold || Math.abs(L) < Math.max(.09, m.win.g * .8) || L < 0) || M?.id === 'sv0', hard = m.opt.level === 'hard';
-    const q = hard && !hold ? 0 : Math.round(u * 60) / 60; if (q !== this.u) { this.u = q; this.ring.setAttribute('stroke-dashoffset', TURN * (1 - q)); this.ring.style.opacity = q ? 1 : 0; } if (now !== this.isNow) { this.isNow = now; C.toggle('now', now && (!hard || hold || M.id === 'sv0')); }
-    C.toggle('done', !!(play && bt.rel && !bt.rel.tap)); const k_ = L_?.k, t = k_ ? LESSON[k_] : ''; if (this.ct !== t) { this.ct = t; const e = this.coach; e.lastElementChild.textContent = t; e.classList.toggle('hide', !t); if (t) { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); } } this.coach.classList.toggle('now', now);
+    const best = M && !bt?.whiff && !m.hit?.aimLocked ? this.hint(m, M) : ''; if (best !== this.best) { this.best = best; for (const k of KEYS) this.tag[k].classList.toggle('best', k === best); }
+    // The displayed opening and input share one clock, including the
+    // teaching pause and the narrower interval of a floating serve.
+    const L_=m.lesson, play=bt && ['recv','set','hit','block'].includes(bt.kind);
+    const done=!!(bt?.whiff || (bt?.rel && !bt.rel.tap));
+    const now=!!(M?.id==='sv0' || (play && !done && m.inRing(bt)));
+    const remaining=play ? -m.inputError(bt)-m.ringLead(bt) : 9;
+    const q=play && !done ? clamp(1-remaining/.83,0,1) : 0;
+    if(q!==this.u){
+      this.u=q;
+      this.ring.setAttribute('stroke-dashoffset',TURN*(1-q));
+      this.ring.style.opacity=q?1:0;
+    }
+    C.toggle('now',now); C.toggle('done',done);
+    const attack=M && (M.id==='sv'||M.id==='hit');
+    const heavy=M?.id==='recv' && bt?.hard && !bt.out;
+    const load=attack ? bt?.load||0 : heavy ? bt.bracing||0 : 0;
+    const charging=!done && (attack||heavy) && m.ownsBeat(m.press,bt) && !m.press.rel;
+    const lock=attack && m.hit?.aimLocked;
+    let label='';
+    if(charging || (!done && !bt?.whiff && (heavy || (attack && bt && !now)))){
+      const lane=attack && m.hit.opt!=='SV' ? m.shot(m.hit,A).k : '';
+      label=heavy ? (load>=1?'穩住':charging?'穩接':'按住接') :
+        ['tip','fake','tool'].includes(lane) ? '' :
+        now ? '放開' : lock ? '鎖定' : charging ? '蓄力' : '按住蓄力';
+    }
+    const kind=heavy?'brace':lock?'lock':'power';
+    if(this.load.dataset.kind!==kind)this.load.dataset.kind=kind;
+    if(this.power.textContent!==label){
+      this.power.textContent=label;
+      this.load.hidden=!label;
+    }
+    if(load!==this.value){
+      this.value=load;
+      this.load.style.setProperty('--amount',Math.round(100*load)+'%');
+    }
+    C.toggle('pressing',!!charging);
+    C.toggle('whiff',!!bt?.whiff);
+    const k_ = L_?.k, t = k_ ? LESSON[k_] : ''; if (this.ct !== t) { this.ct = t; const e = this.coach; e.lastElementChild.textContent = t; e.classList.toggle('hide', !t); if (t) { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); } } this.coach.classList.toggle('now', now);
   }
-  hide() { this.ids.clear(); this.key = null; this.ct = ''; this.M = null; this.coach.classList.add('hide'); for (const k of KEYS) this.tag[k].hidden = true; this.act.classList.add('off'); this.word.textContent = ''; }
+  hide() { this.ids.clear(); this.load.hidden=true; this.power.textContent=''; this.act.classList.remove('now','done','pressing','whiff'); this.key = null; this.ct = ''; this.M = null; this.coach.classList.add('hide'); for (const k of KEYS) this.tag[k].hidden = true; this.act.classList.add('off'); this.word.textContent = ''; }
 }

@@ -17,10 +17,10 @@ export const clubs=['gale',...RIVALS];
 export const members=id=>[...TEAMS[id].six,TEAMS[id].libero,...(TEAMS[id].bench||[])];
 export const clubOf=k=>clubs.find(id=>members(id).includes(k));
 export const rounds={
-  stuff:{seed:1,frame:2690,keys:['quick','elegant','i_violet'],caption:'攔下'},
-  touch:{seed:1,frame:1506,keys:['lefty','quick','i_wall'],caption:'擦手'},
-  low:{seed:5,frame:1070,away:'crown',target:4,result:'stuff',keys:['c_giant','c_goggle','ace'],caption:'低球'},
-  miss:{seed:1,frame:647,keys:['quick','lefty','i_cannon'],caption:'漏過'}
+  stuff:{seed:1,frame:2315,keys:['elegant','tower','i_violet'],caption:'攔下'},
+  touch:{seed:1,frame:386,keys:['quick','ace','i_cannon'],caption:'擦手'},
+  low:{seed:7,frame:1615,away:'crown',target:4,result:'stuff',keys:['quick','lefty','c_violet'],caption:'低球'},
+  miss:{seed:1,frame:620,keys:['lefty','quick','i_cannon'],caption:'漏過'}
 };
 export const drills={receive:'接重扣',dive:'雙臂撲救',set:'舉球',spike:'扣球',tip:'輕吊',serve:'發球準備',stand:'站定持球'};
 

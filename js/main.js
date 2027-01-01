@@ -224,10 +224,10 @@ class Game {
       case 'newRally': this.tidy(); cinema(e.serving === 0 ? 'serveUs' : 'serveThem', { p: e.server }); if (e.point >= 0) { $('mp').textContent = (e.point ? '對手' : '我方') + (m.opt.target ? '賽末點' : ''); $('mp').classList.remove('hide'); if (!demo) this.say(e.point ? '對手賽末點，守住！' : '賽末點，拿下它！', 1.8); } else $('mp').classList.add('hide'); break; // the camera glides back and the next server walks into the picture
       case 'timeout': this.tidy(); this.hd.start(e); break;
       case 'drill': this.drill(e); break;
-      case 'serveReady': if (!demo) { snd.whistle(); this.ref.signal('serve', e.p.team); if (us(e.p)) snd.speak('serve', e.p, { p: .62, at: .21 }); else snd.speak('ready', this.mate(), { p: .55, at: .35 }); if (d.name !== 'serveUs' && d.name !== 'serveThem') cinema(us(e.p) ? 'serveUs' : 'serveThem', { p: e.p }); this.tut('rule5', '咚、咚、按！', '每一球都跟著音樂的拍子：先聽到「咚、咚」兩聲，<b>第三拍就是你按</b>。那一刻圈圈剛好縮到跟白圈重疊，畫面上和按鈕上都看得到。<br>圈圈什麼顏色，就按什麼顏色的鈕。' + (us(e.p) ? '<br>現在輪到你發球：<i class="r">紅鈕</i>強力跳發，<i class="b">藍鈕</i>安全飄球。' : '')); } break;
+      case 'serveReady': if (!demo) { snd.whistle(); this.ref.signal('serve', e.p.team); if (us(e.p)) snd.speak('serve', e.p, { p: .62, at: .21 }); else snd.speak('ready', this.mate(), { p: .55, at: .35 }); if (d.name !== 'serveUs' && d.name !== 'serveThem') cinema(us(e.p) ? 'serveUs' : 'serveThem', { p: e.p }); } break;
       case 'call': if (!demo) this.later(.9, () => { if (this.gone || m.state !== 'preServe' && m.state !== 'serveWait') return; const team = m.teams[e.p.team], captain = team.all.find(p => p.key === team.T.cap) || e.p; this.an.get(captain)?.mi.set?.('grit', 1.4, 3); snd.captain(e.v, captain); this.tut('foe', '對手看出來了！', '一直打同一招，對手就會記住，還會互相提醒。<br>聽到她們喊什麼，<b>下一球就換別招</b>，她們就會撲空。'); }); break;
       // the hitter over there does not look for a gap: she has picked one of us
-      case 'lock': if (!demo) { const c = this.ch.get(e.p), q = this.ch.get(e.at); d.only = ''; this.fling('square', { q: e.at, p: e.p }); d.only = 'square'; this.aimed = { p: e.p, q: e.at }; c.u.uGlow.value = .75; c.u.uGlowCol.value.set(TEAMS[this.away].col.acc); fx.mark(q, 'bang', Math.min(1.2, e.T + .3), { s: .30 }); this.an.get(e.at).mi.set?.('grit', 1.2, 3); snd.charge(); this.later(.10, () => snd.heart(.9)); fx.nightWant = .38; this.tut('sq', '重砲直擊！', '對手衝著她來了！這球不用跑，會直直打過來。<br><b>站穩，跟著拍子按</b>：按得越準，頂得越穩；按晚了，人會被打飛。'); } break;
+      case 'lock': if (!demo) { const c = this.ch.get(e.p), q = this.ch.get(e.at); d.only = ''; this.fling('square', { q: e.at, p: e.p }); d.only = 'square'; this.aimed = { p: e.p, q: e.at }; c.u.uGlow.value = .75; c.u.uGlowCol.value.set(TEAMS[this.away].col.acc); fx.mark(q, 'bang', Math.min(1.2, e.T + .3), { s: .30 }); this.an.get(e.at).mi.set?.('grit', 1.2, 3); snd.charge(); this.later(.10, () => snd.heart(.9)); fx.nightWant = .38; this.tut('sq'); } break;
       case 'unlock': if (!demo && this.aimed) { this.letGo(); if (m.state !== 'point') this.fling('theirs', {}); } break;
       case 'photo': break;
       case 'command': if (!demo) this.cutIn(e.p, e.n); break;
@@ -245,8 +245,7 @@ class Game {
       case 'wall': if (!demo) this.wallUp(e); break;
       case 'sit': if (d.name === 'theirs') d.o.back = d.t; if (!demo) { if (e.right && e.p) { const p = e.p; this.film.close(p, { mood: 'glare', quick: .10 }); this.film.shutIn(1.0); this.touch('read', e, { pos: { x: p.x, y: .95, z: p.z }, who: [p] }); snd.zero(); fx.bits.dust(p.x,p.z,3,.58); } else { for (const p of e.who) fx.mark(this.ch.get(p), 'bang', .8, { s: .22 }); this.say('她真的要扣，要跳起來攔！', 1.1); } } break;
       case 'fooled': if (!demo) { fx.mark(this.ch.get(e.p), 'what', 1.0, { s: .24 }); this.say('上當了！她只是輕輕一吊', 1.2); } break;
-      case 'wrong': if (!demo) { this.say(e.want === 'b' ? '藍圈要按藍色鈕！' : '紅圈要按紅色鈕！', 1.1); } break;
-      case 'soul': if (!demo) { Brush.earn(e.n); if (e.n === 4) this.later(.7, () => { if (!this.gone) this.tut('soul', '一球入魂！', '按得準就會蓋上字，四個字集滿了。<br>下一次扣球圈圈會變<i class="y">金色</i>：一、球、入，數到<b>魂</b>就按下去！'); }); } break;
+      case 'soul': if (!demo) { Brush.earn(e.n); if (e.n === 4) this.later(.7, () => { if (!this.gone) this.tut('soul'); }); } break;
       case 'five': { const q = e.pos; snd.clap(this.pan(q)); fx.ring(q.x, q.y, q.z, .55, .24, '#ffffff', { n: V(cam.position.x - q.x, cam.position.y - q.y, cam.position.z - q.z) }); fx.bits.sparks(q.x, q.y, q.z, 9, .55, '#ffd23e'); if (d.name === 'five') {  fx.word('啪！', V(q.x, q.y + .16, q.z), { h: .17, c: '#ffd23e', c2: '#ff8a1f', life: .7, dx: .16, dy: .02 }); } break; }
       case 'serve': case 'attack':
         if (e.charge) {
@@ -269,7 +268,14 @@ class Game {
       case 'choice': if (!demo) this.grades[1] = e.grade === 'p' ? 2 : 1; break;
       case 'judge': { if (!demo) { this.feel(e); if (e.grade !== 'b') touch.learnt(e.beat, m); } if (e.beat === 'block' && d.name === 'theirs' && (e.grade === 'o' || e.grade === 'b' || e.off)) d.o.back = d.t; if (e.off) break; if (e.beat === 'hit') this.grades[3] = e.grade === 'p' ? 2 : 1; if (!demo && e.grade === 'p') this.gain(e.who, 2, '完美'); break; }
       case 'early':
-      case 'late': snd.breath(0); if (!demo) Brush.uncount(200); if (this.smash.on) this.smash.end(); $('hud').classList.remove('whip'); if (e.beat === 'block' && d.name === 'theirs') d.o.back = d.t; if (e.type === 'early') break; if (!demo && e.beat !== 'block' && !e.out && !e.cover) { fx.word({ recv: '沒接！', set: '沒托！', jump: '沒跳！', hit: '沒打！' }[e.beat] || '沒接！', { sx: clamp(this.rx ?? .5, .22, .78), sy: clamp(this.ry ?? .5, .2, .72) }, { h: .15, c: '#ffd23a', life: .95, dy: .10, dx: 0, rot: -.05 }); if (e.who) this.an.get(e.who)?.mi?.set('shock', 1.4, 8); } break;
+      case 'late': snd.breath(0); if (!demo) Brush.uncount(200); if (this.smash.on) this.smash.end(); $('hud').classList.remove('whip'); if (e.beat === 'block' && d.name === 'theirs') d.o.back = d.t; if (e.type === 'early') {
+        if(!demo && e.whiff) {
+          fx.word('太早，揮空！',{sx:clamp(this.rx??.5,.25,.75),sy:clamp(this.ry??.5,.2,.70)},{h:.12,c:'#ffbc42',life:.8,dy:.08,dx:0,rot:-.04});
+          if(e.who)this.an.get(e.who)?.mi?.set('shock',.76,4);
+        }
+        break;
+      }
+      if (!demo && e.beat !== 'block' && !e.out && !e.cover) { fx.word({ recv: '沒接！', set: '沒托！', jump: '沒跳！', hit: '沒打！' }[e.beat] || '沒接！', { sx: clamp(this.rx ?? .5, .22, .78), sy: clamp(this.ry ?? .5, .2, .72) }, { h: .15, c: '#ffd23a', life: .95, dy: .10, dx: 0, rot: -.05 }); if (e.who) this.an.get(e.who)?.mi?.set('shock', 1.4, 8); } break;
       case 'ready': if (!demo && e.beat === 'cover') { snd.squeak(.7, 0); touch.know('cover'); } if (!demo && e.who && e.beat !== 'block') { fx.bits.dust(e.who.x, e.who.z, 3, .5); snd.squeak(.55, this.pan(e.who)); } break;
       case 'slide': if (!demo) { fx.mark(this.ch.get(e.p), 'bang', .7, { s: .22 }); snd.shiftCue(this.pan(e.p)); } break;
       case 'noopt': if (!demo) this.say('一傳太差，那一點托不到', 1.2); break;
@@ -468,7 +474,7 @@ class Game {
   endRep() { if (!this.repB) return; this.repB = null; this.rep.on = false; $('hud').classList.remove('ballCam'); $('rep').classList.add('hide'); $('beats').classList.remove('hide'); this.fx.trail.set(0); this.fx.lines.want = 0; this.softCut(); this.dir.cutNow = true; for (const c of this.ch.values()) for (const h of c.chains) h.init = false; this.repDone?.(); }
   softCut() { const d = this.dir.old; if (!d.ok) return; const p = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov; cam.position.copy(d.p); cam.quaternion.copy(d.q); cam.fov = d.f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.fx.keepPicture(this.scene, cam); cam.position.copy(p); cam.quaternion.copy(q); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } // the old picture stays for a moment and melts into the new one
   setScore(s, win) { for (const [i, k] of [[0, 'sA'], [1, 'sB']]) { const e = $(k), b = e.querySelector('b'); if (b.textContent !== String(s[i])) { b.textContent = s[i]; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } e.classList.toggle('sv', (this.m.pendingRot ?? this.m.serving) === i); } }
-  tut(k) { const T = { soul: '四個字都亮了！下一次扣球是必殺球！', tmo: '對手連續得分，右上角可以喊暫停', foe: '她們看出來了，換個打法！', sq: '衝著她來了，站穩再點！' }[k]; if (!T || save.d.tut[k] || this.demo) return false; save.d.tut[k] = 1; save.put(); this.say(T, 2.2); return false; }
+  tut(k) { const T = { soul: '四個字都亮了！下一次扣球是必殺球！', tmo: '對手連續得分，右上角可以喊暫停', foe: '她們看出來了，換個打法！', sq: '重球來了，按住接得更穩！' }[k]; if (!T || save.d.tut[k] || this.demo) return false; save.d.tut[k] = 1; save.put(); this.say(T, 2.2); return false; }
   tut_(k, h, t) { if (save.d.tut[k] || this.demo) return false; save.d.tut[k] = 1; save.put(); const e = $('tut'); e.firstElementChild.innerHTML = ''; const b = document.createElement('b'), p = document.createElement('p'), s = document.createElement('small'); b.textContent = h; p.innerHTML = t; s.textContent = '點一下繼續'; e.firstElementChild.append(b, p, s); e.classList.remove('hide'); this.stop = true; this.tutT = 2.5; this.tutAt = performance.now(); this.fx.ink = 0; shared.uInk.value = 0; this.fx.flash = 0; this.fx.lines.k = 0; this.fx.lu.uK.value = 0; this.fx.lu.uFl.value = 0; return true; }
 
   // ---------------- every frame ----------------
@@ -569,7 +575,7 @@ class Game {
     if (this === G_) touch.tick(activeMatch(), !live);
     // where ball and hand will meet
     const at = us && (bt.kind === 'recv' ? bt.who.act.p : bt.kind === 'set' ? m.setPlan?.tgt : bt.kind === 'block' ? m.blk?.o?.pc : m.hit?.pc) || null; if (at) { const [sx, sy] = this.proj(at.x, at.y, at.z); this.rx = clamp(sx, .14, .86); this.ry = clamp(sy, .18, .86); this.fx.lu.uNc.value.set(this.rx, this.ry); }
-    { const g = this.glint, L = us && ['recv', 'set', 'hit'].includes(bt.kind) && (!bt.rel || bt.rel.tap) && !bt.out && (m.opt.level !== 'hard' || m.lesson) ? m.realLeft(bt) : 9, a = clamp(1 - Math.abs(L - .015) / .125, 0, 1); g.visible = a > .02; if (g.visible) { const b = this.display || m.ball, [x, y] = this.proj(b.x, b.y, b.z), s = Math.min(W, H) * (.20 + .16 * a); g.position.set(x * W, y * H, 4); g.scale.set(s, s, 1); g.material.uniforms.uA.value = Math.min(1, a * 1.5); g.material.uniforms.uC.value.set(m.colour(bt) === 'y' ? '#ffc21e' : '#fff3a8'); } }
+    { const g = this.glint, L = us && ['recv', 'set', 'hit'].includes(bt.kind) && (!bt.rel || bt.rel.tap) && !bt.out && m.inRing(bt) ? -m.inputError(bt) : 9, a = clamp(1 - Math.abs(L - .015) / .125, 0, 1); g.visible = a > .02; if (g.visible) { const b = this.display || m.ball, [x, y] = this.proj(b.x, b.y, b.z), s = Math.min(W, H) * (.20 + .16 * a); g.position.set(x * W, y * H, 4); g.scale.set(s, s, 1); g.material.uniforms.uA.value = Math.min(1, a * 1.5); g.material.uniforms.uC.value.set(m.colour(bt) === 'y' ? '#ffc21e' : '#fff3a8'); } }
     // whoever is going to play the ball stands in a circle of light
     const who = us && bt.kind !== 'block' ? bt.who : null; this.mFoot.visible = !!who; if (who) { this.mFoot.position.set(who.x, .02, who.z); this.mFoot.scale.setScalar(1 + Math.sin(m.rt * 9) * .05); this.mFoot.material.color.set(bt.rel && !bt.rel.tap ? 0xff5436 : 0xffd36b); }
     // where the ball will land on our side
@@ -577,7 +583,7 @@ class Game {
     // the way the ball would go if she let go now: white is free, yellow touches a hand, red runs into the wall
     const pv = us && (bt.kind === 'hit' || bt.kind === 'jump') ? m.preview() : null; this.mAim.visible = !!pv; this.path.visible = !!pv && bt.kind === 'hit' && m.hit?.opt !== 'SV'; if (pv) { const k = 1 - Math.exp(-dt * 24); this.ax = lerp(this.ax ?? pv.x, pv.x, k); this.az = lerp(this.az ?? pv.z, pv.z, k); this.mAim.position.set(this.ax, .022, this.az); const h_ = m.opt.level === 'hard', c = !h_ && pv.block > .8 ? 0xff4730 : !h_ && pv.block > .3 ? 0xffd36b : 0xffffff; this.aimO.material.color.set(c); this.aimI.material.color.set(c); this.mAim.rotation.y = m.rt * 1.6; this.mAim.scale.setScalar(1.05 + Math.sin(m.rt * 10) * .06); if (this.path.visible) this.dash(m.hit.pc, this.ax, this.az, c); } else this.ax = this.az = undefined;
     // the hitter the finger points at
-    { const e = $('pickT'), pl = us && bt.kind === 'set' ? m.setPlan : null, k = pl && (bt.way || bt.rel) ? m.setRoute(pl, m.setDirection(pl)) : '', o = k && pl.opt[k]; e.classList.toggle('hide', !o); if (o) { const q = this.ch.get(o.p).wp[5], [x, y, z] = this.proj(q.x, q.y + .34, q.z); e.style.visibility = z > 1 ? 'hidden' : ''; if (this.pk !== o.p) { this.pk = o.p; e.textContent = o.p.d.name; } e.style.transform = `translate(${clamp(x * W, 44, W - 44).toFixed(1)}px,${clamp((1 - y) * H, 96, H * .74).toFixed(1)}px) translate(-50%,-100%)`; } else this.pk = null; }
+    { const e = $('pickT'), pl = us && bt.kind === 'set' ? m.setPlan : null, k = pl && !bt.whiff ? m.setRoute(pl, (bt.way || bt.rel) ? m.setDirection(pl) : pl.suggested) : '', o = k && pl.opt[k]; e.classList.toggle('hide', !o); if (o) { const q = this.ch.get(o.p).wp[5], [x, y, z] = this.proj(q.x, q.y + .34, q.z); e.style.visibility = z > 1 ? 'hidden' : ''; if (this.pk !== o.p) { this.pk = o.p; e.textContent = o.p.d.name; } e.style.transform = `translate(${clamp(x * W, 44, W - 44).toFixed(1)}px,${clamp((1 - y) * H, 96, H * .74).toFixed(1)}px) translate(-50%,-100%)`; } else this.pk = null; }
     if (this.foe) this.foeAt(dt);
     { const n = m.dead && !this.repB && m.wantT === undefined ? m.tmo[0] : 0; if (n !== this.toN) { this.toN = n; const b = $('toB'); b.classList.toggle('off', !n); b.dataset.n = m.tmo[0]; } if (n && m.streak[1] >= 3 && m.state !== 'point') this.tut('tmo'); }
   }
@@ -602,15 +608,62 @@ function spot(x, y) { // the place on their floor under the thumb
   RAY.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), cam); const q = RAY.ray.intersectPlane(FLOOR, new THREE.Vector3()); return q && q.z < -.8 && q.z > -9.6 && Math.abs(q.x) < 5 ? { x: clamp(q.x, -4.2, 4.2), z: clamp(q.z, -8.7, -2.2) } : null;
 }
 function tap(way) { snd.start(); const m = activeMatch(); if (!m) return; const was = m.state, n = m.ev.length; if (was === 'serveWait' && m.isHuman(m.serving)) touch.know('sv0'); m.down(subFrame(), way || null); if (was !== 'point') navigator.vibrate?.(8); return m.ev.length > n; }
+let keyOwner=null;
+function cancelInput(){
+  keyOwner=null;
+  touch.ids.clear();
+  G_?.m?.cancelPress();
+}
 pad.addEventListener('pointerdown', e => {
-  snd.start(); const m = activeMatch(); if (!m) return; const [x, y] = toStage(e); let way = touch.at(e), aim = null; if (!way && !touch.onAct(e) && m.hit?.opt === 'SV' && !m.hit.swung && m.isHuman(m.hit.p.team)) aim = spot(x, y);
-  touch.start(e.pointerId, x, y, way || aim); pad.setPointerCapture?.(e.pointerId); tap(way || (aim ? { pt: aim } : null));
+  const m=activeMatch();
+  if (!m || e.button!==0 || keyOwner || touch.ids.size) return;
+  const [x,y]=toStage(e), way=touch.at(e);
+  const aim=!way && !touch.onAct(e) && m.hit?.opt==='SV' && !m.hit.swung &&
+    !m.hit.aimLocked && m.isHuman(m.hit.p.team) && spot(x,y);
+  const input=way || (aim ? {pt:aim} : null);
+  touch.start(e.pointerId,x,y,input);
+  pad.setPointerCapture?.(e.pointerId);
+  tap(input);
 });
-pad.addEventListener('pointermove', e => { const [x, y] = toStage(e), k = touch.move(e.pointerId, x, y), m = k && activeMatch(); if (m) m.slide(k); });
-for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(k, e => { if (touch.end(e.pointerId) && !touch.ids.size) activeMatch()?.up(); });
-addEventListener('blur', () => { touch.ids.clear(); G_?.m?.up?.(); }); addEventListener('contextmenu', e => e.preventDefault());
+pad.addEventListener('pointermove', e => {
+  const m=activeMatch();
+  if (!m || !touch.ids.has(e.pointerId) || m.hit?.aimLocked) return;
+  const [x,y]=toStage(e), k=touch.move(e.pointerId,x,y);
+  if(k)m.slide(k,subFrame());
+});
+pad.addEventListener('pointerup', e => {
+  if (touch.end(e.pointerId)) activeMatch()?.up(subFrame());
+});
+for (const k of ['pointercancel','lostpointercapture']) pad.addEventListener(k,e=>{
+  if(touch.end(e.pointerId))cancelInput();
+});
+addEventListener('blur',cancelInput);
+addEventListener('contextmenu',e=>e.preventDefault());
 const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
-addEventListener('keydown', e => { if (e.repeat) return; const w = KEY[e.code]; if (w || ['Space', 'Enter', 'KeyJ'].includes(e.code)) { if (!$('tut').classList.contains('hide')) return closeTut(); if (screen === 'vs' && G_?.lu) G_.lu.skip = true; if (screen === 'play') { e.preventDefault(); const k = w && touch.M?.[w] && !touch.M[w][2] ? w : null; if (w && !k) return; touch.press(k); tap(k); activeMatch()?.up(); } } if (e.code === 'KeyT') $('toB').click(); if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); });
+addEventListener('keydown', e => {
+  if(e.repeat)return;
+  const w=KEY[e.code];
+  if(w || ['Space','Enter','KeyJ'].includes(e.code)){
+    if(!$('tut').classList.contains('hide'))return closeTut();
+    if(screen==='vs' && G_?.lu)G_.lu.skip=true;
+    const m=activeMatch();
+    if(!m||touch.ids.size)return;
+    e.preventDefault();
+    if(w && (!touch.M?.[w] || touch.M[w][2]))return;
+    if(keyOwner){
+      if(w&&!m.hit?.aimLocked)m.slide(w,subFrame());
+      return;
+    }
+    keyOwner=e.code;
+    touch.press(w||null); tap(w||null);
+  }
+  if(e.code==='KeyT')$('toB').click();
+  if(e.code==='Escape'||e.code==='KeyP')togglePause();
+});
+addEventListener('keyup', e=>{
+  if(keyOwner!==e.code)return;
+  keyOwner=null; activeMatch()?.up(subFrame());
+});
 function closeTut() { if (!G_ || performance.now() - (G_.tutAt || 0) < 450) return; $('tut').classList.add('hide'); G_.stop = false; } $('vs').addEventListener('pointerdown', () => { snd.start(); if (G_?.lu && G_.lu.t > .3) G_.lu.skip = true; }); $('tut').addEventListener('pointerdown', () => { snd.start(); closeTut(); });
 
 for (const k of ['pointerup', 'click', 'touchend']) addEventListener(k, () => { if (!snd.ctx || snd.ctx.state !== 'running') snd.start(); }, { capture: true, passive: true });
@@ -652,7 +705,7 @@ async function openPick() {
       b.setAttribute('aria-pressed',active);
     }
     for(const e of $('lv').children)e.classList.toggle('on',e.dataset.l===save.d.lv);
-    $('lvT').textContent={easy:'時間放得慢，發亮的字就是好選擇。',normal:'對手會記住你愛打什麼，偶爾用肩膀騙你。',hard:'沒有圈圈，也沒有提示。對手常常騙你。'}[save.d.lv]||'';
+    $('lvT').textContent={easy:'時間放得慢，發亮的字就是好選擇。',normal:'對手會記住你愛打什麼，偶爾用肩膀騙你。',hard:'判定圈更短，對手更常做假動作。'}[save.d.lv]||'';
   };
   L.replaceChildren(...RIVALS.map(id=>{
     const T=TEAMS[id], b=document.createElement('button');
@@ -820,7 +873,7 @@ $('uCam').onclick = () => {
   cameraButton();
 };
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', cameraButton);
-function togglePause() { touch.hide(); G_?.m?.up?.(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) { snd.turnBall(null); cameraButton(); reportPace(); } pace.reset(null); show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
+function togglePause() { cancelInput(); touch.hide(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) { snd.turnBall(null); cameraButton(); reportPace(); } pace.reset(null); show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
 const bar = $('load').querySelector('.bar i');
 async function startMatch(id, o = {}) {
   if (busy) return; busy = true; snd.more();

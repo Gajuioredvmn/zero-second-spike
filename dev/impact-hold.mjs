@@ -7,7 +7,7 @@ import {Smash} from '../js/smash.js';
 const fx=new FX(new Scene(), {}), cam=new PerspectiveCamera();
 const ball=new Vector3(0,2,0), p={team:0,key:'ace',d:{}};
 const smash=new Smash({fx, onCourt:true, ch:new Map([[p,{wp:{4:ball}}]]),
-  ring:{}, m:{matchPoint:()=>-1}, dir:{}, ballV:{u:{uDn:{value:{}}}}});
+  glint:{visible:true}, m:{matchPoint:()=>-1}, dir:{}, ballV:{u:{uDn:{value:{}}}}});
 for(const rate of [20,30,60,120]){
   const step=()=>fx.update(1/rate,0,cam,ball,0);
   const count=k=>fx.bits.s.filter(s=>s.k===k&&s.l>0).length;
