@@ -4,6 +4,7 @@
 // contact. The result is a compact deformation field, shared by the ink,
 // colour, measured cloth, hand clearance and replay.
 import {Vector3, Quaternion, MathUtils} from './vendor/three.module.min.js';
+import {G} from './config.js';
 
 const V=()=>new Vector3(), Q=()=>new Quaternion();
 const {clamp,smoothstep:smooth}=MathUtils;
@@ -16,7 +17,8 @@ export const VOLUME_SIZE=24;
 
 function side(sign){
   return {sign,at:V(),last:V(),speed:V(),move:V(),rate:V(),target:V(),
-    stress:V(),stressRate:V(),pressure:V(),axis:V(),contact:0};
+    stress:V(),stressRate:V(),pressure:V(),axis:V(),contact:0,
+    strain:V(),strainRate:V(),rest:V(),accelY:0};
 }
 
 // Sample the outside of the tailored shirt. A few dozen points are
@@ -56,23 +58,32 @@ export class SoftVolume {
     const hold=c.look.tension||0, soft=c.look.softness||0;
     this.elasticity=clamp(1-.20*hold+.17*soft,.67,1.28);
     this.gain=(.84+.38*size)*this.elasticity;
-    // Increased compliance allows more travel, but the stretched cloth
-    // still carries the returning mass. Stacking all three sliders used
-    // to halve the stiffness and add two frames of lag at a reversal.
-    this.k=181-21*size+8*hold-6*soft;
-    this.damping=(.90-.07*size-.05*soft+.03*hold)*Math.sqrt(this.k);
+    // Band tension restrains the whole panel. Compliance controls local
+    // inertia, damping and stretch independently, even under a loose band.
+    // Normalize spring force by the moving mass relative to the medium
+    // cut. Acceleration due to gravity is independent of this mass.
+    // See dev/jersey-response.mjs for references and calibration tests.
+    const mass=1+.18*(size-.5);
+    this.k=(200+9*hold-30*soft)/mass;
+    this.damping=(1.04-.08*size-.22*soft+.03*hold)*Math.sqrt(this.k);
+    const compliance=(.83+.30*soft)*(1-.14*hold);
+    this.strength=(.63+.37*size)*compliance;
+    this.shapeK=705-114*size-123*soft+48*hold;
+    this.lag=.254+.107*soft-.044*hold;
+    // Only the moving part of the load reaches the free section. The
+    // main support at the ribs already responds to the same impulse.
+    this.vertical=.363*compliance;
+    this.gravityShare=.26*this.strength;
+    this.droop=.026+.013*size-.005*hold;
+    this.lower=.245-.072*hold+.062*soft;
     this.recovery=251-48*size-11*soft+9*hold;
     // Dissipation during unloading determines the first rebound, separately
     // from the swing excited by an accelerating torso.
     this.release=(.994-.06*soft+.035*hold)*Math.sqrt(this.recovery);
-    // The more compliant fits already get extra travel from the band.
-    // Share the impulse between the two modes as that travel increases.
-    const slack=clamp((this.elasticity-1)/.28,0,1);
-    this.lateral=(.119-.017*slack)*this.elasticity;
-    this.vertical=(.034-.010*slack)*this.elasticity;
-    this.sway=clamp((.031+.017*size)*this.elasticity,.018,.045);
-    this.lift=clamp((.020+.009*size)*this.elasticity,.013,.033);
-    this.reach=clamp((.017+.009*size)*this.elasticity,.012,.03);
+    this.lateral=.106*compliance;
+    this.sway=Math.min(.045,(.030+.014*size)*compliance);
+    this.lift=Math.min(.032,(.017+.009*size)*compliance);
+    this.reach=Math.min(.033,(.017+.010*size)*compliance);
   }
 
   // External contacts are evaluated at the intended pose, before the
@@ -94,6 +105,8 @@ export class SoftVolume {
       p.lerp(extra,smooth(p.y,1.196,1.354));
     }
     const landing=w[2].y<.36*s && g.z>.25;
+    // A vertical landing tensions the underband on both sides.
+    const grip=1-.43*smooth(Math.abs(c.support.x+c.support.y),.018,.064);
     reset=reset || !this.ready;
     this.ready=true;
     for(const l of this.halves){
@@ -118,16 +131,21 @@ export class SoftVolume {
       // Upright neutral already bears weight. Leaning redirects the load.
       // The short fabric across the sternum couples, but does not rigidly
       // link, the two sides. The back-lying pose spreads out on the ribs.
-      const f=reset?0:1/(dt*9.81);
+      const f=reset?0:1/(dt*G);
       // A velocity change excites the free surface even when the torso
       // is upright. Keep the impulse integral constant across frame rates.
       // Horizontal travel can continue after the upper body has turned.
       const depth=g.z+.79*bound(force.z,2.4)*f;
+      l.rest.set(.019*k*g.x+l.sign*.009*k*Math.max(0,-g.z),
+        G*this.gravityShare*(1+g.y)/this.k,0);
       l.target.set(
-        .019*k*g.x+this.lateral*bound(force.x,2.8)*f+l.sign*.009*k*Math.max(0,-g.z),
-        .013*k*(1+g.y)+this.vertical*bound(force.y,3.4)*f+.11*travel,
+        l.rest.x+grip*this.lateral*bound(force.x,2.8)*f,
+        l.rest.y+.11*travel,
         .019*k*depth-.29*travel
       );
+      // force is negative change in anchor velocity in the rib frame.
+      // Convert once to m/s². A constant velocity contributes no force.
+      l.accelY=reset?0:this.vertical*bound(force.y,3.4)/dt;
       this.contacts(c,l,travel,landing);
       // Remember which face was loaded. When the spring crosses zero
       // after release, it expands briefly along that same axis.
@@ -139,10 +157,13 @@ export class SoftVolume {
         l.rate.setScalar(0);
         l.stress.copy(l.pressure);
         l.stressRate.setScalar(0);
+        l.strain.setScalar(0);
+        l.strainRate.setScalar(0);
       }
     }else{
       const count=Math.ceil(240*dt), h=dt/count;
       const step=h*this.k, loss=1/(1+h*this.damping);
+      const shape=h*this.shapeK, drag=1/(1+h*1.16*Math.sqrt(this.shapeK));
       for(let i=0;i<count;i++){
         delta.subVectors(L.move,R.move).multiplyScalar(.078);
         for(const l of this.halves){
@@ -150,9 +171,27 @@ export class SoftVolume {
           // lateral modes return on distinct paths after a landing.
           extra.subVectors(l.target,l.move).addScaledVector(delta,-l.sign);
           l.rate.x=(l.rate.x+.94*step*extra.x)*loss;
-          l.rate.y=(l.rate.y+step*extra.y)*loss;
+          // Newton's second law in the moving rib frame:
+          // y'' = -a_anchor + F_support/m - (c/m)y' + F_coupling/m.
+          // Gravity is balanced at the fitted rest pose. The projected
+          // change in its direction shifts l.rest. Below equilibrium
+          // the knit carries more load. Above it the knit eases off.
+          const extension=l.rest.y-l.move.y;
+          const load=smooth(extension,0,this.droop);
+          const slack=smooth(-extension,0,this.droop);
+          const spring=this.k*(extra.y+extension*(this.lower*load-.185*slack));
+          const damping=this.damping*(1+.12*load-.07*slack);
+          l.rate.y=(l.rate.y+h*(l.accelY+spring))/(1+h*damping);
           l.rate.z=(l.rate.z+1.28*step*extra.z)*loss;
           l.move.addScaledVector(l.rate,h);
+          // A second, faster deformation mode follows the moving load.
+          // On reversal the leading edge still rolls while the anchored
+          // edge is already unloading. Static gravity must not pump it.
+          const v=l.strainRate, e=l.strain;
+          v.y=(v.y+shape*(l.move.y-l.rest.y-e.y))*drag;
+          v.x=(v.x+shape*(l.move.x-l.rest.x-e.x))*drag;
+          e.y+=v.y*h;
+          e.x+=v.x*h;
           const push=l.contact>0 && l.pressure.lengthSq()>l.stress.lengthSq();
           const k=push?3100:this.recovery;
           l.stressRate.addScaledVector(l.pressure,h*k).addScaledVector(l.stress,-h*k)
@@ -161,8 +200,8 @@ export class SoftVolume {
         }
       }
     }
-    this.write(L,0);
-    this.write(R,12);
+    this.write(L,0,c.support.x);
+    this.write(R,12,c.support.y);
   }
 
   contacts(c,l,travel,landing){
@@ -255,7 +294,7 @@ export class SoftVolume {
   // Normal compression, transverse relief. The three principal stretches
   // multiply to one *before* the outer cloth is pinned. Store only the
   // displacement gradient and offset, in three rows per side.
-  write(l,o){
+  write(l,o,travel=0){
     const f=this.field, m=l.move;
     const rebound=!l.contact && l.stress.dot(l.axis)<0;
     const stress=Math.min(1,l.stress.length())*(rebound?-1:1);
@@ -266,8 +305,13 @@ export class SoftVolume {
     const a=1-amount, b=1/Math.sqrt(a), d=a-b;
     const dz=bound(m.z,this.reach);
     const reach=1+dz*4.2, across=1/Math.sqrt(reach);
-    const tx=bound(m.x,this.sway)+l.sign*.13*dz;
+    const side=Math.tanh(l.strain.x/.044)*this.strength;
+    const rise=Math.tanh(l.strain.y/.036)*this.strength;
+    const tx=bound(m.x+this.lag*(l.strain.x+l.rest.x-m.x),this.sway)+l.sign*(.13*dz+.007*rise);
+    // The anchored yoke limits upward travel when the band rides up.
+    // Load the free edge in depth instead of bunching it at the collar.
     const ty=bound(m.y,this.lift);
+    const cap=Math.max(0,ty)*smooth(travel,-.006,.031);
     const push=(.012+.006*this.size)*stress*this.elasticity;
 
     // Compose two volume-preserving maps without a per-vertex matrix inverse.
@@ -283,15 +327,35 @@ export class SoftVolume {
     // A shear, determinant one. Tissue near the rib attachment follows
     // the band first. The outer edge travels further, then rolls back.
     // Multiplying on the left keeps the normal response under pressure.
-    const sx=tx*3.6, sy=ty*4.2;
+    const sx=tx*2.8, sy=ty*2.8-cap*3.6;
     for(let i=0;i<3;i++){
       const depth=f[o+8+i]+(i===2?1:0);
       f[o+i]+=sx*depth;
       f[o+4+i]+=sy*depth;
     }
+    // Spread during compression, narrow while stretching. Opposite
+    // changes of section on a lateral turn preserve volume on each side.
+    const width=1+.095*rise+.104*l.sign*side;
+    const height=1-.125*rise-.026*l.sign*side;
+    const depth=1/(width*height);
+    for(let i=0;i<3;i++){
+      f[o+i]*=width;
+      f[o+4+i]*=height;
+      f[o+8+i]*=depth;
+    }
+    f[o]+=width-1; f[o+5]+=height-1; f[o+10]+=depth-1;
+    // Roll over the support. As the front rises, the upper curve
+    // retreats before the lower one, keeping the shoulder seam open.
+    const roll=-cap*8.5-.089*rise;
+    const tail=-.20*side;
+    for(let i=0;i<3;i++){
+      const vertical=f[o+4+i]+(i===1?1:0);
+      f[o+i]+=tail*vertical;
+      f[o+8+i]+=roll*vertical;
+    }
     f[o+3]=tx-push*x;
-    f[o+7]=ty-push*y;
-    f[o+11]=dz-push*z;
+    f[o+7]=ty-.47*cap-push*y;
+    f[o+11]=dz+.29*cap-push*z;
     for(let i=o;i<o+12;i+=4)f[i+3]-=f[i]*l.sign*this.x+f[i+1]*this.y+f[i+2]*this.z;
   }
 }

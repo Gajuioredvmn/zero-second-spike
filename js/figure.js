@@ -4,6 +4,7 @@ import {kitShell,outsideKit} from './garment.js';
 import {SoftVolume, SOFT_VERTEX, VOLUME_SIZE} from './soft-volume.js';
 import {ROM, minReach, trunk, finishJoints, twistSkin} from './joint-limits.js';
 import { LOOKS } from './looks.js';
+import { G } from './config.js';
 // Everybody on court: one clean body, one living face, and hair built lock by lock. Drawn as cel animation: one clear shadow tone, thin coloured lines,
 // every colour edge computed from the shape itself, so it stays sharp however close the camera gets.
 import * as THREE from './vendor/three.module.min.js';
@@ -537,7 +538,10 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float centre=panelCentre(grade);
     float width2=centre*centre-.018*.018;
     float bridge=max(0.,1.-position.x*position.x/width2);
-    float sag=mix(.26,.15,.5*grade);
+    // Keep the transfer flat. Ease the return into the waist below it.
+    // The cubic preserves both slopes across the join.
+    float fold=clamp((.052-uv.y)/.62,0.,1.);
+    float sag=.26-.055*grade+.274*fold*fold*(3.-2.*fold);
     float cover=1.-sag*bridge*bridge;
     float outer=max(0.,uv.x);
     float t=outer*outer+uv.y*uv.y, a=max(0.,1.-t);
@@ -554,6 +558,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
     vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(.095+.003*grade,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     gradient.x-=d*a*a*cap*4.*sag*bridge*position.x/width2;
+    gradient.y-=d*a*a*cap*bridge*bridge*(.274*6./(.62*h))*fold*(1.-fold);
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
     float expand=.084*smoothstep(.026,.085,position.z);
@@ -763,14 +768,21 @@ vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float streng
   vec2 uv=panelUV(p.xy,grade,uRest);
   float bias=p.x*clamp(uCloth.y-uCloth.x,-.35,.35);
   float y=p.y-.009*pull-.26*bias;
-  // A wide bridge across the centre. The lower return relaxes towards
-  // the waist and the lit area stays continuous under the collar.
-  float outer=max(-.08,uv.x);
-  float depth=uv.y+.39-.55*outer*outer-.088*(1.-smoothstep(.0,.078,x))
-             -.046*pull-1.4*bias;
+  // A continuous wash follows the lower turn. The narrowest point
+  // moves with the cut, so there is no baked horizontal contour.
+  float centre=panelCentre(grade);
+  float snug=1.-.61*loose;
+  float arch=(length(vec2(p.x,.012))-.93*centre)/(.096+.003*grade);
+  float arc=arch*arch;
+  float inner=1.-smoothstep(.0,.87*centre,x);
+  float outer=max(.0,uv.x);
+  float depth=uv.y+.378-.61*outer*outer-.293*inner*snug
+             -.061*pull-1.55*bias;
   float w=clamp(px,.00075,.009);
-  float fall=smoothstep(1.025,1.161,y);
-  float shadow=fall*(1.-smoothstep(-.26-4.*w,.135+4.*w,depth));
+  float fall=smoothstep(1.03,1.16,y);
+  float edge=1.-smoothstep(-.086-6.*w,.070+6.*w,depth);
+  float shadow=fall*mix(1.-smoothstep(-.31-4.*w,.29+4.*w,depth),edge,.31*snug);
+  float dip=inner*snug*(1.-smoothstep(.07,.71,abs(uv.y-.08)));
   float turn=smoothstep(.065,.149,x);
   float light=smoothstep(-.51,.66,nl);
   float line=0.;
@@ -780,12 +792,14 @@ vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float streng
     float v=y-uRest,dir=p.x<.0?-1.:1.;
     float a=(x-.053)/.094;
     float b=(x-.088)/.059;
-    line+=.43*pleat(a,v-.026-.054*a*a-.006*dir-.012*pull*a,.008,w);
+    float collar=(x-.014)/.077;
+    line+=.54*pleat(collar,v-.055-.041*collar+.024*collar*collar-.009*dir-.013*pull,.006,w);
+    line+=.65*pleat(a,v-.026-.054*a*a-.006*dir-.012*pull*a,.008,w);
     line+=.47*pleat(b,v-.014-.029*b-.007*dir-.015*pull*b,.006,w);
     float under=v+.074-.007*dir-.010*pull;
     float c=(x-.022)/.106;
     float d=(x-.048)/.080;
-    line+=.49*pleat(c,under+.037-.056*c-.022*c*c,.008,w);
+    line+=.65*pleat(c,under+.037-.056*c-.022*c*c,.008,w);
     line+=.40*pleat(d,under+.015-.068*d-.010*d*d,.006,w);
     float e=(x-.046)/.093;
     float hem=y-1.098-.013*dir-.009*(uCloth.z-1.);
@@ -793,16 +807,19 @@ vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float streng
     line+=.34*pleat(b,hem-.007-.041*b-.022*pull*b,.008,w);
     line*=1.-smoothstep(.0022,.007,w);
   }
-  float value=shadow*(.67+.24*full-.13*loose)*(1.-.22*(1.-smoothstep(.0,.046,x)))
-             +.64*line+.25*turn*(1.-.60*light);
-  float facing=1.-smoothstep(.038,.81,uv.y*uv.y+outer*outer);
+  float value=shadow*(.73+.24*full-.12*loose)+(.33+.15*full)*dip*(1.-shadow)
+             +.74*line+.31*turn*(1.-.60*light);
+  float facing=1.-smoothstep(.067,.87,(uv.y-.103)*(uv.y-.103)+arc*.87);
+  float glaze=1.-smoothstep(.17,.68,abs(uv.y-.194)+.63*arc);
   // Deep dyes leave less room to darken a crease. Let the turned edge
   // catch a touch of the sky colour, fading it out on light cotton.
   float dark=1.-smoothstep(.10,.53,dot(dye,vec3(.25,.62,.13)));
-  vec3 shade=dye*vec3(.746,.737,.823)+vec3(.004,.002,.009);
+  vec3 shade=dye*vec3(.674,.676,.793)+vec3(.004,.002,.009);
   shade-=dark*dye*vec3(.10,.098,.071);
   vec3 wash=mix(dye,shade,clamp(value,-.14,1.2));
-  wash+=(dye*.030+vec3(.016,.012,.017))*facing*(1.-shadow)*(.42+.58*light);
+  vec3 paper=dye*vec3(.944,.944,.988);
+  wash=mix(wash,paper,.62*snug*(1.-shadow)*(1.-facing)*(1.-dip)*fall);
+  wash+=(dye*.041+vec3(.017,.015,.026))*(.72*facing+.35*glaze)*(1.-shadow)*(.42+.58*light);
   wash+=dark*vec3(.059,.066,.083)*(.39*facing*(1.-shadow)-line);
   return mix(dye,wash,front*strength*smoothstep(1.017,1.058,y)*(1.-smoothstep(1.356,1.426,y)));
 }
@@ -1099,7 +1116,7 @@ void main(){
         float sideKnit=seam*smoothstep(.928,.969,y)*(1.-smoothstep(1.206,1.255,y))*(1.-taut);
         paint*=1.-.24*sideKnit*sideFold;
         paint+=sideKnit*(.92-.26*pull)*detail*(ridge+.72*rim)*vec3(.072,.068,.081);
-        c=drape(paint,vBind,a,pull,.0,nl,(1.-.87*printCover)*(.63+.37*taut));
+        c=drape(paint,vBind,a,pull,.0,nl,(1.-.87*printCover)*(.67+.33*taut));
       }
       if(part==31.){
         // Bent knit has one broad underside and two short pinches.
@@ -3172,7 +3189,8 @@ export class Character {
     const u=Math.max(0,(Math.sqrt(x*x+.018**2)-centre)/(.095+.003*grade));
     const v=(y-this.restFit)/(y<this.restFit ? .166 : .136);
     const t=u*u+v*v;
-    return this.panelDepth(t,v)*(1-(.26-.055*grade)*bridge*bridge);
+    const sag=.26-.055*grade+.274*THREE.MathUtils.smoothstep(.052-v,0,.62);
+    return this.panelDepth(t,v)*(1-sag*bridge*bridge);
   }
   // Lateral and front/rear multipliers in bind space, as in fitJersey.
   cutAt(y,out=this.section) {
@@ -3219,22 +3237,23 @@ export class Character {
     } else if (dt > .0001) {
       const vx=dx/dt, vz=dz/dt;
       const across = (this.sideVX-vx)*(1-2*(q.y*q.y+q.z*q.z)) + (this.sideVZ-vz)*2*(q.x*q.z-q.w*q.y);
-      const sideLoad = clampN(across, -.60, .60)/(9.81*dt);
+      const sideLoad = clampN(across, -.60, .60)/(G*dt);
       this.sideVX=vx;
       this.sideVZ=vz;
       const speed = (y - this.fitY) / dt;
       // Limit an impulse in velocity units. The old per-frame acceleration
       // clamp coupled the response to the display rate on take-off.
       const dv=this.fitSpeed-speed;
-      const target = this.restFit ? clampN(dv,-3.7,3.7)/(9.81*dt) : clampN(dv,-.85,.70)/(9.81*dt);
+      const target = this.restFit ? clampN(dv,-3.7,3.7)/(G*dt) : clampN(dv,-.85,.70)/(G*dt);
       const tiltSpeed = (bank - this.bank) / dt;
-      const tilt = clampN(this.bankSpeed - tiltSpeed, -.48, .48) / (9.81 * dt);
+      const tilt = clampN(this.bankSpeed - tiltSpeed, -.48, .48) / (G * dt);
       this.bankSpeed = tiltSpeed;
       this.fitSpeed = speed;
       const steps = Math.ceil(dt * (this.restFit ? 240 : 120)), h = dt / steps;
       const hold=this.look?.tension||0;
-      const damping = this.restFit ? 22 - 2 * this.fullness + 6*hold : 30;
-      const stiffness = this.restFit ? 310+76*hold : 550;
+      const soft=this.look?.softness||0;
+      const damping = this.restFit ? 22 - 2 * this.fullness + 6*hold - 2.4*soft : 30;
+      const stiffness = this.restFit ? 310+76*hold-21*soft : 550;
       const bias = this.restFit ? Math.tanh(5*shoulders + 2.6*arms) : 0;
       for (let i = 0; i < steps; i++) {
         this.fitRate += ((target - this.fitOffset) * stiffness - damping * this.fitRate) * h;
@@ -3270,7 +3289,7 @@ export class Character {
       // Limit displacement independently of frame rate. A fast landing
       // has more travel than a shoulder turn. Neither adds idle motion.
       const ease=1-.21*(this.look?.tension||0);
-      const lift = up * (.020 + .014 * this.fullness) * ease;
+      const lift = up * (.020 + .014 * this.fullness) * ease * (1+.14*Math.min(0,this.look?.softness||0));
       this.u.uDrift.value = (.011 + .004 * this.fullness) * ease * Math.tanh(this.drift);
       // Share the available travel between lift and shear. At full lift
       // the leading side can stop while the other side is still rising.
