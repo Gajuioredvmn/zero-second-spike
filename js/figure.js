@@ -1,3 +1,4 @@
+import {STREET_COLOR,STREET_GEOMETRY} from './tailoring.js';
 import {kitShell,outsideKit} from './garment.js';
 import {SoftVolume, SOFT_VERTEX, VOLUME_SIZE} from './soft-volume.js';
 import {ROM, minReach, trunk, finishJoints, twistSkin} from './joint-limits.js';
@@ -249,7 +250,12 @@ float aa(vec3 g){ return (abs(dot(g,gX))+abs(dot(g,gY)))*.6+1e-5; }
 float on(float d,float px){ return 1.-smoothstep(-px,px,d); }
 float ln(float d,float w,float px){ return 1.-smoothstep(w,w+1.5*px,abs(d)); }
 void seam(inout vec3 c,float d,vec3 k,vec3 g,float cut){ float px=aa(g); c=mix(c,k,on(d,px)*cut); c=mix(c,uK[3],ln(d,.00048+.17*px,px)*.53*cut); }
+${STREET_COLOR}
 ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
+#ifdef CIVIL
+  if(part>=19.5)return clothBase(part,p);
+  if(part<.5)return uv.y>.06?hand_(uSkin,p,n,uv,px):uSkin;
+#endif
   bool cutPanel=part==28. || part==29.;
   if(part>=19.5){
     if(part<20.5)return uSkin;
@@ -609,11 +615,15 @@ const bool hair=true;
 vec3 deform(inout vec3 n){ return skinP(tuft(position)); }
 #else
 const bool hair=false;
+${STREET_GEOMETRY}
 vec3 deform(inout vec3 n){
   vec3 p=position;
   fing(p,n);
   p+=n*((aX.x>9.5&&aX.x<10.5?-1.:1.)*aX.w*.0118*uBuild/255.);
   fitJersey(p,n);
+#ifdef CIVIL
+  streetFit(p,aX.x);
+#endif
   p=skinP(p);
   // Resolve the final millimetres in world space, after the interpolated
   // rib and shoulder pivots. Keep a smooth pressure patch on a dive.
@@ -718,10 +728,17 @@ uniform vec3 uLight, uRim, uInkCol, uGlowCol, uUp, uFwd; uniform float uInk, uDi
 varying vec3 vN, vW, vBind, vN0, vSm, vT; varying vec2 vUv; varying vec4 vX; varying float vDye;
 float h1_(float n){ return fract(sin(n*91.7)*43758.5); }
 float n1_(float x){ float i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(h1_(i),h1_(i+1.),f); }
+#define CLOTH_PAINT
 ${COLOR}
 void main(){
   gX=dFdx(vBind); gY=dFdy(vBind); float part=floor(vX.x+.5), px=max(length(dFdx(vBind)),length(dFdy(vBind)))*.75; vec3 N=normalize(vN), V=normalize(cameraPosition-vW); vec3 alb=dress(part,vBind,vN0,part==29. && vDye>.5?vBind.xy:vUv,px); bool hair=part>6.5&&part<7.5, skin=part<.5||(part>11.5&&part<20.5), inner=part>9.5&&part<10.5;
   float fr=1.-max(dot(N,V),0.), nl=dot(N,uLight), lit, sat, ax=abs(vBind.x), y=vBind.y; vec3 c; { float mx=max(alb.r,max(alb.g,alb.b)), mn=min(alb.r,min(alb.g,alb.b)); sat=(mx-mn)/max(mx,.001); }
+#ifdef CIVIL
+  if(part>=19.5){
+    lit=smoothstep(-.14,.12,nl);
+    c=streetPaint(part,vBind,nl,fr,clamp(px,.00045,.012));
+  }else{
+#endif
   if(hair && uDraw>.5){
     // A flat base, including the scalp between locks. Retain the coloured
     // ends of deliberately dip-dyed styles and the separate dyed streaks.
@@ -1221,6 +1238,9 @@ void main(){
     lining*=.71+.29*inset;
     c=mix(c,lining+thread*vec3(.092,.098,.102)*inset,tape*side);
   }
+#ifdef CIVIL
+  }
+#endif
   c=hallTint(c,vW);
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
   if(uInk>.001){ float l=dot(alb,vec3(.3,.55,.15)), k=smoothstep(.40,.44,l*(.72+.28*smoothstep(.40,.60,lit))); vec3 ic=vec3(k); if(!hair&&sat>.55&&alb.r>.5) ic=uInkCol; c=mix(c,ic,uInk); }
@@ -1276,7 +1296,14 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
 }`;
 const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
-void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5); vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,pt>=28.?vBind.xy:vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
+void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5);
+#ifdef CIVIL
+  // The varsity binding folds inward at the old V collar, armholes and hem.
+  // Keep those hidden returns out of the ink pass when a new cut is worn.
+  if(pt==30.||(pt>=28.&&pt<=29.&&((vBind.y>1.26&&abs(vBind.x)<.137)||vBind.y<.96)))discard;
+  if(pt==31.||pt==24.&&vBind.y>.195||pt==33.&&vBind.y>.195)discard;
+#endif
+  vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,pt>=28.?vBind.xy:vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
   if(pt==7.)c=mix(a*.42,vec3(.153,.062,.100),.46);
   if(pt>=20.&&pt<=33.) c=mix(c,vec3(.184,.112,.164),pt==20.?.57:.65);
   c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
@@ -2559,7 +2586,7 @@ export class Character {
   view(px, seen) { const hi = px > (this.hi === false ? detail.hi : detail.lo); if (hi !== this.hi) { this.hi = hi; [this.lineB.geometry,this.lineHair.geometry] = this.contours[+hi];
       this.hair.geometry = this.hairGeo[+hi] || this.lowTorso;
       if (this.uniform) [this.body.geometry, this.uniform.geometry] = this.layers[+hi];
-      else this.body.geometry = hi ? this.gT : this.lowTorso; } if (this.uniform) this.uniform.visible = seen; this.px = px; this.seen = seen; this.body.visible = this.skin.visible = this.lineB.visible = seen; this.lineHair.visible = this.hair.visible = seen && !!this.hairGeo[1]; this.lineF.visible = seen && px > 200; this.over.visible = seen && hi && px > 400;
+      else this.body.geometry = hi ? this.gT : this.lowTorso; } if (this.uniform) this.uniform.visible = seen; this.px = px; this.seen = seen; if(this.headwear)this.headwear.visible=seen; this.body.visible = this.skin.visible = this.lineB.visible = seen; this.lineHair.visible = this.hair.visible = seen && !!this.hairGeo[1]; this.lineF.visible = seen && px > 200; this.over.visible = seen && hi && px > 400;
     if(this.farBody) {
       this.farBody.visible=seen && !hi;
       this.body.visible=this.uniform.visible=seen && hi;
@@ -2567,6 +2594,7 @@ export class Character {
   }
   // gives back what belongs to this figure alone
   free() {
+    this.releaseAccessories?.();
     this.contactShade?.material.dispose();
     // The face owns the shared, animated attributes and the index buffer.
     const ink = this.over.geometry;
@@ -3603,7 +3631,7 @@ export class Character {
     for (let i = 0; i < NB; i++) { const q = this.wq[i], p = this.wp[i], b = this.bind[i], x = q.x, y = q.y, z = q.z, w = q.w, o = i * 12; const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2; const radial = (i === 5 || (i >= 28 && i < 36)) ? s * this.headFit : s; const sx = radial * armScale(i, this.m.h.fit), a = (1 - yy - zz) * sx, bb = (xy - wz) * radial, c = (xz + wy) * radial, d = (xy + wz) * sx, e = (1 - xx - zz) * radial, f = (yz - wx) * radial, g = (xz - wy) * sx, h = (yz + wx) * radial, k = (1 - xx - yy) * radial; B[o] = a; B[o + 1] = bb; B[o + 2] = c; B[o + 3] = p.x - (a * b.x + bb * b.y + c * b.z); B[o + 4] = d; B[o + 5] = e; B[o + 6] = f; B[o + 7] = p.y - (d * b.x + e * b.y + f * b.z); B[o + 8] = g; B[o + 9] = h; B[o + 10] = k; B[o + 11] = p.z - (g * b.x + h * b.y + k * b.z); }
     if (this.court) { this.shoulderSkin(); this.floorBounds(); }
     if (this.fkB) { for (let i = 0; i < 2; i++) if (this.fkB >> i & 1) this.wq[i ? 15 : 8].copy(this.fk0[i]); this.fkB = 0; } // only the drawing sees the turned forearm
-    this.u.uFwd.value.set(0, 0, 1).applyQuaternion(this.wq[5]); this.u.uUp.value.set(0, 1, 0).applyQuaternion(this.wq[5]); this.curl();
+    this.u.uFwd.value.set(0, 0, 1).applyQuaternion(this.wq[5]); this.u.uUp.value.set(0, 1, 0).applyQuaternion(this.wq[5]); this.curl(); this.syncAccessories?.();
   }
   // Fingers do not hang on bones of their own: how far the hand as a whole is closed (two bones) and what each finger does by itself (fg) come together here.
   curl() {

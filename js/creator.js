@@ -118,7 +118,7 @@ export class Creator {
         if(this.mesh!==this.want){this.fit();await this.ready;}
         if(this.mesh!==this.want&&save)throw Error('model');
         if(save)await this.io.saveLook(this.me);
-        w.mode='walk';w.view=null;w.cut=true;
+        w.mode='walk';w.view=null;w.cut=true;w.io.outfit?.(w.hero);
         this.exit();
       }else{
         this.version++;w.mode='walk';

@@ -1,4 +1,5 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
+import {wardrobe} from './wardrobe.js';
 import { TEAMS, PLAYERS, HEARTS } from './config.js';
 import { HOME, PARTNER, ROUTES, route } from './growth.js';
 import { face } from './faces.js';
@@ -109,7 +110,7 @@ export function present(t,section='player'){
         add(button('cpSchedule',()=>launch(t.io.makeover),div('',b('球員造型'),sm('五官、髮型和收藏')),b('捏臉 ›')));
         add(row('下一步'),button('cpSchedule',()=>{back();t.map();},div('',b(t.quest[0]),sm(t.quest[1])),b('地圖 ›')));
         if(d.active){const q=DEALS[d.active];add(button('cpSchedule',()=>goto('deal'),div('',b(q.n),sm(q.t)),b(d.deals[d.active].n+' / '+q.target)));}
-        foot(navLink('train','成長　'+pt+' 點'),button('cpWhite',()=>launch(t.io.locker,'me'),'更衣室'));break;
+        foot(navLink('train','成長　'+pt+' 點'),button('cpWhite cpWardrobe',()=>launch(cb=>wardrobe(t,cb)),'外出衣櫥'));break;
       }
       case 'train':{
         add(row('花費點數',sm('剩餘 '+pt+' 點')));
@@ -122,7 +123,7 @@ export function present(t,section='player'){
           }else c.append(sm('這條路線已學完'));
           add(c);
         }
-        add(sm('到更衣室可查看整條路線，或退回已花的點數。'));
+        add(sm('到球隊訓練可查看整條路線，或退回已花的點數。'));
         foot(navLink('player','我的能力'),button('cpWhite',()=>launch(t.io.locker,'me'),'完整路線'));break;
       }
       case 'skill':{
@@ -188,7 +189,7 @@ export function present(t,section='player'){
         }
         add(friends);
         const q=div('cpTools');
-        for(const [n,f] of [['排先發',()=>launch(t.io.six)],['更衣室',()=>launch(t.io.locker)],['圖鑑相簿',()=>launch(t.io.album)],
+        for(const [n,f] of [['排先發',()=>launch(t.io.six)],['球隊訓練',()=>launch(t.io.locker)],['圖鑑相簿',()=>launch(t.io.album)],
           ['難度　'+({easy:'輕鬆',normal:'普通',hard:'地獄'}[save.d.lv]||'普通'),()=>{const L=['easy','normal','hard'];save.d.lv=L[(L.indexOf(save.d.lv)+1)%3];save.put();draw(true);}],
           ['聲音　'+(save.d.snd?'開':'關'),()=>{t.io.sound();draw(true);}],['休息補給',()=>target('cart')]])q.append(button('',f,n));
         add(q);
@@ -399,7 +400,7 @@ export function atlas(t,focusId){
       list.append(row('企業女子排球聯賽',sm('第 '+t.rank+' 名')));
       t.table().forEach((a,i)=>{const e=wide(i+1+'　'+a.n,a.us?'我的球隊':'');e.classList.toggle('home',!!a.us);list.append(e);});
     }else{
-      const all=values.filter(a=>mode==='games'?a.kind==='foe'||a.role==='court'||a.id==='park-pair':a.kind==='talk'||a.kind==='item'||['bench','cart','sleep'].includes(a.role));
+      const all=values.filter(a=>mode==='games'?a.kind==='foe'||a.role==='court'||a.id==='park-pair':a.kind==='talk'||a.kind==='item'||['bench','cart','sleep','shop'].includes(a.role));
       for(const item of all)list.append(flag(item));
     }
     list.scrollTop=0;

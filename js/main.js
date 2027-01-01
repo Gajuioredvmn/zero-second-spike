@@ -48,6 +48,7 @@ import { League, LeaguePage, INK } from './league.js';
 import { Drill, DRILLS, medalOf } from './drill.js';
 import { Street, GOALS } from './street.js';
 import { StreetArena, NOSTAFF } from './streetarena.js';
+import { stylePlayer } from './accessories.js';
 import { World } from './walk.js';
 import { reportCard } from './citybook.js';
 import { Scorebook } from './pro.js';
@@ -89,7 +90,7 @@ async function preload(ids, onP) { const jobs = [loadMotion(), loadCrowd()]; if 
 
 // the living title picture
 // she herself in front of the hall, with two of her team behind her. The town is built once and stays
-function getWorld() { return world || (world = new World({ $, snd, renderer, cam, size: () => [W, H], figure, at: toStage, act: (g, t) => tale.t.act(g, t), saw: g => tale.t.saw(g), warn:t=>tale.t?.toast([t]) })); }
+function getWorld() { return world || (world = new World({ $, snd, renderer, cam, size: () => [W, H], figure, outfit:(w,playing)=>{ if(joinedTeam)stylePlayer(w.c,w.k,save,playing); }, at: toStage, act: (g, t) => tale.t.act(g, t), saw: g => tale.t.saw(g), warn:t=>tale.t?.toast([t]) })); }
 async function stand(view, team) { const w = getWorld(), me = save.d.me; if (!PLAYERS.me) dress(me || fresh()); cam.clearViewOffset(); if (w.us) w.leave(); const trio = joinedTeam && view === 'title' ? ['me', ...TEAMS.gale.six.filter(k => k !== 'me').slice(0, 2)] : ['me']; w.view = view; await w.enter({ trio, at: [9.6, 14.6], yaw: .12 }); w.view = view; w.us.forEach((q, i) => { if (!i) return; const offset=Math.min(.88,Math.max(.565,W/H*1.51))*(i===1?-1:1), back=i===1?.94:1.25;
     q.p.x=9.6+offset*Math.cos(.12)-back*Math.sin(.12);
     q.p.z=14.6-offset*Math.sin(.12)-back*Math.cos(.12); w.rest(q,i===1?.38:-.11); }); w.mode = 'walk'; w.on = true; w.cut = true; }
@@ -127,7 +128,7 @@ class Game {
   quiet() { $('say').classList.add('hide'); this.sayT = 0; }
   pan(p) { const v = V(p.x, p.y || 1, p.z).project(cam); return Math.abs(v.z) > 1 ? 0 : clamp(v.x * .8, -1, 1); }
   // a player and her figure belong together from here on
-  join(p, c) { this.arena.lightPlayer?.(c); c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
+  join(p, c) { if(joinedTeam&&!this.demo&&(this.o.street||this.o.drill||!this.o.league&&!this.o.saga))stylePlayer(c,p.key,save,true); this.arena.lightPlayer?.(c); c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
     a.onPush = (q,power) => { if (!this.demo) snd.s('bump_1',.12+.48*power,{pan:this.pan(q)*.6,rate:1.22-.19*power}); }; a.onStep = (sp, pos) => {
       if (!this.demo && a.runup && !p.air && p===this.m.server && p.act.k==='serve') {
         snd.approach(a.runup.u,this.pan(pos));

@@ -125,7 +125,7 @@ export class World {
     this.exchange=null;this.banterAt=0;this.quiet=0;this.banterNo=-1;
     const old = this.us || [], pos = at ? { x: at[0], z: at[1] } : old[0] ? { x: old[0].p.x, z: old[0].p.z } : { x: 10, z: -2 }; const L = []; for (const k of keys) L.push(old.find(w => w.k === k) || await this.make(k, 'gale')); for (const w of old) if (!L.includes(w)) this.drop(w); this.us = L; L.forEach((w, i) => { w.lead = i === 0; const p = w.p; if (at || !old.includes(w)) { const s_ = i === 1 ? -1 : 1, q = i ? { x: pos.x - Math.cos(yaw) * s_ * 1.3 + Math.sin(yaw) * (i === 1 ? .95 : .35), z: pos.z + Math.sin(yaw) * s_ * 1.3 + Math.cos(yaw) * (i === 1 ? .95 : .35) } : { ...pos }; this.town.clear(q); p.x = q.x; p.z = q.z; p.yaw = yaw; this.rest(w, yaw); } }); this.hero = L[0]; this.trail = []; for (let i = 0; i < 14; i++) this.trail.push([pos.x, pos.z + i * .25]); this.cut = !!at || this.cut;
   }
-  async make(k, team) { const c = await this.io.figure(k, team), p = new Player(k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; const w = { k, team, p, c, a: null }; this.anim(w); c.group.visible=false; return w; }
+  async make(k, team) { const c = await this.io.figure(k, team), p = new Player(k, 0, 'OH'); p.on = true; p.s = 1; p.act = { k: 'talk', t0: this.m.t, v: .3 }; p.tight = .55; const w = { k, team, p, c, a: null }; this.anim(w); if(!this.view||this.view==='title')this.io.outfit?.(w); c.group.visible=false; return w; }
   anim(w) { const { snd } = this.io; w.c.armPad = .045; /* loose shirts stand off the body when she stops */ const a = w.a = new Animator(w.c, w.p); a.m = this.m; a.camP = this.io.cam.position; for (const h of w.c.chains) h.init = false; a.placeFeet(); a.onStep = (sp, pos) => { const d = this.hero ? hyp(pos.x - this.hero.p.x, pos.z - this.hero.p.z) : 9; if (d < 6 && sp > .6) snd.stepS(clamp((.10 + sp * .05) * (1 - d / 7), .02, .34), 0); }; this.m.players.push(w.p); this.an.set(w.p, a); this.scene.add(w.c.group); w.c.group.visible = true; w.c.fd = 1; w.c.fade?.(1, 9); }
   rest(w, face) { const p = w.p; p.vx = p.vz = 0; p.goal.x = p.x; p.goal.z = p.z; p.goal.spd = 0; if (face !== undefined) p.goal.face = p.yaw = face; w.a.placeFeet(); for (const h of w.c.chains) h.init = false; w.a.update(this.m.t, 1 / 60, 1 / 60, this.m, this.m.ball); w.c.upload(); /* so that the lens knows at once where her face is */ }
   // the same person in a new body (the page where she is made): she stays where she is
@@ -231,6 +231,12 @@ export class World {
         T_[0]/=zoom;T_[2]=hh-.135-.285/zoom;
       }
       const [d, py, ly, sd, fv] = T_, w = this.mode==='make'?0:Math.sin(this.t * .32) * .10; P.set(h.x + s * d + c * (sd * .4 + w), py, h.z + c * d - s * (sd * .4 + w)); L.set(h.x + c * sd, ly, h.z - s * sd); f = fv; k = v==='face'?15:4.5; TW.uHero.value.set(h.x, 1, h.z); TW.uCutR.value.set(.5, 1); this.lastSp = null;
+    } else if(this.mode==='wardrobe') {
+      const y=h.yaw+(this.dressTurn||0), zoom=this.dressZoom||1, hh=PLAYERS.me.h;
+      const d=(hh+.20)/(2*Math.tan(15*D)*(H<710?.42:.466)*zoom), target=this.dressFocus??hh*.515;
+      P.set(h.x+Math.sin(y)*d,target+.095,h.z+Math.cos(y)*d);
+      L.set(h.x,target,h.z);
+      f=30;k=14;TW.uHero.value.set(h.x,1,h.z);TW.uCutR.value.set(1.,2.);
     } else if(this.mode==='career') {
       const y=h.yaw+(this.portraitTurn||0)+Math.sin(this.t*.37)*.055, s=Math.sin(y),c=Math.cos(y);
       const hh=PLAYERS.me.h,sd=tall?0:Math.min(1.22,W/H*.484),d=tall?3.02:2.78;
@@ -247,7 +253,7 @@ export class World {
       if (this.cut) { this.turn = h.yaw; this.tilt = .10; this.dist = 0; } const run = clamp(hyp(h.vx, h.vz) / RUN, 0, 1), sn = Math.sin(this.turn), cs = Math.cos(this.turn), ct = Math.cos(this.tilt), st = Math.sin(this.tilt), want = foe ? 2.6 : lerp(4.10,4.45,run), side = foe ? .30 : .06, A = this.aim = this.aim || V(h.x, 0, h.z); if (this.cut) A.set(h.x, 0, h.z); else A.lerp(V(h.x, 0, h.z), 1 - Math.exp(-dt * 13));
       const ex = A.x - cs * side, ez = A.z + sn * side; let d = this.town.reach(A.x, A.z, ex - sn * want * ct, ez - cs * want * ct, .28) * want; d = Math.max(.75, d); this.dist = this.dist && !this.cut ? (d < this.dist ? d : this.dist + (d - this.dist) * (1 - Math.exp(-dt * 3))) : d; const q = this.dist, s_ = side * clamp(q / 2, .3, 1);
       P.set(A.x - cs * s_ - sn * q * ct, Math.max(.35, 1.52 + st * q), A.z + sn * s_ - cs * q * ct); L.set(A.x - cs * s_ + sn * 4, 1.52 - st * 4 + (tall ? -.18 : -.10), A.z + sn * s_ + cs * 4); f = 58 + run * 3; k = 24; TW.uHero.value.set(h.x, 1.15, h.z); TW.uCutR.value.set(.42, .85); this.lastSp = null; }
-    if (this.cut) { cam.position.copy(P); this.l_ = L.clone(); this.f_ = f; this.r_ = roll; this.cut = false; } else { const u = 1 - Math.exp(-dt * k); cam.position.lerp(P, u); this.l_.lerp(L, u); this.f_ += (f - this.f_) * u; this.r_ += (roll - this.r_) * u; } cam.clearViewOffset(); cam.up.set(Math.sin(this.r_), Math.cos(this.r_), 0); cam.fov = this.f_; cam.aspect = W / H; cam.near = .1; cam.far = 260; cam.lookAt(this.l_); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); TW.uCut.value = this.mode === 'talk'||this.mode==='career' ? 1.12 : 1; /* in the talks nothing at all may stay in front of a face */
+    if (this.cut) { cam.position.copy(P); this.l_ = L.clone(); this.f_ = f; this.r_ = roll; this.cut = false; } else { const u = 1 - Math.exp(-dt * k); cam.position.lerp(P, u); this.l_.lerp(L, u); this.f_ += (f - this.f_) * u; this.r_ += (roll - this.r_) * u; } cam.clearViewOffset(); cam.up.set(Math.sin(this.r_), Math.cos(this.r_), 0); cam.fov = this.f_; cam.aspect = W / H; cam.near = .1; cam.far = 260; cam.lookAt(this.l_); if(this.mode==='wardrobe')cam.setViewOffset(W,H,0,H*(H<710?.212:this.dressOffset??.216),W,H); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); TW.uCut.value = this.mode === 'talk'||this.mode==='career' ? 1.12 : 1; /* in the talks nothing at all may stay in front of a face */
   }
 
   // she does not just stand there while one looks at her
@@ -300,12 +306,12 @@ export class World {
 
   // ---------- once per frame ----------
   frame(dt) {
-    if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view&&this.mode!=='career'){ this.drive(dt); this.stroll(dt); this.others(dt); } if (!this.on) return;
+    if (!this.on || !this.hero || this.mapOpen) return; if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view&&this.mode!=='career'&&this.mode!=='wardrobe'){ this.drive(dt); this.stroll(dt); this.others(dt); } if (!this.on) return;
     const pepper=this.pepper??=new Pepper();
     pepper.prepare(this);this.around(dt);
     m.update(dt); m.ev.length=0;
     const h=this.hero.p;
-    const profile=this.mode==='career', print=profile||this.view==='face';
+    const profile=this.mode==='career'||this.mode==='wardrobe', print=profile||this.view==='face';
     if(!print){this.town.garden.update(this.t,h.x,h.z);this.town.harbor.update(this.t);}
     this.lens(dt);PM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     FR.setFromProjectionMatrix(PM);
@@ -376,8 +382,8 @@ export class World {
 
   // ---------- into a match and back ----------
   // hands over everybody who is going to play; the town goes with them
-  lend(L) { this.unfolk(); const M = new Map(); for (const w of L) { this.drop(w, true); w.c.group.visible = true; w.c.armPad = 0; M.set(w.k, w.c); } this.on = false; return M; }
-  back(L) { this.scene.add(this.town.g); for (const w of L) { w.p.act = { k: 'talk', t0: this.m.t, v: .3 }; w.p.down = -9; w.p.air = null; w.p.y = 0; this.anim(w); this.rest(w, w.p.goal.face ?? w.p.yaw); } this.on = true; this.cut = true; }
+  lend(L) { this.unfolk(); const M = new Map(); for (const w of L) { this.drop(w, true); w.c.group.visible = true; w.c.armPad = 0; this.io.outfit?.(w,true); M.set(w.k, w.c); } this.on = false; return M; }
+  back(L) { this.scene.add(this.town.g); for (const w of L) { w.p.act = { k: 'talk', t0: this.m.t, v: .3 }; w.p.down = -9; w.p.air = null; w.p.y = 0; this.anim(w); this.io.outfit?.(w); this.rest(w, w.p.goal.face ?? w.p.yaw); } this.on = true; this.cut = true; }
   leave() { this.mapOpen=false;this.inPortrait=false; for(const g of this.cast.values())g.gone=true;this.stopGuide(); this.on = false; this.unfolk(); for (const g of [...this.cast.values()]) { for (const w of g.L || []) this.drop(w); g.L = null; } for (const e of this.icons.values()) e.remove(); this.icons.clear(); this.cast.clear(); for (const w of this.us || []) this.drop(w); this.us = null; this.hero = null; this.near = null; }
 }
 export { COURTS, mug };

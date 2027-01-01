@@ -1,6 +1,31 @@
 // A small town by the sea that exists nowhere: main street, shopping street, the hall, the company, a park, the river bank, a hill with stairs, a beach. x to the right, z towards the lens, north is up.
 // Everything stands on the ground, doors are higher than people, signs hang on walls and are smaller than the wall.
 import * as THREE from './vendor/three.module.min.js';
+
+function clothRail(b,f){
+  for(const s of [-1,1]){
+    const x=2.21*s,z=f+.54;
+    b.as('metal');
+    for(const a of [-.81,.81]){
+      b.box(x+a,.064,z,.085,.08,.60,'#394568');
+      b.cyl(x+a,.845,z,.030,1.60,'#384465',.03,6);
+    }
+    b.box(x,1.63,z,1.77,.05,.048,'#273854');
+    b.as('flat');
+    for(let i=0;i<3;i++){
+      const px=x+(i-1)*.518,ink=(s>0?['#185576','#e86658','#ffe8b2']:['#ffa648','#e6f7f9','#248c88'])[i];
+      b.rod([px,1.66,z],[px,1.54,z],.014,'#60463a',5);
+      for(const d of [-1,1]){
+        b.rod([px,1.54,z],[px+d*.204,1.44,z],.015,'#be824c',5);
+        b.rod([px+d*.117,1.395,z],[px+d*.207,1.27,z],.079,ink,7,.069);
+      }
+      b.box(px,1.146,z,.353,.597,.116,ink);
+      b.box(px,1.327,z+.06,.332,.056,.015,'#fcf2df');
+      b.box(px,1.264,z+.06,.332,.024,.015,'#283d61');
+      b.box(px,.89,z+.06,.343,.021,.02,'#263e61');
+    }
+  }
+}
 import { promenade } from './promenade.js';
 import { peaks } from './skyline.js';
 import { addDistrict, cullTown } from './districts.js';
@@ -201,7 +226,7 @@ export class Town {
   }); }
   shops() {
     const W = [['鮮魚行', { a: '#3f8fe0', c: '#eaf5fb', out: (b, f) => { b.box(-2.2, .38, f + .9, 2.4, .76, .9, '#dfeef5'); for (let i = 0; i < 5; i++) { b.ball(-3.0 + i * .42, .82, f + .9, .16, i % 2 ? '#7fb2d4' : '#f08a7a', .55, .3, 1.7, null, 8); } } }], ['麵包店', { a: '#ff8a5c', c: '#fff2dc', out: (b, f) => { b.box(2.2, .45, f + .8, 1.6, .9, .6, '#c98a5a'); for (let i = 0; i < 6; i++) b.ball(1.65 + (i % 3) * .5, .98, f + .66 + (i > 2 ? .28 : 0), .15, '#e8a860', 1.2, .7, 1, null, 9); } }], ['書店', { a: '#4f9f78', c: '#f4f0e0', out: (b, f) => { b.box(-2.1, .5, f + .8, 1.8, 1.0, .5, '#b98458'); for (let i = 0; i < 11; i++) b.box(-2.9 + i * .16, 1.13, f + .8, .12, .28, .36, pick(['#ff6a4f', '#3f8fe0', '#ffc832', '#62c06a', '#a98bf5'])); } }], ['洗衣店', { a: '#5fc3cf', c: '#f2fbfc' }], ['理髮店', { a: '#e0506a', c: '#fff1f1', out: (b, f) => { b.cyl(3.0, 1.25, f + .35, .12, 1.3, '#fff', .12, 12); for (let i = 0; i < 5; i++) b.cyl(3.0, .75 + i * .25, f + .35, .125, .08, i % 2 ? '#3f6fd8' : '#ff5436', .125, 12); } }]];
-    const E = [['花店', { a: '#f48aa8', c: '#fff6f2', out: (b, f) => { for (let i = 0; i < 7; i++) { const x = -3.0 + i * .52 + (i > 3 ? 1.6 : 0); b.cyl(x, .22, f + .85 + (i % 2) * .4, .16, .44, '#b9c4cc', .20, 10); for (let k = 0; k < 5; k++) b.ball(x + Math.cos(k * 1.3) * .12, .60 + (k % 2) * .09, f + .85 + (i % 2) * .4 + Math.sin(k * 1.3) * .12, .085, ['#ff7f9f', '#ffd84a', '#ffffff', '#c79af2', '#ff8a5c'][(i + (k & 1)) % 5], 1, 1, 1, null, 6); } } }], ['豆花', { a: '#ffb52e', c: '#fff4de', out: (b, f) => { for (const x of [-2.4, 2.4]) { b.cyl(x, .36, f + 1.5, .34, .05, '#d9995c', .34, 16); b.cyl(x, .18, f + 1.5, .05, .36, '#8a6248', .05, 6); for (const s of [-1, 1]) b.cyl(x + s * .62, .20, f + 1.5, .17, .40, '#ff8a5c', .17, 10); } } }], ['藥局', { a: '#62c06a', c: '#f6fdf4' }], ['茶館', { a: '#8a5a44', c: '#fbeedb', wood: '#6b4634', out: (b, f) => { b.box(-2.5, .55, f + .7, .62, 1.1, .06, '#3a4a42'); for (const x of [2.2]) { b.cyl(x, .72, f + 1.3, .36, .05, '#fff', .36, 16); b.cyl(x, .36, f + 1.3, .04, .72, '#5b6b7d', .04, 6); b.cyl(x, 2.0, f + 1.3, 1.15, .42, '#ff8a6b', .04, 10); b.cyl(x, 1.3, f + 1.3, .03, 1.9, '#fff', .03, 6); } } }], ['體育用品', { a: '#ff5436', c: '#eef4fb', bg: '#1b2a5c', ink: '#ffffff', out: (b, f) => { b.box(-2.4, .5, f + .8, 1.5, 1.0, .6, '#4a6fc0'); for (let i = 0; i < 6; i++) b.ball(-2.9 + (i % 3) * .48, 1.10, f + .66 + (i > 2 ? .28 : 0), .16, ['#fff', '#ffc832', '#ff6a4f'][i % 3], 1, 1, 1, null, 12); } }]];
+    const E = [['花店', { a: '#f48aa8', c: '#fff6f2', out: (b, f) => { for (let i = 0; i < 7; i++) { const x = -3.0 + i * .52 + (i > 3 ? 1.6 : 0); b.cyl(x, .22, f + .85 + (i % 2) * .4, .16, .44, '#b9c4cc', .20, 10); for (let k = 0; k < 5; k++) b.ball(x + Math.cos(k * 1.3) * .12, .60 + (k % 2) * .09, f + .85 + (i % 2) * .4 + Math.sin(k * 1.3) * .12, .085, ['#ff7f9f', '#ffd84a', '#ffffff', '#c79af2', '#ff8a5c'][(i + (k & 1)) % 5], 1, 1, 1, null, 6); } } }], ['豆花', { a: '#ffb52e', c: '#fff4de', out: (b, f) => { for (const x of [-2.4, 2.4]) { b.cyl(x, .36, f + 1.5, .34, .05, '#d9995c', .34, 16); b.cyl(x, .18, f + 1.5, .05, .36, '#8a6248', .05, 6); for (const s of [-1, 1]) b.cyl(x + s * .62, .20, f + 1.5, .17, .40, '#ff8a5c', .17, 10); } } }], ['海風選物', { a: '#ed6656', c: '#ffedcf',out:clothRail }], ['茶館', { a: '#8a5a44', c: '#fbeedb', wood: '#6b4634', out: (b, f) => { b.box(-2.5, .55, f + .7, .62, 1.1, .06, '#3a4a42'); for (const x of [2.2]) { b.cyl(x, .72, f + 1.3, .36, .05, '#fff', .36, 16); b.cyl(x, .36, f + 1.3, .04, .72, '#5b6b7d', .04, 6); b.cyl(x, 2.0, f + 1.3, 1.15, .42, '#ff8a6b', .04, 10); b.cyl(x, 1.3, f + 1.3, .03, 1.9, '#fff', .03, 6); } } }], ['體育用品', { a: '#ff5436', c: '#eef4fb', bg: '#1b2a5c', ink: '#ffffff', out: (b, f) => { b.box(-2.4, .5, f + .8, 1.5, 1.0, .6, '#4a6fc0'); for (let i = 0; i < 6; i++) b.ball(-2.9 + (i % 3) * .48, 1.10, f + .66 + (i > 2 ? .28 : 0), .16, ['#fff', '#ffc832', '#ff6a4f'][i % 3], 1, 1, 1, null, 12); } }]];
     this.part((b) => { W.forEach(([n, o], i) => this.shop(b, -31.3, 11.6 + i * 8.1, H, n, { ...o, side: i === 0 ? [1] : i === 4 ? [-1] : null })); for (const [x, z] of [[-26.2, 15.6], [-26.2, 31.8], [-26.2, 40]]) this.pot(b, x, z, 1.2, '#8fb4c8', '#ff8aa0'); this.bike(b, -26.2, 23.8, .1, '#62c06a'); });
     this.part((b) => { E.forEach(([n, o], i) => this.shop(b, -12.7, 11.6 + i * 8.1, -H, n, { ...o, side: i === 0 ? [-1] : i === 4 ? [1] : null })); this.vending(b, -17.5, 15.6, -H, '#62c06a'); this.vending(b, -17.5, 31.8, -H, '#ffb52e'); this.bike(b, -17.8, 40, .1, '#a98bf5');
       // the arch at each end, and paper lanterns on strings

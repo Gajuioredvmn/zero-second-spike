@@ -8,6 +8,7 @@ import { HOME } from './growth.js';
 import { DRILLS } from './drill.js';
 import { gainRow } from './locker.js';
 import { face } from './faces.js';
+import { wardrobe } from './wardrobe.js';
 import { present, atlas, badge, reportCard } from './citybook.js';
 import { Pro, STOPS, CIRCUIT, TASKS, GARDEN, LEVELS } from './pro.js';
 
@@ -55,6 +56,9 @@ export class Tale {
 
   // ---------- who is out today ----------
   refresh() {
+    const world=this.io.world;
+    for(const w of world.us||[])world.io.outfit?.(w);
+    for(const g of world.cast.values())if(g.L)for(const w of g.L)world.io.outfit?.(w);
     const W = this.io.world, S = this.S, C = this.C, O = this.opened, L = [], T = W.town; T.open(O);T.light(this.pro.hour); const add = g => L.push(g), inArea = (at) => { const a = AREAS.find(q => at[0] >= q.r[0] && at[0] < q.r[2] && at[1] >= q.r[1] && at[1] < q.r[3]); return !a || !['park', 'river', 'roof', 'hill', 'beach'].includes(a.id) || O.includes(a.id); };
     let goal = null; if (!this.done && S.st === 1 && C.gate) { const G = C.gate, t = TEAMS[G.team]; add({ id: 'gate', kind: 'foe', role: 'gate', team: G.team, keys: this.tri(G.team), at: G.at, yaw: G.yaw, row: G.row, court: G.court, goal: G.goal, icon: 'main', name: t.name }); goal = G.court === 'roof' ? OFFICE : G.at; if (G.court === 'roof' && W.hero?.p.x > 150) goal = G.at; }
     if (!this.done && S.st === 2) { const F = C.foe; add({ id: 'foe', kind: 'foe', role: 'foe', team: C.rival, keys: F.tri, at: F.at, yaw: F.yaw, court: C.court, goal: F.goal, icon: 'main', name: TEAMS[C.rival].name }); goal = F.at[0] > 150 && !(W.hero?.p.x > 150) ? OFFICE : F.at; }
@@ -64,6 +68,7 @@ export class Tale {
     const c = Math.min(S.ch, 6); FRIENDS[c].forEach((f, i) => { const id = c + '-' + i; if (S.talk[id] || S.trio.includes(f.k) || !inArea(f.at) || S.st < 1) return; add({ id: 'f' + id, tid: id, kind: 'talk', role: 'friend', data: f, team: 'gale', keys: [f.k], at: f.at, yaw: f.yaw, icon: 'gift', name: PLAYERS[f.k].name }); });
     if (!S.work[c] && S.st >= 1 && !(S.st === 1 && C.gate?.team === 'st_work')) { const w = WORK[c]; add({ id: 'w' + c, kind: 'talk', role: 'work', data: w, team: w.team, keys: [w.k], at: [-28.6, -4.3], yaw: -20, icon: 'gift', name: PLAYERS[w.k].name }); }
     if (!this.done) INFO[c].forEach((q, i) => { if ((S.info[c] || []).includes(i) || !inArea(q.at) || S.st < 1) return; add({ id: 'i' + c + '-' + i, kind: 'item', role: 'info', data: q, i, at: q.at, icon: 'info', name: q.n }); });
+    add({id:'atelier',role:'shop',kind:'door',at:[-18.36,27.8],r:1.88,y:2.42,icon:'door',name:'海風選物',verb:'試穿'});
     add({ id: 'cart', kind: 'door', role: 'cart', at: [-2.9, 20.6], r: 1.7, y: 2.9, icon: 'door', name: '咖啡車', verb: '點餐' }); add({ id: 'sleep', kind: 'door', role: 'sleep', at: [38, -7.0], r: 2.0, y: 2.9, icon: 'door', name: '宿舍' }); add({ id: 'hall', kind: 'door', role: 'hall', at: HALL, r: 2.6, y: 3.4, icon: S.st >= 3 && !this.done ? 'main' : 'door', name: '市民球館' }); if (O.includes('roof') || S.ch === 3 && S.st >= 1) { add({ id: 'lift', kind: 'door', role: 'lift', at: OFFICE, r: 2.2, y: 3.0, icon: S.ch === 3 && S.st < 3 ? 'main' : 'door', name: '搭電梯上天台' }); add({ id: 'liftB', kind: 'door', role: 'liftB', at: LIFT, r: 2.0, y: 2.9, icon: 'door', name: '搭電梯下樓' }); }
     for(const id of CIRCUIT) if(id==='plaza'||O.includes(id)){
       const q=STOPS[id], f=this.pro.fixture(id);
@@ -90,6 +95,7 @@ export class Tale {
   breath() { this.io.$('tSta').replaceChildren(...this.S.trio.map(k => { const s = el('span'); s.append(face(k), this.bar(k)); return s; })); }
   // a cup at the cart; a night at home
   async on_cart() { const { growth, snd } = this.io, S = this.S, c = 10, ok = growth.d.money >= c, full = S.trio.every(k => this.sta(k) > .97), v = await this.sheet('咖啡車', [[`三杯熱可可　${c} 萬`, full ? '大家都很有精神' : ok ? '三個人的體力都恢復一半' : `經費不夠，現在有 ${growth.d.money} 萬`, 'go', full || !ok ? 'big off' : 'big']], { x: '先不要' }); if (v !== 'go' || full || !ok) return; growth.d.money -= c; S.sta = S.sta || {}; for (const k of S.trio) S.sta[k] = Math.min(1, this.sta(k) + .5); snd.stamp?.(4); this.keep(); this.breath(); this.toast(['好喝！體力恢復了']); }
+  on_shop(){wardrobe(this);}
   async on_sleep() { const S = this.S, W = this.io.world, v = await this.sheet('宿舍', [['睡一覺', '全隊體力全滿，明天再出門', 'go', 'big']], { x: '還不想睡' }); if (v !== 'go') return; await this.io.wipe(() => { S.sta = {}; S.day = (S.day || 1) + 1; this.pro.morning();S.rest = {}; W.us.forEach((w, i) => { w.p.x = 38 + (i ? (i === 1 ? -.9 : .9) : 0); w.p.z = -4.6 + (i ? .8 : 0); W.rest(w, 0); }); W.trail = [[38, -4.6]]; W.cut = true; W.calm = 2; }); this.keep(); this.refresh(); this.news(`第 ${S.day} 天`); }
   banner() { this.breath();badge(this); const { $, growth } = this.io, [a, b] = this.quest, q = $('tQuest'), r = el('span', 'rk'); r.append(document.createTextNode(this.rank), el('small', '', '名')); const t = el('span'); t.append(el('small', 'ch', a), el('b', '', b)); q.replaceChildren(r, t); $('tMenuB').classList.toggle('new', growth.open() > 0); }
 

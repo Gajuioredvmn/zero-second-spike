@@ -13,7 +13,10 @@ export class TeamPrint {
     const key=profile+' '+[main,dark,acc,no,w,h].join('/');
     if(this.key===key)return this.texture;
     this.key=key;
-    const c=this.canvas,W=c.width=800,H=c.height=Math.min(2160,Math.round(800*h/w));
+    const c=this.canvas,H=Math.min(2160,Math.round(800*h/w));
+    // WebGL2 immutable storage cannot grow when the phone viewport changes.
+    if(c.height!==H)this.texture.dispose();
+    const W=c.width=800;c.height=H;
     const g=c.getContext('2d'), panel=H*(profile?.38:.51), cx=W*.5,cy=panel*.51;
     const fill=(col,a=1)=>{g.globalAlpha=a;g.fillStyle=col;};
     function stroke(col,wt,a){g.globalAlpha=a;g.lineWidth=wt;g.strokeStyle=col;g.stroke();}
