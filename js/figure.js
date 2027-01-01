@@ -35,16 +35,38 @@ export const roofLight = `float panes(vec3 world,float blur){
   return (1.-smoothstep(.39,1.85+blur,abs(pane.x-2.34)))*smoothstep(.04,1.18+blur,pane.y);
 }`;
 const kitLight = `${roofLight}
-uniform float uInHall;
+uniform float uInHall,uDayTint;
+uniform highp sampler2DShadow uTreeShade;
+uniform mat4 uTownProject;
+// Project the same canopy/building map as the pavement. World positions
+// are rebased to the current net in a street match.
+vec3 openAir(vec3 c,vec3 world) {
+  vec3 q=(uTownProject*vec4(world,1.)).xyz;
+  float edge=max(abs(q.x),abs(q.y));
+  vec3 uv=q*.5+.5;
+  uv.z-=.00065;
+  float s=texture(uTreeShade,uv);
+  s=mix(s,1.,smoothstep(.89,.99,edge));
+  vec3 sky=c*vec3(.73,.80,.96)+vec3(.016,.015,.041);
+  vec3 sun=c*mix(vec3(1.024,1.015,.994),vec3(1.075,.948,.838),uDayTint);
+  sun+=vec3(.026,.012,.014)*uDayTint;
+  return mix(sky,sun,.12+.88*s);
+}
 vec3 hallTint(vec3 c,vec3 world) {
+  if(uDayTint>=0.)return openAir(c,world);
   if(uInHall<.5)return c;
   float beam=panes(world,.14);
   float ceiling=smoothstep(.24,2.1,world.y);
   float strength=.14*beam+.054*ceiling-.098;
   return c*(vec3(1.)+vec3(1.,.83,.51)*strength);
 }`;
+// Even when a uniform branch skips the lookup, WebGL requires a real
+// depth-comparing texture at draw time, including the very first portrait.
+const clearSky=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
+clearSky.compareFunction=THREE.LessEqualCompare;
+clearSky.needsUpdate=true;
 export const shared = {
-  uInHall:{value:0},
+  uInHall:{value:0}, uDayTint:{value:-1}, uTreeShade:{value:clearSky}, uTownProject:{value:new THREE.Matrix4()},
   uTime: { value: 0 }, uInk: { value: 0 }, uInkCol: { value: new THREE.Color(1, .23, .12) }, uRes: { value: new THREE.Vector2(1280, 720) }, uDpr: { value: 1 },
   uLight: { value: new THREE.Vector3(.42, .80, .43).normalize() }, uRim: { value: new THREE.Vector3(-.5, .35, -.78).normalize() }, uDim: { value: 0 }, uFace: { value: null }, uWarm: { value: new THREE.Color(1, .97, .92) },
 };

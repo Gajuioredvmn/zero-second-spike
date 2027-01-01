@@ -1,6 +1,7 @@
 // A small town by the sea that exists nowhere: main street, shopping street, the hall, the company, a park, the river bank, a hill with stairs, a beach. x to the right, z towards the lens, north is up.
 // Everything stands on the ground, doors are higher than people, signs hang on walls and are smaller than the wall.
 import * as THREE from './vendor/three.module.min.js';
+import { peaks } from './skyline.js';
 import { addDistrict, cullTown } from './districts.js';
 import { Ground, Solid, Signs, water, sky, townMat, ring, TW, Sunlight, leafPaint } from './ground.js';
 import { motor, moped, bicycle } from './vehicles.js';
@@ -39,7 +40,7 @@ export const areaOf = (x, z) => AREAS.find(a => x >= a.r[0] && x < a.r[2] && z >
 
 export class Town {
   constructor(scene) {
-    seed = 7; this.scene = scene; this.g = new THREE.Group(); scene.add(this.g); this.rects = []; this.rounds = []; this.high = []; this.nets = {}; this.gates = {}; this.blocks=[];this.horizons=[];this.sh = []; this.cast = new Map(); leafPaint(); this.sun = new Sunlight(); this.S = new Signs(4096); this.gr = new Ground(); this.leafs = []; this.sky = sky(); this.g.add(this.sky);
+    seed = 7; this.scene = scene; this.g = new THREE.Group(); scene.add(this.g); this.rects = []; this.rounds = []; this.high = []; this.nets = {}; this.gates = {}; this.blocks=[];this.horizons=[];this.sh = []; this.cast = new Map(); leafPaint(); this.sun = new Sunlight(); this.S = new Signs(4096); this.gr = new Ground(); this.leafs = []; this.sky = sky(); this.g.add(this.sky);peaks(this,this.sky.material.uniforms);this.light(1);
     this.land(); this.main(); this.hall(); this.work(); this.hill(); this.shops(); this.plaza(); this.park(); this.river(); this.homes(); this.beach(); this.roof(); this.edge(); this.extras=new Signs(2048); this.garden=new Garden(this,this.extras); this.harbor=new Harbor(this,this.extras); this.sideline=new Courtside(this,this.extras,COURTS); this.g.add(this.extras.mesh()); { const near = (P, w) => (x, z) => { for (let i = 0; i < P.length - 1; i++) { const [a, b] = P[i], [c, d] = P[i + 1], l = (c - a) ** 2 + (d - b) ** 2, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)); if (Math.hypot(x - a - (c - a) * t, z - b - (d - b) * t) < w) return true; } return false; }, court = k => (x, z) => Math.abs(x - COURTS[k].x) < 8 && Math.abs(z - COURTS[k].z) < 13.8, p1 = near([[-50, 5], [-50, 14], [-52, 22], [-51.5, 30], [-50, 40], [-50, 50]], 1.9), p2 = near([[-52, 13], [-66, 11.5], [-76, 14]], 1.5), p3 = near([[-50.5, 40], [-44, 41], [-39, 40]], 1.5), p4 = near([[-22, 56], [-22, 62], [-19, 66]], 1.6), p5 = near([[20, 56], [20, 63], [6, 66]], 1.6), cp = court('park'), cr = court('river'); this.meadow(-57, 7, -37.6, 48, 1500, (x, z) => !p1(x, z) && !p2(x, z) && !p3(x, z) && !cp(x, z) && Math.hypot(x + 43, z - 19) > 5.6); this.meadow(-81, 7, -57, 48, 900, (x, z) => !p2(x, z) && !cp(x, z)); for (const x of [-60, -34, -8, 18]) this.meadow(x, 57, x + 26, 88, 1000, (a, z) => !p4(a, z) && !p5(a, z) && !cr(a, z) && !(a > 29.5)); } this.bars(); this.open([]); this.wall(-36.6, 5.6, -35, 49); this.wall(-9.2, 5.6, -8.6, 7.4);
     if (this.W_) this.g.add(this.W_.done()); this.g.add(this.gr.mesh(), this.wet, this.S.mesh()); { // the painted ground leaves no depth behind; this does, so that nothing below shows through it
       const g = new THREE.BufferGeometry(), P = []; for (const [a, b, c, d] of [[-140, -90, 160, 150], [221.9, -19.1, 258.1, 19.1]]) P.push(a, -.03, b, c, -.03, d, c, -.03, b, a, -.03, b, a, -.03, d, c, -.03, d); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false })); m.renderOrder = -18; m.frustumCulled = false; this.g.add(m); } this.g.traverse(o => { if (o.isMesh) o.matrixWorldNeedsUpdate = true; });
@@ -57,6 +58,22 @@ export class Town {
   free(x, z, r = .4) { const p = { x, z }; return !this.clear(p, r); }
   // a mesh of its own for each part: only what is in the picture is drawn
   part(f) { const b = new Solid(), l = new Solid(); this.L = l; f(b, l); addDistrict(this,b,1); if (l.i.length) addDistrict(this,l,2, townMat({ leaf: 1, sway: 1, side: THREE.DoubleSide })); this.sh.push(...b.sh, ...l.sh); }
+  light(step){
+    const i=Math.max(0,Math.min(3,step|0));
+    if(this.lightStep===i)return;
+    this.lightStep=i;
+    // A day in career mode advances with matches; browsing a menu does not
+    // change the light or consume any simulation time.
+    const [high,low,heat,az,up,z]=[
+      ['#3995db','#fff3d5',.23,.65,.8,.43],
+      ['#3289d5','#c8edf8',.018,.43,.92,.44],
+      ['#377ed1','#ffe7c8',.43,.45,.65,.65],
+      ['#6254a1','#ffba89',.96,.29,.47,.69],
+    ][i];
+    TW.uSky0.value.set(high);TW.uSky1.value.set(low);
+    TW.uGold.value=heat;TW.uDusk.value=i===3?1:0;
+    TW.uBearing.value.set(az,up,z).normalize();this.sun.at=null;
+  }
   cull(cam,x){cullTown(this,cam,x>150);}
   sign(b, ...a) { this.S.board(b.M, ...a); }
 
@@ -94,7 +111,7 @@ export class Town {
   bush(x, z, w, d, h = .8, c = '#58ad68') { const n = Math.max(1, Math.round(Math.max(w, d) / .62)); for (let i = 0; i < n; i++) { const u = n > 1 ? (i + .5) / n - .5 : 0, lx = w > d; this.puff(x + (lx ? u * w : 0), h * .46 + rnd() * .05, z + (lx ? 0 : u * d), lx ? .46 : w * .52, h * .55, lx ? d * .52 : .46, '#4f9a4c', '#9ccf58', 20, .24); } this.wall(x - w / 2, z - d / 2, x + w / 2, z + d / 2); }
   // a clipped hedge: flat sides, and leaves that stand out of them everywhere
   hedge(x0, z0, x1, z1, h = 1) { const l = this.L, w = x1 - x0, d = z1 - z0, q = new THREE.Quaternion(), e = new THREE.Euler(); l.mk = 0; l.box((x0 + x1) / 2, h * .48, (z0 + z1) / 2, w - .06, h * .96, d - .06, '#34703f'); const put = (x, y, z, n) => { q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(n[0] + rng(-.45, .45), n[1] + rng(-.35, .35), n[2] + rng(-.45, .45)).normalize()); q.multiply(new THREE.Quaternion().setFromEuler(e.set(0, 0, rnd() * 6.28))); l.leafs(x, y, z, rng(.17, .24), n, q, mixc('#4a9548', '#93ca55', rnd() * .55 + (n[1] ? .25 : 0))); }; const L = w > d, len = L ? w : d, N = Math.round(len / .26); for (let i = 0; i < N; i++) { const u = (i + rnd()) / N; for (const s of [-1, 1]) for (let j = 0; j < Math.max(2, Math.round(h / .3)); j++) { const y = (j + .3 + rnd() * .6) / Math.max(2, Math.round(h / .3)) * h; if (L) put(x0 + u * w, y, s < 0 ? z0 : z1, [0, 0, s]); else put(s < 0 ? x0 : x1, y, z0 + u * d, [s, 0, 0]); } for (let j = 0; j < 2; j++) { const v = .25 + j * .5; if (L) put(x0 + (i + rnd()) / N * w, h, z0 + v * d, [0, 1, 0]); else put(x0 + v * w, h, z0 + (i + rnd()) / N * d, [0, 1, 0]); } } this.wall(x0, z0, x1, z1); }
-  lamp(b, x, z) { b.cyl(x, .15, z, .13, .3, '#4a5a86', .10, 10); b.cyl(x, 2.0, z, .05, 3.7, '#4a5a86', .045, 8); b.box(x, 3.9, z, .5, .06, .06, '#4a5a86'); for (const s of [-1, 1]) { b.ball(x + s * .28, 3.72, z, .16, '#fff3cf', 1, 1, 1, null, 10); b.cyl(x + s * .28, 3.88, z, .11, .07, '#4a5a86', .05, 10); } this.post(x, z, .16); this.sh.push([ring(x - .1, z - .1, .16, 1, 10), 0, 1]); }
+  lamp(b, x, z) { b.cyl(x, .15, z, .13, .3, '#4a5a86', .10, 10); b.cyl(x, 2.0, z, .05, 3.7, '#4a5a86', .045, 8); b.box(x, 3.9, z, .5, .06, .06, '#4a5a86'); for (const s of [-1, 1]) { b.as('lamp').ball(x + s * .28, 3.72, z, .16, '#fff3cf', 1, 1, 1, null, 10); b.as('flat').cyl(x + s * .28, 3.88, z, .11, .07, '#4a5a86', .05, 10); } this.post(x, z, .16); this.sh.push([ring(x - .1, z - .1, .16, 1, 10), 0, 1]); }
   bench(b, x, z, ry = 0) { b.at(x, z, ry); for (const s of [-.62, .62]) { b.box(s, .21, 0, .06, .42, .40, '#5b6b7d'); b.box(s, .62, -.20, .05, .46, .05, '#5b6b7d'); } b.as('wood'); for (let i = 0; i < 3; i++) b.box(0, .44, -.12 + i * .14, 1.6, .045, .115, '#c98650'); for (let i = 0; i < 2; i++) b.box(0, .64 + i * .16, -.225, 1.6, .11, .035, '#d9995c'); b.as('flat').shade(0, 0, 1.6, .45, .5); b.end(); const c = Math.abs(Math.cos(ry)) > .5; this.wall(x - (c ? .8 : .28), z - (c ? .28 : .8), x + (c ? .8 : .28), z + (c ? .28 : .8)); }
   vending(b, x, z, ry, c = '#ff5436') { b.at(x, z, ry); b.as('metal').block(0, 0, 0, .95, 1.86, .70, c); b.as('flat').box(0, 1.24, .36, .80, .82, .03, '#fdfdf4'); for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) b.cyl(-.30 + i * .15, .98 + r * .26, .385, .038, .15, pick(['#ff6a4f', '#ffc832', '#3f8fe0', '#62c06a', '#fff', '#f59ac0']), .038, 8); b.box(.0, .60, .36, .80, .16, .02, '#ffffff'); b.box(0, .28, .36, .60, .20, .02, '#26324a'); b.end(); this.wall(x - .5, z - .42, x + .5, z + .42); }
   pot(b, x, z, s = 1, c = '#e0795a', f, free) { const v = new THREE.Vector3(x, 0, z).applyMatrix4(b.M); b.cyl(x, .17 * s, z, .14 * s, .34 * s, c, .19 * s, 14); b.cyl(x, .33 * s, z, .205 * s, .05 * s, mixc(c, '#ffffff', .2), .205 * s, 14); this.puff(v.x, v.y + .50 * s, v.z, .23 * s, .20 * s, .23 * s, '#4f9a4c', '#9ccf58', 13, .15 * s); if (f) for (let i = 0; i < 6; i++) this.L.ball(v.x + Math.cos(i * 1.05) * .17 * s, v.y + (.60 + (i % 2) * .08) * s, v.z + Math.sin(i * 1.05) * .17 * s, .05 * s, f, 1, .7, 1, null, 6); if (!free) this.post(x, z, .16 * s); }
@@ -188,7 +205,7 @@ export class Town {
     this.part((b) => { E.forEach(([n, o], i) => this.shop(b, -12.7, 11.6 + i * 8.1, -H, n, { ...o, side: i === 0 ? [-1] : i === 4 ? [1] : null })); this.vending(b, -17.5, 15.6, -H, '#62c06a'); this.vending(b, -17.5, 31.8, -H, '#ffb52e'); this.bike(b, -17.8, 40, .1, '#a98bf5');
       // the arch at each end, and paper lanterns on strings
       for (const z of [6.2, 49.4]) { for (const s of [-1, 1]) { b.cyl(-22 + s * 4.7, 2.7, z, .17, 5.4, '#ff6a4f', .15, 12); b.box(-22 + s * 4.7, .25, z, .6, .5, .6, '#c9bfae'); this.post(-22 + s * 4.7, z, .34); } b.box(-22, 5.2, z, 9.8, .95, .26, '#fffaf0'); b.box(-22, 5.74, z, 10.2, .14, .36, '#ff6a4f'); b.box(-22, 4.68, z, 10.0, .12, .32, '#ff6a4f'); for (const s of [-1, 1]) this.sign(b, -22, 5.2, z + s * .14, 7.4, .78, '商店街', { bg: '#fffaf0', c: '#e23a1e', k: .82, ry: s > 0 ? 0 : R }); }
-      for (let z = 12; z < 48; z += 5.2) { let p = null; for (let i = 0; i <= 8; i++) { const u = i / 8, q = [-27 + u * 10, 4.75 - Math.sin(u * R) * .55, z]; if (p) b.rod(p, q, .012, '#34425e', 3); if (i && i < 8) { b.ball(q[0], q[1] - .22, z, .19, i % 2 ? '#ff7a5c' : '#fff3d8', 1, 1.15, 1, null, 9); b.cyl(q[0], q[1] - .01, z, .08, .05, '#3a2a2a', .08, 8); } p = q; } } });
+      for (let z = 12; z < 48; z += 5.2) { let p = null; for (let i = 0; i <= 8; i++) { const u = i / 8, q = [-27 + u * 10, 4.75 - Math.sin(u * R) * .55, z]; if (p) b.rod(p, q, .012, '#34425e', 3); if (i && i < 8) { b.as('lamp').ball(q[0], q[1] - .22, z, .19, i % 2 ? '#ff7a5c' : '#fff3d8', 1, 1.15, 1, null, 9); b.as('flat').cyl(q[0], q[1] - .01, z, .08, .05, '#3a2a2a', .08, 8); } p = q; } } });
   }
   plaza() { this.part((b) => { // in front of the hall: the public court, flower beds, the board with the table of the league
     this.net('plaza'); const c = COURTS.plaza; for (const z of [c.z - 8, c.z, c.z + 8]) { this.bench(b, c.x - 9.4, z, H); this.bench(b, c.x + 9.4, z, -H); } for (const [x, z] of [[-2.6, 11.6], [26.6, 11.6], [-2.6, 46.6], [26.6, 46.6]]) { b.cyl(x, .22, z, 1.5, .44, '#e9e2d4', 1.5, 24); this.L.at(x, z); for (let i = 0; i < 16; i++) { const a = i * 2.4, r = .25 + (i % 4) * .32, g = new THREE.IcosahedronGeometry(.2, 1); this.L.add(g, new THREE.Matrix4().setPosition(Math.cos(a) * r, .52, Math.sin(a) * r), ['#5bb46a', '#ff8aa0', '#ffd84a', '#6cc070'][i % 4]); g.dispose(); } this.L.end(); this.tree(b, x, z, .95, '#5fb56a', false); this.post(x, z, 1.55); }

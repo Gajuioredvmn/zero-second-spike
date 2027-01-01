@@ -21,6 +21,7 @@ if(!club){
 }
 const me={...fresh(),team:club,spot};join(me);
 const save={d:{saga:{ch:7},me},put(){}}, growth=new Growth(save), pro=new Pro(save);
+assert.equal(pro.daypart,'早晨');
 assert.equal(pro.d.games,0);assert.equal(pro.d.fans,154);assert.ok(PARTNER.me);
 const a={team:0,key:'me',on:true},b={team:0,key:PARTNER.me,on:true},c={team:1,key:'other',on:true};
 const book=new Scorebook(), see=(type,p,o={})=>book.see({type,p,...o});
@@ -52,6 +53,7 @@ for(const key of [null,...CIRCUIT]){
   const result=pro.finish(g,st?!!st.won:m.score[0]>m.score[1]);
   assert.equal(pro.finish(g,false),result);
   assert.equal(pro.d.games,++t);assert.ok(result.stats.points<=m.score[0]);
+  assert.equal(pro.hour,Math.min(3,t));
   assert.ok(Number.isFinite(pro.ratings(growth).overall));
   if(st)assert.equal(pro.d.visits[key].step,+st.won);
   else assert.ok(g.logbook.played||g.logbook.stats.play||spot==='M');
@@ -80,5 +82,10 @@ for(const k of Object.keys(TASKS)){
   assert.equal(base,JSON.stringify(PLAYERS.me));
 }
 assert.ok(pro.d.deals.club.paid);assert.equal(pro.d.diary.length,10);assert.equal(pro.d.defenses,30);
+assert.equal(pro.daypart,'黃昏');
+pro.morning();
+assert.equal(pro.daypart,'早晨');
+const fwd=new Pro({d:{saga:{ch:1,pro:{games:3,sunrise:100}}}});
+assert.equal(fwd.hour,0);
 assert.deepEqual(new Pro({d:JSON.parse(JSON.stringify(save.d))}).d,pro.d);
 console.log(club,spot,pro.d.games,'ok');

@@ -117,7 +117,7 @@ export class Pro {
     this.save=save;
     const S=save.d.saga, old=table(S.pro), spot=save.d.me?.spot;
     const d=this.d=S.pro={
-      games:nat(old.games), wins:nat(old.wins), fans:nat(old.fans??(S.ch*22)),
+      sunrise:Math.min(nat(old.sunrise),nat(old.games)), games:nat(old.games), wins:nat(old.wins), fans:nat(old.fans??(S.ch*22)),
       trust:nat(old.trust??(S.ch*4)), totals:table(old.totals),
       job:has(TASKS,old.job)?old.job:JOB[spot]||'attack',
       mastery:table(old.mastery), visits:table(old.visits), deals:table(old.deals),
@@ -137,6 +137,9 @@ export class Pro {
       if(d.active===k&&a.paid)d.active=null;
     }
   }
+  morning(){this.d.sunrise=this.d.games;}
+  get hour(){return Math.min(3,this.d.games-this.d.sunrise);}
+  get daypart(){return ['早晨','中午','午後','黃昏'][this.hour];}
   get role(){return rank(this.d.trust);}
   get stars(){return CIRCUIT.reduce((n,k)=>n+this.d.visits[k].step,0);}
   get challenger(){return RIVALS[this.d.defenses%RIVALS.length];}

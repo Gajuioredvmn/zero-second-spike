@@ -37,16 +37,16 @@ function pier(t){
     b.end();
   });
   const rim=new Solid(),colors=[red,amber,'#66bf88',aqua,'#4f75bf','#ed89a6'];
-  const L=[],origin=new THREE.Group();origin.position.set(x,h,z);origin.rotation.y=rot;t.g.add(origin);
+  const L=[],origin=new THREE.Group();origin.position.set(x,h,z);origin.rotation.y=rot;t.g.add(origin);t.horizons.push({mesh:origin,deck:false});
   const pos=(a,R,d)=>[Math.cos(a)*R,Math.sin(a)*R,d];
   for(let i=0;i<count;i++){
     const a=i*pi*2/count,u=2*pi/count;
     for(const s of both){
       const d=s*1.68;
       for(const v of [r-2,r-.13]){
-        rim.rod(pos(a,v,d),pos(a+u,v,d),.21,v===r-2?red:cream,5);
+        rim.as(v===r-2?'flat':'lamp').rod(pos(a,v,d),pos(a+u,v,d),.21,v===r-2?red:cream,5);
       }
-      rim.rod(pos(a,r,s*1.68),pos(a+u,r-2,d),.12,red,5);
+      rim.as('flat').rod(pos(a,r,s*1.68),pos(a+u,r-2,d),.12,red,5);
       rim.rod(pos(a,r-2,d),pos(a+u,r,d),.09,red,5);
       rim.rod(pos(a,1,s*2),pos(a,r,d),.1,i%2?white:amber,4);
     }
@@ -57,7 +57,7 @@ function pier(t){
   // One instance batch for all gondolas, tinted along the circumference.
   const b=new Solid();
   b.rod([0,.21,0],[0,-.51,0],.065,frame,5);
-  b.box(0,-1.6,0,2.47,2.13,2.14,'#f2efec');b.box(0,-1.34,0,2.54,1.16,2.21,'#355980');
+  b.box(0,-1.6,0,2.47,2.13,2.14,'#f2efec');b.as('lamp').box(0,-1.34,0,2.54,1.16,2.21,'#355980');b.as('flat');
   for(const i of both)for(const j of both)b.box(i*1.23,-1.32,j*1.08,.13,1.19,.12,cream);
   b.box(0,-.62,0,2.63,.27,2.29,white);
   b.box(0,-2.54,0,2.32,.62,2,white);
@@ -108,14 +108,14 @@ function elevated(t) {
       for(let j=-5;j<=5;j++){
         const x=j*1.24;
         if(Math.abs(j)===4)m.box(x,1.83,d*1.34,1.20,2.6,.066,red);
-        m.box(x,2.29,d*1.37,Math.abs(j)===4?.82:1.075,1.02,.046,'#425c80');
+        m.as('lamp').box(x,2.29,d*1.37,Math.abs(j)===4?.82:1.075,1.02,.046,'#425c80');m.as('flat');
       }
       m.box(d*7.25,2.24,0,.085,1.23,2.44,ink);m.box(d*7.25,1.37,0,.1,.37,2.66,red);
       m.box(d*5,.19,0,2.7,.45,2.32,ink);
     }
     m.end();
   }
-  const train=structure(t,m,-154,h,z);
+  const train=structure(t,m,-154,h,z);t.horizons.push({mesh:train,deck:false});
   return time=>{train.position.x=174-((time*11.4+98)%351);};
 }
 
@@ -147,8 +147,8 @@ function tower(b,x,z,w,d,n,i,y=0) {
         b.box(0,Y-1.1,D*.5+.12,W,.16,.23,c);continue;
       }
       const X=style===3&&j%3===0?W*.12:0;
-      b.quad([[-W*.34+X,Y-.94,D*.5+.05],[W*.34+X,Y-.94,D*.5+.05],[W*.34+X,Y+.94,D*.5+.05],[-W*.34+X,Y+.94,D*.5+.05]],
-        [tint,tint,'#abdcef','#94b8da'],[0,0,1]);
+      b.as('apartment').quad([[-W*.34+X,Y-.94,D*.5+.05],[W*.34+X,Y-.94,D*.5+.05],[W*.34+X,Y+.94,D*.5+.05],[-W*.34+X,Y+.94,D*.5+.05]],
+        [tint,tint,'#abdcef','#94b8da'],[0,0,1]);b.as('flat');
       if(style===0)b.box(X,Y-.93,D*.5+.1,W*.79,.31,.53,trim);
     }
     if(style!==2)for(const k of [-1,0,1])b.box(k*W*.173,h*.5,D*.5+.06,.23,h,.17,c);
@@ -215,7 +215,7 @@ function waterfront(t){
       b.rod([-.13,3.02,d*.035],[-2.62,3.26,d*.035],.16,c,4);
       b.rod([.15,2.56,d*.034],[2.76,2.77,d*.034],.115,cream,4);
     }
-    const o=structure(t,b,x,0,z,rot);o.scale.setScalar(scale);sails.push([o,z,rot]);
+    const o=structure(t,b,x,0,z,rot);t.horizons.push({mesh:o,deck:false});o.scale.setScalar(scale);sails.push([o,z,rot]);
   }
   return time=>{
     for(const [o,z,a] of sails){

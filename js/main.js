@@ -125,7 +125,7 @@ class Game {
   quiet() { $('say').classList.add('hide'); this.sayT = 0; }
   pan(p) { const v = V(p.x, p.y || 1, p.z).project(cam); return Math.abs(v.z) > 1 ? 0 : clamp(v.x * .8, -1, 1); }
   // a player and her figure belong together from here on
-  join(p, c) { c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
+  join(p, c) { this.arena.lightPlayer?.(c); c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
     a.onPush = (q,power) => { if (!this.demo) snd.s('bump_1',.12+.48*power,{pan:this.pan(q)*.6,rate:1.22-.19*power}); }; a.onStep = (sp, pos) => {
       if (!this.demo && a.runup && !p.air && p===this.m.server && p.act.k==='serve') {
         snd.approach(a.runup.u,this.pan(pos));

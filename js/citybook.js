@@ -70,7 +70,7 @@ export function present(t,section='player'){
   const back=()=>{R.className='hide';R.replaceChildren();W.mode='walk';W.calm=1.8;W.cut=true;W.ui();t.banner();t.keep();};
   W.stopGuide();W.stick.id=null;W.look.id=null;W.stick.x=W.stick.y=0;W.keys={};W.knob();
   W.mode='career';W.portraitTurn=0;W.cut=true;W.ui();W.rest(W.hero,W.hero.p.yaw);
-  const head=div('cpTop',button('cpBack',()=>{snd.tap();back();},'‹　返回'),b('我的生涯'),sm('第 '+(t.S.day||1)+' 天'));
+  const head=div('cpTop',button('cpBack',()=>{snd.tap();back();},'‹　返回'),b('我的生涯'),sm('第 '+(t.S.day||1)+' 天・'+p.daypart));
   const orbit=div('cpOrbit');let drag;
   orbit.onpointerdown=e=>{drag=[e.pointerId,W.io.at(e)[0],W.portraitTurn];orbit.setPointerCapture?.(e.pointerId);};
   orbit.onpointermove=e=>{if(drag?.[0]===e.pointerId)W.portraitTurn=drag[2]-(W.io.at(e)[0]-drag[1])*.012;};
@@ -290,7 +290,7 @@ export function atlas(t,focusId){
   const goal=t.mainStop(), main=W.cast.get(goal),base=W.cast.get(focusId)||main;
   let id=districtOf(t,base),g=base,mode='places';
   const view=div('cpMapPane'),list=div('pg cpMapList'),tabs=div('cpMapTabs'),body=div('cpMapBody',view,div('cpMapIntro',tabs,list));
-  const top=div('cpMapTop',button('cpBack',()=>{snd.tap();close();},'‹　返回'),b('港灣市'),sm('第 '+(t.S.day||1)+' 天'));
+  const top=div('cpMapTop',button('cpBack',()=>{snd.tap();close();},'‹　返回'),b('港灣市'),sm('第 '+(t.S.day||1)+' 天・'+t.pro.daypart));
   B.className='city';B.replaceChildren(top,body);
   function set(k,item){snd.tap();id=k;g=item;mode='places';draw();}
   const travel=k=>{close();t.travel(k);};

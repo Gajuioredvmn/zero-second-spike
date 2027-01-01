@@ -1,35 +1,72 @@
 // The materials of the town: one ground with a single court atlas, one clean cel material for everything that stands on it, water, sky, and the signs.
 // Whatever stands between the lens and the one we follow is thinned out in a fine screen, so nobody ever disappears behind a house.
+import { SKY_PAINT,cloudbanks } from './skyline.js';
 import { courtAtlas } from './courtpaint.js';
 import * as THREE from './vendor/three.module.min.js';
 import { cullTown } from './districts.js';
 import { shared } from './figure.js';
 import { Builder, col, GL } from './props.js';
 
-export const TW = { uHero: { value: new THREE.Vector3(0, 1, 0) }, uCut: { value: 0 }, uCutR: { value: new THREE.Vector2(2.2, 3.6) }, uSky0: { value: col('#5fb4ee') }, uSky1: { value: col('#e4f5fb') }, uFog: { value: new THREE.Vector2(46, 150) }, uOrg: { value: new THREE.Vector2() },
+export const TW = { uGold:{value:0},uDusk:{value:0},uBearing:{value:new THREE.Vector3(.42,.8,.43).normalize()}, uHero: { value: new THREE.Vector3(0, 1, 0) }, uCut: { value: 0 }, uCutR: { value: new THREE.Vector2(2.2, 3.6) }, uSky0: { value: col('#5fb4ee') }, uSky1: { value: col('#e4f5fb') }, uFog: { value: new THREE.Vector2(28, 192) }, uOrg: { value: new THREE.Vector2() },
   uSun: { value: null }, uTop: { value: null }, uSunM: { value: new THREE.Matrix4() }, uTopM: { value: new THREE.Matrix4() }, uHasSun: { value: 0 }, uLeafT: { value: null } };
+const undoOrigin=new THREE.Matrix4(), hallKey=new THREE.Vector3();
+// Scope lighting to a single render. Photos, previews and indoor matches
+// share the same figures and must not inherit outdoor colour or depth maps.
+export function paintTown(r,scene,cam,studio=false){
+  if(studio || !TW.uHasSun.value)return r.render(scene,cam);
+  const {uDayTint,uTownProject,uTreeShade,uLight}=shared;
+  const offset=TW.uOrg.value,previous=uTreeShade.value;
+  uTownProject.value.copy(TW.uSunM.value).multiply(undoOrigin.makeTranslation(-offset.x,0,-offset.y));
+  uTreeShade.value=TW.uSun.value;
+  uDayTint.value=TW.uGold.value;
+  hallKey.copy(uLight.value);
+  uLight.value.copy(TW.uBearing.value);
+  try {return r.render(scene,cam);}
+  finally {
+    uLight.value.copy(hallKey);
+    uDayTint.value=-1;
+    uTreeShade.value=previous;
+  }
+}
+
 const uni = o => ({ ...shared, ...TW, ...o });
 // how much of a point is left when it hides her: distance from the line between the lens and her
 const CUT = `uniform vec3 uHero; uniform float uCut; uniform vec2 uCutR;
 float bay(vec2 p){ vec2 q=mod(floor(p),4.); float i=q.x+q.y*4.; vec4 a=vec4(0.,8.,2.,10.), b=vec4(12.,4.,14.,6.), c=vec4(3.,11.,1.,9.), d=vec4(15.,7.,13.,5.); vec4 r=q.y<.5?a:q.y<1.5?b:q.y<2.5?c:d; return ((q.x<.5?r.x:q.x<1.5?r.y:q.x<2.5?r.z:r.w)+.5)/16.; }
 void thin(vec3 w){ if(uCut<.01) return; vec3 d=uHero-cameraPosition; float L=length(d); d/=L; float t=dot(w-cameraPosition,d); if(t>L-1.1) return; float r=length(w-cameraPosition-d*t); float k=(1.-smoothstep(uCutR.x,uCutR.y,r))*smoothstep(L-1.1,L-2.2,t)*uCut; k=max(k,(1.-smoothstep(w.y>1.85?2.4:1.2,w.y>1.85?4.4:2.3,length(w-cameraPosition)))*step(.3,w.y)*1.1); if(k*.94>bay(gl_FragCoord.xy)) discard; }`;
-const FOG = `uniform vec3 uSky0,uSky1; uniform vec2 uFog; vec3 haze(vec3 c,vec3 w){ float d=length(cameraPosition-w); return mix(c,mix(uSky1,uSky0,.18),smoothstep(uFog.x,uFog.y,d)*.82); }`;
+const FOG = `uniform vec3 uSky0,uSky1; uniform vec2 uFog;uniform float uGold,uDusk;
+vec3 haze(vec3 c,vec3 w){
+  vec3 ray=w-cameraPosition;float d=length(ray);
+  float rim=clamp(dot(normalize(ray),vec3(.61,.31,.72)),0.,1.);
+  float weight=.13*smoothstep(9.,68.,d)+.46*smoothstep(uFog.x,uFog.y,d)+.33*smoothstep(153.,239.,d);
+  vec3 horizon=mix(uSky1,uSky0,.31+.12*clamp(ray.y*.03,0.,1.)-.11*rim);
+  c=mix(c,c*vec3(1.02,.915,.795)+vec3(.026,.005,.038),uGold*.56);
+  return mix(c,horizon,clamp(weight*(1.+.15*rim),0.,.96));
+}`;
 // the sun and the open sky, for everything in the town: a map of what the sun sees, and one of what the sky sees. hv: noise in the plane
-const SUNL = `precision highp sampler2DShadow; uniform sampler2DShadow uSun,uTop; uniform mat4 uSunM,uTopM; uniform float uHasSun;
+const SUNL = `uniform vec3 uBearing;precision highp sampler2DShadow; uniform sampler2DShadow uSun,uTop; uniform mat4 uSunM,uTopM; uniform float uHasSun;
 float hv(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float nv(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hv(i),hv(i+vec2(1,0)),f.x),mix(hv(i+vec2(0,1)),hv(i+vec2(1,1)),f.x),f.y); }
 float sunny(vec3 p,vec3 n){ if(uHasSun<.5) return 1.; vec4 q=uSunM*vec4(p+n*mix(.13,.05,abs(n.y)),1.); vec3 u=q.xyz*.5+.5; float e=max(abs(q.x),abs(q.y)); if(e>.995) return 1.; float t=1./2048., s=0.; u.z-=.0006; for(int i=0;i<4;i++){ vec2 o=vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)*t*.85; s+=texture(uSun,vec3(u.xy+o,u.z)); } return mix(smoothstep(.18,.82,s*.25),1.,smoothstep(.90,.99,e)); }
 float open_(vec3 p,vec3 n){ if(uHasSun<.5) return 1.; vec4 q=uTopM*vec4(p+n*mix(1.18,.10,abs(n.y))+vec3(0.,(1.-abs(n.y))*.25,0.),1.); vec3 u=q.xyz*.5+.5; float e=max(abs(q.x),abs(q.y)); if(e>.99) return 1.; float a=hv(floor(gl_FragCoord.xy*.5))*.5, s=0., k=1./64., m=1./60.; for(int i=0;i<8;i++){ float w=a+float(i)*.7854, r=(i&1)==0?.38:1.05; vec2 o=vec2(cos(w),sin(w))*r*k; s+=texture(uTop,vec3(u.xy*1.+o*.5,u.z-(.10+r*.55)*m)); } return mix(s/8.,1.,smoothstep(.9,.99,e)); }
-vec3 lit3(vec3 a,float sun,float ao){ vec3 sh=a*vec3(.56,.62,.78)+vec3(.012,.020,.040), li=a*vec3(1.09,1.045,.965)+vec3(.012,.008,0.); vec3 c=mix(sh,li,sun); return c*mix(vec3(.56,.60,.74),vec3(1.),ao); }`;
+vec3 lit3(vec3 a,float sun,float ao){ vec3 sh=a*mix(vec3(.53,.617,.78),vec3(.55,.51,.72),uGold)+vec3(.024,.028,.066);
+  vec3 li=a*mix(vec3(1.048,1.016,.95),vec3(1.11,.94,.82),uGold)+vec3(.027,.018,.007); vec3 c=mix(sh,li,sun); return c*mix(vec3(.56,.60,.74),vec3(1.),ao); }`;
 // what a pane of glass shows: the sky and the houses across the street on it, a room behind it
 const PANE = `vec3 pane(vec3 p,vec3 w,vec3 n,vec4 k,vec2 uv){ vec3 D=normalize(w-cameraPosition); vec3 r=reflect(D,n); float fr=pow(1.-clamp(dot(-D,n),0.,1.),3.); vec3 T=normalize(vec3(n.z,0.,-n.x)+1e-5); float dep=k.w>.5?2.6:1.7, go=dep/max(.12,dot(D,-n)); vec3 q=p+D*go; float u=dot(q,T), y=q.y; bool shop=k.w>.5; vec3 in_;
   if(k.w>1.5){ in_=mix(vec3(.50,.37,.25),vec3(.98,.80,.55),smoothstep(-.4,2.6,y)); float c1=smoothstep(.46,.44,abs(fract(u/2.4)-.5)); in_=mix(vec3(.62,.48,.36),in_,c1); if(y>2.5) in_=mix(in_,vec3(1.,.95,.80),step(.45,fract(u*.7))*.8); if(y<.05) in_=mix(vec3(.50,.40,.32),vec3(.72,.60,.46),step(.5,fract(u*.6))); float ds=step(y,1.05)*step(abs(fract(u/5.2)-.5),.17); in_=mix(in_,vec3(.36,.27,.22),ds); }
   else if(shop){ float wall=nv(vec2(u*.4,3.)); in_=mix(vec3(.44,.31,.20),vec3(.66,.50,.33),wall); float s=fract(y/.52), row=floor(y/.52); float it=floor(u/.19); float hgt=.45+.4*hv(vec2(it,row)); vec3 g=.70+.24*cos(6.28*(hv(vec2(it,row+7.)+floor(p.xz*.12))*.45+vec3(0.,.12,.30))); if(row>=0.&&y<2.0&&hv(vec2(floor(u/1.5),4.))>.3){ in_=mix(in_,g*vec3(.80,.66,.50),step(s,hgt)*step(.14,fract(u/.19))*.72); in_=mix(in_,vec3(.30,.19,.11),step(.93,s)); } if(y>2.35) in_=mix(in_,vec3(1.,.88,.62),.75*step(.5,fract(u*.45))); if(y<0.) in_=vec3(.42,.30,.20); }
   else { in_=mix(vec3(.13,.19,.29),vec3(.22,.29,.38),clamp(y*.12,0.,1.)); float cu=nv(vec2(floor(p.x*.21+p.z*.17),floor(p.y*.3))); in_=mix(in_,vec3(.62,.52,.40),step(.72,cu)*.55); }
-  vec3 sk=mix(vec3(.80,.90,.96),vec3(.30,.60,.88),smoothstep(0.,.75,r.y)); float cl=nv(r.xz/max(.12,r.y)*.9+2.)*.6+nv(r.xz/max(.12,r.y)*2.3)*.4; sk=mix(sk,vec3(1.),smoothstep(.52,.62,cl)*step(.02,r.y)*.8); vec2 b=vec2(atan(r.x,r.z)*9.+p.x*.05,0.); float ho=.05+.13*hv(vec2(floor(b.x),1.)); if(r.y<ho) sk=mix(vec3(.50,.58,.66),vec3(.70,.70,.70),hv(vec2(floor(b.x),2.)))*(r.y<0.?.72:1.);
+  // During the last block of play the sun drops behind the skyline.
+  // Work in window coordinates so an occupied room stays lit while walking.
+  if(uDusk>.5){
+    float home=step(.44,hv(floor((p.xz+n.xz*.43)*.25)+floor(p.y*.34)));
+    float glow=shop ? .70 : .51*home;
+    in_=mix(in_,in_*vec3(1.08,.85,.73)+vec3(.66,.42,.13),glow);
+  }
+  vec3 sk=mix(uSky1,uSky0,smoothstep(0.,.75,r.y)); float cl=nv(r.xz/max(.12,r.y)*.9+2.)*.6+nv(r.xz/max(.12,r.y)*2.3)*.4; sk=mix(sk,vec3(1.),smoothstep(.52,.62,cl)*step(.02,r.y)*.8); vec2 b=vec2(atan(r.x,r.z)*9.+p.x*.05,0.); float ho=.05+.13*hv(vec2(floor(b.x),1.)); if(r.y<ho) sk=mix(vec3(.50,.58,.66),vec3(.70,.70,.70),hv(vec2(floor(b.x),2.)))*(r.y<0.?.72:1.);
   vec3 c=mix(in_,sk,clamp((shop?.24:.42)+fr*.7,0.,.92)); float g=uv.x*k.y*.8-uv.y*k.z*.55; float st=smoothstep(.0,.02,fract(g*.55+hv(k.yz)))*smoothstep(.34,.32,fract(g*.55+hv(k.yz))); c=mix(c,vec3(.93,.98,1.),st*(shop?.10:.20)); float e=min(min(uv.x,1.-uv.x)*k.y,min(uv.y,1.-uv.y)*k.z); return c*mix(.62,1.,smoothstep(0.,.11,e)); }`;
 const END = `c=focus(c,uDim); c=mix(c,vec3(1.),uInk);`;
 
-export const SKIN = { flat: 0, wall: 1, siding: 2, tile: 3, glass: 5, wood: 6, metal: 7, stone: 8, shop: 9, roof: 10 };
+export const SKIN = { flat: 0, wall: 1, siding: 2, tile: 3, glass: 5, wood: 6, metal: 7, stone: 8, shop: 9, roof: 10, lamp: 11, apartment: 12 };
 export function townMat(o = {}) {
   return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: uni({ uMap: { value: o.map || null }, uSway: { value: o.sway || 0 } }), side: o.side ?? THREE.FrontSide, defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.leaf ? { LEAF: 1 } : {}) }, vertexColors: true,
     vertexShader: `in vec4 k; out vec3 vN,vW,vC,vP; out vec2 vU; flat out vec4 vK; uniform float uSway,uTime; uniform vec2 uOrg; void main(){ vec4 local=vec4(position,1.);vec3 N=normal;vC=color;
@@ -47,21 +84,31 @@ export function townMat(o = {}) {
       #endif
       #ifdef LEAF
       if(kd>.5){ vec4 t=texture(uLeafT,vU); if(t.a<mix(.5,.34,smoothstep(8.,40.,dist))) discard; a*=mix(.80,1.16,t.r); }
-      float nl=dot(n,uLight); float s=sunny(p,n*2.2), br=(nv(p.xz*7.+p.y*5.)-.5)*.34; float kk=nl*.9+br; float f=.05; float ao=open_(p,vec3(0.,1.2,0.));
+      float nl=dot(n,uBearing); float s=sunny(p,n*2.2), br=(nv(p.xz*7.+p.y*5.)-.5)*.34; float kk=nl*.9+br; float f=.05; float ao=open_(p,vec3(0.,1.2,0.));
       float day=smoothstep(-.10-f,-.10+f,kk)*mix(.28,1.,s); c=mix(a*vec3(.38,.58,.62)+vec3(.0,.012,.03),a*vec3(1.05,1.03,.94),day); c=mix(c,a*1.22+vec3(.10,.10,.02),smoothstep(.56-f,.56+f,kk)*s*.75); c+=a*vec3(.20,.24,.02)*pow(max(dot(normalize(vW-cameraPosition),uLight),0.),3.)*(1.-day); c*=mix(.80,1.,ao);
       #else
-      float nl=dot(n,uLight), side=1.-abs(n.y); vec3 T=normalize(vec3(n.z,0.,-n.x)+1e-5); float u=dot(p,T), h_=p.y; float rough=0.;
+      float nl=dot(n,uBearing), side=1.-abs(n.y); vec3 T=normalize(vec3(n.z,0.,-n.x)+1e-5); float u=dot(p,T), h_=p.y; float rough=0.;
       if(kd==5.||kd==9.) { c=pane(p,vW,n,vec4(kd,vK.y,vK.z,kd==9.?1.+vK.w:0.),vU); c=mix(c*vec3(.72,.78,.92),c,sunny(p,n)*.6+.4); }
       else {
         if(kd==1.&&side>.5){ float m=nv(vec2(u,h_)*.55)*.6+nv(vec2(u,h_)*2.1)*.4; a*=.955+.075*m; a*=1.+(hv(floor(vec2(u,h_)*34.))-.5)*.05*nr; float st=nv(vec2(u*3.1,h_*.12)); a*=1.-.10*smoothstep(.62,.85,st)*smoothstep(.0,2.,mod(h_,3.)); a=mix(a*vec3(.84,.83,.80),a,smoothstep(.05,.9,h_+m*.5)); }
         else if(kd==2.&&side>.5){ float q=h_/.17, r=fract(q); a*=.96+.06*hv(vec2(floor(q),floor(u/2.6+hv(vec2(floor(q),1.))*3.))); float f=fwidth(q); a*=mix(1.,mix(.74,1.04,smoothstep(.0,.16+f,r)),clamp(1.-f*1.2,0.,1.)); }
         else if(kd==3.&&side>.5){ vec2 t=vec2(u,h_)/vec2(.235,.075); t.x+=.5*mod(floor(t.y),2.); vec2 id=floor(t), d=abs(fract(t)-.5)*vec2(.235,.075); float e=min(.1175-d.x,.0375-d.y), f=fwidth(h_)+1e-5; vec3 b=a*(.86+.22*hv(id)); b=mix(b,b*1.06,step(.8,hv(id+5.))); a=mix(b,a*.72+vec3(.10),(1.-smoothstep(.003,.006+f,e))*clamp(1.-f*22.,0.,1.)); }
         else if(kd==6.){ vec2 t=abs(n.y)>.5?p.xz:vec2(u,h_); if(vK.z>vK.y) t=t.yx; float g=nv(t*vec2(1.6,22.))*.6+nv(t*vec2(5.,60.))*.4; a*=.90+.17*g; }
-        else if(kd==7.){ a*=.97+.06*nv(vec2(u,h_)*3.); float sp=pow(max(dot(n,normalize(uLight+normalize(cameraPosition-vW))),0.),36.); rough=sp*.5; }
+        else if(kd==7.){ a*=.97+.06*nv(vec2(u,h_)*3.); float sp=pow(max(dot(n,normalize(uBearing+normalize(cameraPosition-vW))),0.),36.); rough=sp*.5; }
         else if(kd==8.){ vec2 t=abs(n.y)>.5?p.xz:vec2(u,h_); a*=.93+.09*nv(t*.9)+.05*nv(t*4.); a*=1.+(hv(floor(t*40.))-.5)*.06*nr; }
-        else if(kd==10.){ float sp=pow(max(dot(n,normalize(uLight+normalize(cameraPosition-vW))),0.),20.); rough=sp*.22; a*=.95+.08*nv(p.xz*1.7); }
-        else { a*=.975+.05*nv((abs(n.y)>.5?p.xz:vec2(u,h_))*1.3); float sp=pow(max(dot(n,normalize(uLight+normalize(cameraPosition-vW))),0.),30.); rough=sp*.12; }
+        else if(kd==10.){ float sp=pow(max(dot(n,normalize(uBearing+normalize(cameraPosition-vW))),0.),20.); rough=sp*.22; a*=.95+.08*nv(p.xz*1.7); }
+        else { a*=.975+.05*nv((abs(n.y)>.5?p.xz:vec2(u,h_))*1.3); float sp=pow(max(dot(n,normalize(uBearing+normalize(cameraPosition-vW))),0.),30.); rough=sp*.12; }
         float s=smoothstep(.0,.16,nl)*sunny(p,n), ao=open_(p,n); ao*=mix(1.,mix(.70,1.,smoothstep(0.,.42,h_)),side*step(h_,.6)); c=lit3(a,s,ao); c+=a*vec3(.10,.12,.17)*max(n.y,0.)*(1.-s); c+=a*vec3(.10,.07,.03)*max(-n.y,0.); c+=rough*s;
+        if(uDusk>.5){
+          if(kd==11.)c=mix(c,a*vec3(.83,.84,.68)+vec3(.64,.43,.18),.89);
+          if(kd==12.){
+            // Occupancy is fixed per bay and storey, independent of the view.
+            vec2 cell=floor(vec2(u*.337+p.x*.021,p.y/3.25+p.z*.02));
+            float glow=hv(cell);
+            vec3 paneLight=mix(vec3(1.00,.65,.39),vec3(1.05,.93,.64),a.g);
+            c=mix(c,paneLight,.83*step(.55,glow));
+          }
+        }
         // a painted edge: a fine line of light where two faces meet, and a darker line at its foot
         if(min(vK.y,vK.z)>.16){ vec2 q=min(vU,1.-vU)*vK.yz; float e=min(q.x,q.y), f=fwidth(e)+1e-5, w=min(.022,min(vK.y,vK.z)*.06); float in_=clamp(1.-f*26.,0.,1.); c=mix(c,c*1.20+vec3(.035),(1.-smoothstep(w,w+f,e))*in_*.75); c=mix(c,c*vec3(.66,.66,.76),(1.-smoothstep(.0045,.0045+f,e))*in_*.55); }
       }
@@ -75,7 +122,7 @@ export class Sunlight {
   constructor() { const T = (n) => { const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return new THREE.WebGLRenderTarget(n, n, { depthTexture: d, depthBuffer: true, generateMipmaps: false }); }; this.a = T(2048); this.b = T(1024); this.S = new THREE.OrthographicCamera(-32, 32, 32, -32, 1, 180); this.O = new THREE.OrthographicCamera(-32, 32, 32, -32, 0, 60); this.at = null; TW.uSun.value = this.a.depthTexture; TW.uTop.value = this.b.depthTexture; }
   // x, z in the town; list: what throws a shadow ({ m, leaf })
   look(r, town, x, z, yaw, force) {
-    const cx = x + Math.sin(yaw) * 15, cz = z + Math.cos(yaw) * 15; if (!force && this.at && Math.hypot(cx - this.at[0], cz - this.at[1]) < 7) return; this.at = [cx, cz]; const g = town.g, ox = g.position.x, oz = g.position.z, L = shared.uLight.value, up = new THREE.Vector3(0, 0, -1); g.updateMatrixWorld(true);
+    const cx = x + Math.sin(yaw) * 15, cz = z + Math.cos(yaw) * 15; if (!force && this.at && Math.hypot(cx - this.at[0], cz - this.at[1]) < 7) return; this.at = [cx, cz]; const g = town.g, ox = g.position.x, oz = g.position.z, L = TW.uBearing.value, up = new THREE.Vector3(0, 0, -1); g.updateMatrixWorld(true);
     for (const [cam, k] of [[this.S, 'uSunM'], [this.O, 'uTopM']]) { const y0 = x > 150 ? 0 : 0, d = new THREE.Vector3(cx + ox, y0, cz + oz); if (cam === this.S) cam.position.copy(d).addScaledVector(L, 70); else cam.position.copy(d).setY(56); cam.up.copy(up); cam.lookAt(d); cam.updateMatrixWorld(true); cam.updateProjectionMatrix(); TW[k].value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(new THREE.Matrix4().makeTranslation(ox, 0, oz)); }
     const keep = [], vis = []; for (const m of g.children) { const c = town.cast.get(m); vis.push([m, m.visible]); if (!c) m.visible = false; else { keep.push([m, m.material]); m.material = c === 2 ? leafM : depthM; } }
     const rt = r.getRenderTarget(), ac = r.autoClear, p = g.parent; r.autoClear = true; g.parent = null; const mu = g.matrixWorldAutoUpdate; for (const [t, cam] of [[this.a, this.S], [this.b, this.O]]) { cullTown(town,cam,x>150,true);r.setRenderTarget(t); r.clear(); r.render(g, cam); } g.parent = p; g.matrixWorldAutoUpdate = mu; r.setRenderTarget(rt); r.autoClear = ac; for (const [m, q] of keep) m.material = q; for (const [m, v] of vis) m.visible = v; TW.uHasSun.value = 1;
@@ -193,13 +240,19 @@ export function water(rects) {
       float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main(){ vec2 p=vW.xz-uOrg; vec3 V=normalize(cameraPosition-vW); float fr=pow(1.-max(V.y,0.),3.); vec3 c=mix(vec3(.42,.86,.88),vec3(.13,.55,.80),smoothstep(0.,16.,vE)); float a=ns(vec2(p.x*.35+uTime*.25,p.y*1.2+uTime*.12)), b=ns(vec2(p.x*.7-uTime*.2,p.y*2.1)); float w=a*.6+b*.4, f=max(fwidth(w),.02); c=mix(c,c*vec3(.80,.90,.96),1.-smoothstep(.40-f,.40+f,w)); c=mix(c,vec3(.86,.97,1.),smoothstep(.70-f,.70+f,w)*.75); float s=vE+.5*sin(p.x*.5+p.y*.4+uTime*.7)+.35*sin(uTime*.9+p.y*.2); float g=fwidth(s); c=mix(c,vec3(1.),(1.-smoothstep(.30,.42+g,abs(s-.75)))*.85); c=mix(c,vec3(1.),(1.-smoothstep(.10,.18+g,abs(s-2.6-.6*sin(uTime*.6))))*.5); c=mix(c,vec3(.75,.92,.99),fr*.6); c=haze(c,vW); ${END} gl_FragColor=vec4(c,1.); }` })); m.renderOrder = -19; m.frustumCulled = false; return m;
 }
-export function sky() { // a summer sky with big, clear clouds; hills far away
-  const g = new THREE.SphereGeometry(1, 40, 20), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni({}), side: THREE.BackSide, depthWrite: false, depthTest: false, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*viewMatrix*vec4(cameraPosition+position*40.,1.); gl_Position=p; }',
-    fragmentShader: `precision highp float; varying vec3 vD; uniform vec3 uSky0,uSky1; uniform float uTime,uInk,uDim; ${GL}
-      float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-      float n3(vec3 p){ float z=floor(p.z), f=fract(p.z); f=f*f*(3.-2.*f); return mix(ns(p.xy+z*17.3),ns(p.xy+z*17.3+17.3),f); } float fb3(vec3 p){ return n3(p)*.5+n3(p*2.1+3.)*.27+n3(p*4.3+9.)*.15+n3(p*8.7)*.08; }
-      float fb(vec2 p){ return ns(p)*.5+ns(p*2.1+3.)*.27+ns(p*4.3+9.)*.15+ns(p*8.7)*.08; }
-      void main(){ vec3 d=normalize(vD); float y=d.y; vec3 c=mix(uSky1,uSky0,smoothstep(-.02,.55,y)); float an=atan(d.x,-d.z); vec3 q=vec3(normalize(d.xz+1e-5)*2.6+uTime*.004,y*5.7+2.);
-        float base=.10+.07*sin(an*2.+1.)+.05*sin(an*5.); float cb=fb3(q); float cl=cb-abs(y-base-.10)*1.55; float f=.012; float a=smoothstep(.30-f,.30+f,cl); float lit=smoothstep(.0,.16,fb3(q+vec3(.10,.06,.17))-cb+.05); c=mix(c,mix(vec3(1.),vec3(.80,.88,.97),lit*.75),a*step(0.,y)); float wi=fb3(vec3(d.xz*1.6+uTime*.002+20.,y*14.)); c=mix(c,vec3(1.),smoothstep(.62,.75,wi)*smoothstep(.45,.65,y)*.5);
-        float hl=.030+.026*n3(vec3(normalize(d.xz)*3.,1.))+.020*n3(vec3(normalize(d.xz)*8.,4.)), h2=.010+.022*n3(vec3(normalize(d.xz)*5.+9.,2.))+.012*n3(vec3(normalize(d.xz)*17.,4.)); float g=fwidth(y)+.0006; c=mix(c,vec3(.56,.76,.86),clamp((hl-y)/g+.5,0.,1.)); c=mix(c,vec3(.45,.70,.68),clamp((h2-y)/g+.5,0.,1.)); c=focus(c,uDim); gl_FragColor=vec4(mix(c,vec3(1.),uInk),1.); }` })); m.renderOrder = -30; m.frustumCulled = false; return m;
+export function sky() {
+  const g=new THREE.SphereGeometry(1,32,18);
+  const m=new THREE.Mesh(g,new THREE.ShaderMaterial({
+    uniforms:uni({uNimbus:{value:cloudbanks()}}),
+    glslVersion:THREE.GLSL3,side:THREE.BackSide,depthWrite:false,depthTest:false,
+    vertexShader:`out vec3 vD;void main(){
+      vD=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position*40.,1.);
+    }`,
+    fragmentShader:`${GL}
+      ${SKY_PAINT}
+      out vec4 frag;
+      void main(){vec3 c=focus(paintSky(),uDim);frag=vec4(mix(c,vec3(1.),uInk),1.);}
+    `
+  }));
+  m.renderOrder=-30;m.frustumCulled=false;return m;
 }
