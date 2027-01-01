@@ -1,5 +1,6 @@
-// The materials of the town: one painted ground without a single texture, one clean cel material for everything that stands on it, water, sky, and the signs.
+// The materials of the town: one ground with a single court atlas, one clean cel material for everything that stands on it, water, sky, and the signs.
 // Whatever stands between the lens and the one we follow is thinned out in a fine screen, so nobody ever disappears behind a house.
+import { courtAtlas } from './courtpaint.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { Builder, col, GL } from './props.js';
@@ -83,11 +84,16 @@ export class Ground {
   rect(kind, color, x0, z0, x1, z1, uv) { const b = this.p.length / 3, k = col(color); for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { const q = uv ? uv(x, z) : [x, z]; this.p.push(x, 0, z); this.c.push(k.r, k.g, k.b); this.k.push(KIND[kind], q[0], q[1]); } this.i.push(b, b + 2, b + 1, b, b + 3, b + 2); return this; }
   round(kind, color, x0, z0, x1, z1, r, holes) { return this.poly(kind, color, rr(x0, z0, x1, z1, r), holes); }
   disc(kind, color, x, z, r, sx = 1, n = 40) { return this.poly(kind, color, ring(x, z, r, sx, n)); }
+  court(c,index) {
+    const start=this.k.length,x=c.x,z=c.z;
+    this.rect('court',c.c,x-7.6,z-13.4,x+7.6,z+13.4,(a,b)=>[a-x,b-z]);
+    for(let j=start;j<this.k.length;j+=3)this.k[j]+=index/16;
+  }
   mesh() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(this.k, 3)); g.setIndex(this.i);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni({}), depthWrite: false, vertexColors: true,
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni({uCourts:{value:courtAtlas()}}), depthWrite: false, vertexColors: true,
       vertexShader: 'attribute vec3 k; varying vec3 vW,vC,vK; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vC=color; vK=k; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `precision highp float; varying vec3 vW,vC,vK; uniform float uInk,uDim; uniform vec2 uOrg; ${GL} ${FOG} ${SUNL}
+      fragmentShader: `precision highp float; varying vec3 vW,vC,vK; uniform sampler2D uCourts; uniform float uInk,uDim; uniform vec2 uOrg; ${GL} ${FOG} ${SUNL}
         float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
         float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         void main(){ vec2 p=vW.xz-uOrg, q=vK.yz; float k=floor(vK.x+.5), f=max(fwidth(p.x),fwidth(p.y)), nr=1.-smoothstep(.02,.10,f); vec3 c=vC;
@@ -99,8 +105,26 @@ export class Ground {
           else if(k<4.5){ float r=sin(p.y*7.+ns(p*.9)*5.+p.x*1.1); c*=.965+.06*big; c=mix(c,c*vec3(.95,.925,.89),smoothstep(.35,.95,r)*smoothstep(.42,.66,ns(p*.35+4.))*.7*nr); c+=(h(floor(p*40.))-.5)*.04*nr; }
           else if(k<5.5){ c*=.94+.10*big; c+=(h(floor(p*20.))-.5)*.05*nr; c=mix(c,c*.90,smoothstep(.60,.72,ns(p*1.7))*.5); }
           else if(k<6.5){ float t=q.x/.18; float e=abs(fract(t)-.5); c*=.95+.09*h(vec2(floor(t),floor(q.y/2.4+h(vec2(floor(t),2.))))); c=mix(c,vC*.66,smoothstep(.5-(.05+f*3.),.5,e)*mix(.4,1.,nr)); }
-          else if(k<7.5){ float ax=abs(q.x), az=abs(q.y), g=max(fwidth(q.x),fwidth(q.y)); float in_=clamp((4.5-ax)/g+.5,0.,1.)*clamp((9.-az)/g+.5,0.,1.); vec3 b=vC*vec3(.80,.86,.92); float front=clamp((3.-az)/g+.5,0.,1.); vec3 crt=mix(vC,mix(vC,vec3(1.),.20),front); c=mix(b,crt,in_); c*=.97+.05*big; c+=(h(floor(p*30.))-.5)*.035*nr; c=mix(c,c*vec3(.93,.94,.97),smoothstep(.60,.74,ns(q*.9+3.))*.5);
-            float L=0.; if(ax<4.52) L=max(max(cov(az-8.975,.026),cov(q.y,.026)),cov(az-2.975,.026)); if(az<9.0) L=max(L,cov(ax-4.475,.026)); c=mix(c,vec3(1.,.995,.98),L*(.90-.14*ns(p*2.3))); }
+          else if(k<7.5){
+            float court=floor((vK.x-7.)*16.+.5),ax=abs(q.x),az=abs(q.y);
+            vec2 tile=vec2(mod(court,3.),floor(court/3.));
+            vec2 uv=(tile+.5+q/vec2(15.2,26.8)*vec2(504./512.,888./896.))/vec2(3.,2.);
+            c=texture2D(uCourts,uv).rgb;
+            c*=.961+.061*big; c+=(h(floor(p*30.))-.5)*.026*nr;
+            float f1=max(fwidth(q.x),.0001),f2=max(fwidth(q.y),.0001);
+            float ends=cov(az-8.975,.026)*clamp((4.5-ax)/f1+.5,0.,1.);
+            float side=cov(ax-4.475,.026)*clamp((9.-az)/f2+.5,0.,1.);
+            float L=max(ends,side);
+            if(court<4.5){
+              float stripe=max(cov(q.y,.026),cov(az-2.975,.026));
+              L=max(L,stripe*clamp((4.5-ax)/f1+.5,0.,1.));
+              c=mix(c,vec3(1.,.995,.98),L*(.94-.08*ns(p*2.3)));
+            }else{
+              float ripple=sin(p.y*7.+ns(p*.9)*5.+p.x*1.1);
+              c*=.967+.073*big;c=mix(c,c*vec3(.94,.90,.86),smoothstep(.35,.95,ripple)*smoothstep(.42,.66,ns(p*.35+4.))*.7*nr);
+              c=mix(c,vec3(.10,.39,.76),L);
+            }
+          }
           else if(k<8.5){ float s=fract(q.x); float g=fwidth(q.x); c=mix(vec3(.545,.585,.645),vC,clamp((.27-abs(s-.5))/g+.5,0.,1.)*(.93-.10*ns(p*3.))); }
           else if(k<9.5){ vec2 t=p/vec2(.42,.21); t.x+=.5*mod(floor(t.y),2.); vec2 id=floor(t), d=abs(fract(t)-.5)*vec2(.42,.21); float e=min(.21-d.x,.105-d.y); c*=.93+.11*h(id); c=mix(c,vC*.80,(1.-smoothstep(.005,.012+f*.8,e))*mix(.3,.9,nr)); c*=.98+.04*big; }
           else c*=.97+.05*ns(p*3.);
