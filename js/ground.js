@@ -1,6 +1,7 @@
 // The materials of the town: one ground with a single court atlas, one clean cel material for everything that stands on it, water, sky, and the signs.
 // Whatever stands between the lens and the one we follow is thinned out in a fine screen, so nobody ever disappears behind a house.
 import { SKY_PAINT,cloudbanks } from './skyline.js';
+import { washes,stone } from './pavement.js';
 import { courtAtlas } from './courtpaint.js';
 import * as THREE from './vendor/three.module.min.js';
 import { cullTown } from './districts.js';
@@ -146,16 +147,18 @@ export class Ground {
   }
   mesh() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(this.k, 3)); g.setIndex(this.i);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni({uCourts:{value:courtAtlas()}}), depthWrite: false, vertexColors: true,
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni({uCourts:{value:courtAtlas()},uWash:{value:washes()}}), depthWrite: false, vertexColors: true,
       vertexShader: 'attribute vec3 k; varying vec3 vW,vC,vK; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vC=color; vK=k; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: `precision highp float; varying vec3 vW,vC,vK; uniform sampler2D uCourts; uniform float uInk,uDim; uniform vec2 uOrg; ${GL} ${FOG} ${SUNL}
+      fragmentShader: `precision highp float; varying vec3 vW,vC,vK; uniform sampler2D uCourts,uWash; uniform float uInk,uDim; uniform vec2 uOrg; ${GL} ${FOG} ${SUNL}
         float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
         float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+        ${stone}
         void main(){ vec2 p=vW.xz-uOrg, q=vK.yz; float k=floor(vK.x+.5), f=max(fwidth(p.x),fwidth(p.y)), nr=1.-smoothstep(.02,.10,f); vec3 c=vC;
-          float big=ns(p*.16)*.6+ns(p*.43)*.4;
+          vec3 wash=texture2D(uWash,p/5.1).rgb-.5;
+          float big=ns(p*.16)*.65+ns(p*.43)*.35;
           if(k<.5){ c*=.985+.03*big; }
-          else if(k<1.5){ c*=.955+.075*big; float g=h(floor(p*26.)); c+=(g-.5)*.05*nr; }
-          else if(k<2.5){ vec2 t=p/.60; vec2 id=floor(t), d=abs(fract(t)-.5); float e=min(.5-d.x,.5-d.y)*.60; c*=.97+.055*h(id); c=mix(c,vC*.80,(1.-smoothstep(.006,.014+f*.7,e))*mix(.35,1.,nr)*.8); c*=.98+.04*big; }
+          else if(k<1.5){ c=street(c*(.953+.08*big),p,nr,wash); }
+          else if(k<2.5){ c=pave(c,p,f,nr,wash); }
           else if(k<3.5){ float a=ns(p*1.1)*.55+ns(p*3.1)*.45; float f2=max(fwidth(a),.02); c=mix(c*vec3(.86,.92,.90),c,smoothstep(.42-f2,.42+f2,a)); c=mix(c,c*vec3(1.10,1.07,.92),smoothstep(.62-f2,.62+f2,a)); vec2 u=p*vec2(6.,3.4); vec2 id=floor(u); vec2 w=fract(u)-vec2(.2+.6*h(id),.1); float bl=(1.-smoothstep(.0,.07+f*3.,abs(w.x-w.y*.25*(h(id+3.)-.5))))*step(0.,w.y)*(1.-smoothstep(.35,.55,w.y))*step(.62,h(id+9.)); c=mix(c,c*vec3(.78,.88,.80),bl*nr*.8); }
           else if(k<4.5){ float r=sin(p.y*7.+ns(p*.9)*5.+p.x*1.1); c*=.965+.06*big; c=mix(c,c*vec3(.95,.925,.89),smoothstep(.35,.95,r)*smoothstep(.42,.66,ns(p*.35+4.))*.7*nr); c+=(h(floor(p*40.))-.5)*.04*nr; }
           else if(k<5.5){ c*=.94+.10*big; c+=(h(floor(p*20.))-.5)*.05*nr; c=mix(c,c*.90,smoothstep(.60,.72,ns(p*1.7))*.5); }
@@ -183,7 +186,15 @@ export class Ground {
           else if(k<8.5){ float s=fract(q.x); float g=fwidth(q.x); c=mix(vec3(.545,.585,.645),vC,clamp((.27-abs(s-.5))/g+.5,0.,1.)*(.93-.10*ns(p*3.))); }
           else if(k<9.5){ vec2 t=p/vec2(.42,.21); t.x+=.5*mod(floor(t.y),2.); vec2 id=floor(t), d=abs(fract(t)-.5)*vec2(.42,.21); float e=min(.21-d.x,.105-d.y); c*=.93+.11*h(id); c=mix(c,vC*.80,(1.-smoothstep(.005,.012+f*.8,e))*mix(.3,.9,nr)); c*=.98+.04*big; }
           else c*=.97+.05*ns(p*3.);
-          { vec3 q=vec3(p.x,vW.y,p.y); c=lit3(c,sunny(q,vec3(0.,1.,0.)),open_(q,vec3(0.,1.,0.))); }
+          if(k>=2.5)c+=wash*(k>6.5&&k<8.5?.085:.16);
+          vec3 floorP=vec3(p.x,vW.y,p.y),up=vec3(0.,1.,0.);
+          float day=sunny(floorP,up),access=open_(floorP,up);
+          vec3 glow=mix(vec3(.92,.97,1.),vec3(1.,.79,.62),uGold);
+          // Bright, broken reflections from the sky at grazing angles only.
+          float ang=1.-max(0.,normalize(cameraPosition-vW).y);
+          float reflection=ang*ang*.068*smoothstep(.33,.58,big+wash.g*.7);
+          if(k==2.||k==7.||k==9.)c+=glow*(reflection*access*day);
+          c=lit3(c,day,access);
           c=haze(c,vW); ${END} gl_FragColor=vec4(c,1.); }` })); m.renderOrder = -20; m.matrixAutoUpdate = true; m.frustumCulled = false; return m;
   }
 }
