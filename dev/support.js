@@ -12,7 +12,7 @@ const canvas=$('view'),player=$('player'),wait=$('loading');
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(25,1,.03,20);
 const target=new T.Vector3(),framing=new T.Vector3(0,.049,.066),clock=$('timeline'),dpr=Math.min(devicePixelRatio||1,2);
 const rates=[1,.5,.25],zero=new T.Vector3(),out={};
-const mark=t=>t<14?'站姿':t<36?'預備':t<46?'起跳':t<68?'騰空':t<72?'落地':
+const mark=t=>t<14?'站姿':t<36?'預備':t<46?'起跳':t<70?'騰空':t<72?'觸地':
   t<=tape.events.dip?'下沉':t<=tape.events.rebound?'回彈':'回穩';
 const clamp=T.MathUtils.clamp, tick=()=>new Promise(r=>requestAnimationFrame(r));
 const press=(el,value)=>el.setAttribute('aria-pressed',String(value));
@@ -91,9 +91,11 @@ async function capture(support,id){
   cache.set(support,clip);
   return clip;
 }
+// One scale for all settings, including the largest loose cut.
+const chartY=mm=>18.5-mm*.274;
 function graph(){
   const samples=tape.samples,ref=cache.get(0).samples;
-  const y=mm=>27-mm*.36;
+  const y=chartY;
   const path=arr=>arr.map((v,i)=>(i?'L':'M')+(i*320/LAST).toFixed(2)+' '+y(v).toFixed(2)).join('');
   for(const [point,id] of [['low','dip'],['high','rebound']]){
     const i=tape.events[id];
@@ -101,7 +103,7 @@ function graph(){
     $(point).setAttribute('cx',i*320/LAST);
     $(point).setAttribute('cy',y(samples[i]));
   }
-  $('zero').setAttribute('d','M0 27H320');
+  $('zero').setAttribute('d','M0 '+y(0)+'H320');
   $('trace').setAttribute('d',path(samples));
   $('previous').setAttribute('d',tension?path(ref):'');
   $('span').textContent=(Math.max(...samples)-Math.min(...samples)).toFixed(1)+' mm';
@@ -143,7 +145,7 @@ function show(n,force=false){
   for(const el of document.querySelectorAll('[data-frame]'))press(el,+el.dataset.frame===i);
   const f=i/LAST;
   $('needle').style.setProperty('--x','calc('+100*f+'% + '+(8-16*f)+'px)');
-  $('needle').style.setProperty('--y',(50-tape.samples[i]*2/3)+'%');
+  $('needle').style.setProperty('--y',(chartY(tape.samples[i])*100/54)+'%');
   paint();
 }
 async function load(){

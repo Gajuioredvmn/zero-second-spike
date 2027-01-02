@@ -1,4 +1,4 @@
-import {rearOffset,panelLoad,panelSide,panelShift,rideDepth} from './shorts.js';
+import {seatDrop,rearOffset,panelLoad,panelSide,panelShift,rideDepth} from './shorts.js';
 // Thin contact shells measured from the *finished* kit, after the Blender
 // deltas, tailoring and personal cut. All lengths here are unscaled metres.
 // The high detail cut is shared by the arena, close shots and both LODs.
@@ -257,7 +257,7 @@ function shortsPatch(c,pts){
 function measure(c){
   const geometry=c.layers[1][1], {position,aX,aJ,aW,aDrape}=geometry.attributes;
   const {x,y,z,w}=c.cut;
-  const key=[c.depth,c.restFit,c.band.y,c.look.spacing||0,c.projection,x,y,z,w].join('/');
+  const key=[c.depth,c.restFit,c.band.y,c.look.spacing||0,c.projection,c.seatSize,x,y,z,w].join('/');
   const prev=cache.get(geometry);
   if(prev?.key===key)return prev;
   const shirt=new Sections(.9125,44), hip=new Sections(.925,9);
@@ -270,7 +270,8 @@ function measure(c){
     const ax=p[j],y=p[j+1],az=p[j+2], cut=c.cutAt(y);
     const fabric=X[h]>=28 && X[h]<=30;
     let x=ax*cut.x,z=az*cut.y;
-    if(X[h]===20 || X[h]===21)z-=rearOffset(c,ax,y,az);
+    const lower=X[h]===20 || X[h]===21;
+    if(lower)z-=rearOffset(c,ax,y,az);
     if(fabric){
       x+=ax*(c.jerseyStretch(y,az)-1)+D[h];
       z+=c.jerseyFront(ax,y)*smooth(az,.015,.065)+D[h+2];
@@ -278,7 +279,7 @@ function measure(c){
     let f=0;
     for(let a=h;a<h+4;a++)if(J[a]===40 || J[a]===41)f+=W[a]/255;
     const d=fabric?(D[h]*x+D[h+2]*z)/Math.max(.01,Math.hypot(x,z)):0;
-    return pts[i]={x,y:y+D[h+1],z,f,d};
+    return pts[i]={x,y:y+D[h+1]-(lower?seatDrop(c,ax,y,az):0),z,f,d};
   }
   for(const g of c.layers[1]){
     const ids=g.index.array;

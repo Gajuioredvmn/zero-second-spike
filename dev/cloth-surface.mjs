@@ -1,4 +1,4 @@
-import {rearOffset,panelShift} from '../js/shorts.js';
+import {seatDrop,rearOffset,panelShift} from '../js/shorts.js';
 // QA only. Evaluate the rendered high-detail garment without consulting
 // the collision profiles. Includes the shoulder bridge and the moving hem.
 import {Vector3,MathUtils,Triangle,Ray} from '../js/vendor/three.module.min.js';
@@ -48,9 +48,9 @@ export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes,before){
     const k=Math.abs(c.tug.y)*smooth(a*side,.046,.164)*(1-smooth(b,.74,.92));
     x+=side*k*.023;y-=k*.034;z+=k*.005;
   }
-  if((id===20||id===21) && b>.729 && b<.950 && d<-.012){
+  if((id===20||id===21) && b>.684 && b<.982 && d<-.006){
     const shift=panelShift(c,a,b,d,tmp);
-    x+=shift.x;y+=shift.y;z+=shift.z-rearOffset(c,a,b,d);
+    x+=shift.x;y+=shift.y-seatDrop(c,a,b,d);z+=shift.z-rearOffset(c,a,b,d);
   }
   out.set(0,0,0);
   const B=c.B;

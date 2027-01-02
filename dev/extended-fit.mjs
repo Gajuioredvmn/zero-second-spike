@@ -3,6 +3,7 @@
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import * as T from '../js/vendor/three.module.min.js';
+import {clothPoint} from './cloth-surface.mjs';
 import {Character,loadModel} from '../js/figure.js';
 import {cleanEdit,dialLimits} from '../js/sculpt.js';
 import {lookOf,PLAYERS} from '../js/looks.js';
@@ -17,6 +18,55 @@ dress({...fresh(),no:11});
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
 const mm=x=>Math.round(x*10000)/10;
 const span=xs=>Math.max(...xs)-Math.min(...xs);
+// Check the actual moving outline on both sides, including the frame
+// when a swinging arm clears the front. A good static cut alone did
+// not prevent a spike during the first few frames of deceleration.
+function profile(c,key){
+  const A=c.layers[1][1].attributes,P=A.position;
+  const post=new T.Vector3(),before=post.clone();
+  const sections=[-1,1].map(side=>{
+    const ids=[];
+    for(let i=0;i<P.count;i++){
+      const x=P.getX(i)*side,y=P.getY(i);
+      if(A.aX.getX(i)===28 && x>.024 && x<.126 && P.getZ(i)>.045 && y>1.07 && y<1.42)ids.push(i);
+    }
+    return {ids,curve:new Float32Array(ids.length*2)};
+  });
+  let frames=0,narrowest=Infinity,most=0;
+  for(const size of [100,150,200])for(const tension of [-100,0,100])for(const move of ['run','hop','spike']){
+    c.refit(lookOf(key,{size,tension}));c.fitY=null;
+    const pose=settle(c,key);
+    pose.play(move);
+    for(let frame=0;frame<144;frame++){
+      if(frame)pose.step(1/60);
+      if(move==='hop'&&frame!==0&&(frame<66||frame>104))continue;
+      for(const slice of sections){
+        const {ids,curve}=slice;
+        let z=0,i=0;
+        for(const id of ids){
+          clothPoint(c,id,post,A,before);
+          z=Math.max(z,post.z);
+          curve[i++]=post.z;curve[i++]=post.y;
+        }
+        if(!frame)slice.rest=z;
+        let lo=Infinity,hi=-Infinity;
+        // Height within the frontmost 12 mm of the cloth surface.
+        for(let j=0;j<curve.length;j+=2)if(curve[j]>=z-.012){
+          lo=Math.min(lo,curve[j+1]);hi=Math.max(hi,curve[j+1]);
+        }
+        const tag=[size,tension,move,frame];
+        narrowest=Math.min(narrowest,hi-lo);
+        assert(hi-lo>.038,'narrow tip '+tag+' '+mm(hi-lo));
+        if(move==='run'){
+          most=Math.max(most,z-slice.rest);
+          assert(z-slice.rest<.022,'forward stretch '+tag+' '+mm(z-slice.rest));
+        }
+        frames++;
+      }
+    }
+  }
+  console.log(frames,'panel sections, minimum height, max run extension (mm)',mm(narrowest),mm(most));
+}
 async function check(key){
   const model=await loadModel(lookOf(key).style);
   const c=new Character(model,lookOf(key),kit,{height:PLAYERS[key].h});
@@ -46,6 +96,7 @@ async function check(key){
   const base=jump(-100,0);
   const full=[-100,0,100].map(t=>jump(200,t));
   const mid=full[1];
+  assert(full[0].down>full[2].down*1.6 && full[0].nadir>full[2].nadir+20,key+' landing delay');
   assert(old.front-base.front>50 && mid.front-old.front>47,'grading at '+key);
   for(const prop of ['front','vertical','down','rebound','lateral']){
     assert(full[0][prop]>mid[prop] && mid[prop]>full[2][prop],key+' support '+prop);
@@ -82,6 +133,7 @@ async function check(key){
       assert(Math.abs(ref.vertical-v.vertical)<4 && Math.abs(ref.peak-v.peak)<25);
     }
   }
+  if(key==='me')profile(c,key);
   c.free();
   console.log(key, 'front min / previous / new',base.front,old.front,mid.front,
     'excursion low / mid / high',...full.map(r=>r.vertical));

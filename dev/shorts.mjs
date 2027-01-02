@@ -9,7 +9,7 @@ import '../js/streetfolk.js';
 import {dress,fresh,STYLES} from '../js/career.js';
 import {StudioPose} from '../js/studio-view.js';
 import {loadMotion} from '../js/motion.js';
-import {panelShift,rearOffset} from '../js/shorts.js';
+import {seatDrop,panelShift,rearOffset} from '../js/shorts.js';
 import {clothPoint} from './cloth-surface.mjs';
 
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
@@ -48,10 +48,14 @@ function measure(c,key,move,hz=60,origin=null){
 // The leg extends into the rolled hem. Only measure the first exposed
 // shell, not the hidden return behind the thigh or centre gusset.
 function hemDepth(c,lod){
+  // Track the same section on the lowered cuff, not a fixed plane
+  // that cuts into the widest part of a large seat.
+  const start=765-Math.round(1000*seatDrop(c,.085,.765,-.105));
   const depth=[new Float32Array(30),new Float32Array(30)];
   for(let li=0;li<2;li++){
     const layer=c.layers[lod][li],{position:p,aX,aN}=layer.attributes;
     const ids=layer.index.array, back=depth[li];
+    const worldY=i=>1000*(p.getY(i)-seatDrop(c,p.getX(i),p.getY(i),p.getZ(i)));
     const rearZ=i=>{
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
       return -1000*(z*c.cutAt(y).y+aX.getW(i)*.0118*c.u.uBuild.value*aN.getZ(i)/(255*127)-rearOffset(c,x,y,z));
@@ -60,11 +64,11 @@ function hemDepth(c,lod){
       if(aX.getX(ids[i])!==20+li)continue;
       for(let j=0;j<3;j++){
         const a=ids[i+j],b=ids[i+(j+1)%3];
-        const ay=p.getY(a)*1000,by=p.getY(b)*1000;
-        if(ay>794||by<765||ay>=by||p.getX(a)<0||p.getZ(a)>-.025)continue;
+        const ay=worldY(a),by=worldY(b);
+        if(ay>start+29||by<start||ay>=by||p.getX(a)<0||p.getZ(a)>-.025)continue;
         const az=rearZ(a),bz=rearZ(b);
-        for(let n=Math.max(0,Math.ceil(ay-765));n<30&&n+765<=by;n++){
-          const u=(n+765-ay)/(by-ay);
+        for(let n=Math.max(0,Math.ceil(ay-start));n<30&&n+start<=by;n++){
+          const u=(n+start-ay)/(by-ay);
           back[n]=Math.max(back[n],az+(bz-az)*u);
         }
       }
@@ -86,20 +90,40 @@ async function shape(key){
   let probe,best=Infinity;
   for(let i=0;i<position.count;i++){
     if(aX.getX(i)!==21)continue;
-    const score=Math.hypot(.076-position.getX(i),.843-position.getY(i),-.155-position.getZ(i));
+    const score=Math.hypot(.076-position.getX(i),.843-position.getY(i),-.135-position.getZ(i));
     if(score<best){probe=i;best=score;}
   }
   assert(best<.03);
+  const sectionHeights=[.70,.75,.81,.87,.91];
+  let last;
   for(const projection of [-100,0,100]){
     c.refit(lookOf(key,{projection}));
     assert.deepEqual(c.cut.toArray(),base);
+    // Keep the frame sliders independent. Check that the garment grows
+    // in both dimensions across the upper thigh, seat and belt.
+    const section=sectionHeights.map(y=>c.cutAt(y).clone());
+    if(last)for(let i=0;i<section.length;i++){
+      assert(section[i].x>last[i].x+.025&&section[i].y>last[i].y+.014,key+' growth at '+sectionHeights[i]);
+    }
+    last=section;
+    assert.equal(c.u.uSeatSize.value,projection/100);
+    const drop=(x,y)=>seatDrop(c,x,y,-.12);
+    assert.equal(drop(.08,.97),0);
+    assert.equal(drop(.08,.68),0);
+    if(projection>0){
+      assert(drop(.08,.82)>.026&&drop(.08,.82)>1.5*drop(0,.82));
+      assert(drop(.08,.82)===drop(-.08,.82));
+    }else assert.equal(drop(.08,.82),0);
     assert(c.projection>prev&&c.projection===c.u.uProjection.value);
     assert(c.garment.key!==old);
     prev=c.projection;old=c.garment.key;
-    for(const y of [.69,.734,.95,1.02]){
+    for(const y of [.69,.734,.982,1.02]){
       assert.equal(rearOffset(c,.08,y,-.13),0);
       assert.equal(panelShift(c,.08,y,-.13,sample).length(),0);
     }
+    assert.equal(panelShift(c,.08,.95,-.13,sample).length(),0);
+    const belt=rearOffset(c,.08,.95,-.13);
+    assert(belt>0&&belt<.2*prev);
     assert.equal(rearOffset(c,.08,.84,.01),0);
     for(const lod of [0,1]){
       const hem=hemDepth(c,lod);

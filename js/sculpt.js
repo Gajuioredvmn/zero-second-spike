@@ -53,7 +53,7 @@ export const GROUPS = [
   ]],
   ['kit','身形',[
     ['size','大小'],['level','高低'],['space','間距'],['tension','內衣支撐'],['softness','柔軟度'],
-    ['waist','腰圍'],['hips','胯寬'],['projection','臀部厚度'],['thigh','大腿圍'],['rebound','臀部回彈']
+    ['waist','腰圍'],['hips','胯寬'],['projection','臀部大小'],['thigh','大腿圍'],['rebound','臀部回彈']
   ]]
 ];
 

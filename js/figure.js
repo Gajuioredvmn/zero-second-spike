@@ -1,4 +1,4 @@
-import {rearDepth, REAR_PANEL} from './shorts.js';
+import {seatSize,rearDepth, REAR_PANEL} from './shorts.js';
 import {STREET_COLOR,STREET_GEOMETRY} from './tailoring.js';
 import {kitShell,outsideKit} from './garment.js';
 import {SoftVolume, SOFT_VERTEX, VOLUME_SIZE} from './soft-volume.js';
@@ -419,7 +419,7 @@ uniform vec3 uCloth;
 uniform vec4 uHem; // ride, signed grip, draw, airborne exposure
 uniform vec2 uTug;
 uniform vec4 uCut; // waist width and depth, hip ease, quad volume
-uniform float uProjection;
+uniform float uProjection, uSeatSize;
 uniform vec4 uSeat; // vertical L/R, lateral, front/back travel in metres
 uniform float uRest;
 uniform float uDrift;
@@ -572,10 +572,15 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float cuff=(position.y-.686)/.104;
     float rim=max(0.,1.-cuff*cuff);
     vec2 trim=vec2(.040,.023);
-    vec2 scale=1.+vec2(dot(sx,w*w),dot(sz,w*w))-trim*rim*rim;
+    // Grow the whole seat from the upper thigh through the belt.
+    // Pelvis width is a separate slider. Keep jersey and shorts together.
+    float pelvis=(position.y-.811)/.186;
+    float turn=max(0.,1.-pelvis*pelvis);
+    vec2 fullness=vec2(.090,.055)*uSeatSize;
+    vec2 scale=1.+vec2(dot(sx,w*w),dot(sz,w*w))-trim*rim*rim+fullness*turn*turn;
     p.xz+=position.xz*(scale-1.);
     n.xz/=scale;
-    n.y-=dot(n.xz*position.xz,vec2(dot(sx,slope),dot(sz,slope))+trim*(4.*cuff*rim/.104));
+    n.y-=dot(n.xz*position.xz,vec2(dot(sx,slope),dot(sz,slope))+trim*(4.*cuff*rim/.104)-fullness*(4.*pelvis*turn/.186));
     n=normalize(n);
   }
   ${REAR_PANEL}
@@ -2254,7 +2259,7 @@ function closePanel(kit) {
     const i=3*a, j=3*b, y=(p[i+1]+p[j+1])*.5;
     const sleeve=x[a*4]===31;
     const elbow=sleeve && Math.abs(p[i]-p[j])>.021 && Math.abs(p[i]+p[j])<.805;
-    const front=!sleeve && y>=1.146 && y<=1.404 && p[i+2]+p[j+2]>=.03;
+    const front=!sleeve && y>=1.054 && y<=1.404 && p[i+2]+p[j+2]>=.03;
     const side=y>.919 && y<1.25 && Math.abs(p[i]+p[j])>.192 && Math.abs(p[i+1]-p[j+1])>.019;
     const shoulder=y>1.397 && Math.abs(p[i+2]-p[j+2])>.046;
     if (!(elbow || front || side || shoulder) ||
@@ -2289,7 +2294,7 @@ function closePanel(kit) {
   // side panels so a subdivided edge never opens at a material seam.
   function turn(a,b){
     const i=3*a,k=3*b,y=.5*(p[i+1]+p[k+1]);
-    if(y<1.149 || y>1.277 || Math.min(p[i+2],p[k+2])<.064 ||
+    if(y<1.075 || y>1.277 || Math.min(p[i+2],p[k+2])<.064 ||
        Math.abs(p[i+1]-p[k+1])<.024)return 0;
     return half(a,b);
   }
@@ -2309,7 +2314,7 @@ function closePanel(kit) {
     if(Math.abs(grid[i+1]-grid[k+1])<.014 ||
        Math.min(grid[i+2],grid[k+2])<.044) return 0;
     const y=.5*(grid[i+1]+grid[k+1]);
-    if(y<1.132 || y>1.318) return 0;
+    if(y<1.082 || y>1.318) return 0;
     const key=a*stride+b;
     if(edge.has(key))return edge.get(key);
     const v=nv+pairs.length;
@@ -2319,7 +2324,7 @@ function closePanel(kit) {
   }
   function lowerArc(a,b){
     const i=3*a,k=3*b,y=.5*(grid[i+1]+grid[k+1]);
-    if(y<1.184 || y>1.251 || Math.min(grid[i+2],grid[k+2])<.088)return 0;
+    if(y<1.104 || y>1.251 || Math.min(grid[i+2],grid[k+2])<.088)return 0;
     return vertical(a,b);
   }
   edge.clear();
@@ -2556,7 +2561,7 @@ function tailorKit(p, parts) {
       // The posterior thigh carries the panel down to the knee, while
       // the front and inner edges retain their original clearance.
       const upper=band(p[i+1],.753,.155)*smooth(-z,.020,.072);
-      p[i+2]-=(.009+.005*band(p[i+1],.773,.092))*upper;
+      p[i+2]-=(.011+.008*band(p[i+1],.767,.092))*upper;
     }else{
       const rim=(1-smooth(y,.741,.846))*smooth(Math.hypot(dx,z),.052,.083);
       p[i]-=dx*.126*rim*edge;
@@ -2564,13 +2569,13 @@ function tailorKit(p, parts) {
       // Round the rear panels over the seat and fade out below the belt.
       // Blend the whole rear panel into the sacrum and upper thigh. Two
       // short separate bulges over the leg axes left a ledge in profile.
-      const seat=band(p[i+1],.844,.156)*smooth(-z,.016,.107);
-      p[i+2]-=.024*seat*(.90+.10*band(Math.hypot(x,.018),.067,.128));
+      const seat=band(p[i+1],.855,.166)*smooth(-z,.016,.107);
+      p[i+2]-=.018*seat*(.90+.10*band(Math.hypot(x,.018),.067,.128));
       p[i]+=x*.029*seat;
       // Roll the return over the upper thigh. A high point on the
       // upper rim used to leave an angular shelf under the waistband.
-      const leg=band(p[i+1],.781,.074),sacrum=band(p[i+1],.916,.065);
-      p[i+2]-=smooth(-z,.023,.088)*(.007*leg+.003*sacrum+.002*band(p[i+1],.858,.042));
+      const leg=band(p[i+1],.785,.069),sacrum=band(p[i+1],.920,.080);
+      p[i+2]-=smooth(-z,.023,.088)*(.008*leg+.012*sacrum);
       // Slight rolled return at the actual edge of each leg. Fade out
       // inside the gusset so the two legs can pass during a cross step.
       const roll=band(p[i+1],.783+.040*edge,.012)*smooth(ax,.032,.08);
@@ -2773,6 +2778,7 @@ export class Character {
     this.tug = new THREE.Vector2();
     this.hemFit = new THREE.Vector4(0,0,0,0);
     this.projection=this.court?rearDepth(look):0;
+    this.seatSize=this.court?seatSize(look):0;
     this.seat = new THREE.Vector4(0,0,0,0);
     this.cloth = new THREE.Vector3(1, 1, 1);
     // A shared skin swatch keeps the face, fingers, ears, neck and
@@ -2787,7 +2793,7 @@ export class Character {
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
-      uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uProjection:{value:this.projection}, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
+      uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uProjection:{value:this.projection}, uSeatSize:{value:this.seatSize}, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     this.fu.uMark={value:new THREE.Vector4(...(look.shape?.mark||[0,0,0,0]))};
     const traits=look.shape||{};
@@ -2891,6 +2897,7 @@ export class Character {
     if(['waist','hips','thigh','projection'].some(id=>look.sculpt?.[id]!==before.sculpt?.[id])){
       this.cut.copy(courtCut(look));
       u.uProjection.value=this.projection=rearDepth(look);
+      u.uSeatSize.value=this.seatSize=seatSize(look);
       this.patternDirty=true;
     }
     if(look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing || look.tension!==before.tension){
@@ -3432,7 +3439,9 @@ export class Character {
     const {x:width,y:depth,z:hipEase,w:quad}=this.cut;
     const waist=band(y,1.063,.193), hip=hipEase*band(y,.811,.168), leg=quad*band(y,.677,.136);
     const cuff=band(y,.686,.104);
-    return out.set(1-width*waist+hip+.68*leg-.040*cuff,1-depth*waist+.84*hip+leg-.023*cuff);
+    const seat=this.seatSize*band(y,.811,.186);
+    return out.set(1-width*waist+hip+.68*leg-.040*cuff+.090*seat,
+      1-depth*waist+.84*hip+leg-.023*cuff+.055*seat);
   }
   jerseyStretch(y,z) {
     if (!this.restFit || !this.fit.x || z<=.026) return 1;
@@ -3536,7 +3545,11 @@ export class Character {
       this.u.uDrift.value = (.011 + .004 * this.fullness + .002*extra) * ease * Math.tanh(this.drift);
       // Share the available travel between lift and shear. At full lift
       // the leading side can stop while the other side is still rising.
-      const centre = this.travel * (1-Math.abs(this.shear));
+      // On a loose fit the lower band takes up the load later. The
+      // same time filter feeds running, jumps and their transitions.
+      const loose = Math.max(0,-(this.look?.tension||0));
+      const settle = this.travel + .70*loose*(this.supportLag-this.travel);
+      const centre = settle * (1-Math.abs(this.shear));
       const l = lift * (centre + this.shear);
       const r = lift * (centre - this.shear);
       this.support.set(l, r);
@@ -3582,11 +3595,11 @@ export class Character {
     s.bank=bank;
     const frame=clampN((this.cut.z-.014)/.052,0,1);
     const spring=clampN((this.look.sculpt?.rebound||0)/100,-1,1);
-    const give=1+.46*spring;
+    const give=(1+.46*spring)*(1+.095*this.seatSize);
     // A run loads alternating thighs. Braking loads the trailing fabric
     // in depth. A landing acts on both panels at once. Use the same
     // short spring in preview and on court, including slow-motion shots.
-    const stiff=(700-105*frame)*(1-.17*spring);
+    const stiff=(700-105*frame)*(1-.17*spring)/(1+.11*this.seatSize);
     const drag=21.8-2.1*frame-2.5*spring;
     const steps=Math.ceil(240*dt), h=dt/steps;
     const stride=clampN(bank,-.027,.027);

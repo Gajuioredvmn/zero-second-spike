@@ -96,7 +96,7 @@ vec3 midriff(float y){
   float lumbar=.006*(1.-smoothstep(.887,1.015,y));
   float frame=clamp(uBuild,-.5,1.);
   float waistEdit=(.162-uCut.x)*(1.-hip)*(1.-rib);
-  float hipEdit=(uCut.z-.043)*hip;
+  float hipEdit=(uCut.z-.043+.076*uSeatSize)*hip;
   return vec3(.112+.004*frame+.057*hip+.024*rib+.125*waistEdit+.155*hipEdit,
               .079+.005*frame+.017*hip+.015*rib+.017*low+.083*waistEdit+.082*hipEdit+lumbar,
              -.003-.012*hip+.012*rib-.011*low-lumbar);
