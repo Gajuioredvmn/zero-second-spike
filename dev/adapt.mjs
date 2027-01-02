@@ -47,27 +47,29 @@ function incoming(seed,style='float',level='normal'){
 const widths=[];
 for(const seed of [1,4,6,8]){
   // Same trajectory, different press. No random second chance on either side.
-  for(const choice of ['early','inside','perfect','wrong']){
+  for(const choice of ['early','inside','perfect','late']){
     const m=incoming(seed), b=m.beat, D=m.dig;
-    const edge=m.ringStart(b);
-    assert(b.flutter>0 && edge<m.win.dig);
-    assert.equal(edge,m.windowFor(b));
-    assert.equal(m.judge(edge+.002,b),'b');
+    const edge=m.ringLead(b);
+    assert(b.flutter>0 && edge<m.win.g);
+    assert(!m.inRing(b,m.realLeft(b)-edge-.002));
+    assert(m.inRing(b,m.realLeft(b)-edge+.002));
     if(choice==='inside')widths.push(edge);
     const when=choice==='early'?edge+.010:choice==='inside'?edge-.010:0;
     while(m.realLeft(b)>when+1/60)m.update(1/60);
     assert.equal(m.beat,b);
-    assert.equal(m.ringStart(b),edge);
-    const blue=m.colour(b)==='b';
-    m.press(blue!==(choice==='wrong')?'tip':'hit',m.realLeft(b)-when);
-    if(choice==='early'){
-      assert(b.done && b.who.act.whiff && !D.grade);
-      assert(m.ev.some(e=>e.type==='early'));
-    }else if(choice==='wrong')assert.equal(D.grade,'b');
-    else assert.equal(D.grade,choice==='inside'?'o':'p');
-    for(let i=0;i<55 && m.dig===D;i++)m.update(1/60);
-    assert.notEqual(m.dig,D);
+    assert.equal(m.ringLead(b),edge);
+    if(choice!=='late'){
+      const sub=m.realLeft(b)-when;
+      m.down(sub);m.up(sub);
+      if(choice==='early'){
+        assert(b.whiff && b.who.act.whiff && !D.grade);
+        assert(m.ev.some(e=>e.type==='early'));
+      }else assert.equal(b.rel.g,choice==='inside'?'g':'p');
+    }
+    for(let i=0;i<100 && m.dig===D && m.state!=='point';i++)m.update(1/60);
+    assert(b.done);
     assert.equal(m.ev.some(e=>e.type==='recv'),choice==='inside'||choice==='perfect');
+    if(choice==='late')assert(m.ev.some(e=>e.type==='late'));
   }
 }
 assert(Math.max(...widths)-Math.min(...widths)>.01);

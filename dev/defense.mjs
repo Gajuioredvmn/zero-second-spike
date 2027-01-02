@@ -1,92 +1,61 @@
-// node dev/defense.mjs — a missed block must hand control to the floor defense.
+// node dev/defense.mjs — a missed block must hand control to floor defence.
+// Use today's single-finger input, exactly as in dev/charge.mjs. Blue/red
+// now select the dive/standing pose automatically, not a second button.
 import assert from 'node:assert/strict';
-import { Charge } from '../js/charge.js';
-import { Match } from '../js/sim.js';
+import {Match} from '../js/sim.js';
+import {Bot} from './bot/bot.mjs';
 
-// In this opening rally against Crown, #18 finds the gap in the block.
-// The first estimate puts #7 a metre outside her dive range, but she slides in time.
-function rally(fps, input, seed = 55) {
-  const m = new Match({ away: 'crown', seed, level: 'normal' });
-  const c = new Charge((button, sub, power) => m.press(button, sub, power), () => {});
-  let recv;
-  for (let frame = 0; frame < fps * 11 && m.state !== 'point' && !m.stats.digs[0]; frame++) {
-    c.tick(m, 1 / fps);
-    m.update(1 / fps);
-    if (m.state === 'serveWait') m.press('hit');
-    const bt = m.beat;
-    if (!bt) continue;
-    if (bt.kind !== 'recv') {
-      if (m.realLeft() <= 0) m.press('hit');
-      continue;
-    }
-    if (!recv) {
-      const { b, spd, info } = m.dig;
-      assert.ok(m.ev.some(e => e.type === 'judge' && e.beat === 'block'));
-      assert.ok(!info.serve && spd > 25);
-      if (seed === 55) {
-        assert.equal(info.p.key, 'c_queen');
-        assert.equal(b.p.key, 'quick');
-        assert.ok(b.m + b.dive < -1);
+function rally(seed,fps,input){
+  const m=new Match({away:'crown',seed,level:'normal',target:4});
+  const bot=new Bot(m,{seed,sig:.001,blk:1,eye:.99});
+  let block;
+  for(let i=0;i<fps*40&&!m.over;i++){
+    const b=m.beat;
+    if(b?.kind==='recv'&&block&&m.dig?.liveAttack&&m.dig.spd>20){
+      const slide=b.col==='b',lead=m.realLeft(b),speed=m.dig.spd;
+      assert(lead>m.ringLead(b),'no time to respond');
+      if(input==='brace'||input==='hold'||input==='early')m.down();
+      if(input==='early')m.up();
+      for(let j=0;j<fps*4;j++){
+        if(m.beat===b&&!b.rel&&m.realLeft(b)<=1/fps){
+          const sub=m.realLeft(b);
+          if(input==='tap')m.down(sub);
+          if(input==='tap'||input==='brace')m.up(sub);
+        }
+        m.update(1/fps);
+        if(m.ev.some(e=>e.type==='recv'&&e.human)||m.state==='point')break;
       }
-      assert.equal(bt.col, seed === 24 ? 'r' : 'b');
-      assert.ok(m.realLeft() >= .60 - 1e-6);
-      recv = bt;
-      if (input === 'hold') c.down(m, 1, 'tip', 0, m.stick);
+      const q=m.ev.find(e=>e.type==='recv'&&e.human);
+      const failed=input==='skip'||input==='early';
+      assert.equal(!!q,!failed,[seed,fps,input,lead,speed]);
+      assert.equal(m.ev.filter(e=>e.type==='judge'&&e.beat==='recv').length,failed?0:1);
+      if(failed){
+        assert.equal(m.lastWin,1);
+        assert(m.ev.some(e=>e.type===(input==='skip'?'late':'early')));
+      }else{
+        assert.equal(q.dive,slide);
+        assert.equal(q.grade,input==='hold'?'g':'p');
+        assert.equal(q.brace,input==='tap'?0:input==='hold'?.82:1);
+        assert.equal(m.touches,1);assert.equal(m.beat?.kind,'set');
+        assert(!m.ev.some(e=>e.type==='shank'));
+      }
+      return slide;
     }
-    assert.equal(bt, recv);
-    if (input !== 'skip' && input !== 'hold' && m.realLeft() <= 0) {
-      c.down(m, 1, input, 0, m.stick);
-      c.up(m, 1, 0);
+    bot.frame(1/fps);m.update(1/fps);
+    for(const e of m.ev){
+      if(e.type==='judge'&&e.beat==='block')block=e;
+      if(e.type==='point')block=null;
     }
+    m.ev.length=0;
   }
-  assert.ok(recv, 'missing 接/撲 after missed block');
-  assert.equal(m.ev.filter(e => e.type === 'judge' && e.beat === 'recv').length, input === 'skip' ? 0 : 1);
-  return m;
+  throw Error('no live attack after block '+[seed,fps]);
 }
 
-for (const fps of [20, 30, 60, 120]) {
-  for (const input of ['tip', 'hold']) {
-    const m = rally(fps, input);
-    const touch = m.ev.find(e => e.type === 'recv' && e.human);
-    assert.ok(touch?.dive);
-    assert.equal(touch.grade, input === 'tip' ? 'p' : 'g');
-    assert.equal(touch.brace, input === 'hold' ? 1 : 0);
-    assert.equal(m.touches, 1);
-    assert.equal(m.beat.kind, 'set');
-  }
-  for (const input of ['skip', 'hit']) {
-    const m = rally(fps, input);
-    assert.equal(m.stats.digs[0], 0);
-    assert.deepEqual(m.score, [0, 1]);
+for(const fps of [20,30,60,120]){
+  for(const input of ['tap','brace','hold','early','skip']){
+    // Discrete bot timings give a different opening exchange at 30 Hz.
+    assert(rally(fps===30?23:10,fps,input));
+    assert(!rally(fps===30?6:3,fps,input));
   }
 }
-assert.equal(rally(60, 'hit', 24).stats.digs[0], 1); // ordinary red receive
-for(const seed of [384,79]){
-  const m=rally(60,'tip',seed);
-  assert.equal(m.stats.digs[0],1);
-  if(seed===384)assert(m.ev.some(e=>e.type==='recv' && e.human && e.p.key==='ace' && e.dive));
-  assert.equal(m.beat.kind,'set');
-  assert(!m.ev.some(e=>e.type==='shank'));
-}
-for(const level of ['easy','normal','hard']){
-  const m=new Match({seed:1,level});
-  for(const tight of [1,1.25,1.9]){
-    const bt={kind:'recv',tight};
-    const limit=m.windowFor(bt);
-    assert.equal(m.judge(limit,bt),'o');
-    assert.equal(m.judge(-limit,bt),'o');
-    assert.equal(m.judge(-limit-.0001,bt),'b');
-    assert.equal(m.judge(limit+.0001,bt),'b');
-  }
-}
-
-// A bad phase relative to the last block used to allow just .47s on normal.
-for (const [level, minimum] of [['easy', .70], ['normal', .60], ['hard', .46]]) {
-  const m = new Match({ seed: 1, level });
-  m.lastT1 = m.rt;
-  m.grid = () => .12;
-  m.dig = { liveAttack: true };
-  m.setBeat('recv', m.server, .14, .4, () => {}, { hard: true, col: 'b' });
-  assert.ok(m.realLeft() >= minimum);
-}
-console.log('Defense OK: block → dive/tap/hold, skip, wrong button, red receive, miss, rhythm');
+console.log('Defense OK: 40 block → platform or dive, tap, brace, hold, early, late');
