@@ -191,7 +191,7 @@ export const hand = {
         a.swing=a.tc-.075;
       }
     }
-    this.emit('early',{beat:attack?'hit':bt.kind,who:bt.who,whiff:true});
+    this.emit('early',{beat:attack?'hit':bt.kind,who:bt.who,whiff:true,takeoff:bt.kind==='jump'});
   },
   commitPress(P,bt,e,charge,auto=false) {
     const g=auto ? 'g' : this.judge(e-this.cal,bt.who);
@@ -332,6 +332,19 @@ export const hand = {
   // Their spiker turns her shoulders where she is going to hit. The clever ones lie with them now and then, and give themselves away only at the last moment.
   show_(h, again) {
     if (this.human === null || this.isHuman(h.p.team) || !h.target) return; const half = w => w.x > .9 ? 1 : w.x < -.9 ? -1 : 0, lie = !again && !h.tip && this.opt.level !== 'easy' && this.rng.chance(this.teams[h.p.team].ai.smart * (this.opt.level === 'hard' ? .46 : .16)), k = half(h.target) * (lie ? -1 : 1), wing = Math.abs(h.pc.x) > 1.5 && Math.sign(h.pc.x) === k;
+    // A back-row player steps into an unguarded short seam as the arm
+    // comes through. Follow only a readable wind-up, never the final
+    // trajectory, a feint or a late change. The finger still steers her lane.
+    if (!again && !lie && !h.tip && !h.sq && this.cv?.hit === h && Math.abs(h.target.z) < 5.25) {
+      const dist=p=>hyp(p.x-h.target.x,p.z-h.target.z);
+      const awake=this.cv.list.filter(([p])=>!p.air && p.down<this.t && p.act.k==='ready');
+      const lane=awake.sort(([a],[b])=>dist(a)-dist(b))[0];
+      if(lane && dist(lane[0])>2.12){
+        const [p,x]=lane, r=Math.min(.65,1.6/dist(p));
+        lane[1]=lerp(x,h.target.x,r);
+        p.goal.z=lerp(p.goal.z,h.target.z,r);
+      }
+    }
     h.lie = lie; h.p.act.dirYaw = k * (wing ? .34 : .58) * (h.tip ? .6 : 1); // towards the half of the floor it is meant for, a little more than she would in life
   },
   side(path, i, serve) { // which side of our court is this one going to, and did we cover it?
