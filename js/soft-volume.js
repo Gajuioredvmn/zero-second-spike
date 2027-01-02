@@ -13,9 +13,9 @@ const inv=Q(), invTop=Q(), axes=Q(), predicted=V(), patch=V();
 const POINTS=Array.from({length:8},V);
 const down=new Vector3(0,-1,0);
 const bound=(x,k)=>k*Math.tanh(x/k);
-// Two affine fields, two local contacts a panel load, two lower turns and the suspension (13 vec4s).
+// Two affine fields, contacts, panel loads, suspension and the moving binding.
 // Replay interpolates all of them, including the direction of gravity.
-export const VOLUME_SIZE=52;
+export const VOLUME_SIZE=60;
 const centroid=V(), spot=V();
 const FOCUS_RADIUS=.142;
 
@@ -32,7 +32,8 @@ function side(sign){
 function samples(c){
   const skin=c.garment.shirt, rows=[];
   // Include the bottom of the curved return below the support.
-  for(let j=-3;j<=2;j++){
+  const low=-5;
+  for(let j=low;j<=2;j++){
     const y=c.restFit+.033*j;
     for(let i=0;i<=7;i++){
       const x=Math.cos(.49+.154*i), z=Math.sin(.49+.154*i);
@@ -50,6 +51,8 @@ export class SoftVolume {
     this.field=c.u.uVolume.value;
     this.ready=false;
     this.pitch=0;
+    this.roundLoad=0;
+    this.reduceMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.verticalLoad=0;
     this.fit(c,true);
   }
@@ -290,6 +293,18 @@ export class SoftVolume {
     f[49]=.003*loose+.008*bend;
     f[50]=.041*bend+.007*loose;
     f[51]=.037*bend;
+    // The outer knit holds its curved section through the whole stride.
+    // Drive the correction from the load envelope, not instantaneous speed.
+    // Let it go slowly through changes of direction and yield on contact.
+    const moving=smooth(Math.max(this.verticalLoad,Math.abs(c.travel||0)),.028,.38);
+    if(reset)this.roundLoad=0;
+    else this.roundLoad+=(moving-this.roundLoad)*
+      (1-Math.exp(-dt*(moving>this.roundLoad?36:4)));
+    f[52]=this.roundLoad*smooth(c.depth,.058,.128)*smooth(-g.y,.26,.80)*
+      (1-.87*Math.max(L.contact,R.contact));
+    f[53]=.013+c.depth*c.band.x;
+    f[54]=c.panelHeight()+.5*(c.support.x+c.support.y)+.005;
+    f[55]=0;
     // The fabric is a continuous sling. When inertia carries it across
     // the ribs, spread the turn over the lower panel. Sample the mean
     // motion of the two supported areas, not a camera or an action ID.
@@ -297,6 +312,27 @@ export class SoftVolume {
     const across=(f[0]-f[12])*x+(f[1]+f[13])*y+(f[2]+f[14])*z+f[3]+f[15];
     const up=(f[4]-f[16])*x+(f[5]+f[17])*y+(f[6]+f[18])*z+f[7]+f[19];
     f[43]=.013*smooth(Math.abs(across),.032,.066)+.015*(smooth(up,-.046,.046)-.5);
+    // Trade the local push under the panel for a broad curve in motion.
+    const amount=f[52];
+    f[50]*=1-.66*amount;
+    f[51]*=1-.55*amount;
+    f[52]=0;
+    warp(f,this.x,f[54],.103+f[53],delta);
+    const lift=delta.y+.5*(c.support.x+c.support.y);
+    f[55]=Math.tanh(lift/.039);
+    f[52]=amount;
+    // Estimate motion against the ribs, before the corrective turn. A
+    // camera pan, a whole-body translation or a static fit leaves no ink.
+    // The state travels with the recorded pose, including slow replays.
+    if(reset || dt>.085 || this.reduceMotion?.matches){
+      f[56]=f[57]=0;
+    }else{
+      const blend=1-Math.exp(-dt*75);
+      f[56]+=blend*(clamp((lift-f[58])/dt,-2,2)-f[56]);
+      f[57]+=blend*(clamp((delta.z-f[59])/dt,-2,2)-f[57]);
+    }
+    f[58]=lift;
+    f[59]=delta.z;
   }
 
   // A landing loads the lower sling as the torso loses downward speed.
@@ -395,7 +431,10 @@ export class SoftVolume {
         // A forearm bears on a patch, not one vertex. Averaging the
         // loaded normals prevents a tiny height change from switching
         // the force to the other end of the forearm in a single frame.
-        const w=depth*depth;
+        // Blend at the near edge too. A purely quadratic weight
+        // flips the dominant sample when a narrow sleeve moves one
+        // row at a time, especially at a low update rate.
+        const w=depth*(depth+.025);
         patch.addScaledVector(force,w/force.length());
         centroid.x+=w*sign*v.x;
         centroid.y+=w*v.y;
@@ -468,12 +507,15 @@ export class SoftVolume {
     const reach=1+dz*4.2, across=1/Math.sqrt(reach);
     const side=Math.tanh(l.strain.x/.044)*this.strength;
     const rise=Math.tanh(l.strain.y/.036)*this.strength;
-    const tx=bound(m.x+this.lag*(l.strain.x+l.rest.x-m.x),this.sway)+l.sign*(.13*dz+.007*rise);
+    // Side support lets the free edge roll out a little under a broad
+    // front load. No extra projection is added on an ordinary stride.
+    const spread=.0065*stress*this.elasticity*z*z;
+    const tx=bound(m.x+this.lag*(l.strain.x+l.rest.x-m.x),this.sway)+l.sign*(.13*dz+.007*rise+spread);
     // The anchored yoke limits upward travel when the band rides up.
     // Load the free edge in depth instead of bunching it at the collar.
     const ty=this.liftAt(l);
     const cap=Math.max(0,ty)*smooth(travel,-.006,.031);
-    const push=(.012+.006*this.size)*stress*this.elasticity;
+    const push=(.012+.008*this.size)*stress*this.elasticity;
     const j=o===0?24:32;
     f[j]=l.focus.x; f[j+1]=l.focus.y; f[j+2]=l.focus.z;
     f[j+3]=1/(FOCUS_RADIUS*FOCUS_RADIUS);
@@ -492,6 +534,27 @@ export class SoftVolume {
     f[o+8]=d*z*x*across;
     f[o+9]=d*z*y*across;
     f[o+10]=(b+d*z*z)*reach-1;
+    // The band and straps restrict vertical expansion. Redirect some
+    // of the transverse stretch along the free horizontal axis. For a
+    // front load it widens the panel. A side load rounds it in depth.
+    // The two tangents u and n×u have equal length. Their stretches
+    // are reciprocal so the determinant stays one, even for an oblique
+    // load. Both terms vanish continuously for a purely vertical force.
+    if(amount){
+      const h=x*x+z*z, alpha=.41*amount, u=b*alpha, v=u/(1+alpha*h);
+      const p=-y*x,q=-y*z;
+      const xx=u*z*z-v*p*p, xy=-v*p*h, xz=-u*x*z-v*p*q;
+      const yy=-v*h*h, yz=-v*h*q, zz=u*x*x-v*q*q;
+      f[o]+=xx*across;
+      f[o+1]+=xy*across;
+      f[o+2]+=xz*reach;
+      f[o+4]+=xy*across;
+      f[o+5]+=yy*across;
+      f[o+6]+=yz*reach;
+      f[o+8]+=xz*across;
+      f[o+9]+=yz*across;
+      f[o+10]+=zz*reach;
+    }
     // A shear, determinant one. Tissue near the rib attachment follows
     // the band first. The outer edge travels further, then rolls back.
     // Multiplying on the left keeps the normal response under pressure.
@@ -547,8 +610,11 @@ function dent(f,j,x,y,z,out,scale){
   out.x+=v*f[j+4];out.y+=v*f[j+5];out.z+=v*f[j+6];
 }
 function warp(f,x,y,z,out){
+  // Carry the contact patch down with the fitted panel so a low cut
+  // still yields at its widest point. The hem and collar stay anchored.
+  const hang=.52*clamp(1.207-f[46],0,.065);
   const w=smooth(z,.035,.139)*(1-smooth(Math.abs(x),.084,.195))*
-    smooth(y,1.055,1.232)*(1-smooth(y,1.263,1.378));
+    smooth(y+hang,1.055,1.232)*(1-smooth(y,1.263,1.378));
   const l=smooth(x,-.052,.052)*w, r=w-l;
   out.set(
     l*(f[0]*x+f[1]*y+f[2]*z+f[3])+r*(f[12]*x+f[13]*y+f[14]*z+f[15]),
@@ -575,7 +641,7 @@ function warp(f,x,y,z,out){
   // the ball is still free to rotate the whole panel forward.
   if(out.z>.004){
     const extra=out.z-.004;
-    const room=.012+.035*f[41];
+    const room=.009+.035*f[41];
     out.z=.004+extra/(1+extra/room);
   }
   if(f[41]){
@@ -598,6 +664,18 @@ function warp(f,x,y,z,out){
     const v=smooth(Z,.114,.28), roll=v*(1-v);
     out.y+=w*(f[48]*smooth(Z,.035,.098)-f[51]*roll);
     out.z+=w*(f[50]*roll-f[49]*v);
+  }
+  if(f[52]>0 && z>.103){
+    // Use the fitted material coordinates so the turn moves with the
+    // fabric. Broaden both shoulders of the arc, easing the leading
+    // edge back slightly. The rib anchor and printed centre stay smooth.
+    const span=f[53], t=clamp((z-.103)/span,0,1);
+    const a=1-smooth(Math.abs(x),.090,.189);
+    const h=y-f[54],gate=1-smooth(Math.abs(h),.098,.139);
+    const amt=f[52]*a*gate*t*t;
+    const side=Math.tanh(15*h)*f[55];
+    out.z+=span*amt*(.106*(1-t)-.065-.077*side);
+    out.y+=amt*(h*(.080+.065*side)-.0027-.0026*f[55]);
   }
   return out;
 }
@@ -649,9 +727,11 @@ void pressureFit(vec3 p,vec4 centre,vec4 load,inout vec3 move,inout mat3 grad){
 // the fixed edges and left/right interpolation at the sternum.
 void softFit(inout vec3 p, inout vec3 n){
   if(p.z<=.035 || p.y<=.956 || p.y>=1.378 || abs(p.x)>=.195)return;
+  vec3 rest=p;
   float oldX=p.x;
   vec4 span=vec4(.111,.177,.115,.104);
-  vec4 u=clamp(vec4(.195-abs(p.x),p.y-1.055,1.378-p.y,p.z-.035)/span,0.,1.);
+  float offset=.52*clamp(1.207-uVolume[11].z,0.,.065);
+  vec4 u=clamp(vec4(.195-abs(p.x),p.y+offset-1.055,1.378-p.y,p.z-.035)/span,0.,1.);
   vec4 w=u*u*(3.-2.*u), dw=6.*u*(1.-u)/span;
   float m=w.x*w.y*w.z*w.w;
   vec3 dm=vec3(-sign(p.x)*dw.x*w.y*w.z*w.w,
@@ -688,7 +768,7 @@ void softFit(inout vec3 p, inout vec3 n){
     j[2]+=.002*(pad*dm+m*grad);
   }
   float push=max(m*d.z-.004,0.);
-  float stretch=1./(1.+push/(.012+.035*uVolume[10].y));
+  float stretch=1./(1.+push/(.009+.035*uVolume[10].y));
   vec3 ez=vec3(0.,0.,1.);
   j[2]=ez+(j[2]-ez)*(stretch*stretch);
   vec4 hang=uVolume[10];
@@ -735,6 +815,22 @@ void softFit(inout vec3 p, inout vec3 n){
     j[1]+=shift.x*grad+w*(sling.x*b.z*j[2]-sling.w*(1.-2.*v)*dv);
     j[2]+=shift.y*grad+w*(sling.z*(1.-2.*v)-sling.y)*dv;
     p.yz+=w*shift;
+  }
+  vec4 turn=uVolume[13];
+  if(turn.x>0. && rest.z>.103){
+    float h=rest.y-turn.z;
+    vec2 len=vec2(.099,.041);
+    vec2 s=clamp((vec2(.189,.139)-abs(vec2(rest.x,h)))/len,0.,1.);
+    vec2 m=s*s*(3.-2.*s), dm=-sign(vec2(rest.x,h))*6.*s*(1.-s)/len;
+    float t=clamp((rest.z-.103)/turn.y,0.,1.), dt=t<1.?1./turn.y:0.;
+    float w=turn.x*m.x*m.y,amt=w*t*t;
+    vec3 g=vec3(dm*m.yx*turn.x*t*t,2.*w*t*dt);
+    float arc=tanh(15.*h),side=turn.w*arc,slope=15.*turn.w*(1.-arc*arc);
+    float k=.080+.065*side;
+    vec2 shift=vec2(h*k-.0027-.0026*turn.w,turn.y*(.106*(1.-t)-.065-.077*side));
+    p.yz+=amt*shift;
+    j[1]+=g*shift.x;j[1].y+=amt*(k+.065*h*slope);
+    j[2]+=g*shift.y;j[2].yz-=amt*turn.y*vec2(.077*slope,.106*dt);
   }
   n=normalize(vec3(dot(cross(j[1],j[2]),n),dot(cross(j[2],j[0]),n),dot(cross(j[0],j[1]),n)));
 }

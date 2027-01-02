@@ -39,7 +39,7 @@ function profile(c,key){
     pose.play(move);
     for(let frame=0;frame<144;frame++){
       if(frame)pose.step(1/60);
-      if(move==='hop'&&frame!==0&&(frame<66||frame>104))continue;
+      if(move==='hop'&&frame!==0&&(frame<28||frame>104))continue;
       for(const slice of sections){
         const {ids,curve}=slice;
         let z=0,i=0;
@@ -56,10 +56,10 @@ function profile(c,key){
         }
         const tag=[size,tension,move,frame];
         narrowest=Math.min(narrowest,hi-lo);
-        assert(hi-lo>.038,'narrow tip '+tag+' '+mm(hi-lo));
+        assert(hi-lo>.046,'narrow tip '+tag+' '+mm(hi-lo));
         if(move==='run'){
           most=Math.max(most,z-slice.rest);
-          assert(z-slice.rest<.022,'forward stretch '+tag+' '+mm(z-slice.rest));
+          assert(z-slice.rest<.013,'forward stretch '+tag+' '+mm(z-slice.rest));
         }
         frames++;
       }
@@ -114,7 +114,7 @@ async function check(key){
     assert(at(-.07)>.71*at(0),'short lower curve');
     for(const sign of [-1,1]){
       let last=at(0);
-      for(let j=1;j<=205;j++){
+      for(let j=1;j<=Math.ceil(Math.max(c.span.y,c.span.z)*1000)+1;j++){
         const d=sign*j*.001;
         const v=at(d);
         assert(v>=0 && v<=last+1e-8 && last-v<.003,'fold at '+[key,h,w,d,last,v]);

@@ -355,7 +355,11 @@ for(const key of Object.keys(PLAYERS)){
     key+' missing close-up refinement');
   const rest=rig.restFit;
   const turn=rig.panelHeight();
-  assert(rest-turn>=.036 && rest-turn<=.049,key+' support to front turn');
+  // The strap is still calibrated at the ribs. A larger graded cut
+  // now settles progressively below that support, even while at rest.
+  const grade=THREE.MathUtils.smoothstep(rig.depth,.040,.111);
+  assert(rest-turn>=.036+.015*grade-1e-8 && rest-turn<=.036+.018*grade+1e-8,
+    key+' support to front turn');
   const peak=rig.jerseyFront(.076,turn);
   // Run the same landing through every kit size. An unchanged cut
   // retains the old excursion. Large sizes must also settle completely.

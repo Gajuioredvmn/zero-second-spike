@@ -233,6 +233,20 @@ vec3 skinN(vec3 n){ vec3 r=vec3(0.); for(int k=0;k<4;k++){ float w=aW[k]; if(w<.
 // clothes lie over skin even where the two surfaces brush against each other: what is underneath is filed a little further away
 vec4 put(vec3 p,float back){ vec4 v=viewMatrix*vec4(p,1.); vec4 c=projectionMatrix*v; if(back!=0.){ float z=v.z-back; c.z=(projectionMatrix[2][2]*z+projectionMatrix[3][2])/(-z)*c.w; } return c; }
 `;
+// Keep the print crisp and shade only the trailing edge of fast cloth.
+// Both the colour pass and the pen stroke read the same material velocity.
+const FOLD_INK = /* glsl */`
+varying vec2 vBrush;
+void foldInk(){
+  vBrush=vec2(0.);
+  if(!hair && uRest>0. && aX.x==28.){
+    vec2 v=uVolume[14].xy;
+    float rate=length(v);
+    float area=smoothstep(.05,.105,position.z)*
+      smoothstep(1.06,1.16,position.y)*(1.-smoothstep(1.29,1.365,position.y));
+    vBrush=area*smoothstep(.40,1.12,rate)*v/max(.001,rate);
+  }
+}`;
 const SMEAR = /* glsl */`
 uniform vec4 uSmP,uSmA; varying vec3 vSm; // pivot + strength; axis (unit) times angle + side (1 left, -1 right)
 float sh_(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -757,7 +771,8 @@ ${SMEAR}
 attribute vec4 aJ2,aW2; vec3 skinS(vec3 n){ vec3 r=vec3(0.); for(int k=0;k<4;k++){ float w=aW2[k]; if(w<.002) continue; int i=int(aJ2[k]+.5)*3; r+=w*vec3(dot(uB[i].xyz,n),dot(uB[i+1].xyz,n),dot(uB[i+2].xyz,n)); } return normalize(r); }
 uniform float uBuild; varying vec3 vN, vW, vBind, vN0, vT; varying float vDye; varying vec3 vSocket; varying vec2 vUv; varying vec4 vX;
 ${DEFORM}
-void main(){ vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; // Hair needs its tangent. On the body use the rib axis, including in
+${FOLD_INK}
+void main(){ foldInk(); vec3 n0=aN.xyz/127.; vN0=n0; vec3 nf=n0; vec3 p=deform(nf); vN=skinS(nf); p=smear(p,vN); vW=p; vBind=position; vUv=uv; // Hair needs its tangent. On the body use the rib axis, including in
   // replays, so a head turn cannot reveal or hide the side of the shirt.
   vT=hair?skinN(aT.xyz/127.):normalize(vec3(uB[9].x,uB[10].x,uB[11].x));
   // The transfer is less elastic than the surrounding knit. Retain
@@ -833,6 +848,7 @@ uniform vec3 uCloth;
 uniform vec4 uHem; // ride, signed grip, draw, airborne exposure
 uniform vec2 uFit;
 uniform vec3 uLight, uRim, uInkCol, uGlowCol, uUp, uFwd; uniform float uInk, uDim, uGlow, uFlash, uLit, uFade; uniform vec4 uHead;
+varying vec2 vBrush;
 varying vec3 vN, vW, vBind, vN0, vSm, vT; varying vec2 vUv; varying vec4 vX; varying float vDye; varying vec3 vSocket;
 float h1_(float n){ return fract(sin(n*91.7)*43758.5); }
 float n1_(float x){ float i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(h1_(i),h1_(i+1.),f); }
@@ -1455,6 +1471,17 @@ void main(){
   c=hallTint(c,vW);
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
   if(uInk>.001){ float l=dot(alb,vec3(.3,.55,.15)), k=smoothstep(.40,.44,l*(.72+.28*smoothstep(.40,.60,lit))); vec3 ic=vec3(k); if(!hair&&sat>.55&&alb.r>.5) ic=uInkCol; c=mix(c,ic,uInk); }
+  if(part==28. && dot(vBrush,vBrush)>.001){
+    vec2 dir=normalize(vBrush);
+    float back=smoothstep(-.09,.70,-dot(vN0.yz,dir));
+    float ink=length(vBrush)*smoothstep(.48,.90,fr)*(.24+.76*back);
+    // Broken dry-brush lines follow the weave at grazing angles. Soften
+    // high frequencies as players recede, with no random frame noise.
+    float grain=dot(vBind.yz,vec2(-dir.y,dir.x))*101.+vBind.x*16.;
+    float pen=max(0.,sin(grain*6.283+.65*sin(grain*2.)));
+    float tint=mix(.18,.68*pen*pen,1.-smoothstep(.0018,.006,px));
+    c=mix(c,.78*c+vec3(.22,.224,.238),ink*(.72+tint));
+  }
   if(vSm.x>.02&&!hair){ // ink strokes along the way she came
     float k=vSm.y*150.+vSm.z*38., id=floor(k), f=abs(fract(k)-.5), r0=h1_(id), al=vBind.y*9.+vBind.x*5.+r0*17.; float on_=step(.63,r0)*smoothstep(.34,.16,f)*smoothstep(.25,.75,fract(al))*smoothstep(1.,.80,fract(al)); c=mix(c,c*vec3(.30,.18,.20),on_*min(1.,vSm.x*1.2)*.85); }
   c=mix(c,vec3(1.),uFlash); gl_FragColor=vec4(c,uFade);
@@ -1466,7 +1493,8 @@ ${FIT}
 ${SMEAR}
 uniform vec2 uRes; uniform float uDpr, uWide, uBuild; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${DEFORM}
-void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy*c.w-c.xy*q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
+${FOLD_INK}
+void main(){ foldInk(); vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=smear(p,n); vec4 c=projectionMatrix*viewMatrix*vec4(p,1.); vec4 q=projectionMatrix*viewMatrix*vec4(p+n*.02,1.); vec2 d=(q.xy*c.w-c.xy*q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(0.);
   float px=clamp(uRes.y*.0021*uWide*projectionMatrix[1][1]*.42/max(c.w*.22,.30),.72*uDpr,2.6*uDpr); // Pen pressure follows the contour instead of jittering in screen space.
   float pressure=dot(position,vec3(34.,59.,22.));
   float penWidth=px;
@@ -1484,6 +1512,11 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
     px=mix(px,penWidth*nib,smoothstep(.535,.588,abs(position.x)));
   }
   if(!hair && aX.x>=28. && aX.x<=30.) px*=aX.x==30.?.58:.98;
+  if(dot(vBrush,vBrush)>.001){
+    float back=smoothstep(-.09,.70,-dot(n0.yz,normalize(vBrush)));
+    vBrush*=.23+.77*back;
+    px*=1.-.57*length(vBrush);
+  }
   // The folded return is nearly edge-on. A full-width extruded
   // stroke turns its inside faces into black spikes along the leg.
   if(!hair && aX.x==21. && position.y>.65)
@@ -1509,7 +1542,7 @@ void main(){ vec3 n0=aN.xyz/127.; vec3 nf=n0; vec3 p=deform(nf), n=skinN(nf); p=
   g.xy+=d/uRes*px*2.*g.w;
   vN=n0; vBind=position; vUv=uv; vX=vec4(aX.x,aX.yzw/255.); gl_Position=g;
 }`;
-const OFRAG = /* glsl */`precision highp float; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
+const OFRAG = /* glsl */`precision highp float; varying vec2 vBrush; uniform float uGlow,uInk,uFade; uniform vec3 uGlowCol; varying vec3 vBind, vN; varying vec2 vUv; varying vec4 vX;
 ${COLOR}
 void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5);
 #ifdef CIVIL
@@ -1523,6 +1556,7 @@ void main(){ gX=gY=vec3(.0008); float pt=floor(vX.x+.5);
   vec3 a=pt>.5&&pt<1.5?mix(uK[0],uK[2],.35):dress(pt,vBind,vN,pt>=28.?vBind.xy:vUv,.001); vec3 c=pt>6.5&&pt<7.5?a*mix(vec3(.40,.34,.46),vec3(.66,.62,.74),smoothstep(.25,.80,dot(a,vec3(.3,.55,.15)))):mix(a*a*vec3(.52,.46,.52),vec3(.20,.11,.17),.42); if(pt<.5 && abs(vBind.x)>.535) c=mix(vec3(.394,.178,.168),c,.31);
   if(pt==7.)c=mix(a*.42,vec3(.153,.062,.100),.46);
   if(pt>=20.&&pt<=33.) c=mix(c,vec3(.184,.112,.164),pt==20.?.57:.65);
+  c=mix(c,a*.84+.16,.67*length(vBrush));
   c=mix(c,vec3(.05,.03,.06),uInk); gl_FragColor=vec4(mix(c,uGlowCol,min(uGlow*1.1,.85)),uFade); }`;
 
 // ---- the face ----
@@ -2852,15 +2886,19 @@ export class Character {
     const t=this.court ? clampN(.5+.5*(this.look.tension||0),0,1) : 0;
     const grade=THREE.MathUtils.smoothstep(this.depth,.040,.111);
     const rise=t*(.007+.010*grade);
-    this.band.set(1-t*(.204+.118*grade),t,.136-rise,.036+.009*grade);
-    // Spread additional volume over the panel. Keep the collar and
-    // armhole clear for high, wide settings.
     const ease=this.extra=THREE.MathUtils.smoothstep(this.depth,.111,.177);
+    // Keep the upper seam on the ribs. The weight of a larger cut moves
+    // the broadest part down inside the panel. A tight band takes up some
+    // of that drop. The height control remains an independent adjustment.
+    const free=1-t;
+    const drop=(.013*grade+.026*ease)*(.30+.70*free);
+    const front=1-t*(.204+.118*grade)-.051*ease*free*free;
+    this.band.set(front,t,.136-rise,.036+.009*grade+drop);
     const g=THREE.MathUtils.smoothstep(this.depth,.053,.070)+THREE.MathUtils.smoothstep(this.depth,.070,.101);
     const high=Math.max(0,(this.look.level||0)-.0125);
     this.span??=new THREE.Vector4();
-    this.span.set(.095+.003*g+.011*ease,.166+.022*ease,
-      this.band.z+this.band.w+.012*ease-high,.084-.061*t+.052*ease);
+    this.span.set(.095+.003*g+.016*ease,.166+.022*ease,
+      this.band.z+this.band.w+.012*ease-high,.084-.061*t+.072*ease);
     this.lever=.095+.032*ease*this.band.x;
     this.halfSpan=.068+(this.look.spacing||0);
     this.rise=this.look.level||0;

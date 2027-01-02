@@ -9,6 +9,8 @@ import '../js/streetfolk.js';
 import {dress,fresh,STYLES,FACES} from '../js/career.js';
 import {readDraft} from '../js/creator.js';
 import {fitVolume} from '../js/soft-volume.js';
+import {loadMotion} from '../js/motion.js';
+import {settle,panelProbe} from './landing-sample.js';
 
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 T.TextureLoader.prototype.load=(_,fn)=>fn(new T.Texture());
@@ -186,6 +188,84 @@ for(const hz of [24,30,60]){
   span.forEach((n,i)=>assert(Math.abs(n/base[i]-1)<.04,'travel varies with frame rate '+hz+' '+i));
 }
 probe.free();
+
+// Check the cloth, including redistribution away from the contact.
+// Use actual motion clips for the ground and both forearms.
+async function pressureAndRecovery(c){
+  const probe=panelProbe(c);
+  const cut=(size,tension)=>{
+    c.refit(lookOf('me',{size,tension}));
+    neutral(c);
+    return {height:c.panelHeight(),top:c.restFit+c.band.z};
+  };
+  const pin=[];
+  for(const t of [-100,0,100]){
+    const previous=cut(100,t), current=cut(200,t);
+    assert(previous.height-current.height>.017,'larger cut must settle lower');
+    if(pin.length)assert(current.height>pin.at(-1).height+.015,'band failed to lift');
+    pin.push(current);
+  }
+  assert(Math.max(...pin.map(p=>p.top))-Math.min(...pin.map(p=>p.top))<1e-6,'moving collar');
+  const M=new T.Matrix3();
+  for(const size of [0,100,200])for(const tension of [-100,0,100]){
+    cut(size,tension);
+    const v=c.volume, field=v.field;
+    for(const side of [false,true]){
+      neutral(c);
+      const width=probe.width(), front=probe.front();
+      press(c,side,1);press(c,side,-1);
+      hold(c);
+      const change=probe.width()-width;
+      assert(side?change<-.017:change>.003,'lost transverse relief '+[size,tension,side,change]);
+      const difference=probe.front()-front;
+      assert(side?difference>.003:difference<-.010,'lost transverse depth '+[size,tension,side,difference]);
+      for(const i of [0,12]){
+        M.set(1+field[i],field[i+1],field[i+2],
+          field[i+4],1+field[i+5],field[i+6],
+          field[i+8],field[i+9],1+field[i+10]);
+        assert(Math.abs(M.determinant()-1)<.00001,'volume lost under contact');
+      }
+      c.fk();hold(c,120);
+      assert(Math.abs(probe.width()-width)<.0002,'pressure did not release');
+    }
+  }
+  cut(200,-100);
+  for(const move of ['pass','dive','hop','run']){
+    c.fitY=null;
+    const actor=settle(c,'me',move);
+    const ref=probe.point().clone(),w=probe.width(),f=c.volume.field;
+    let ink=0;
+    for(let i=1;i<=162;i++){
+      actor.step(1/60);
+      assert(f.every(Number.isFinite));
+      const touch=c.volume.halves.map(l=>l.contact);
+      if(move==='pass'&&i===48){
+        assert(Math.max(...touch)>.5);
+        assert(probe.width()<w-.018,'forearms should bring the sides closer');
+      }
+      if(move==='dive'&&i===66){
+        assert(Math.min(...touch)>.95,'no floor contact');
+        assert(probe.width()>w+.025 && probe.point().z<ref.z-.015,'front must yield and spread');
+      }
+      if(move==='hop')assert.equal(Math.max(...touch),0,'unloaded jump');
+      ink=Math.max(ink,Math.abs(f[56]));
+    }
+    if(move==='hop'||move==='run')assert(ink>.7,'fast motion never registered');
+    if(move!=='run')assert(Math.abs(probe.width()-w)<.006,'residual load '+move);
+  }
+  c.volume.reduceMotion={matches:true};
+  const actor=settle(c,'me','run');
+  for(let i=0;i<78;i++){
+    actor.step(1/60);
+    assert(c.volume.field[56]===0 && c.volume.field[57]===0,'reduced motion ink');
+  }
+}
+dress({...player,no:11});
+const look=lookOf('me');
+await loadMotion();
+const testPlayer=new Character(await loadModel(look.style),look,kit,{height:1.74});
+await pressureAndRecovery(testPlayer);
+testPlayer.free();
 for(const [k,list] of metrics){
   const mm=x=>(1000*x).toFixed(3);
   console.log(k,mm(Math.min(...list)),mm(Math.max(...list)),'mm');
