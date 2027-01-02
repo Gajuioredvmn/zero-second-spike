@@ -466,7 +466,17 @@ export class World {
     const { $, snd } = this.io, B = $('tBox'); if (this.mode !== 'talk') this.gather = this.t; this.mode = 'talk'; this.stick.id = null; this.stick.x = this.stick.y = 0; this.knob(); const all = [...this.us, ...(g?.L || [])], find = k => k === 'me' ? this.hero : all.find(w => w.k === k); this.meet(g); this.syncParty(); for (const w of this.us) if (hyp(w.p.x - w.p.goal.x, w.p.z - w.p.goal.z) > 5) { w.p.x = w.p.goal.x; w.p.z = w.p.goal.z; this.rest(w, w.p.goal.face); } this.ui(); let n = 0;
     for (const [k, t, move = 'ask', f = 'calm', lf = 'calm'] of lines) { const w = find(k), P = PLAYERS[w?.k || k]; this.sp = w || this.sp; this.li = w && g?.L?.includes(w) ? this.hero : g?.L?.[0] || this.us[1]; if (this.li === this.sp) this.li = this.us.find(q => q !== this.sp) || this.sp; this.shotN = (this.shotN || 0) + (n ? 1 : 0); B.classList.remove('hide', 'ask'); const nm = el('b', '', P?.name || k), tx = el('p', '', t), who = el('small', '', w && g?.L?.includes(w) ? TEAMS[w.team]?.short || '' : ''); { const c = new THREE.Color(SP_COL[w?.k] || (g?.L?.includes(w) && TEAMS[w.team]?.col.main) || '#1b2a5c'); while (c.r * .3 + c.g * .59 + c.b * .11 > .56) c.multiplyScalar(.9); nm.style.setProperty('--c', c.getStyle()); } if (who.textContent) nm.append(who); B.replaceChildren(nm, tx, el('i', 'tN')); B.classList.remove('in'); void B.offsetWidth; B.classList.add('in'); snd.card(.35);
       const dur = Math.max(1.6, .9 + .10 * t.length); if (w) { this.gesture(w, ACTIONS[move] || ACTIONS.ask, dur, f, .1, this.li); w.a.mi.talk(Array.from(t, (c, i) => /[，。！？、…「」\s]/.test(c) ? ['_', 0] : ['aienou'[(i * 5 + c.charCodeAt(0)) % 6], .40 + .16 * (i % 3)]), .105); } if (this.li && this.li !== w) { const L = this.li; this.gesture(L, [WAITS[n % 4], WAITS[(n + 1) % 4] + ' n5 p3', WAITS[(n + 1) % 4] + ' n-1 p1'], dur, lf, .7, w); L.a.mi.hush(); }
-      n++; const t0 = performance.now(); await new Promise(r => { this.next = () => { if (performance.now() - t0 < 260) return; this.next = null; r(); }; if (o.auto) setTimeout(() => this.next?.(), dur * 1000 + 900); }); snd.tap(); }
+      n++; const t0 = performance.now(); await new Promise(r => { let timer;
+        const skip=this.next=()=>{
+          if(this.next!==skip||performance.now()-t0<260)return;
+          clearTimeout(timer);this.next=null;r();
+        };
+        const advance=()=>{
+          if(this.next!==skip)return;
+          if(document.hidden){timer=setTimeout(advance,700);return;}
+          skip();
+        };
+        if(o.auto??this.autoplay)timer=setTimeout(advance,dur*1000+900); }); snd.tap(); }
     if (!o.stay) this.hush();
   }
   // a question with two or three answers

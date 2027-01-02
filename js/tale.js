@@ -1,5 +1,6 @@
 // Runs the story in the town: what comes next, who is out today, what happens when she meets somebody, and what it was worth.
-import {earn} from './road.js';
+import {earn,enroll,current,ready as promoted,storyLabel} from './road.js';
+import {trialDue,playQueue,recordDay,enterRoad,queueOpening,queueFinal,startRank,banner as longBanner} from './roadhub.js';
 import {formats,formatOf,nextFormat,describe,setLabel,resumeOf} from './series.js';
 import {encounter,levelLabel} from './match-level.js';
 import { TEAMS, PLAYERS, SP_COL, RIVALS } from './config.js';
@@ -28,7 +29,8 @@ const SVG = {
 export class Tale {
   // io: { $, show, snd, save, growth, bond, world, load, street, league, drill, film, locker, six, wipe, home, photo }
   constructor(io) {
-    this.io = io; const { $, snd } = io, d = io.save.d; const S = this.S = d.saga = { ch: 0, st: 0, trio: [], at: [10, 11], n: {}, rest: {}, talk: {}, work: {}, info: {}, fights: 0, lost: 0, ...(d.saga || {}) }; const T3 = TEAMS.gale.six; if (S.trio.length !== 3 || S.trio[0] !== 'me' || new Set(S.trio).size < 3 || !S.trio.every(k => HOME.includes(k))) S.trio = ['me', ...[T3[0], T3[1], T3[2]].filter(k => k !== 'me').slice(0, 2)];
+    this.io = io; const { $, snd } = io, d = io.save.d; const fresh=!d.saga; const S = this.S = d.saga = { ch: 0, st: 0, trio: [], at: [10, 11], n: {}, rest: {}, talk: {}, work: {}, info: {}, fights: 0, lost: 0, ...(d.saga || {}) }; const T3 = TEAMS.gale.six; if (S.trio.length !== 3 || S.trio[0] !== 'me' || new Set(S.trio).size < 3 || !S.trio.every(k => HOME.includes(k))) S.trio = ['me', ...[T3[0], T3[1], T3[2]].filter(k => k !== 'me').slice(0, 2)];
+    if(fresh)enroll(S);
     if(!S.partner||S.partner==='me'||!HOME.includes(S.partner))
       S.partner=PARTNER.me||S.trio[1];
     this.pro=new Pro(io.save);
@@ -43,11 +45,12 @@ export class Tale {
   keep() { const h = this.io.world.hero?.p; if (h && h.x < 150 && this.io.world.on) this.S.at = [+h.x.toFixed(1), +h.z.toFixed(1)]; this.io.save.put(); }
   get opened() { const C = this.C, L = this.done ? ['park', 'river', 'roof', 'hill', 'beach'] : [...(CHAPTERS[this.S.ch - 1]?.open || [])]; if (!this.done && (this.S.st >= 2 || !C.gate)) for (const a of C.open) if (!L.includes(a)) L.push(a); return L; }
   // the words at the top of the picture
-  get quest() { const S = this.S, C = this.C; if (this.done) return ['聯盟冠軍　衛冕第 '+(this.pro.d.defenses+1)+' 戰', '到球館迎戰'+TEAMS[this.pro.challenger].name]; const w = `第${CN[S.ch + 1]}章　${C.t}`; return [w, S.st <= 1 ? C.q1 || C.q2 : S.st === 2 ? C.q2 : `準備好了就去市民球館，對${TEAMS[C.rival].name}`]; }
+  get quest() { const S = this.S, C = this.C; if (this.done) return ['聯盟冠軍　衛冕第 '+(this.pro.d.defenses+1)+' 戰', '到球館迎戰'+TEAMS[this.pro.challenger].name]; const w = `第${CN[S.ch + 1]}章　${C.t}`; if(trialDue(S)||!promoted(S)&&S.st===3)return [w,longBanner(S)]; return [w, S.st <= 1 ? C.q1 || C.q2 : S.st === 2 ? C.q2 : `準備好了就去市民球館，對${TEAMS[C.rival].name}`]; }
   // for the banner on the title page
   ticket() {
     const {growth}=this.io, p=this.pro, lv=growth.at('me'), {overall}=p.ratings(growth);
     const target=this.done ? '衛冕第 '+(p.d.defenses+1)+' 戰' :
+      trialDue(this.S)||this.S.st===3&&!promoted(this.S)?longBanner(this.S):
       this.S.st===3 ? '聯盟賽 · '+TEAMS[this.C.rival].name :
       this.S.st<2 && this.C.gate ? '挑戰'+TEAMS[this.C.gate.team].name : '會會'+TEAMS[this.C.rival].name;
     return {overall, rank:this.rank, role:LEVELS[p.role][1], lv:lv.lv, xp:lv.top?1:lv.xp/lv.need, target};
@@ -55,7 +58,7 @@ export class Tale {
 
   // ---------- coming in ----------
   async enter() {
-    const { show, load, snd } = this.io; show('load'); await load(); const W = this.io.world, S = this.S; W.view = null; if (W.us) W.leave(); await W.enter({ trio: S.trio, at: S.at, yaw: 0 }); show('town'); W.on = true; W.mode = 'walk'; W.cut = true; W.area = ''; snd.more(); W.ui();this.refresh(); if (W.goal && S.st) { const h = W.hero.p; h.yaw = h.goal.face = Math.atan2(W.goal[0] - h.x, W.goal[1] - h.z); W.rest(W.hero, h.yaw); } clearInterval(this.bi); this.bi = setInterval(() => { if (!W.on || W.view || W.mode !== 'walk' || document.hidden) return; let ch = 0; for (const k of S.trio) if (this.sta(k) < 1) { S.sta[k] = Math.min(1, this.sta(k) + .015); ch = 1; } if (ch) this.breath(); }, 4000); if (S.st === 0) this.begin(); else if (this.io.growth.back?.length) { const n = this.io.growth.back.map(k => PLAYERS[k].name); this.io.growth.back = []; this.note('升級改了', `現在點數不夠全學，每個人要選路線。${n.join('、')}的點數已經全部還給她們，可以重新選。`); }
+    const { show, load, snd } = this.io; show('load'); await load(); const W = this.io.world, S = this.S; W.view = null; W.autoplay=!!S.road; if (W.us) W.leave(); await W.enter({ trio: S.trio, at: S.at, yaw: 0 }); show('town'); W.on = true; W.mode = 'walk'; W.cut = true; W.area = ''; snd.more(); W.ui();this.refresh(); if (W.goal && S.st) { const h = W.hero.p; h.yaw = h.goal.face = Math.atan2(W.goal[0] - h.x, W.goal[1] - h.z); W.rest(W.hero, h.yaw); } clearInterval(this.bi); this.bi = setInterval(() => { if (!W.on || W.view || W.mode !== 'walk' || document.hidden) return; let ch = 0; for (const k of S.trio) if (this.sta(k) < 1) { S.sta[k] = Math.min(1, this.sta(k) + .015); ch = 1; } if (ch) this.breath(); }, 4000); if(S.road?.queue.length)await playQueue(this); if (S.st === 0) this.begin(); else if (this.io.growth.back?.length) { const n = this.io.growth.back.map(k => PLAYERS[k].name); this.io.growth.back = []; this.note('升級改了', `現在點數不夠全學，每個人要選路線。${n.join('、')}的點數已經全部還給她們，可以重新選。`); }
   }
   async outro(kind,o={}){
     if(!this.io.encore)return;
@@ -67,7 +70,9 @@ export class Tale {
       if(W.on&&mode==='walk'){W.mode=mode;W.cut=true;W.calm=1.8;W.ui();}
     }
   }
-  async begin() { const W = this.io.world, S = this.S; W.mode='note';W.ui();await new Promise(r => setTimeout(r, 700)); if (!W.on || W.view || S.st) return; if (!S.met) { S.met = 1; const T = TEAMS.gale, cap = T.cap && T.cap !== 'me' && HOME.includes(T.cap) ? T.cap : S.trio[2], g = S.trio.includes(cap) ? null : { id: 'cap', kind: 'talk', team: 'gale', keys: [cap], at: [W.hero.p.x, W.hero.p.z - 1.9], yaw: 0, d: 1, L: null }; if (g) { W.cast.set('cap', g); await W.wake(g); } const mate = S.trio.find((k, i) => i && k !== cap); await W.say(HELLO(PLAYERS.me.name).map(([k, ...r]) => [k === 'cap' ? cap : k === 'mate' ? mate : k, ...r]), g?.L ? g : null); if (g) W.send(g); } await W.say(this.cast3(this.C.start)); S.st = this.C.gate ? 1 : 2; this.keep(); this.refresh(); this.io.snd.stamp?.(4); await this.outro('start'); }
+  async begin() { const W = this.io.world, S = this.S; W.mode='note';W.ui();await new Promise(r => setTimeout(r, 700)); if (!W.on || W.view || S.st) return; if(current(S)){queueOpening(this);await playQueue(this);} if (!S.met) { S.met = 1; const T = TEAMS.gale, cap = T.cap && T.cap !== 'me' && HOME.includes(T.cap) ? T.cap : S.trio[2], g = S.trio.includes(cap) ? null : { id: 'cap', kind: 'talk', team: 'gale', keys: [cap], at: [W.hero.p.x, W.hero.p.z - 1.9], yaw: 0, d: 1, L: null }; if (g) { W.cast.set('cap', g); await W.wake(g); } const mate = S.trio.find((k, i) => i && k !== cap); await W.say(HELLO(PLAYERS.me.name).map(([k, ...r]) => [k === 'cap' ? cap : k === 'mate' ? mate : k, ...r]), g?.L ? g : null); if (g) W.send(g); } await W.say(this.cast3(this.C.start)); S.st = this.C.gate ? 1 : 2; this.keep(); this.refresh(); this.io.snd.stamp?.(4);
+    if(!S.road)await this.outro('start');
+    else if(trialDue(S))this.routeHub(); }
   // lines written for the setter and the quick one are spoken by whoever is there
   cast3(L) { const T = this.S.trio, s = PLAYERS[T[2]].pos === '舉球' ? 2 : 1, sub = { setter: T[s], quick: T[3 - s] }; return L.map(([k, ...r]) => [sub[k] || k, ...r]); }
   resting(id) { const r = this.S.rest[id]; return r !== undefined && this.S.fights - r < REST; }
@@ -79,9 +84,9 @@ export class Tale {
     for(const w of world.us||[])world.io.outfit?.(w);
     for(const g of world.cast.values())if(g.L)for(const w of g.L)world.io.outfit?.(w);
     const W = this.io.world, S = this.S, C = this.C, O = this.opened, L = [], T = W.town; T.open(O);T.light(this.pro.hour); const add = g => L.push(g), inArea = (at) => { const a = AREAS.find(q => at[0] >= q.r[0] && at[0] < q.r[2] && at[1] >= q.r[1] && at[1] < q.r[3]); return !a || !['park', 'river', 'roof', 'hill', 'beach'].includes(a.id) || O.includes(a.id); };
-    let goal = null; if (!this.done && S.st === 1 && C.gate) { const G = C.gate, t = TEAMS[G.team]; add({ id: 'gate', kind: 'foe', role: 'gate', team: G.team, keys: this.tri(G.team), at: G.at, yaw: G.yaw, row: G.row, court: G.court, goal: G.goal, icon: 'main', name: t.name }); goal = G.court === 'roof' ? OFFICE : G.at; if (G.court === 'roof' && W.hero?.p.x > 150) goal = G.at; }
-    if (!this.done && S.st === 2) { const F = C.foe; add({ id: 'foe', kind: 'foe', role: 'foe', team: C.rival, keys: F.tri, at: F.at, yaw: F.yaw, court: C.court, goal: F.goal, icon: 'main', name: TEAMS[C.rival].name }); goal = F.at[0] > 150 && !(W.hero?.p.x > 150) ? OFFICE : F.at; }
-    if (S.st >= 3 || this.done) goal = W.hero?.p.x > 150 ? LIFT : HALL;
+    let goal = null; if (!trialDue(S)&&!this.done && S.st === 1 && C.gate) { const G = C.gate, t = TEAMS[G.team]; add({ id: 'gate', kind: 'foe', role: 'gate', team: G.team, keys: this.tri(G.team), at: G.at, yaw: G.yaw, row: G.row, court: G.court, goal: G.goal, icon: 'main', name: t.name }); goal = G.court === 'roof' ? OFFICE : G.at; if (G.court === 'roof' && W.hero?.p.x > 150) goal = G.at; }
+    if (!trialDue(S)&&!this.done && S.st === 2) { const F = C.foe; add({ id: 'foe', kind: 'foe', role: 'foe', team: C.rival, keys: F.tri, at: F.at, yaw: F.yaw, court: C.court, goal: F.goal, icon: 'main', name: TEAMS[C.rival].name }); goal = F.at[0] > 150 && !(W.hero?.p.x > 150) ? OFFICE : F.at; }
+    if (S.st >= 3 || this.done || trialDue(S)) goal = W.hero?.p.x > 150 ? LIFT : HALL;
     const busy = !this.done && S.st === 1 ? C.gate?.team : null; for (const id of STREET) if (this.won(id) && id !== busy && !this.resting(id)) { const A = AGAIN[id], n = this.won(id) + (S.n[id].l || 0); add({ id, kind: 'foe', role: 'again', team: id, keys: this.tri(id), at: A.at, yaw: A.yaw, chase: A.chase, court: this.courtNear(A.at), goal: A.goals[n % A.goals.length], icon: A.chase ? 'chase' : 'foe', name: TEAMS[id].name }); }
     for (let i = 0; i < Math.min(S.ch, 7); i++) { const id = RIVALS[i]; if (this.resting(id) || !inArea(PROWL[id].at)) continue; const c = this.courtNear(PROWL[id].at), G = GOALS_OF[c], n = this.won(id) + (S.n[id]?.l || 0); if ((i + S.fights) % 3 === 2 && !this.done) continue; /* not all of them every day */ add({ id, kind: 'foe', role: 'again', team: id, keys: CHAPTERS[i].foe.tri, at: PROWL[id].at, yaw: PROWL[id].yaw, chase: i % 3 === 1, court: c, goal: G[n % G.length], icon: i % 3 === 1 ? 'chase' : 'foe', name: TEAMS[id].name }); }
     const c = Math.min(S.ch, 6); FRIENDS[c].forEach((f, i) => { const id = c + '-' + i; if (S.talk[id] || S.trio.includes(f.k) || !inArea(f.at) || S.st < 1) return; add({ id: 'f' + id, tid: id, kind: 'talk', role: 'friend', data: f, team: 'gale', keys: [f.k], at: f.at, yaw: f.yaw, icon: 'gift', name: PLAYERS[f.k].name }); });
@@ -261,14 +266,18 @@ export class Tale {
 
   // ---------- doors ----------
   sheet(h, L, o = {}) { const { $, snd } = this.io, W = this.io.world, B = $('tCard'); W.mode = 'note'; W.ui(); return new Promise(r => { const p = el('div', 'mn'); p.append(el('h3', '', h)); for (const [t, w, v, c] of L) { const b = el('button', c || ''); b.append(el('b', '', t), ...(w ? [el('small', '', w)] : [])); b.onclick = () => { snd.go(); end(v); }; p.append(b); } const x = el('button', 'x', o.x || '回鎮上'); const end = v => { B.classList.add('hide'); W.mode = 'walk'; W.calm = 1.2; W.ui(); r(v); }; x.onclick = () => { snd.tap(); end(); }; p.append(x); B.replaceChildren(p); B.className = 'mnC'; }); }
+  routeHub(){return enterRoad(this);}
   async on_hall() {
     const S = this.S, C = this.C, T = TEAMS[C.rival], ready = this.done || S.st >= 3, n = (S.info[Math.min(S.ch, 6)] || []).length, A = this.done ? [['衛冕戰　對'+TEAMS[this.pro.challenger].name,`已成功衛冕 ${this.pro.d.defenses} 次，七戰一輪獎金 170 萬`,'title','big'],['打一場', '找聯盟裡任何一隊', 'any']] : ready ? [[`名次賽　對${T.name}`, levelLabel(encounter(this.io.growth,C.rival,{saga:1},S.ch))+'　看穿 '+n+' / 3', 'go', 'big']] : [['名次賽', S.st <= 1 ? '先照上面的目標做' : `先去見見${T.name}`, 'no', 'big off']];
     const paused=resumeOf(this.io.save.d,this.done?this.pro.challenger:C.rival,this.done?{saga:1,defend:1,season:1+Math.floor(this.pro.d.defenses/7)}:{saga:1});
     const best=paused?.best||formatOf(this.io.save.d.best);
     if(paused&&ready)A[0][1]='接續比賽　'+setLabel(paused)+'　'+(paused.live?.score.join(' – ')||'局間');
+    if(!promoted(S))A[0]=[longBanner(S),storyLabel(S),'long','big'];
+    else if(!this.done)A.push([S.road?'本章戰績':'長篇生涯',S.road?storyLabel(S):'保留進度，展開 20 話長篇賽程','long']);
     const v = await this.sheet('市民球館', [...A, ...(paused?[]:[['賽制　'+formats[best]+' ↻',describe(best)+'。點一下切換。','best']]), ['職業球季　'+this.season.fixtureName,this.season.subtitle,'season'], ['練球', '發球、接扣球、托球。練得好有經驗', 'dr'], ['排先發', '決定哪六個人先上場', 'six']]); if(v==='best'){this.io.save.d.best=nextFormat(best);this.io.save.put();return this.on_hall();}if(v==='season')return this.seasonHub(); if (v === 'no') return this.on_hall(); if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'any') { this.keep(); this.leave(); return this.io.pick(); }
     if (v === 'dr') { const k = await this.sheet('練球', Object.keys(DRILLS).map(k => [DRILLS[k].n, DRILLS[k].how.split('\n')[0], k])); if (!k) return; this.keep(); const L = this.away(); await this.io.drill(k); this.io.world.back(L); this.resume(); return; }
-    if (v === 'go') return this.official();
+    if(v==='long')return this.routeHub();
+    if(v==='go')return S.road?startRank(this):this.official();
     if(v==='title'&&this.done) {
       const W=this.io.world;this.keep();
       const L=this.away(),id=this.pro.challenger;
@@ -292,15 +301,17 @@ export class Tale {
     // Save the ending alongside the result. If the page closes on the
     // score screen it can still be seen from the career journal.
     const remember=o=>this.io.encore?.remember?.(o,false);
-    if(g.o.fixture){
+    if(g.o.route){
+      recordDay(this,g,won);
+    }else if(g.o.fixture){
       if(this.season.record(g)&&!this.season.d.interview)remember(epilogueSeason(this.season));
     }else if(g.o.defend){
       remember({kind:'defend',ch:Math.min(6,S.ch),mate:S.partner,won});
-    }else if(!this.done&&S.st===3&&this.C.rival===g.away){
+    }else if(!this.done&&promoted(S)&&S.st===3&&this.C.rival===g.away){
       const ch=S.ch;
       remember({kind:won?'win':'loss',ch,retried:S.lost>0,won,mate:S.partner,
         court:won&&ch===5?'beach':'hall'});
-      if(won){S.ch++;S.st=S.ch>=7?9:0;S.lost=0;}
+      if(won){queueFinal(this,g,won);S.ch++;S.st=S.ch>=7?9:0;S.lost=0;}
       else S.lost++;
     }
     this.spend(g.breath());this.io.save.put();
@@ -323,7 +334,9 @@ export class Tale {
     }
   }
   // the real thing, six against six
-  async official() {
+  async official(accepted=false) {
+    if(!promoted(this.S))return this.routeHub();
+    if(this.S.road&&!accepted)return startRank(this);
     const S = this.S, C = this.C, W = this.io.world, { film, league } = this.io;
     const ch=S.ch,retried=S.lost>0; this.keep(); S.at = [10, -2.6]; const L = this.away(); if (S.ch === 0 && !S.op) { S.op = 1; await film('open'); } const r = await league(C.rival, { saga: 1, final: C.final, scout: (S.info[S.ch] || []).length, rank: this.rank, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])) }); if (r.quit) this.spend(r.sta); let after = null; if (r.quit) { W.back(L); W.hero.p.x = 10; W.hero.p.z = -2.6; return this.resume(); }
     if (r.won) { await film(C.film,{chapter:true}); after = C.win; } else after = C.lose;
@@ -331,6 +344,7 @@ export class Tale {
     if (r.won) { const cap = TEAMS[C.rival].cap, g = { id: 'cap', kind: 'talk', team: C.rival, keys: [cap], at: [10, -4.6], yaw: 0 }; g.d = 1; W.cast.set('cap', g); g.L = null; await W.wake(g); W.mode = 'talk'; if (g.L) await W.say(after, g); W.send(g); this.news(`第 ${this.rank} 名！`); this.io.snd.fanfare?.(true); this.refresh();
       if(this.done)await W.say(this.cast3(AFTER));
       await this.outro('win',{ch,retried,won:true,court:ch===5?'beach':'hall'});
+      await playQueue(this);
       if(!this.done)await this.begin();
     }else{
       await W.say(this.cast3(after));
@@ -349,7 +363,7 @@ export class Tale {
 
   // ---------- travel and player book ----------
   mainStop(){
-    if(this.done||this.S.st>=3)return 'hall';
+    if(this.done||trialDue(this.S)||this.S.st>=3)return 'hall';
     return this.S.st===1&&this.C.gate?'gate':'foe';
   }
   navigate(id=this.mainStop()){

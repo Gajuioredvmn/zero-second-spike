@@ -2,6 +2,7 @@
 // A negative speaker marks a caption or just a beat of silence.
 // Keep this script independent of the renderer so the diary can replay
 // a decision without re-entering the quest or its reward code.
+import {storyScene} from './teleplay.js';
 import {CHAPTERS} from './saga.js';
 import {STORIES,EVENTS} from './stories.js';
 import {PLAYERS,TEAMS} from './config.js';
@@ -182,6 +183,7 @@ function select(o){
 const numerals='一二三四五六七';
 import {personalScene} from './people.js';
 export function closing(o){
+  if(o?.kind==='episode')return storyScene(o);
   if(o?.kind==='people')return personalScene(o);
   const shots=select(o);
   if(!shots?.length)return;

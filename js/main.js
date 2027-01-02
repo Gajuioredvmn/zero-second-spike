@@ -54,7 +54,8 @@ import { Drill, DRILLS, medalOf } from './drill.js';
 import { Street, GOALS } from './street.js';
 import { StreetArena, NOSTAFF } from './streetarena.js';
 import { strikeForce,pointSpeeds } from './ricochet.js';
-import { stylePlayer, matchGear } from './accessories.js';
+import { SETS as trainingSets } from './fashion.js';
+import { stylePlayer, matchGear, changeFit } from './accessories.js';
 import { World } from './walk.js';
 import { reportCard } from './citybook.js';
 import {encounter,levelLabel} from './match-level.js';
@@ -144,7 +145,7 @@ class Game {
   quiet() { $('say').classList.add('hide'); this.sayT = 0; }
   pan(p) { const v = V(p.x, p.y || 1, p.z).project(cam); return Math.abs(v.z) > 1 ? 0 : clamp(v.x * .8, -1, 1); }
   // a player and her figure belong together from here on
-  join(p, c) { if(joinedTeam&&!this.demo&&(this.o.street||this.o.drill||!this.o.league&&!this.o.saga))stylePlayer(c,p.key,save,true); if(p.key==='me'&&this.pro)matchGear(c,this.pro.d.gear.worn); this.arena.lightPlayer?.(c); c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
+  join(p, c) { if(joinedTeam&&!this.demo&&(this.o.street||this.o.drill||!this.o.league&&!this.o.saga))stylePlayer(c,p.key,save,true); if(this.o.street?.role==='trial')changeFit(c,{...trainingSets[2][1],topDye:p.team?3:1,hat:0},true); if(p.key==='me'&&this.pro)matchGear(c,this.pro.d.gear.worn); this.arena.lightPlayer?.(c); c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
     a.onPush = (q,power) => { if (!this.demo) snd.s('bump_1',.12+.48*power,{pan:this.pan(q)*.6,rate:1.22-.19*power}); }; a.onStep = (sp, pos) => {
       if (!this.demo && a.runup && !p.air && p===this.m.server && p.act.k==='serve') {
         snd.approach(a.runup.u,this.pan(pos));
@@ -186,7 +187,7 @@ class Game {
 
   // ---------------- three against three in the town ----------------
   outside() { this.ref.c.group.visible = false; this.ref.away = true; $('hud').classList.add('street'); this.goalUI(); }
-  goalUI() { const S = this.st, G = S.G, e = $('tGoal'); e.replaceChildren(); const b = document.createElement('b'); b.textContent = G.n; const r = document.createElement('span'); for (let i = 0; i < G.need; i++) { const q = document.createElement('i'); if (i < S.got) q.className = 'on'; r.append(q); } e.append(b, r); e.classList.remove('hide'); }
+  goalUI() { const S = this.st, G = S.G, e = $('tGoal'); e.replaceChildren(); const b = document.createElement('b'); b.textContent=S.k==='trial'?'選拔　先得 7 分':G.n; const r = document.createElement('span'); for (let i = 0; i < (S.k==='trial'?0:G.need); i++) { const q = document.createElement('i'); if (i < S.got) q.className = 'on'; r.append(q); } e.append(b, r); e.classList.remove('hide'); }
 
   // ---------------- the practice court ----------------
   hall() { // nobody is watching: no crowd, no officials, only our own people
@@ -1092,7 +1093,13 @@ function endMatch(g) {
 // three against three starts where one stands: everybody who plays is there already
 async function startStreet(away, st) {
   await Promise.all([loadMotion(),loadCrowd(), loadModel('ref', 'body_polo'), ...[...st.us, ...st.them].filter(k => !st.body.has(k)).slice(0, 0).map(k => loadModel(styleOf(k)))]); titleOff(); if (G_) { G_.dispose(); G_ = null; }
-  const g = await new Game(away, { street: st, sta: st.sta, quick: 1, target: 99, level: st.level, seed: st.seed }).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); snd.empty = true; const T = TEAMS[away]; for (const [k, c, n] of [['sA', TINT.gale[0], TEAMS.gale.short], ['sB', TINT[away]?.[0] || T.col.main, T.short]]) { $(k).style.setProperty('--c', c); $(k).lastElementChild.textContent = n; } showEnds(g);g.setScore([0, 0]); for (const k of ['mp', 'cap', 'say']) $(k).classList.add('hide'); g.grades = [0, 0, 0, 0]; await wipe(() => show('')); return g;
+  const g = await new Game(away, { street: st, sta: st.sta, quick: 1, target: 99, level: st.level, seed: st.seed }).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); snd.empty = true; const T = TEAMS[away]; for (const [k, c, n] of [['sA', TINT.gale[0], TEAMS.gale.short], ['sB', TINT[away]?.[0] || T.col.main, T.short]]) { $(k).style.setProperty('--c', c); $(k).lastElementChild.textContent = n; }
+  if(st.role==='trial'){
+    for(const [k,c,n] of [['sA','#224681','藍隊'],['sB','#d83b50','紅隊']]){
+      $(k).style.setProperty('--c',c);$(k).lastElementChild.textContent=n;
+    }
+  }
+  showEnds(g);g.setScore([0, 0]); for (const k of ['mp', 'cap', 'say']) $(k).classList.add('hide'); g.grades = [0, 0, 0, 0]; await wipe(() => show('')); return g;
 }
 function endStreet(g) {
   g.ended = true; g.repDone = null; g.fx.clearPanels(1); g.endRep(); const m = g.m, won = !!g.st.won, W = g.o.street.pay(won, g); snd.fanfare(won); show('res'); $('hud').classList.add('hide'); const best = m.teams[won ? 0 : 1].all.slice().sort((a, b) => (b.kills || 0) - (a.kills || 0))[0]; podium(g, best); g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: won }, true); m.hold = true; streetPage($('res'), g, won, W, () => { snd.go(); home.wipe(() => g.o.street.end({ won, sta: g.breath(), adv:W.adv })); });
@@ -1149,7 +1156,7 @@ function adapt(ms,view) {
   shared.uDpr.value=pr;
 }
 function loop(now) {
-  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if(encore.playing){snd.update(dt,{scene:'toss'});return;} if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { if(!world.mapOpen){adapt(ms, 'town');world.frame(dt);} } else if (V_ && (screen === 'card' || screen === 'studio')) V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
+  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if(encore.playing){const scene=encore.active.film.score||'toss';snd.update(dt,{scene,heat:scene==='rally'?.83:.18});return;} if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { if(!world.mapOpen){adapt(ms, 'town');world.frame(dt);} } else if (V_ && (screen === 'card' || screen === 'studio')) V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
   adapt(ms,screen); G_.tF = performance.now(); G_.frame(dt);
 }
 async function boot() {

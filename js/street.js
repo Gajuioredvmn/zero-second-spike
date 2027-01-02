@@ -3,6 +3,7 @@
 const hyp = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // what has to be done to win. T: the other side has won when it has this many points; n: how often we have to do it; ok: does this point count
 export const GOALS = {
+  trial: { n: '隊內選拔　先得 7 分', how: '贏的一方取得先發優先權。', short: '得分', T: 7, need: 7, ok: () => true },
   first: { n: '先得 3 分', how: '怎麼得分都可以。', short: '得分', T: 3, need: 3, ok: () => true },
   one:   { n: '一球定勝負', how: '只有一球，誰先掉球誰就輸。', short: '得分', T: 1, need: 1, ok: () => true },
   dig:   { n: '接起 3 顆扣球', how: '她們扣過來的，接起來就算一顆。發球不算。', short: '接起', T: 3, need: 3, dig: 1 },

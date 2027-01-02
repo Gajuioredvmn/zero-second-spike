@@ -1,5 +1,5 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
-import {elapsed,displayHours} from './road.js';
+import {elapsed,displayHours,storyLabel} from './road.js';
 import {people,sideData,teamFor,invite,claim,activeSide,routeCount,tasks} from './people.js';
 import {STORIES_BY_PLAYER} from './sidelines.js';
 import {FRIENDS,WORK} from './saga.js';
@@ -165,6 +165,7 @@ export function present(t,section='player'){
       case 'player':{
         add(div('cpVitals',...[[d.fans,'球迷'],[d.trust,'教練信任'],[d.wins+' / '+d.games,'勝場 / 場次'],[p.grade,'上場評價']].map(([n,txt])=>div('',num(typeof n==='number'?nfmt(n):n),sm(txt)))));
         add(button('cpSchedule cpSeason',()=>{back();t.seasonHub();},div('',b('職業球季　'+t.season.fixtureName),sm(t.season.subtitle)),b('進入 ›')));
+        if(!t.done)add(button('cpSchedule cpRoad',()=>{back();t.routeHub();},div('',b(t.S.road?'我的賽程':'長篇生涯'),sm(t.S.road?storyLabel(t.S):'保留進度，加入長篇賽程')),b('開啟 ›')));
         add(peopleLink());
         add(row('能力值',pill(LEVELS[p.role][1]),sm('可用點數 '+pt)));
         const o=div('cpAttrs');

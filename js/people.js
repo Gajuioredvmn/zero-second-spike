@@ -153,7 +153,7 @@ export function personalScene(o){
       hero('listen',''),by(history[n%6],line[4]),by('face','',{options:ask.filter(a=>!(first&(1<<a.value)))})];
   }else if(o.step===1){
     shots=[hero('turn',ask[i].label),by(i?'reverse':'face',line[i?10:7],{item}),
-      hero('promise',REPLIES[12]),hero(challenge==='win'?'dash':challenge,'')];
+      hero('promise',REPLIES[6]),hero(challenge==='win'?'dash':challenge,'')];
   }else{
     shots=[hero(challenge,''),by('listen',''),by(n%3===0?'laugh':n%3===1?'reverse':'look',line[i?12:11],{item}),
       by('object','',{item,end:true}),by('pair','',{item,end:true})];
