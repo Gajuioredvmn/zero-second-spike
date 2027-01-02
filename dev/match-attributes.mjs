@@ -1,0 +1,69 @@
+// Repeat a play with the same contact, aim and RNG. Change one rating only.
+import assert from 'node:assert/strict';
+import {Match,Path} from '../js/sim.js';
+import {BALL_R} from '../js/config.js';
+import {rebound,strikeForce} from '../js/ricochet.js';
+import {Scorebook} from '../js/pro.js';
+import {Animator} from '../js/anim.js';
+function contact(value,mode='attack',surface='hall'){
+  const m=new Match({away:'iron',human:0,seed:312,surface});
+  const p=m.teams[0].rot[1],serve=mode!=='attack';
+  const origin={x:1.3,y:3.10,z:serve?8.95:.74};
+  const target={x:-.8,z:-6.3};
+  p.d={...p.d,[serve?'srv':'pow']:value};
+  m.ball.path=new Path(m.t,origin,{x:0,y:0,z:0},0);
+  m.act(p,serve?'serve':'hit');m.ev=[];
+  m.contact({p,hg:'p',jg:'p',target,opt:serve?'SV':'L',float:mode==='float',pc:origin});
+  const e=m.ev.find(e=>e.type===(serve?'serve':'attack'));
+  const path=m.ball.path;m.t=path.tDown(BALL_R);
+  m.floor(path,0);
+  const f=m.ev.find(e=>e.type==='floor');
+  assert.equal(f.fromPlayer,p);
+  const log=new Scorebook();
+  const me={key:'me',team:0};
+  log.see({...e,p:me});log.see({...f,fromPlayer:me});
+  assert.equal(log.peak.rebound,Math.round(f.rebound.speed*3.6));
+  const block=new Scorebook();
+  block.see({...e,p:me});block.see({type:'block',p:{key:'rival',team:1}});block.see(f);
+  assert.equal(block.peak.rebound,0);
+  assert(f.rebound.speed<f.speed);assert.equal(f.rebound.vy,m.ball.vy);
+  return {e,f,spin:path.wob,v:e.speed,ball:m.ball};
+}
+for(const mode of ['attack','serve','float']){
+  const low=contact(.55,mode),high=contact(.95,mode);
+  if(mode==='float')assert(high.spin>low.spin);
+  else{
+    assert(high.v>low.v);assert(strikeForce(high.e)>strikeForce(low.e));
+    assert(high.f.rebound.speed>low.f.rebound.speed);
+    console.log(mode,[low,high].map(q=>[q.v*3.6,q.f.rebound.speed*3.6].map(v=>v.toFixed(1))));
+  }
+}
+for(const v of [.55,.79,.95,1.2]){
+  const hall=contact(v),sand=contact(v,'attack','beach');
+  assert.deepEqual(sand.f.pos,hall.f.pos);assert.equal(sand.f.win,hall.f.win);
+  assert(hall.f.rebound.speed>sand.f.rebound.speed);
+  for(const k of ['hall','beach','park','roof','river','plaza','hill']){
+    for(let x=-3;x<4;x++)for(let y=0;y<41;y+=2){
+      const b=rebound({x,y:-y,z:5},{x:x*20,z:y*8},k);
+      assert(b.speed<Math.hypot(x,y,5));assert(b.vy>=0);assert(b.vz>=0);
+    }
+  }
+}
+const steep=rebound({x:4,y:-18,z:0}),flat=rebound({x:18,y:-4,z:0});
+assert(steep.height>flat.height&&flat.vx>steep.vx);
+const technique=Object.create(Animator.prototype);
+for(const [id,field] of Object.entries({pow:'power',jump:'power',rec:'defence',spd:'quickness',blk:'seal',srv:'service'})){
+  let last=0;
+  for(let value=30;value<=120;value++){
+    technique.readAbility({[id]:value/100});assert(technique[field]>last,id+' '+value);
+    last=technique[field];
+  }
+}
+function push(rec){
+  const m=new Match({away:'iron',human:0,seed:312});
+  const p=m.teams[0].rot[1];p.d={...p.d,rec};
+  m.shove(p,{path:{vel:()=>({x:1,z:-19})},spd:24,grade:'g',info:{}});
+  return p.shv.d;
+}
+assert(push(.95)<push(.55));
+console.log('All six attributes, hard/soft contacts, reception recoil, surfaces and winner OK');

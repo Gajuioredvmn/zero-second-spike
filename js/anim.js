@@ -154,17 +154,29 @@ function driveDistance(u){
 }
 export class Animator {
   constructor(ch, pl) {
-    // Ratings change the wind-up and tempo, never limb lengths or match timing.
-    const { pow = .6, jump = .6, spd = .6, rec = .6 } = pl.d;
-    this.power = ss(.45, .95, .65 * pow + .35 * jump);
-    this.quickness = ss(.5, 1, spd);
-    this.defence = ss(.45, .98, .75 * rec + .25 * spd);
+    this.readAbility(pl.d);
     this.c = ch; this.p = pl; this.court = ch.court; this.left = !!pl.d.lefty; this.t = 0; this.seed = Math.random(); this.effort = this.court ? new Exertion(this.seed) : null; this.exM = this.exE = 0; this.T_ = { ...TEMPER[NATURE[pl.key] || 'stoic'] }; this.mi = new Mimic(ch, { lid: ch.look?.lid });
     const b = ch.bind, s = ch.scale; this.s = s; this.C = {}; for (const [a, n, x, y] of LIMB) this.C[a] = Q().setFromUnitVectors(b[n].clone().sub(b[a]).normalize(), V(x, y, 0)); this.Ci = {}; for (const k in PAR) { const c = this.C[PAR[k]]; if (c) this.Ci[k] = c.clone().invert(); }
     this.leg = (b[20].distanceTo(b[21]) + b[21].distanceTo(b[22])) * s; this.ank = b[22].y * s; this.toeH = b[23].y * s; this.mid = b[20].clone().add(b[24]).multiplyScalar(.5).sub(b[0]).multiplyScalar(s); this.palm = b[10].distanceTo(b[9]) * s * .95; this.Lua = ch.off[8].length() * s; this.Lfa = ch.off[9].length() * s;
     this.T = newPose(); this.U = newPose(); this.N = newPose(); this.NV = newPose(); this.In = new Inertia(); this.kU = this.kL = ''; this.tU = this.tL = 0;
     this.dg = { x: 0, z: 0, vx: 0, vz: 0, s: 0, g: 0 }; this.yaw = pl.yaw; this.tw = 0; this.ph = Math.random(); this.mov = false; this.back = false; this.lean = V(); this.pv = V(); this.warp = V(); this.drop = 0; this.hx = this.hy = 0; this.airA = null; this.air0 = null; this.snap = true; this.E = {}; this.pdy = 0; this.crouch = 0; this.land = null; this.hd = { 1: V(), [-1]: V() }; this.fid = null; this.fidT = .4 + Math.random() * 2;
     this.feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, th: i ? 24 : 20, sh: i ? 25 : 21, ft: i ? 26 : 22, toe: i ? 27 : 23, lock: false, lx: 0, lz: 0, ly: 0, ox: 0, oz: 0, dy: 0, cw: 0, step: null, up: 0, pos: V() }));
+  }
+  // Form, substitutions and fatigue can change the live rating sheet
+  // while this animator remains attached. Preserve each signature, but
+  // let her current technique change the preparation and the recovery.
+  readAbility(d){
+    this.abilities=d;
+    const {pow=.6,jump=.6,spd=.6,rec=.6,blk=.6,srv=.6}=d;
+    const technique=v=>.65*ss(.42,1.05,v)+.35*clamp((v-.05)/1.15,0,1);
+    this.power=technique(.76*pow+.24*jump);
+    this.quickness=technique(spd);
+    this.defence=technique(.83*rec+.17*spd);
+    // Keep the calibrated bend margin at contact so the platform can
+    // still rotate back toward the net during a chase.
+    this.chaseReach=ss(.45,.98,.75*rec+.25*spd);
+    this.service=technique(srv);
+    this.seal=technique(blk);
   }
   placeFeet() { this.cityGait?.reset(); this.attackRun=null; this.c.runwayZ=0; this.setRead=null; this.takeoff=null; this.pursuit=null; this.runup = null; this.coverBeat = null; this.kitJump = null; this.stride = this.guardPose = this.impact = null; this.c.gripGap = 0; this.wristHistory = this.playArms = this.settled = null; this.returnArm = this.wasResting = false; this.snap = this.fresh = true; for (const f of this.feet) f.kd = null; this.sv = this.sx = undefined; this.yaw = this.p.yaw; this.mov = false; this.airA = null; this.air0 = null; this.aloft = this.attackPeak = 0; this.land = null; this.warp.set(0, 0, 0); this.drop = this.pdy = 0; this.pv.set(this.p.vx, 0, this.p.vz); this.hd[1].set(0, 0, 0); this.hd[-1].set(0, 0, 0); for (const f of this.feet) { f.lock = false; f.ox = f.oz = f.dy = f.up = 0; f.step = null; f.cw = 0; } for (const h of this.c.chains) h.init = false; for (const h of this.c.hem) h.init = false; }
 
@@ -1128,7 +1140,7 @@ export class Animator {
   swingTime(t, A, t0, M, tL) {
     const tc = A.tc ?? tL - .1; let sw = A.swing; if (sw === undefined && t > tc + .03 && !A.none) sw = tc + .03; const t1 = this.ctT !== null && M.tk ? clamp(this.ctT, M.tk - .16, M.tk) : M.tk ?? M.rel; if (sw === undefined || t < sw) { const e = Math.max(t0 + .08, (sw ?? tc - .09)), u = Math.max(0,t - t0 - this.S.gather) / (e - t0); return this.ctS = u < 1 ? lerp(t1, M.arm, u) : M.arm + .035 * (1 - Math.exp(-(t - e) * 5)); }
     const s0 = this.ctS ?? M.arm, te = Math.max(tc, sw + .05); if (t < te) { const u = (t - sw) / (te - sw); const snap = A.k === 'hit' && !A.tip && !A.decoy;
-      return lerp(s0, M.hit, snap ? u * lerp(.42 - .24 * this.power - .08 * this.quickness, 1, u) : u * (.55 + .45 * u)); } return M.hit + (t - te);
+      return lerp(s0, M.hit, snap ? u * lerp(.42 - .24 * this.power - .08 * this.quickness, 1, u) : A.k==='serve' ? u*lerp(.78-.52*this.service,1,u) : u * (.55 + .45 * u)); } return M.hit + (t - te);
   }
   flight(act, t, A, t0, L) {
     const name = this.hitClip(A), M = CLIP[name].m, tL = t0 + L, tc_ = A.tc ?? tL, tc = Math.max(tc_, (A.swing ?? (A.none ? tL : t > tc_ + .03 ? tc_ + .03 : -9)) + .05); let ct; /* A.none: nobody told her to hit, her arm stays where it is */ if (t >= tL) ct = M.ld + (t - tL); else { ct = this.swingTime(t, A, t0, M, tL); if (ct > M.hit) { let u = clamp((t - tc) / Math.max(.08, tL - tc), 0, 1); if (A.tip) u = u * u; ct = lerp(M.hit, M.ld, u); } }
@@ -1147,10 +1159,12 @@ export class Animator {
     // Keep the final palm strike, effects and follow-through for a hit.
     const lead=this.court && A.k==='hit' && A.p && !A.decoy && !A.none &&
       !A.whiff && !A.done && A.swing>t ? ss(-.119,-.008,t-tc_) : 0;
-    const d = this.hitD = elapsed;
+    // A late release rewrites swing time by up to 60 ms. Uncoil the
+    // trunk toward the set while we wait, reserving the contact for input.
+    const d = this.hitD = lead ? Math.max(elapsed,Math.min(-.011,t-tc_)) : elapsed;
     this.sw = { d, sd: this.left ? 1 : -1, tip: !!A.tip, skipInk: !!(A.decoy || A.none || A.whiff) };
     if (!A.whiff && (A.swing !== undefined || d > 0)) S.ik = { h: this.left ? 'L' : 'R', w: ss(-.05, -.008, d) * (1 - ss(.017, .075, d)), k: 'hit', p: A.p, tip: A.tip };
-    if(lead && S.ik)S.ik.w=Math.max(S.ik.w,.79*lead);
+    if(lead && S.ik)S.ik.w=.79*lead;
     if (A.p && !A.decoy && !A.whiff) {
       // Take-off may change when a drifting set becomes reachable.
       // Follow the incoming trajectory from lift-off, and retain that
@@ -1241,7 +1255,7 @@ export class Animator {
     // in one frame. At contact it has exactly the old tip pose.
     const release = A.tip && this.court && A.k==='hit' && Number.isFinite(A.tc);
     const soften = release ? ss(-.12,-.055,t-A.tc) : A.tip ? 1 : 0;
-    const drive = A.decoy ? 0 : (A.k === 'serve' ? .8 : .53 + .47 * this.power) * (1-soften);
+    const drive = A.decoy ? 0 : (A.k === 'serve' ? .60+.37*this.service : .53 + .47 * this.power) * (1-soften);
     const bend = (-((f.bow || 0) + 14 * drive) * ck + ((f.fold || 0) + 11 * drive) * cr) * r / 3;
     // Wind the hitting shoulder back, then transfer rotation to the front.
     const turn = (this.left ? 1 : -1) * drive * (21 * ck - 17 * cr);
@@ -1823,7 +1837,7 @@ export class Animator {
       reach.z -= z + p.vz * lead;
       if (spike) reach.addScaledVector(fz,-.113);
       reach.y -= spike ? .112 * this.s : .14;
-      const arm = (this.Lua + this.Lfa) * (dive ? .964 + .031 * this.defence : .975 + .021 * this.power);
+      const arm = (this.Lua + this.Lfa) * (dive ? .964 + .031 * this.chaseReach : .975 + .021 * this.power);
       const extra = clamp(reach.length() - arm, 0, spike ? .28 : .52);
       reach.setLength(extra * W.w);
       x += reach.x; z += reach.z;
@@ -2057,6 +2071,7 @@ export class Animator {
   }
 
   update(t, dt, rdt, m, ball) {
+    if(this.abilities!==this.p.d)this.readAbility(this.p.d);
     // The simulation can re-render a hit-stop with the same timestamp.
     // Hold the fitted contact through repeated renders, including an
     // off-ball hitter still coming down. A new action, state transition,
@@ -3000,7 +3015,7 @@ export class Animator {
     // the visible ball can remain at the original point on its path.
     const e={p,type:hit?'attack':'recv',pos:point,style:hit?null:'dive'};
     const surface=touchBall(point,c,e,BALL_R);
-    const correction=V().subVectors(point,surface).clampLength(0,.045).multiplyScalar(weight);
+    const correction=V().subVectors(point,surface).clampLength(0,strike?.078:.045).multiplyScalar(weight);
     if (dive && correction.y<-.003 && point.y<.25) {
       // Leave the supporting hand against the floor. The playing arm
       // can still follow the last few millimetres downward.
@@ -5438,7 +5453,7 @@ export class Animator {
     const p=this.p, m=this.m, a=this.airA;
     if(!this.air0 || a?.k!=='blk') return;
     const cue=SIGNATURE[p.key];
-    const lag=cue?.play==='blk' ? cue.motion[3]*.34 : 0;
+    const lag=(cue?.play==='blk' ? cue.motion[3]*.34 : 0)+.048*(.55-this.seal);
     const apex=this.air0.t0+this.airL*.5;
     const d=t-apex, lift=S.arms;
     // A tall middle does not need her maximum jump to meet a low,
@@ -5482,8 +5497,8 @@ export class Animator {
     if(this.blockTouch?.act===a) {
       const {power,down}=this.blockTouch;
       const kick=ss(.008,.057,age)*(1-ss(.060,.163,age))*power*lift;
-      give=down ? kick*.40 : kick;
-      if(down) snap=ss(.048,.092,age)*(1-ss(.104,.20,age))*power*lift;
+      give=kick*(down?.40:1)*(1.22-.44*this.seal);
+      if(down) snap=ss(.048,.092,age)*(1-ss(.104,.20,age))*power*lift*(.78+.41*this.seal);
     }
     // Shoulder elevation and protraction use the existing clavicles.
     // Keep the pelvis on the jump arc and the eyes on the hitter.

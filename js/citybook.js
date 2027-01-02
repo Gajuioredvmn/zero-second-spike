@@ -34,6 +34,10 @@ const taskName=t=>t.label+' × '+t.goal;
 function statLine(stats,keys=['points','assist','pass','block']){
   return div('cpLine',...keys.map(k=>div('',num(stats[k]||0),sm(SCOREKEYS[k]))));
 }
+function bestShots(r){
+  const titles={attack:'進攻',serve:'發球',rebound:'觸地後反彈'};
+  return Object.entries(titles).filter(([k])=>r.peak?.[k]>0).map(([k,n])=>n+' '+r.peak[k]).join('　');
+}
 function changeFocus(t,k){t.pro.pick(k);t.io.snd.tap();}
 
 export function reportCard(R,r){
@@ -47,6 +51,7 @@ export function reportCard(R,r){
   if(r.link)extra.push(PLAYERS[r.buddy].name+' 配合 '+r.link+' 次　默契 +6');
   if(r.buddy&&!r.link)extra.push('未與'+PLAYERS[r.buddy].name+'連續觸球');
   if(r.partner)extra.push(PLAYERS[r.partner].name+' 默契 +'+r.bond);
+  if(bestShots(r))extra.push('最快球速　'+bestShots(r)+' km/h');
   if(r.trophy)extra.push('衛冕一輪　獎金 170 萬');
   const doc=div('cpReport',div('cpPerformance',div('cpGrade',sm(PLAYERS.me.name),b(r.grade)),statLine(r.stats)),
     div('cpSummary',b((r.met?'✓ ':'')+task.label+' '+r.stats[r.job]+'/'+task.goal),sm('信任 +'+r.trust+'　球迷 +'+r.fans)));
@@ -148,6 +153,13 @@ export function present(t,section='player'){
             wide('起跳到扣球','約 '+Math.round(m.ms)+' 毫秒'),
             sm('按滿體力、正常托球估算，不含慢動作。起跳時機和球路會改變實際接觸點。'),
             sm('想看攔網再變線，要在蓄滿或放手前改方向。彈跳不延長蓄力或完美判定時間。')),
+          div('cpItem',b('能力怎麼影響動作'),
+            sm('力量　扣球時轉肩、揮臂與出球速度。'),
+            sm('接球　降低重心緩衝，減少重扣造成的後退。'),
+            sm('速度　補位、助跑和追球能趕到的距離。'),
+            sm('攔網　伸手高度、壓網時機和手臂回震。'),
+            sm('發球　跳發揮臂與球速，飄球的偏移。'),
+            sm('耐力　減緩跑跳與撲救的消耗，疲勞時呼吸會變重。')),
           div('cpItem',b('搭檔　'+(PLAYERS[mate]?.name||'尚未配對')),
           sm('兩人同時在場，每有一人學會默契，兩人各項能力就多 3 點。換下場後暫停計算。')),
           sm('體力以十分位更新，低於五成會影響下一球表現。換人、暫停或賽後回宿舍都能恢復。'));
@@ -255,6 +267,7 @@ export function present(t,section='player'){
           const q=TASKS[r.job];
           add(div('cpItem cpRecord',div('cpBetween',b((r.won?'勝　':'負　')+TEAMS[r.team].name),sm(r.defense?'衛冕戰':trial(r.court)),num(r.score.join(' : '))),
             div('cpPerformance',div('cpGrade',b(r.grade)),statLine(r.stats)),
+            bestShots(r)?sm('最快球速　'+bestShots(r)+' km/h'):null,
             wide(q?.n||'表現',q?(r.met?'達成　':'')+q.label+' '+r.stats[r.job]+'/'+q.goal:''),
             sm('球迷 +'+r.fans+'　教練信任 +'+r.trust+(r.deal?'　'+DEALS[r.deal].n+'履約':''))));
         }

@@ -37,30 +37,24 @@ function measure(c, pos){
 }
 // Re-find the contacts by player and play. Slower passes change frame
 // numbers, and a new rally can produce more than one dive by the same player.
+import {Bot} from './bot/bot.mjs'
 function match(g) {
  const m=new Match({human:0,away:['iron','bolt','crown'][g%3],level:'normal',seed:900+g,target:11})
  m.pauseLen=.05; m.tmo=[0,0]
+ m.bot=new Bot(m,{seed:g+900,sig:.041,eye:.90,blk:.66})
  return m
 }
 function drive(m) {
- const b=m.beat
  if(m.state==='timeout')m.resume()
- if(m.state==='serveWait'&&m.serving===0)m.press('hit')
- if(b&&!b.done&&m.realLeft(b)<=0)m.press(m.colour(b)==='b'?'tip':'hit')
+ m.bot.frame(1/60)
 }
 const limits={attack:.85,plat:1,dive:1.45}
-// Track outliers by action instead of pinning frame numbers to the
-// old match clock. When attack spacing improves, keep testing one
-// stretch in each direction even if none exceeds the original limit.
-const swings=new Map([[19,'b_spark'],[44,'ace']])
-const fixtures=new Map([
- [4,['b_cannon:dive']], [7,['quick:dive']], [14,['libero:dive']],
- [19,['ace:plat']], [21,['libero:dive']], [32,['quick:dive']],
- [41,['elegant:dive']], [44,['ace:plat','ace:plat']],
-])
+// Current footwork puts the anchor far closer to the ball. Check every
+// outlier and the longest play of each type, even when none cross a limit.
+const fixtures=[4,7,14,19,21,32,41,44]
 function find(g) {
  const m=match(g), cases=[]
- let reach=0, swing
+ const far={}
  const at=new Map(m.players.map(q=>[q,{}]))
  for(let i=0;!m.over&&i<400000;i++){
   drive(m)
@@ -72,22 +66,19 @@ function find(g) {
    if(!limits[kind])continue
    const dist=floor(at.get(e.p),e.pos)
    if(dist>limits[kind])cases.push([i,e.p.key,kind])
-   if(kind==='attack' && swings.get(g)===e.p.key && dist>reach){
-     reach=dist
-     swing=[i,e.p.key,kind,dist]
-   }
+   if(!far[kind]||far[kind][3]<dist)far[kind]=[i,e.p.key,kind,dist]
   }
   m.ev.length=0
  }
  assert(m.over,'incomplete match '+g)
- if(fixtures.has(g))assert.deepEqual(cases.map(([,key,kind])=>key+':'+kind),fixtures.get(g),'check reach sweep for match '+g)
- if(swings.has(g)){
-   assert(swing && reach>.4,'missing wide attack '+g)
-   if(reach<=limits.attack)cases.push(swing)
+ for(const [kind,min] of Object.entries({plat:.6,dive:.85,attack:.4})){
+   const play=far[kind]
+   if(fixtures.includes(g))assert(play&&play[3]>min,'missing long '+kind+' '+g)
+   if(play&&play[3]<=limits[kind])cases.push(play)
  }
  return cases
 }
-const games=process.argv.includes('--all')?Array.from({length:60},(_,i)=>i):[...fixtures.keys()]
+const games=process.argv.includes('--all')?Array.from({length:60},(_,i)=>i):fixtures
 for(const g of games)for(const [frame,key,kind,reach] of find(g)){
  const type=kind==='attack'?'attack':'recv';
  const style=kind==='attack'?null:kind;
@@ -105,7 +96,7 @@ for(const g of games)for(const [frame,key,kind,reach] of find(g)){
     a=new Animator(c,q); a.seed=.3; a.ph=0; a.placeFeet()
    }
    a.update(m.t,m.t-t,1/60,m,m.ball)
-   const e=m.ev.find(e=>e.p===q&&e.pos&&['recv','attack'].includes(e.type))
+   const e=m.ev.find(e=>e.p===q&&e.pos&&e.type===type&&(!style||e.style===style))
    // Replay dev/reach.mjs inputs, where there is no character renderer.
    // Do not feed one player's render offsets into team separation.
    delete q.ox; delete q.oz

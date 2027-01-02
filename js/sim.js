@@ -4,6 +4,7 @@
 // World: x across the court, z along it, net at z = 0. Team 0 plays on z > 0, team 1 on z < 0.
 // "Local" coordinates (lx, d): lx = to the player's right when facing the net, d = distance from the net.
 
+import {ground} from './ricochet.js';
 import {riseBy,blockBy,contactHeight} from './reach.js';
 import { COMMAND, PARTNER } from './growth.js';
 import { G, NET, BALL_R, HALF_W, HALF_L, PLAYERS, TEAMS, WINDOWS, LEVELS, ART, was } from './config.js';
@@ -905,7 +906,11 @@ export class Match {
     const L = path.at(this.t), side = L.z > 0 ? 0 : 1, inn = Math.abs(L.x) <= HALF_W + BALL_R && Math.abs(L.z) <= HALF_L + BALL_R, last = this.lastTouch.team; let win, why; const info = this.attackInfo || {};
     if (inn) { win = 1 - side; why = side === last && this.touches === 0 && info.kind !== 'stuff' ? 'net' : 'in'; } else { win = 1 - last; why = 'out'; }
     if (info.kind === 'stuff' && inn && win !== info.p.team) why = 'stuff'; else if (info.serve && win === info.p.team) why = this.cross === 0 && this.lastTouch === info.p ? 'ace' : 'ace'; else if (inn && win === this.attackInfo?.p.team) why = 'kill'; else if (!inn && win === info.p?.team) why = info.serve ? 'ace' : this.offBlock ? 'tool' : 'kill';
-    const v = path.vel(this.t), sp = hyp(v.x, v.y, v.z); this.emit('floor', { pos: { ...L }, speed: sp, inn, tier: this.ball.tier, win, why }); const b = this.ball; b.path = null; b.free = true; Object.assign(b, { x: L.x, y: BALL_R, z: L.z, vx: v.x * .72, vy: -v.y * .66, vz: v.z * .72 }); this.point(win, why, info);
+    const v=path.vel(this.t),b=this.ball;
+    Object.assign(b,{x:L.x,y:BALL_R,z:L.z,path:null,free:true});
+    const rebound=ground(this,v);
+    this.emit('floor',{pos:{...L},speed:hyp(v.x,v.y,v.z),inn,tier:b.tier,win,why,rebound,fromPlayer:this.lastTouch});
+    this.point(win,why,info);
   }
 
   point(win, why, info) {
@@ -973,7 +978,7 @@ export class Match {
     const b = this.ball; if (b.held) { const p = b.held; b.x = p.x - p.s * .16; b.y = 1.12; b.z = p.z - p.s * .30; b.vx = b.vy = b.vz = 0; b.spin.x = b.spin.y = b.spin.z = 0; return; }
     if (b.path) { b.path.at(this.t, b); const v = b.path.vel(this.t); b.vx = v.x; b.vy = v.y; b.vz = v.z; if (this.t < b.path.t0) { b.path.at(b.path.t0, b); } return; }
     if (!b.free) return; const pz = b.z; b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-    if (b.y < BALL_R) { b.y = BALL_R; if (this.loose) { const P = { x: b.x, y: BALL_R, z: b.z }, v = { x: b.vx, y: b.vy, z: b.vz }, from = this.loose.from; this.loose = null; return this.floor({ at: () => P, vel: () => v }, from); } if (b.vy < -.5) { if (b.vy < -1.6) this.emit('bounce', { pos: { x: b.x, y: b.y, z: b.z }, speed: -b.vy }); b.vy *= -.70; b.vx *= .86; b.vz *= .86; } else { b.vy = 0; const k = Math.exp(-dt * .55); b.vx *= k; b.vz *= k; } b.spin.x = -b.vz * -9; b.spin.z = -b.vx * 9; }
+    if (b.y < BALL_R) { b.y = BALL_R; if (this.loose) { const P = { x: b.x, y: BALL_R, z: b.z }, v = { x: b.vx, y: b.vy, z: b.vz }, from = this.loose.from; this.loose = null; return this.floor({ at: () => P, vel: () => v }, from); } if (b.vy < -.5) { if (b.vy < -1.6) this.emit('bounce', { pos: { x: b.x, y: b.y, z: b.z }, speed: -b.vy }); ground(this,{x:b.vx,y:b.vy,z:b.vz}); } else { b.vy = 0; const k = Math.exp(-dt * .55); b.vx *= k; b.vz *= k; b.spin.x = b.vz/BALL_R; b.spin.z = -b.vx/BALL_R; } }
     if (this.bodies) for (const p of this.players) { if (Math.abs(p.x - b.x) > 1.4 || Math.abs(p.z - b.z) > 1.4) continue; const W = this.bodies(p); if (W) for (const [i, j, r, up] of SOLID) { // it rolls against somebody, or drops on her
       const A = W[i], C = W[j], ex = C.x - A.x, ey = C.y - A.y, ez = C.z - A.z, u = clamp(((b.x - A.x) * ex + (b.y - A.y - up) * ey + (b.z - A.z) * ez) / (ex * ex + ey * ey + ez * ez + 1e-9), 0, 1); let nx = b.x - A.x - ex * u, ny = b.y - A.y - up - ey * u, nz = b.z - A.z - ez * u; const d = hyp(nx, ny, nz), R = r + BALL_R; if (d >= R) continue; if (d < 1e-3) { nx = 0; ny = 1; nz = 0; } else { nx /= d; ny /= d; nz /= d; }
       const g = Math.min(R - d, 4.5 * dt + .01); b.x += nx * g; b.y = Math.max(BALL_R, b.y + ny * g); b.z += nz * g; const vn = b.vx * nx + b.vy * ny + b.vz * nz; if (vn < 0) { const e = this.loose ? 1.16 : 1.35; b.vx -= e * vn * nx; b.vy -= e * vn * ny; b.vz -= e * vn * nz; if (this.loose && p.on) this.lastTouch = p; } } }
@@ -985,7 +990,7 @@ export class Match {
   // knocked off her feet by a ball that was too heavy
   // A heavy ball moves whoever takes it standing: she digs her shoes in and slides, the later she was the further
   shove(p, D) {
-    if (p.air || p.down > this.t || !D.path) return; const v = D.path.vel(this.t), l = hyp(v.x, v.z) || 1, g = { p: .62, g: .85, o: 1.15, b: 1.25 }[D.grade] ?? .85, w = clamp((D.spd - 15) / 14, 0, 1.15) * (D.info.serve ? .45 : 1) + (D.info.sq && !D.touched ? .30 : 0), d = Math.min(1.25, w * g * .95); if (d < .10) return;
+    if (p.air || p.down > this.t || !D.path) return; const v = D.path.vel(this.t), l = hyp(v.x, v.z) || 1, g = { p: .62, g: .85, o: 1.15, b: 1.25 }[D.grade] ?? .85, w = clamp((D.spd - 15) / 14, 0, 1.15) * (D.info.serve ? .45 : 1) + (D.info.sq && !D.touched ? .30 : 0), d = Math.min(1.25,w*g*.95*clamp(1+.48*(.72-p.d.rec),.76,1.20)); if (d < .10) return;
     const T = lerp(.28, .52, clamp(d / 1.1, 0, 1)), k = 3.2 / T; p.vx = v.x / l * d * k; p.vz = v.z / l * d * k; p.shv = { t0: this.t, t1: this.t + T, T, k, d, x: v.x / l, z: v.z / l }; this.emit('shove', { p, d, T, sq: !!(D.info.sq && !D.touched), speed: D.spd });
   }
   // does a ball that comes off her arms get away without going through her body?

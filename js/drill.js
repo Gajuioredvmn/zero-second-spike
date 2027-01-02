@@ -1,4 +1,5 @@
 // The practice court: the same match engine, but only one thing at a time. Ten serves at a target, one spike after the other to dig until three are lost, twenty sets to the hitter who calls.
+import { ground } from './ricochet.js';
 import { Path } from './sim.js';
 import { G, BALL_R, HALF_W, HALF_L } from './config.js';
 
@@ -22,7 +23,7 @@ export class Drill {
   away() { for (const p of this.m.teams[1].all) { p.on = false; p.x = p.goal.x = 60; p.z = p.goal.z = -60; p.vx = p.vz = 0; p.air = null; } }
   // the ball meets the floor: the same noise and dust as in a match, but nobody wins a point
   floor(path, from) {
-    const m = this.m, L = path.at(m.t), side = L.z > 0 ? 0 : 1, inn = Math.abs(L.x) <= HALF_W + BALL_R && Math.abs(L.z) <= HALF_L + BALL_R, v = path.vel(m.t), b = m.ball; m.emit('floor', { pos: { ...L }, speed: hyp(v.x, v.y, v.z), inn, tier: b.tier, win: side ? 0 : 1, why: inn ? 'kill' : 'out' }); b.path = null; b.free = true; Object.assign(b, { x: L.x, y: BALL_R, z: L.z, vx: v.x * .72, vy: -v.y * .60, vz: v.z * .72 }); this[this.kind + 'Down'](L, side, inn, from);
+    const m = this.m, L = path.at(m.t), side = L.z > 0 ? 0 : 1, inn = Math.abs(L.x) <= HALF_W + BALL_R && Math.abs(L.z) <= HALF_L + BALL_R, v = path.vel(m.t), b = m.ball; m.emit('floor', { pos: { ...L }, rebound:ground(m,v), speed: hyp(v.x, v.y, v.z), inn, tier: b.tier, win: side ? 0 : 1, why: inn ? 'kill' : 'out' }); b.path = null; b.free = true; Object.assign(b, { x: L.x, y: BALL_R, z: L.z }); this[this.kind + 'Down'](L, side, inn, from);
   }
   next(wait = 0) { const go = () => { if (!this.over) this[this.kind + 'Next'](); }; if (wait > 0) this.m.at(this.m.t + wait, go, 'drill'); else go(); }
   end() { if (this.over) return; this.over = true; const m = this.m; m.beat = null; m.hit = null; m.at(m.t + .9, () => { m.state = 'done'; this.say('end'); }, 'drill'); }

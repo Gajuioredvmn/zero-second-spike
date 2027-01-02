@@ -43,11 +43,12 @@ const rank=trust=>LEVELS.reduce((n,[v],i)=>v<=trust?i:n,0);
 
 export class Scorebook {
   constructor() {
+    this.peak={attack:0,serve:0,rebound:0};
     this.stats=blank();this.links=new Map();this.played=false;this.together=false;
     this.fresh();
   }
   fresh() {
-    this.prev=null;this.server=null;this.setTo=null;this.lastAttack=null;this.dug=false;this.errors=0;
+    this.prev=null;this.lastKind=null;this.server=null;this.setTo=null;this.lastAttack=null;this.dug=false;this.errors=0;
   }
   see(e,m) {
     if(m&&(e.type==='serve'||e.type==='point')){
@@ -58,13 +59,22 @@ export class Scorebook {
       }
     }
     const a=this.stats, p=e.p, mine=p?.team===0 && p.key==='me';
+    if(mine&&(e.type==='serve'||e.type==='attack')&&Number.isFinite(e.speed)){
+      this.peak[e.type]=Math.max(this.peak[e.type],Math.round(e.speed*3.6));
+    }
+    // Count the outgoing speed of a direct floor impact only. A block,
+    // deflection or shanked pass belongs to the last player who touched it.
+    if(e.type==='floor'&&e.rebound&&e.fromPlayer?.key==='me'&&e.fromPlayer.team===0&&
+      this.prev===e.fromPlayer&&(this.lastKind==='attack'||this.lastKind==='serve')){
+      this.peak.rebound=Math.max(this.peak.rebound,Math.round(e.rebound.speed*3.6));
+    }
     // Only consecutive live contacts by different teammates on our side.
     if(['recv','set','attack','block','serve'].includes(e.type)) {
       if(this.prev&&p?.team===0&&p!==this.prev&&(mine||this.prev.key==='me')){
         const mate=mine?this.prev.key:p.key;
         this.links.set(mate,(this.links.get(mate)||0)+1);
       }
-      this.prev=p?.team===0?p:null;
+      this.prev=p?.team===0?p:null;this.lastKind=e.type;
     }else if(e.type==='miss'||e.type==='shank')this.prev=null;
     switch(e.type) {
       case 'newRally': this.fresh();this.server=e.server;break;
@@ -230,7 +240,7 @@ export class Pro {
     d.games++;if(won)d.wins++;
     d.streak=won?d.streak+1:0;d.best=Math.max(d.best,d.streak);
     for(const a in stats)d.totals[a]=nat(d.totals[a])+stats[a];
-    const rec={defense,trophy,buddy,link,team:g.away,court:k||'',tour:!!opt?.tour,stage:opt?.stage||'',score:[...g.m.score],won,stats,job,met,grade,
+    const rec={peak:{...g.logbook.peak},defense,trophy,buddy,link,team:g.away,court:k||'',tour:!!opt?.tour,stage:opt?.stage||'',score:[...g.m.score],won,stats,job,met,grade,
       trust:tt,fans:d.fans-oldFans,xp,cash,deal:deal?.id||null,skill:this.skill()>skill,role:this.role>before?this.role:0,partner:bond?partner:null,bond};
     d.diary.unshift(rec);if(d.diary.length>10)d.diary.pop();
     g.personal=rec;

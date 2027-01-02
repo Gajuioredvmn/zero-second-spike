@@ -42,7 +42,7 @@ export class Exertion {
   }
   breathe(p,m,dt) {
     // Follow each player's work rate, independently of shirt drying time.
-    const hot = .60*this.heat+.40*this.film;
+    const hot = saturate(.60*this.heat+.40*this.film+.22*(1-(p.sta??1)));
     this.cycle += dt*6.283*(.247+.029*Math.sin(this.phase)+.41*hot);
     const a = this.cycle + .17*Math.sin(this.cycle);
     let lift = -Math.cos(a)*(.25+.68*hot);
@@ -79,7 +79,7 @@ export class Exertion {
     if (!(dt>0)) return this.air;
     const playing = p.on && !m.hold && (m.state==='toss'||m.state==='pass'||m.state==='set');
     const run = Math.min(1,Math.hypot(p.vx||0,p.vz||0)/6);
-    const work = playing ? .014 + run*.091 + (p.air ? .081 : 0) : 0;
+    const work = playing ? (.014 + run*.091 + (p.air ? .081 : 0))*(p.effort??1)*(1-.85*(p.sb||0)) : 0;
     this.clock += dt;
     this.heat = saturate(this.heat*Math.exp(-dt*(playing ? .044 : .22)) + work*dt);
     this.film += (this.heat-this.film)*(1-Math.exp(-dt*(this.heat>this.film ? 1.16 : .19)));
