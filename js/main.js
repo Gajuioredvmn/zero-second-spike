@@ -49,7 +49,7 @@ import { League, LeaguePage, INK } from './league.js';
 import { Drill, DRILLS, medalOf } from './drill.js';
 import { Street, GOALS } from './street.js';
 import { StreetArena, NOSTAFF } from './streetarena.js';
-import { strikeForce } from './ricochet.js';
+import { strikeForce,pointSpeeds } from './ricochet.js';
 import { stylePlayer, matchGear } from './accessories.js';
 import { World } from './walk.js';
 import { reportCard } from './citybook.js';
@@ -158,7 +158,19 @@ class Game {
   shout(p, t, d = 2.6, more = '') { const e = $('foe'), T = TEAMS[this.away], n = document.createElement('small'); n.textContent = T.short + '　' + p.d.name; e.replaceChildren(n, document.createTextNode(t)); if (more) { const q = document.createElement('small'); q.className = 'd'; q.textContent = more; e.append(q); } e.style.setProperty('--fc', this.away === 'bolt' ? '#6a35e8' : T.col.main); e.classList.remove('hide', 'in'); void e.offsetWidth; e.classList.add('in'); this.foe = { p, l: d }; this.foeAt(0); snd.shiftCue(this.pan(p)); }
   foeAt(dt) { const f = this.foe, e = $('foe'); if (!f) return; if ((f.l -= dt) <= 0) { this.foe = null; e.classList.add('hide'); return; } const q = this.ch.get(f.p).wp[5], [x, y, z] = this.proj(q.x, q.y + .30, q.z), w = f.w = f.w || e.offsetWidth, h = f.h = f.h || e.offsetHeight, X = clamp(x * W, w / 2 + 12, W - w / 2 - 12), Y = clamp((1 - y) * H - 16, h + 118, H * .7); e.style.visibility = z > 1 ? 'hidden' : ''; e.style.translate = `${X.toFixed(1)}px ${Y.toFixed(1)}px`; e.style.setProperty('--tx', clamp(50 + (x * W - X) / w * 100, 14, 86).toFixed(1) + '%'); }
   say(t, d = 2.2, at) { const e = $('say'); e.textContent = t; e.style.left = at ? at[0] * 100 + '%' : ''; e.style.top = at ? at[1] * 100 + '%' : ''; e.classList.remove('hide'); this.sayT = d; }
-  caption(h, p, d = 2.4) { const e = $('cap'); e.replaceChildren(); const a = document.createElement('h3'); a.textContent = h; e.append(a); if (p) { const q = document.createElement('p'); q.innerHTML = p; e.append(q); } e.classList.remove('hide', 'in'); void e.offsetWidth; e.classList.add('in'); this.capT = d; }
+  caption(h, p, d = 2.4) { const e = $('cap'); e.replaceChildren(); const a = document.createElement('h3'); a.textContent = h; e.append(a); if (p) {
+      const q=document.createElement('p');
+      if(p.name)q.append(p.name);
+      const num=n=>{const b=document.createElement('b');b.textContent=n;return b;};
+      if(p.rally>=4)q.append(p.name?'　來回 ':'來回 ',num(p.rally),p.name?' 次':' 次的拉鋸戰');
+      if(p.speed){
+        const line=document.createElement('span');line.className='shotSpeed';
+        line.append(p.label+' ',num(p.speed.launch));
+        if(p.speed.bounce)line.append('　反彈 ',num(p.speed.bounce));
+        line.append(' km/h');q.append(line);
+      }
+      e.append(q);
+    } e.classList.remove('hide', 'in'); void e.offsetWidth; e.classList.add('in'); this.capT = d; }
 
   // ---------------- three against three in the town ----------------
   outside() { this.ref.c.group.visible = false; this.ref.away = true; $('hud').classList.add('street'); this.goalUI(); }
@@ -445,7 +457,10 @@ class Game {
     // The coach tracks blocks in play. The result only credits a rally won at the net.
     if (e.win === 0 && e.why === 'stuff') this.blockPoints++;
     const m = this.m, us = e.win === 0, demo = this.demo, by = e.by, d = this.dir, fx = this.fx, A = this.arena, info = e.info || {}; A.setScore(e.score, m.pendingRot ?? (e.win !== m.serving ? e.win : m.serving)); if (demo) { m.slap(1.1, .2); return; } this.setScore(e.score, e.win); if (e.over) $('mp').classList.add('hide'); this.streak = us ? Math.max(1, (this.streak || 0) + 1) : Math.min(-1, (this.streak || 0) - 1); snd.whistle(e.over); this.ref.signal('whistle'); this.later(.55, () => this.ref.signal('point', e.win)); snd.point(us); snd.pointCrowd(A.stands.support); this.cheerUp(e, us, by); this.moods(e, by); if (e.over) this.later(1.4, () => snd.whistleEnd()); fx.lines.want = 0; fx.dimWant = 0; this.grades = this.grades || [0, 0, 0, 0];
-    const kmh = Math.round((this.lastSpd || 0) * 3.6 * 1.15), n = by ? by.d.name : '', w = { kill: info.overpass ? '過網搶攻' : info.kind === 'joust' ? '爭球得分' : info.kind === 'push' ? '網前推球' : info.opt === 'Q' ? '快攻得分' : info.opt === 'P' ? '後排攻擊' : info.kind === 'tip' ? '吊球得分' : info.zero ? '快攻得分' : '扣球得分', ace: '發球直接得分', stuff: '攔網封殺', tool: '打手出界', out: us ? '對手出界' : '打出界了', net: us ? '對手觸網' : '掛網了', in: '落地得分' }[e.why] || '得分'; const h = info.kind === 'drop' ? '沒按到，球掉了' : n && (e.why === 'kill' || e.why === 'ace' || e.why === 'stuff' || e.why === 'tool') ? w + '！' : w; const sub = n ? `${n}${(e.why === 'kill' || e.why === 'ace') && info.kind !== 'tip' && info.kind !== 'roll' ? `　時速 <b>${kmh}</b> 公里` : ''}${e.rally >= 4 ? `　來回 <b>${e.rally}</b> 次` : ''}` : e.rally >= 4 ? `來回 <b>${e.rally}</b> 次的拉鋸戰` : ''; this.later((380) / 1000, () => { if (G_ === this && m.state === 'point') this.caption(h, sub, 5.2); });
+    const n = by ? by.d.name : '', w = { kill: info.overpass ? '過網搶攻' : info.kind === 'joust' ? '爭球得分' : info.kind === 'push' ? '網前推球' : info.opt === 'Q' ? '快攻得分' : info.opt === 'P' ? '後排攻擊' : info.kind === 'tip' ? '吊球得分' : info.zero ? '快攻得分' : '扣球得分', ace: '發球直接得分', stuff: '攔網封殺', tool: '打手出界', out: us ? '對手出界' : '打出界了', net: us ? '對手觸網' : '掛網了', in: '落地得分' }[e.why] || '得分'; const h = info.kind === 'drop' ? '沒按到，球掉了' : n && (e.why === 'kill' || e.why === 'ace' || e.why === 'stuff' || e.why === 'tool') ? w + '！' : w; const sub=n||e.rally>=4?{
+      name:n,rally:e.rally,speed:pointSpeeds(e),label:info.serve?'發球':info.kind==='tip'?'吊球':'擊球'
+    }:null;
+    this.later((380) / 1000, () => { if (G_ === this && m.state === 'point') this.caption(h, sub, 5.2); });
     // the film after a point. Ours: the camera lets the ball bounce, flies back over the net and finds the scorer, then opens up to the whole team; one move, no cut.
     // Theirs: one soft change to whoever has a face worth seeing, and that is all.
     this.film.winnerAt=0;
