@@ -47,7 +47,7 @@ import { League, LeaguePage, INK } from './league.js';
 import { Drill, DRILLS, medalOf } from './drill.js';
 import { Street, GOALS } from './street.js';
 import { StreetArena, NOSTAFF } from './streetarena.js';
-import { stylePlayer } from './accessories.js';
+import { stylePlayer, matchGear } from './accessories.js';
 import { World } from './walk.js';
 import { reportCard } from './citybook.js';
 import { Scorebook } from './pro.js';
@@ -59,7 +59,7 @@ import { snap, strike, lens } from './snap.js';
 
 const $ = id => document.getElementById(id), stage = $('stage'), clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = new URLSearchParams(location.search), DEV = Q.has('dev');
-const save = (() => { let d = { won: {}, lv: 'easy', tut: {}, snd: 1, mus: 1 }; try { d = { ...d, ...JSON.parse(localStorage.getItem('zerospike') || '{}') }; } catch (e) {} return { d, put() { try { localStorage.setItem('zerospike', JSON.stringify(d)); } catch (e) {} } }; })();
+const save = (() => { let d = { won: {}, lv: 'easy', tut: {}, snd: 1, mus: 1 }; try { d = { ...d, ...JSON.parse(localStorage.getItem('zerospike') || '{}') }; } catch (e) {} return { d, put() { try { localStorage.setItem('zerospike', JSON.stringify(d)); return true; } catch (e) { return false; } } }; })();
 
 const bond = new Bond(save), squad = new Squad(save), book = new Book(save), growth = new Growth(save); let V_ = null; // V_: whoever is standing in the album
 const renderer = (() => { const o = { canvas: $('gl'), antialias: true, stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: DEV }; let bad; for (const q of [{}, { powerPreference: 'default' }, { powerPreference: 'default', antialias: false }]) try { return new THREE.WebGLRenderer({ ...o, ...q }); } catch (e) { bad = e; } throw bad; })(); /* some phones refuse the finer settings */ renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
@@ -129,7 +129,7 @@ class Game {
   quiet() { $('say').classList.add('hide'); this.sayT = 0; }
   pan(p) { const v = V(p.x, p.y || 1, p.z).project(cam); return Math.abs(v.z) > 1 ? 0 : clamp(v.x * .8, -1, 1); }
   // a player and her figure belong together from here on
-  join(p, c) { if(joinedTeam&&!this.demo&&(this.o.street||this.o.drill||!this.o.league&&!this.o.saga))stylePlayer(c,p.key,save,true); this.arena.lightPlayer?.(c); c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
+  join(p, c) { if(joinedTeam&&!this.demo&&(this.o.street||this.o.drill||!this.o.league&&!this.o.saga))stylePlayer(c,p.key,save,true); if(p.key==='me'&&this.pro)matchGear(c,this.pro.d.gear.worn); this.arena.lightPlayer?.(c); c.group.visible = true; this.scene.add(c.group); const a = new Animator(c, p); a.onBall = (q,power) => { if (!this.demo) snd.bounce(.29+.53*power, this.pan(q)); };
     a.onPush = (q,power) => { if (!this.demo) snd.s('bump_1',.12+.48*power,{pan:this.pan(q)*.6,rate:1.22-.19*power}); }; a.onStep = (sp, pos) => {
       if (!this.demo && a.runup && !p.air && p===this.m.server && p.act.k==='serve') {
         snd.approach(a.runup.u,this.pan(pos));
