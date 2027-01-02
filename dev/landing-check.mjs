@@ -29,7 +29,7 @@ try{
   for(const [tension,mm] of [[-100,130.0],[0,87.7],[100,72.5]]){
     await tap('#tension [data-value="'+tension+'"]');await span(mm);await at(77);
   }
-  for(const [size,mm] of [[-100,45.6],[0,52.4],[200,77.5],[100,72.5]]){
+  for(const [size,mm] of [[-100,45.6],[0,52.4],[200,77.6],[100,72.5]]){
     await tap('#size [data-value="'+size+'"]');await span(mm);await at(77);
   }
   const peak=async(frame,mm,label)=>{
@@ -86,7 +86,7 @@ try{
   still.searchParams.set('size','200');
   still.searchParams.set('tension','100');
   await p.goto(still.href,{waitUntil:'domcontentloaded'});
-  await span(77.3);await at(54);
+  await span(77.4);await at(54);
   assert.equal(await p.inputValue('#player'),'i_cannon');
   assert.equal(await p.textContent('#phase'),'騰空');
   assert.equal(await p.getAttribute('[data-angle="45"]','aria-pressed'),'true');
@@ -94,22 +94,39 @@ try{
   const other=new URL(url);
   other.search='?move=pass&angle=0&size=200&tension=-100';
   await p.goto(other.href);
-  await span(29.9);await peak(48,-25.2,'合臂');
+  await span(30.0);await peak(48,-23.8,'合臂');
   assert.equal(await p.textContent('#axis'),'前片寬差');
   await tap('[data-frame="62"]');await at(62);
   await p.selectOption('#action','dive');
-  await span(66.2);await peak(66,-23.9,'落地');
+  await span(61.0);await peak(66,-19.5,'落地');
   assert.equal(await p.textContent('#axis'),'前後位移');
   await tap('[data-frame="115"]');await at(115);
   await p.selectOption('#action','run');
-  await span(105.7);await peak(31,-7.5,'擺臂');
+  await span(102.8);await peak(31,-3.1,'擺臂');
   await p.selectOption('#action','hop');
-  await span(138.5);await tap('#dip');await peak(80,-94,'下沉');
-  await tap('#rebound');await peak(100,31.7,'回彈');
+  await span(139.5);await tap('#dip');await peak(80,-95.4,'下沉');
+  await tap('#rebound');await peak(100,30.7,'回彈');
+  await tap('#pair');await ready();await at(100);
+  assert.equal(await p.getAttribute('#pair','aria-pressed'),'true');
+  assert.equal(await p.textContent('#offset-high'),'+18.1 mm');
+  await tap('#dip');await at(80);
+  assert.equal(await p.textContent('#offset'),'-95.4 mm');
+  assert.equal(await p.textContent('#offset-high'),'-39.4 mm');
+  await tap('#rebound');await at(100);
   await p.selectOption('#player','s_mei');
   await ready();await at(100);
+  await tap('#tension [data-value="100"]');await ready();await at(100);
+  assert.equal(await p.getAttribute('#pair','aria-pressed'),'false');
+  other.search='?move=run&angle=-90&size=200&frame=31&pair=1';
+  await p.goto(other.href);await ready();await at(31);
+  assert.equal(await p.getAttribute('[data-angle="-90"]','aria-pressed'),'true');
+  assert.equal(await p.getAttribute('#pair','aria-pressed'),'true');
+  assert.equal(await p.textContent('#offset'),'-3.1 mm');
+  await tap('#next');await at(32);
+  assert.equal(await p.textContent('#offset'),'+12.3 mm');
+  assert.match(await p.getAttribute('#timeline','aria-valuetext'),/低支撐.*高支撐/);
   assert.equal(await p.evaluate(()=>new Set(Array.from(document.querySelectorAll('#player option'),e=>e.value)).size),78);
   assert.deepEqual(await p.evaluate(()=>({...localStorage})),{'qa-marker':'do not edit'});
   assert.deepEqual(errors,[]);
-  console.log('78 players, 4 actions, 3 levels, frame seek, playback, rotation, rapid changes, mobile layouts and storage isolation OK');
+  console.log('78 players, 4 actions, 3 levels, synchronized comparison, frame seek, playback, rotation, rapid changes, mobile layouts and storage isolation OK');
 }finally{await browser.close()}

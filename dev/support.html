@@ -9,7 +9,7 @@
 <link rel="icon" href="data:,">
 <link rel="preload" href="assets/vb.woff2?clubs=8" as="font" crossorigin>
 <link rel="preload" href="assets/vn.woff2" as="font" crossorigin>
-<link rel="stylesheet" href="dev/support.css?four=1">
+<link rel="stylesheet" href="dev/support.css?pair=2">
 </head>
 <body>
 <main>
@@ -21,29 +21,35 @@
   <section id="stage" aria-label="球員動作預覽" aria-busy="true">
     <canvas id="view" aria-label="水平滑動旋轉視角"></canvas>
     <span id="phase">下沉</span>
+    <div id="pair-labels" hidden>
+      <span>低支撐 <strong id="phase-low"></strong></span>
+      <span>高支撐 <strong id="phase-high"></strong></span>
+    </div>
     <button id="zoom" aria-pressed="false">看全身</button>
     <div id="angles" role="group" aria-label="視角">
-      <button data-angle="0">正面</button><button data-angle="45">斜側</button><button data-angle="90" aria-pressed="true">側面</button>
+      <button data-angle="0">正面</button><button data-angle="45">斜側</button><button data-angle="90" aria-pressed="true">朝左</button><button data-angle="-90">朝右</button>
     </div>
     <div id="loading" role="status">載入球員中…</div>
   </section>
   <fieldset disabled id="controls">
     <div class="row" id="tension" role="group" aria-label="內衣支撐">
       <span>支撐</span><button data-value="-100">低</button><button data-value="0">預設</button><button data-value="100" aria-pressed="true">高</button>
+      <button id="pair" aria-pressed="false" aria-label="並排比較低支撐和高支撐">並排</button>
     </div>
     <div class="row" id="size" role="group" aria-label="胸型大小">
       <span>尺寸</span><button data-value="-100">−100</button><button data-value="0">原始</button><button data-value="100" aria-pressed="true">＋100</button><button data-value="200">＋200</button>
     </div>
     <div class="readout">
-      <span><span id="axis">上下位移</span> <strong id="offset">—</strong></span>
-      <span>全程差值 <b id="span">—</b></span>
+      <span><span id="axis">上下位移</span><span id="label-low" hidden>低</span> <strong id="offset">—</strong></span>
+      <span id="range">全程差值 <b id="span">—</b></span>
+      <span id="pair-value" hidden>高 <strong id="offset-high">—</strong></span>
     </div>
     <div id="plot">
       <svg viewBox="0 0 320 54" preserveAspectRatio="none" aria-hidden="true">
         <path id="zero"/><path id="previous"/><path id="trace"/>
         <circle id="low" r="3"/><circle id="high" r="3"/>
       </svg>
-      <i id="needle"></i>
+      <i id="needle"></i><i id="second-dot" hidden></i>
       <input type="range" id="timeline" min="0" max="168" step="1" value="77" aria-label="拖曳至指定畫格">
     </div>
     <div class="marks" role="group" aria-label="動作時間點">
@@ -57,8 +63,8 @@
       <button id="rate" aria-label="切換播放速度">1×</button>
     </div>
   </fieldset>
-  <footer>左右滑動可轉視角，拖動曲線可逐格查看。實線是球衣前片相對站姿的變化，虛線為預設支撐。<span id="note"></span>數值來自 60 Hz 遊戲模型，已扣除軀幹移動。此頁不會改動存檔。</footer>
+  <footer>左右滑動可轉視角，拖動曲線可逐格查看。<span id="legend">實線是球衣前片相對站姿的變化，虛線為預設支撐。</span><span id="note"></span>數值來自 60 Hz 遊戲模型，已扣除軀幹移動。此頁不會改動存檔。</footer>
 </main>
-<script type="module" src="dev/support.js?four=1"></script>
+<script type="module" src="dev/support.js?pair=2"></script>
 </body>
 </html>

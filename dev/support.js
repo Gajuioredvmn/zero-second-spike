@@ -36,9 +36,9 @@ const ground=new T.Mesh(new T.PlaneGeometry(36,36),new T.ShaderMaterial({
   transparent:true,depthWrite:false
 }));
 ground.rotation.x=-Math.PI/2;ground.renderOrder=-1;ground.visible=false;scene.add(ground);
-const mark=t=>{
+const mark=(t,clip=tape)=>{
   if(action.value==='hop')return t<14?'站姿':t<36?'預備':t<46?'起跳':t<70?'騰空':t<72?'觸地':
-    t<=tape.events.dip?'下沉':t<=tape.events.rebound?'回彈':'回穩';
+    t<=clip.events.dip?'下沉':t<=clip.events.rebound?'回彈':'回穩';
   const {times,labels}=actions[action.value];
   let k=0;
   while(k+1<times.length && t>=times[k+1])k++;
@@ -52,7 +52,20 @@ if(Object.hasOwn(actions,params.get('move')))action.value=params.get('move');
 let frame=/^\d{1,3}$/.test(initial)&&+initial<=LAST?+initial:actions[action.value].at;
 let renderer,key='me',size=100,tension=100,yaw=Math.PI/2,wide=false;
 let generation=0,playing=false,firstPlay=true,rate=0,start=0,origin=0,raf,rig,probe,tape,drag;
-let loadedKey,loadedSize,loadedAction;
+let loadedKey,loadedSize,loadedAction,mirror,makeRig;
+let paired=params.get('pair')==='1';
+const comparison=$('pair');
+const selected=()=>paired?-100:tension;
+function controls(){
+  document.querySelector('main').classList.toggle('paired',paired);
+  press(comparison,paired);
+  for(const b of document.querySelectorAll('#tension [data-value]'))press(b,!paired && tension===+b.dataset.value);
+  for(const id of ['phase','range'])$(id).hidden=paired;
+  for(const id of ['pair-labels','label-low','pair-value','second-dot'])$(id).hidden=!paired;
+  const peaks=action.value==='hop'?'下沉和回彈按鈕會跳到低支撐的峰值。':'';
+  $('legend').textContent=paired?'左側低支撐看實線，右側高支撐看虛線。兩側都以自己的站姿為基準。'+peaks:
+    '實線是球衣前片相對站姿的變化。'+(tension?'虛線為預設支撐。':'');
+}
 const cache=new Map();
 const clubs=new Map([['me','gale']]);
 dress({...fresh(),name:'林晨',no:11});
@@ -79,7 +92,10 @@ class ActionTape extends Replay {
     this.record(i/FPS,zero);
     this.samples.push(y*1000);
   }
-  show(i){
+  show(i,model){
+    // The samples hold local data only. Reassign the playback target
+    // without rebuilding the strip or re-running the simulation.
+    this.ch[0]=model;
     this.t=i/FPS;
     this.update(0,cam,out);
     return this.f[i].p[0];
@@ -104,7 +120,7 @@ function fail(e){
 async function capture(support,id){
   if(cache.has(support))return cache.get(support);
   rig.refit(lookOf(key,{size,tension:support}));
-  rig.fitY=null;
+  rig.fitY=null;rig.seatMotion=null;
   const move=action.value;
   const actor=settle(rig,key,move);
   const sample=move==='pass'?probe.width:move==='dive'?()=>probe.point().z:()=>probe.point().y;
@@ -128,7 +144,7 @@ async function capture(support,id){
 // One scale for all settings, including the largest loose cut.
 let chartY;
 function graph(){
-  const samples=tape.samples,ref=cache.get(0).samples;
+  const samples=tape.samples,ref=cache.get(paired?100:0).samples;
   const {axis,labels,times}=actions[action.value];
   $('axis').textContent=axis;
   const ticks=times||[0,39,54,70,tape.events.dip,tape.events.rebound,144];
@@ -147,8 +163,25 @@ function graph(){
   }
   $('zero').setAttribute('d','M0 '+y(0)+'H320');
   $('trace').setAttribute('d',path(samples));
-  $('previous').setAttribute('d',tension?path(ref):'');
+  $('previous').setAttribute('d',paired||tension?path(ref):'');
   $('span').textContent=(Math.max(...samples)-Math.min(...samples)).toFixed(1)+' mm';
+}
+function positionCamera(chest,w,h){
+  const s=rig.scale;
+  // Both panes share one reference joint so a difference in garment
+  // support can never be cancelled out by a difference in framing.
+  const near=paired?1.14:1.19;
+  const width=paired?(action.value==='dive'?.82:.75):1.19*.78;
+  const height=s*Math.max(wide?2.84:near,(wide?2.84*.49:width)*h/w);
+  const rail=wide?Math.min(.25,56/h):0;
+  const field=height/(1-rail);
+  const r=field/(2*Math.tan(cam.fov*Math.PI/360));
+  ground.visible=action.value==='dive';
+  if(wide && ground.visible)target.set(chest.x,.93*s-field*rail/2,chest.z-.14*s);
+  else if(wide)target.set(0,1.28*s-field*rail/2,0);
+  else target.copy(chest).addScaledVector(framing,s);
+  cam.position.set(r*Math.sin(yaw),ground.visible?.145*r:wide?.08*r:0,r*Math.cos(yaw)).add(target);
+  cam.aspect=w/h;cam.lookAt(target);cam.updateProjectionMatrix();
 }
 function paint(){
   if(!tape||!renderer||!rig)return;
@@ -156,24 +189,37 @@ function paint(){
   if(!w||!h)return;
   if(canvas.width!==Math.floor(w*dpr)||canvas.height!==Math.floor(h*dpr)){
     renderer.setSize(w,h,false);
-    shared.uRes.value.set(canvas.width,canvas.height);
   }
-  const chest=tape.show(frame),s=rig.scale;
-  // Keep a stable camera distance. Anchor the near view to the ribs, never
-  // to a point on the moving fabric. In full view the floor is stationary.
-  const height=(wide?2.84:1.19)*s*Math.max(1,(wide?.49:.78)*h/w);
-  // Reserve the bottom control rail even on a compact viewport.
-  const rail=wide?Math.min(.25,56/h):0;
-  const field=height/(1-rail);
-  const r=field/(2*Math.tan(cam.fov*Math.PI/360));
-  ground.visible=action.value==='dive';
+  const half=paired?w/2:w;
+  const chest=tape.show(frame,rig);
+  positionCamera(chest,half,h);
+  shared.uRes.value.set(Math.floor(half*dpr),canvas.height);
   rig.shadow.visible=wide||ground.visible;
-  if(wide && action.value==='dive')target.set(chest.x,.93*s-field*rail/2,chest.z-.14*s);
-  else if(wide)target.set(0,1.28*s-field*rail/2,0);
-  else target.copy(chest).addScaledVector(framing,s);
-  cam.position.set(r*Math.sin(yaw),ground.visible?.145*r:wide?.08*r:0,r*Math.cos(yaw)).add(target);
-  cam.aspect=w/h;cam.lookAt(target);cam.updateProjectionMatrix();
-  renderer.render(scene,cam);
+  if(!paired){
+    renderer.setViewport(0,0,w,h);
+    renderer.render(scene,cam);
+    return;
+  }
+  const other=cache.get(100);
+  other.show(frame,mirror);
+  mirror.shadow.visible=rig.shadow.visible;
+  renderer.setScissorTest(true);
+  try{
+    for(const right of [false,true]){
+      const x=right?Math.floor(half):0,width=right?w-x:Math.floor(half);
+      rig.group.visible=!right;mirror.group.visible=right;
+      renderer.setScissor(x,0,width,h);
+      renderer.setViewport(x,0,width,h);
+      renderer.render(scene,cam);
+    }
+  }finally{
+    rig.group.visible=true;mirror.group.visible=false;
+    renderer.setScissorTest(false);renderer.setViewport(0,0,w,h);
+  }
+}
+function distance(mm){
+  const v=mm.toFixed(1);
+  return (+v>0?'+':'')+(+v===0?'0.0':v)+' mm';
 }
 function show(n,force=false){
   const i=clamp(Math.round(n),0,LAST);
@@ -181,24 +227,34 @@ function show(n,force=false){
   frame=i;clock.value=i;
   const phase=mark(i);
   $('phase').textContent=phase;
-  const mm=tape.samples[i].toFixed(1);
-  $('offset').textContent=(+mm>0?'+':'')+(+mm===0?'0.0':mm)+' mm';
+  $('offset').textContent=distance(tape.samples[i]);
+  if(paired){
+    const other=cache.get(100);
+    $('phase-low').textContent=phase;
+    $('phase-high').textContent=mark(i,other);
+    $('offset-high').textContent=distance(other.samples[i]);
+    $('second-dot').style.setProperty('--y',(chartY(other.samples[i])*100/54)+'%');
+  }
   $('time').textContent=(i/FPS).toFixed(2)+' 秒';
-  clock.setAttribute('aria-valuetext',phase+'，'+$('time').textContent+'，'+$('offset').textContent);
+  const values=paired?'低支撐'+phase+$('offset').textContent+'，高支撐'+$('phase-high').textContent+$('offset-high').textContent:
+    phase+'，'+$('offset').textContent;
+  clock.setAttribute('aria-valuetext','第'+i+'幀，'+$('time').textContent+'，'+values);
   $('back').disabled=i===0;$('next').disabled=i===LAST;
   for(const el of document.querySelectorAll('[data-frame]'))press(el,+el.dataset.frame===i);
   const f=i/LAST;
-  $('needle').style.setProperty('--x','calc('+100*f+'% + '+(8-16*f)+'px)');
+  $('plot').style.setProperty('--x','calc('+100*f+'% + '+(8-16*f)+'px)');
   $('needle').style.setProperty('--y',(chartY(tape.samples[i])*100/54)+'%');
   paint();
 }
 async function load(){
   const id=++generation;
   stop();
+  tape=null;
+  controls();
   const changed=loadedKey!==player.value;
   key=player.value;
   if(changed||!rig||size!==loadedSize||loadedAction!==action.value)cache.clear();
-  if(!cache.has(tension))loading(true,changed||!rig?'載入球員中…':'比對同一段動作…');
+  if(!cache.has(selected())||!cache.has(paired?100:0))loading(true,changed||!rig?'載入球員中…':'比對同一段動作…');
   try{
     if(changed||!rig){
       const style=lookOf(key,{}).style,team=clubs.get(key);
@@ -206,18 +262,25 @@ async function load(){
         document.fonts.load('22px VB','颶風').catch(()=>{}),
         document.fonts.load('24px VN','11').catch(()=>{})]);
       if(id!==generation)return;
-      if(rig){scene.remove(rig.group);rig.free()}
-      rig=new Character(model,lookOf(key,{}),kitOf(team,PLAYERS[key],TEAMS[team].libero===key),{height:PLAYERS[key].h});
+      for(const c of [rig,mirror])if(c){scene.remove(c.group);c.free()}
+      mirror=null;
+      makeRig=()=>new Character(model,lookOf(key,{}),kitOf(team,PLAYERS[key],TEAMS[team].libero===key),{height:PLAYERS[key].h});
+      rig=makeRig();
       scene.add(rig.group);probe=panelProbe(rig);loadedKey=key;
     }
     loadedSize=size;loadedAction=action.value;
-    tape=null;
-    for(const value of [0,tension]){
+    for(const value of paired?[-100,100]:[0,tension]){
       await capture(value,id);
       if(id!==generation)return;
     }
-    tape=cache.get(tension);
-    rig.refit(lookOf(key,{size,tension}));
+    if(paired){
+      if(!mirror){
+        mirror=makeRig();mirror.group.visible=false;scene.add(mirror.group);
+      }
+      mirror.refit(lookOf(key,{size,tension:100}));
+    }
+    tape=cache.get(selected());
+    rig.refit(lookOf(key,{size,tension:selected()}));
     graph();show(frame,true);loading(false);
   }catch(e){if(id===generation)fail(e)}
 }
@@ -257,11 +320,15 @@ for(const el of document.querySelectorAll('[data-value]')){
   el.onclick=()=>{
     if(el.getAttribute('aria-pressed')==='true')return;
     const v=+el.dataset.value,group=el.parentElement;
-    if(group.id==='size')size=v;else tension=v;
+    if(group.id==='size')size=v;else {paired=false;tension=v;}
     for(const b of group.querySelectorAll('button'))press(b,b===el);
     load();
   };
 }
+comparison.onclick=()=>{
+  paired=!paired;
+  load();
+};
 function orbit(a){
   yaw=a;
   for(const b of $('angles').children)press(b,Math.cos(a-Math.PI*+b.dataset.angle/180)>.9999);
@@ -291,7 +358,8 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail(new Error
 try{
   renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,stencil:true});
   renderer.setPixelRatio(dpr);
-  if(['0','45','90'].includes(params.get('angle')))orbit(Number(params.get('angle'))*Math.PI/180);
+  shared.uDpr.value=dpr;
+  if(['0','45','90','-90'].includes(params.get('angle')))orbit(Number(params.get('angle'))*Math.PI/180);
   for(const id of ['size','tension']){
     const set=$(id), value=params.get(id);
     if(!value||![...set.querySelectorAll('button')].some(el=>el.dataset.value===value))continue;
