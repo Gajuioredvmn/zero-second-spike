@@ -48,7 +48,9 @@ try{
   await selected('#studio',5);await snap('fit');
   await tap('#studio .st-before');await selected('#studio',3);
   await tap('#studio .st-after');await selected('#studio',5);
-  await p.setViewportSize({width:320,height:640});await snap('narrow');
+  await p.setViewportSize({width:320,height:640});
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  await snap('narrow');
   assert(await p.locator('#studio .contours').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   assert.deepEqual(errors,[]);
   console.log('Creator and studio, custom drafts, side view and undo/redo OK');
