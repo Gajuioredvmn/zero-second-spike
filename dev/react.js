@@ -6,6 +6,8 @@ import {PLAYERS,TEAMS} from '../js/config.js';
 import {Arena} from '../js/arena.js';
 import {STREET} from '../js/streetfolk.js';
 import {fresh,dress,NATURES} from '../js/career.js';
+import {CourtVoice,voiceOf} from '../js/court-voice.js';
+import {VIS,MOUTH} from '../js/mimic.js';
 import {cast,count,faultNames,styleFor} from '../js/mistakes.js';
 import {clubs,members} from './kit-motion.js';
 import {exchange,exchanges} from './exchange.js';
@@ -136,7 +138,7 @@ function markers(){
   }));
 }
 async function load(reset=true,auto=true){
-  pause();const id=++serial;
+  silence();$('hear').hidden=true;pause();const id=++serial;
   if(tape){scene.remove(tape.scene);tape.dispose();tape=null}
   if(reset)home();
   sync();view();resize();
@@ -174,7 +176,7 @@ async function load(reset=true,auto=true){
     time=start?(solo?tape.phases[2]:tape.tc):tape.f[0].t;
     render();await waitFrame();
     if(id!==serial)return;
-    busy.hidden=true;stage.setAttribute('aria-busy','false');
+    $('hear').hidden=!solo;busy.hidden=true;stage.setAttribute('aria-busy','false');
     panel.querySelector('fieldset').disabled=false;
     if(auto)resume();
   }catch(e){if(id===serial)problem(e)}
@@ -221,10 +223,68 @@ function focus([a,b,u]){
       clash?t<release?'方小羽與雷恩熙同時爭球':'雷恩熙把球壓回':'雷恩熙在網前直接搶攻');
   }
 }
+// Explicit tap only. This viewer has no match audio or music bus.
+// The recording clock also drives the lips while paused or scrubbing.
+const hear=$('hear'),say=hear.querySelector('span');
+const voice={ok(){return this.ctx?.state==='running'}};
+const audio=new CourtVoice(voice), heard=new Map();
+const eventNames={bitter:'失誤',ok:'鼓勵',mine:'接球',reach:'救球',saved:'救起',good:'得分',ask:'要球',
+  hit:'進攻',set:'舉球',block:'攔網',serve:'發球',ready:'準備',tactics:'戰術',win:'獲勝',
+  more:'再來',tip:'提醒',lose:'落敗',co:'配合',bo:'默契',hold:'提醒',sub:'換人'};
+let soundToken=0,lip,voiceFrame;
+function silence(){
+  soundToken++;audio.stopPreview();lip=null;
+  say.textContent='試聽';delete hear.dataset.active;
+  cancelAnimationFrame(voiceFrame);
+}
+hear.onclick=async()=>{
+  silence();
+  const id=soundToken,playerKey=voiceOf(key);
+  say.textContent='載入';hear.dataset.active='';
+  try{
+    if(!voice.ctx){
+      voice.ctx=new (window.AudioContext||window.webkitAudioContext)();
+      voice.vox=voice.ctx.createGain();voice.vox.gain.value=.84;
+      voice.vox.connect(voice.ctx.destination);
+    }
+    await Promise.all([voice.ctx.resume(),audio.load(playerKey)]);
+    if(id!==soundToken)return;
+    const rows=audio.castList?.get(playerKey);
+    const choices=Object.keys(eventNames).filter(g=>rows?.[g]?.length);
+    const n=heard.get(playerKey)||0, g=choices[n%choices.length];
+    const frames=g && audio.audition(playerKey,g);
+    if(!frames)throw Error('unavailable');
+    heard.set(playerKey,n+1);
+    lip={frames,at:voice.ctx.currentTime};
+    say.textContent=eventNames[g];
+    const refresh=()=>{
+      if(soundToken!==id)return;
+      if(!audio.preview){silence();if(!running)render();return}
+      if(!running)render();
+      voiceFrame=requestAnimationFrame(refresh);
+    };
+    refresh();
+  }catch{
+    if(id===soundToken){silence();say.textContent='重試';if(!running)render()}
+  }
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)silence()});
+function speakFrame(c){
+  const frame=lip.frames[Math.floor((voice.ctx.currentTime-lip.at)/.06)];
+  if(!frame)return;
+  const f=c.face, w={...f.active};
+  for(const n in w)if(MOUTH(n))delete w[n];
+  const shapes=VIS[frame[0]]||VIS._, amp=.45+.75*frame[1];
+  for(const [name,v] of Object.entries(shapes))w[name]=v*amp;
+  c.fu.uMO.value=Math.min(1,amp*(Object.keys(shapes).length?1:0));
+  f.apply(w,f.gx,f.gy);
+}
+
 function render(){
   if(!tape)return;
   const seq=tape.show(time,cam);
   focus(seq);
+  if(lip && mode==='loss')speakFrame(tape.ch[0]);
   for(const c of tape.ch)c.view(1500,true);
   renderer.render(scene,cam);
   const f=tape.f,t0=f[0].t,span=f.at(-1).t-t0;

@@ -28,7 +28,11 @@
     <canvas id="court" tabindex="0" aria-label="拖動來轉動視角，雙指縮放"></canvas>
     <div class="heading">
       <div><p id="club"></p><h2 id="who"></h2></div>
-      <button id="reset" aria-label="重設視角" title="重設視角">
+      <button id="hear" title="試聽球員原音" aria-label="試聽球員原音" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+        <span aria-live="polite">試聽</span>
+      </button>
+      <button id="reset"  aria-label="重設視角" title="重設視角">
         <svg viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 0 6M4 4v6h6"/><circle cx="12" cy="12" r="2"/></svg>
       </button>
     </div>

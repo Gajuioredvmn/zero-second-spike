@@ -33,6 +33,9 @@ nav button[aria-pressed=true]::before{content:"";position:absolute;inset:0;backg
 .heading{padding:13px 16px 0;align-items:start;top:0}
 #club{display:inline-block;font-size:12px;font-weight:800;color:#fff;letter-spacing:.04em;padding:3px 9px;background:var(--navy);transform:skew(-6deg)}
 h2{font-size:clamp(23px,6vw,32px);margin:4px 0 0;text-shadow:0 1px 0 white,0 0 6px white}
+#hear{margin:0 7px 0 auto;gap:4px;pointer-events:all;background:#fffdf1fa;border-radius:25px;box-shadow:0 2px 8px #1232;padding:0 11px;color:var(--ink);font-size:14px;font-weight:800}
+#hear svg{width:18px}
+#hear[data-active]{background:var(--gold)}
 #reset{pointer-events:all;width:41px;color:var(--ink);background:#fffdf1f5;box-shadow:0 2px 8px #1232;border-radius:50%}
 #words{bottom:0;align-items:center;background:linear-gradient(0deg,#061b34e8,#061b34ad 53%,transparent);padding:32px 15px 14px;gap:9px}
 #label{font-size:17px;color:var(--gold);white-space:nowrap}
