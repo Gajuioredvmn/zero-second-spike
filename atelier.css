@@ -120,3 +120,37 @@
 .acChins{padding:2px 0}
 .acChins button{flex:auto;min-width:0}
 .atelier .acGrid button[hidden],.atelier .acEmpty[hidden]{display:none}
+
+/* Personal motion and voice options stay on the single-player fitting page. */
+.atelier .mkS button{min-width:0;padding:0;font-size:clamp(13px,4.25cqw,17px);white-space:nowrap}
+#hm .hmR:has(#bRosterEdit){gap:4px}
+#hm .hmR button{font-size:clamp(13px,3.9cqw,16px);padding:0;white-space:nowrap}
+.fitBar,.fitGuide,.fitOpt,.fitChoose{display:flex;align-items:center;gap:8px}
+.fitBar{background:#ecf6fa;border:1px solid #c1dce4;border-radius:12px;padding:9px;color:var(--deepink)}
+.fitHeading,.fitChoose span{display:grid;gap:4px;text-align:left;flex:1;min-width:0}
+.fitHeading strong{font:bold 21px/1.12 var(--b);letter-spacing:.02em}
+.fitHeading small,.fitChoose small{font-size:12px;line-height:1.35;color:#516584}
+.fitAuto,.fitPlay,.fitAudition,.fitSelect,.fitMoves button{border-radius:8px;text-align:center;min-height:41px;padding:3px 10px;font:400 15px/1.15 var(--b);white-space:nowrap;box-shadow:var(--lift);color:var(--deepink);background:white}
+.fitAuto[aria-pressed=true]{background:var(--sun)}
+.fitPlay{background:var(--deepink);color:white;min-width:66px}
+.fitMoves{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px}
+.fitMoves button{padding:0;min-height:37px}
+.fitMoves [aria-pressed=true]{background:var(--deepink);color:var(--sun)}
+.fitGuide{justify-content:space-between;margin:10px 0 8px}
+.fitGuide b{border-left:5px solid var(--coral);padding-left:7px;font:400 18px/1 var(--b);color:var(--deepink)}
+.fitSelect{border:1px solid #d1deeb;box-shadow:none;min-height:35px;max-width:55%;padding:0 6px}
+.fitList{display:grid;gap:7px;padding-bottom:8px}
+.fitOpt{background:white;border-radius:12px;box-shadow:var(--lift);overflow:hidden;gap:1px}
+.fitChoose{flex:1;min-width:0;min-height:63px;padding:9px 7px;background:transparent;color:var(--deepink);border-radius:12px;line-height:1.3}
+.fitChoose b{font:400 15px/1 var(--b);padding:8px 5px;border-radius:7px;background:#e6f2f8;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fitChoose strong{font-size:14px;line-height:1.3}
+.fitOpt:has([aria-pressed=true]){background:#fff5cd;box-shadow:inset 0 0 0 2px #e6a821}
+.fitChoose[aria-pressed=true] b{background:var(--deepink);color:var(--sun)}
+.fitAudition{background:#e0f8f6;color:#005d5b;min-height:42px;box-shadow:none;margin-right:7px}
+@container (max-width:365px){
+  .fitBar,.fitChoose{gap:6px}
+  .fitBar{padding:6px}
+  .fitBar button,.fitAudition{padding:3px 6px;font-size:14px}
+  .fitChoose b{font-size:14px}
+  .fitChoose strong{font-size:13px}
+}

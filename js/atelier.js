@@ -173,9 +173,9 @@ function zoom(c,delta){
   w.fitZoom=clamp((w.fitZoom||1)+delta,.82,1.54);
 }
 export function tools(c,top,root){
-  const W=c.io.world(),tab=c.tab,show=tab==='face'||tab==='hair'||tab==='body';
+  const W=c.io.world(),tab=c.tab,show=['face','hair','body','motion','voice'].includes(tab);
   const right=row('acControls',btn('acBook','造型庫',()=>library(c),'save'),btn('mkD','隨機',()=>roll(c),'dice'));
-  top.append(right);
+  if(tab!=='motion'&&tab!=='voice')top.append(right);
   const orbit=row('acOrbit');
   const prev=c.prevBtn=tool('undo','復原',()=>c.travel(-1)),next=c.nextBtn=tool('redo','重做',()=>c.travel(1));
   orbit.append(row('acHistory',prev,next));c.historyState();

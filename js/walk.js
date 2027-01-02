@@ -491,7 +491,16 @@ export class World {
       const v = this.view, y = h.yaw+(v==='face'||v==='frame'?this.fitYaw||0:0), s = Math.sin(y), c = Math.cos(y), z = this.hero.c.wp[5].y || h.y + 1.6, hh = PLAYERS[this.hero.k].h || 1.74, up = V(0, 1, 0), T_ = { frame:[4.44,1.12,.52,0,44,0,0], title: [3.27,.68,hh-.44,0,47,0,0], face: tall ? [1.75, hh - .12, hh - .42, 0, 34, 0, 0] : [1.7, hh - .1, hh - .22, .52, 32, 0, 0], make: tall ? [4.3, 1.1, .42, 0, 44, 0, 0] : [3.8, 1.1, .92, .95, 40, 0, 0], team: tall ? [4.0, .95, .30, 0, 44, 0, 0] : [3.6, .95, .92, .9, 40, 0, 0] }[v]; void up; void z;
       if(v==='frame'){
         const zoom=this.fitZoom||1;
-        T_[0]*=hh/1.74/zoom;T_[2]=hh*(.62-.374/zoom);
+        if(this.mode==='make'&&this.fittingAction){
+          // Leave room above the reach and below the shoes. The fitting
+          // controls occupy the lower half of a portrait screen.
+          const up=this.fittingAction.reach;
+          T_[0]=(hh+up+.10)/(2*Math.tan(22*D)*.352*zoom);
+          T_[1]=(hh+up)*.5+.13;
+          T_[2]=(hh+up)*.5;
+        }else{
+          T_[0]*=hh/1.74/zoom;T_[2]=hh*(.62-.374/zoom);
+        }
       }
       if(v==='face'){
         const zoom=this.fitZoom||1;
@@ -521,7 +530,7 @@ export class World {
       if (this.cut) { this.turn = h.yaw; this.tilt = .10; this.dist = 0; } const run = clamp(hyp(h.vx, h.vz) / RUN, 0, 1), sn = Math.sin(this.turn), cs = Math.cos(this.turn), ct = Math.cos(this.tilt), st = Math.sin(this.tilt), want = foe ? 2.6 : lerp(4.10,4.45,run), side = foe ? .30 : .06, A = this.aim = this.aim || V(h.x, 0, h.z); if (this.cut) A.set(h.x, 0, h.z); else A.lerp(V(h.x, 0, h.z), 1 - Math.exp(-dt * 13));
       const ex = A.x - cs * side, ez = A.z + sn * side; let d = this.town.reach(A.x, A.z, ex - sn * want * ct, ez - cs * want * ct, .28) * want; d = Math.max(.75, d); this.dist = this.dist && !this.cut ? (d < this.dist ? d : this.dist + (d - this.dist) * (1 - Math.exp(-dt * 3))) : d; const q = this.dist, s_ = side * clamp(q / 2, .3, 1);
       P.set(A.x - cs * s_ - sn * q * ct, Math.max(.35, 1.52 + st * q), A.z + sn * s_ - cs * q * ct); L.set(A.x - cs * s_ + sn * 4, 1.52 - st * 4 + (tall ? -.18 : -.10), A.z + sn * s_ + cs * 4); f = 58 + run * 3; k = 24; TW.uHero.value.set(h.x, 1.15, h.z); TW.uCutR.value.set(.42, .85); this.lastSp = null; }
-    if (this.cut) { cam.position.copy(P); this.l_ = L.clone(); this.f_ = f; this.r_ = roll; this.cut = false; } else { const u = 1 - Math.exp(-dt * k); cam.position.lerp(P, u); this.l_.lerp(L, u); this.f_ += (f - this.f_) * u; this.r_ += (roll - this.r_) * u; } cam.clearViewOffset(); cam.up.set(Math.sin(this.r_), Math.cos(this.r_), 0); cam.fov = this.f_; cam.aspect = W / H; cam.near = .1; cam.far = 260; cam.lookAt(this.l_); if(this.mode==='wardrobe')cam.setViewOffset(W,H,0,H*(H<710?.212:this.dressOffset??.216),W,H); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); TW.uCut.value = this.mode === 'talk'||this.mode==='career' ? 1.12 : 1; /* in the talks nothing at all may stay in front of a face */
+    if (this.cut) { cam.position.copy(P); this.l_ = L.clone(); this.f_ = f; this.r_ = roll; this.cut = false; } else { const u = 1 - Math.exp(-dt * k); cam.position.lerp(P, u); this.l_.lerp(L, u); this.f_ += (f - this.f_) * u; this.r_ += (roll - this.r_) * u; } cam.clearViewOffset(); cam.up.set(Math.sin(this.r_), Math.cos(this.r_), 0); cam.fov = this.f_; cam.aspect = W / H; cam.near = .1; cam.far = 260; cam.lookAt(this.l_); if(this.mode==='make'&&this.view==='frame'&&this.fittingAction)cam.setViewOffset(W,H,0,H*.241,W,H);else if(this.mode==='wardrobe')cam.setViewOffset(W,H,0,H*(H<710?.212:this.dressOffset??.216),W,H); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); TW.uCut.value = this.mode === 'talk'||this.mode==='career' ? 1.12 : 1; /* in the talks nothing at all may stay in front of a face */
   }
 
   // she does not just stand there while one looks at her
@@ -618,7 +627,9 @@ export class World {
       const dc=cam.position.distanceTo(c.wp[5]);
       a.near=dc<4?.8:.3;
       c.shadow.material.uniforms.uSun.value.copy(TW.uBearing.value);
-      if(this.mode==='wardrobe'&&this.dressAction&&w===this.hero){
+      if(this.mode==='make'&&this.fittingAction&&w===this.hero){
+        this.fittingAction.step(dt,w,m);
+      }else if(this.mode==='wardrobe'&&this.dressAction&&w===this.hero){
         if(!this.dressAction.paused)this.dressAction.step(dt,p);
       }else{
         a.update(m.t,dt,dt,m,w.ball||m.ball);

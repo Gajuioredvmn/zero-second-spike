@@ -1,14 +1,15 @@
 // The first page, the page where the player makes her own player, and the page where she signs for a team. All three are played out in the town itself, in front of the hall: what one chooses is there at once.
 import { PLAYERS, TEAMS } from './config.js';
-import { SKINS, HAIRS, EYES, BANDS, STYLES, FACES, SPOTS, NATURES, CLUBS, fresh, dress, dressLook, randomName } from './career.js';
+import { SKINS, HAIRS, EYES, BANDS, STYLES, FACES, SPOTS, NATURES, CLUBS, fresh, dress, dressLook, applyPersona, motions, voices, randomName } from './career.js';
 import { cleanParts } from './appearance.js';
 import { cleanEdit, dialLimits, GROUPS, SUPPORT_NOTE } from './sculpt.js';
 import { tools, note, personalize, slider } from './atelier.js';
 import { lookOf } from './looks.js';
+import { Fitting } from './fitting.js';
 import { face } from './faces.js';
 
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
-const BUILD = ['纖細', '標準', '結實'], TABS = [['face', '長相'], ['hair', '頭髮'], ['body', '身材'], ['play', '打法'], ['name', '名字']];
+const BUILD = ['纖細', '標準', '結實'], TABS = [['face', '五官'], ['hair', '髮型'], ['body', '身材'], ['motion','動作'], ['voice','語音'], ['play', '打法'], ['name', '名字']];
 const BARS = [['pow', '力量'], ['jump', '彈跳'], ['spd', '速度'], ['rec', '接球'], ['blk', '攔網'], ['srv', '發球']];
 
 export function readDraft(base,raw) {
@@ -16,6 +17,8 @@ export function readDraft(base,raw) {
   const copy={...base,sculpt:cleanEdit(raw.sculpt)};
   const parts=cleanParts(raw.parts);
   if(Object.keys(parts).length)copy.parts=parts;
+  if(motions.includes(raw.motion))copy.motion=raw.motion;
+  if(voices.includes(raw.voice))copy.voice=raw.voice;
   const sizes={skin:SKINS.length,hair:HAIRS.length,eye:EYES.length,band:BANDS.length,
     style:STYLES.length,face:FACES.length,nature:NATURES.length,build:3};
   for(const k in sizes) if(Number.isInteger(raw[k]) && raw[k]>=0 && raw[k]<sizes[k])copy[k]=raw[k];
@@ -28,9 +31,12 @@ export function readDraft(base,raw) {
 
 export class Creator {
   constructor(io) { this.io=io;this.version=0; }
-  open(me,exit=null){
+  open(me,exit=null,draftOnly=false){
     this.me=readDraft(fresh(),me);
-    if(exit)this.me={...me,...this.me};
+    this.draftOnly=draftOnly;
+    this.signed=!!exit&&!draftOnly;
+    if(this.signed)this.me={...me,...this.me};
+    this.preview=new Fitting(this);
     this.original=structuredClone(this.me);this.exit=exit;this.history=[];this.pos=-1;
     this.tab='face';this.part='face';this.team='gale';this.stage='make';
     this.locked={};this.mesh='';this.temp=false;
@@ -66,11 +72,16 @@ export class Creator {
   // new haircut, build or kit requires geometry. Discard stale async loads.
   fit(drag=false){
     const m=this.temp?this.original:this.me;
-    if(this.exit)dressLook(m);else dress(m);
+    if(this.signed){dressLook(m);applyPersona(m);}else dress(m);
     const W=this.io.world(),key=[this.team,m.style,m.no,m.build,m.h,m.spot].join('/');
+    this.preview.sync(m);
     if(this.want!==key){this.want=key;this.version++;}
     if(this.mesh===key&&W.hero){
+      // An unsigned draft is dressed into a fresh descriptor on each edit.
+      // A refit keeps the same actor, including its references to that descriptor.
+      if(!this.signed)W.hero.p.d=W.hero.p.d0=PLAYERS.me;
       W.hero.c.refit(lookOf('me'),drag);
+      this.preview.attach(W.hero);
       return;
     }
     if(this.building===this.version)return;
@@ -78,6 +89,7 @@ export class Creator {
     this.ready=this.io.remake(this.team,()=>v===this.version).then(()=>{
       if(v!==this.version||!W.hero)return;
       this.mesh=key;W.hero.c.refit(lookOf('me'));
+      this.preview.attach(W.hero);
     }).catch(e=>{
       if(v===this.version){this.building=null;note(this,'無法載入造型，請重新選擇');}
       console.warn('creator',e);
@@ -91,12 +103,13 @@ export class Creator {
   }
   look(){
     const w=this.io.world();
-    if(this.tab==='body'&&this.stage!=='team'){
+    this.preview.tab(this.stage==='team'?'team':this.tab);
+    if((this.tab==='body'||this.tab==='motion')&&this.stage!=='team'){
       if(w.view!=='frame'){w.fitYaw=0;w.fitZoom=1;w.cut=true;}
       w.view='frame';return;
     }
     if(w.view==='frame'){w.fitYaw=0;w.fitZoom=1.1;w.cut=true;}
-    w.view=this.stage==='team'?'team':this.tab==='face'||this.tab==='hair'?'face':'make';
+    w.view=this.stage==='team'?'team':['face','hair','voice'].includes(this.tab)?'face':'make';
   }
   set(k,v){
     const s={...this.me.sculpt},tone={eye:'eyeTone',hair:'hairTone',skin:'skinTone'}[k];
@@ -114,7 +127,7 @@ export class Creator {
     if(this.leaving)return;
     this.leaving=true;
     const w=this.io.world(),root=this.io.$('make');
-    root.inert=true;
+    root.inert=true;this.preview.tab(null);
     try{
       this.temp=false;
       if(this.exit){
@@ -122,7 +135,10 @@ export class Creator {
         this.fit();await this.ready;
         if(this.mesh!==this.want){this.fit();await this.ready;}
         if(this.mesh!==this.want&&save)throw Error('model');
-        if(save)await this.io.saveLook(this.me);
+        if(save){
+          if(this.draftOnly)this.io.saveDraft(this.me);
+          else await this.io.saveLook(this.me);
+        }
         w.mode='walk';w.view=null;w.cut=true;w.io.outfit?.(w.hero);
         this.exit();
       }else{
@@ -130,16 +146,17 @@ export class Creator {
         if(save)this.io.done({...this.me,team:this.team});
         else this.io.back();
       }
-    }catch(e){note(this,'無法儲存，請保留造型碼再試');console.warn('creator save',e);}
+    }catch(e){this.look();note(this,'無法儲存，請保留造型碼再試');console.warn('creator save',e);}
     finally{root.inert=false;this.leaving=false;}
   }
   draw(keep=false) {
     const {$,snd}=this.io,R=$('make'),old=R.querySelector('.mkB')?.scrollTop||0,me=this.me;
     this.stage='make';
-    const top=el('div','mkT');top.append(el('h2','',this.exit?'球員造型':'創造球員'));
+    const top=el('div','mkT');top.append(el('h2','',this.draftOnly?'捏臉':this.signed?'我的球員':'創造球員'));
     const P=el('div','mkP'),tabs=el('div','mkS'),B=el('div','mkB');
-    for(const [id,n] of (this.exit?TABS.slice(0,3):TABS)){
+    for(const [id,n] of (this.signed?TABS.slice(0,5):TABS)){
       const b=el('button',this.tab===id?'on':'',n);
+      b.dataset.tab=id;b.setAttribute('aria-pressed',String(this.tab===id));
       b.onclick=()=>{if(this.tab===id)return;this.tab=id;snd.card(.5);this.look();this.draw();};
       tabs.append(b);
     }
@@ -158,7 +175,7 @@ export class Creator {
     }
     // Height and build affect ratings, so a signed player can tailor
     // her appearance without changing the contract or her attributes.
-    if(this.tab==='body'&&!this.exit){
+    if(this.tab==='body'&&!this.signed){
       h('身高');
       const r=el('div','mkR'),i=el('input'),v=el('b','',me.h+' 公分');
       Object.assign(i,{type:'range',min:158,max:192,value:me.h});
@@ -174,9 +191,10 @@ export class Creator {
       });
       B.append(s,this.bars());
     }
+    if(this.tab==='motion'||this.tab==='voice')this.preview.draw(B);
     if (this.tab === 'play') { h('位置'); const s = el('div', 'mkL'); for (const k in SPOTS) { const S = SPOTS[k], b = el('button', me.spot === k ? 'on' : ''); b.append(el('b', '', S.n), el('small', '', S.t)); b.onclick = () => this.set('spot', k); s.append(b); } B.append(s, this.bars()); h('個性'); const n = el('div', 'mkL two'); NATURES.forEach(([, a, t], i) => { const b = el('button', me.nature === i ? 'on' : ''); b.append(el('b', '', a), el('small', '', t)); b.onclick = () => this.set('nature', i); n.append(b); }); B.append(n); }
     if (this.tab === 'name') { h('名字'); const r = el('div', 'mkN'), i = el('input'); Object.assign(i, { type: 'text', maxLength: 4, value: me.name, autocomplete: 'off', enterKeyHint: 'done' }); i.setAttribute('aria-label', '名字'); i.onchange = () => { me.name = i.value.replace(/[\s<>&"']/g, '').slice(0, 4) || randomName(); i.value = me.name; this.finish(); }; const d = el('button', '', '換一個'); d.onclick = () => { snd.tap(); me.name = i.value = randomName(); this.finish(); }; r.append(i, d); B.append(r); h('背號'); const g = el('div', 'mkO'); for (let n = 1; n <= 20; n++) { const b = el('button', me.no === n ? 'on' : '', n); b.onclick = () => this.set('no', n); g.append(b); } B.append(g); }
-    const F=el('div','mkE'),b0=el('button','go alt',this.exit?'取消':'返回'),b1=el('button','go',this.exit?'儲存外觀':'選球隊');
+    const F=el('div','mkE'),b0=el('button','go alt',this.exit?'取消':'返回'),b1=el('button','go',this.draftOnly?'儲存草稿':this.exit?'儲存設定':'選球隊');
     b0.onclick=()=>{snd.tap();this.leave(false);};
     b1.onclick=()=>{document.activeElement?.blur?.();snd.go();if(this.exit)this.leave(true);else this.teams();};
     F.append(b0,b1);P.append(F);

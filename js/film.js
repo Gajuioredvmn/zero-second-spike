@@ -232,7 +232,7 @@ export class Film {
   // Keep the featured player's rotation across matches. Only a confirmed
   // point consumes a performance. No timers, input or match RNG are involved.
   card(p, big, feature=false, reason) {
-    const key=p.key, personal=key+':'+SIGNATURE[key];
+    const key=p.key, personal=(p.d?.motion||key)+':'+SIGNATURE[key];
     const history=this.memo.encores ??= {};
     const used=history[key] ??= [];
     let deck=this.solo[key];

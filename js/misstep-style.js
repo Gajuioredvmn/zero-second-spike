@@ -104,7 +104,7 @@ const local={
 };
 export const cast=Object.keys(styles);
 export function styleFor(key,voice) {
-  const source=voice||PLAYERS[key]?.voice;
+  const source=PLAYERS[key]?.motion||voice||PLAYERS[key]?.voice;
   const custom=key==='me'||!Object.hasOwn(styles,key);
   const base=custom ? (source!=='me'&&Object.hasOwn(styles,source)?source:'ace') : key;
   const [mood,a,b,c,habit,rhythm,pace,side,fore]=styles[base];

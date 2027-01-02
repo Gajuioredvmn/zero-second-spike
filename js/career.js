@@ -2,11 +2,10 @@
 // The team she joins becomes "our" team: everything that is kept per team changes places with the first team, so the match, the story and the menus do not have to know.
 import { TEAMS, PLAYERS, SP_COL, ART, BYTEAM, WAS, was } from './config.js';
 import { LOOKS } from './looks.js';
-import { OWN, MINE, PAIRS, SIGN, HABIT } from './own.js';
+import { OWN, MINE, PAIRS, SIGN } from './own.js';
+import { cast } from './misstep-style.js';
 import { responseCount } from './acknowledge.js';
 import { SIGNATURE } from './film.js';
-import { NATURE } from './anim.js';
-import { WAY, RHYTHM } from './ways.js';
 import { HOME, ROUTE, COMMAND, PARTNER, DUO, HELPS } from './growth.js';
 import { ALL } from './squad.js';
 import { STORIES, EVENTS } from './stories.js';
@@ -70,7 +69,24 @@ export function dressLook(me) {
 export function dress(me) {
   const S = SPOTS[me.spot] || SPOTS.W, [pow, jump, spd, rec, blk, srv] = S.s, dh = (me.h - 174) / 100;
   PLAYERS.me = { m: 'me', name: me.name, no: me.no, age: 23, h: me.h / 100, pos: S.n, pow: pow + [-.03, 0, .04][me.build], jump: jump - dh * .15, spd: spd - dh * .35 + [.03, 0, -.02][me.build], rec: rec - dh * .10, blk: Math.min(.95, blk + dh * .9), srv, sp: S.sp, tip: S.tip, ...(me.spot === 'O' ? { lefty: true } : {}) };
-  dressLook(me); ART.me = S.art; const d = (NATURES[me.nature] || NATURES[0])[0]; PLAYERS.me.voice = d; MINE.me = MINE[d].slice(); PAIRS.me = PAIRS[d]; SIGN.me = SIGN[d]; for (let i = 0; i < responseCount; i++) OWN[`me:ack${i}`] = OWN[`${d}:ack${i}`]; for (const T of [HABIT, SIGNATURE, NATURE, WAY, RHYTHM]) if (T[d] !== undefined) T.me = T[d];
+  dressLook(me);ART.me=S.art;applyPersona(me);
+}
+
+// Saved keys come from the original cast. Keep an old career's character
+// choice as the fallback, independent of a newly selected recording.
+export const voices=cast.filter(k=>k!=='me');
+export const motions=voices.filter(k=>SIGNATURE[k]&&MINE[k]);
+export const naturalKey=me=>(NATURES[me.nature]||NATURES[0])[0];
+export const motionKey=me=>motions.includes(me.motion)?me.motion:naturalKey(me);
+export const voiceKey=me=>voices.includes(me.voice)?me.voice:naturalKey(me);
+
+export function applyPersona(me){
+  const d=motionKey(me);
+  PLAYERS.me.motion=d;
+  PLAYERS.me.voice=voiceKey(me);
+  MINE.me=MINE[d].slice();PAIRS.me=PAIRS[d];SIGN.me=SIGN[d];
+  for(let i=0;i<responseCount;i++)OWN[`me:ack${i}`]=OWN[`${d}:ack${i}`];
+  // kin() tables resolve .me from PLAYERS.me.motion, even when loaded later.
 }
 
 const kind = k => ({ 舉球: 'S', 自由球員: 'L', 攔中: 'M', 快攻: 'M', 舉對: 'O' })[PLAYERS[k].pos] || 'W';

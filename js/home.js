@@ -24,6 +24,7 @@ export class Home {
     b.append(head,el('small','',me?'聯盟第 '+q.rank+' 名　'+q.target:'創造自己的球員，選一隊加入'));
     b.onclick=go(()=>this.wipe(open.go)); box.append(b);
     const r = el('div', 'hmR'), add = (t, f) => { const b = el('button', '', t); b.onclick = go(f, 'tap'); r.append(b); return b; }; add('怎麼玩', open.how); const s = add(this.io.on() ? '聲音：開' : '聲音：關', () => { open.sound(); s.textContent = this.io.on() ? '聲音：開' : '聲音：關'; });
+    add('球員造型',open.roster).id='bRosterEdit';
     if (me) add('重新開始', () => { box.replaceChildren(); const d = el('div', 'hmA'); d.append(el('p', '', `要從頭創造新的球員嗎？${me.name}的紀錄會消失。`)); const y = el('button', 'go', '重新開始'), n = el('button', 'go alt', '不要'), w = el('div'); y.onclick = go(open.fresh); n.onclick = go(() => this.show(), 'tap'); w.append(n, y); d.append(w); box.append(d); }); box.append(r);
   }
   star() {}

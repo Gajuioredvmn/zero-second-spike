@@ -3,7 +3,7 @@
 // the team the player joins changes places with the first one (career.js): tables kept per team are entered here, and `was` tells whose pictures and recordings a place stands for
 export const BYTEAM = [], byTeam = T => (BYTEAM.push(T), T), WAS = {}, was = id => WAS[id] || id;
 // tables that know everybody by name know the player's own player as well: she has the habits of the one she takes after
-const TABLES = [], TAKES = { me: () => PLAYERS.me?.voice || 'ace' }, put = (T, k) => { if (!Object.getOwnPropertyDescriptor(T, k)) Object.defineProperty(T, k, { get: () => T[TAKES[k]()], set() {}, enumerable: false, configurable: true }); };
+const TABLES = [], TAKES = { me: () => PLAYERS.me?.motion || PLAYERS.me?.voice || 'ace' }, put = (T, k) => { if (!Object.getOwnPropertyDescriptor(T, k)) Object.defineProperty(T, k, { get: () => T[TAKES[k]()], set() {}, enumerable: false, configurable: true }); };
 export const kin = (...L) => { for (const T of L) { TABLES.push(T); for (const k in TAKES) put(T, k); } }, takesAfter = (k, d) => { TAKES[k] = () => d; for (const T of TABLES) put(T, k); };
 export const G = 9.81;
 export const NET = 2.24;        // women's net height (m)

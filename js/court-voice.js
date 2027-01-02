@@ -1,6 +1,6 @@
 
 import { PLAYERS } from './config.js';
-// the player's own player borrows the voice of the one whose nature she has
+// Selection or nature fallback is resolved once when dressing the career player.
 export const voiceOf = k => PLAYERS[k]?.voice || k;
 // The announcer, coaches and crowd have independent buses and indices.
 const reads=['Q','L','R','P','tip','side','deep','far','weak','who'];

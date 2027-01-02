@@ -8,7 +8,7 @@ const get=selector=>p.locator(selector).first();
 const press=selector=>process.env.TOUCH==='1'?get(selector).tap():get(selector).click();
 const wait=fn=>p.waitForFunction(fn,null,{timeout:120000});
 const check=(cond,msg)=>{if(!cond)throw Error(msg);};
-const tab=id=>press('[data-tab="'+id+'"]');
+const tab=id=>press('#studio [data-tab="'+id+'"]');
 const whenReady=()=>wait(()=>dev.studio?.view.c && document.querySelector('.st-loader.hide') && !document.querySelector('#studio').inert);
 const step=async(id,n)=>get('#ed-'+id).evaluate((el,n)=>{
   el.value=n;
@@ -34,7 +34,7 @@ const saveNow=async()=>{
 await p.addInitScript(()=>window.__hold=true);
 await p.evaluate(()=>window.__hold=true);
 await draw('home');
-await press('#bStudio');await whenReady();
+await press('#bRosterEdit');await whenReady();
 await press('.st-who');
 const all=await p.evaluate(()=>{
   const keys=[],teams=[];
@@ -96,7 +96,7 @@ await p.reload({timeout:120000});await wait(()=>window.dev && !document.querySel
 await draw('home2');
 const rig=await p.evaluate(()=>[dev.world.hero.c.look.size,dev.world.hero.c.look.tension,dev.world.hero.c.look.hair[1],localStorage.getItem('zerospike.creator.draft.v1')]);
 check(rig[0]===.82&&rig[1]===.65&&rig[2]==='#e1a964'&&!rig[3],'Restored town rig '+rig);
-await press('#bStudio');await whenReady();await tab('kit');await step('tension',-68);await saveNow();
+await press('#bRosterEdit');await whenReady();await tab('kit');await step('tension',-68);await saveNow();
 await press('.st-back');
 check(await p.evaluate(()=>dev.world.hero.c.look.tension===-.68),'Stale rig');
 await p.evaluate(()=>dev.startMatch('bolt',{quick:true,seed:38}).then(()=>true));
