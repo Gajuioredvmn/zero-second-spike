@@ -1,4 +1,5 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
+import {measure,jumpGain} from './reach.js';
 import {GEAR,SLOTS,equip} from './equipment.js';
 import {changeFit,matchGear,stylePlayer} from './accessories.js';
 import {wardrobe} from './wardrobe.js';
@@ -140,8 +141,13 @@ export function present(t,section='player'){
           grid.append(b(n),el('span','',Math.round(me[k]*100)),el('span','',fmt(g[k]*100)),
             el('span','',fmt(p.task.attr===k?p.skill()*2.5:0)),el('span','',fmt(bonus?.pts)),b(stats[k]));
         }
-        const mate=PARTNER.me;
+        const mate=PARTNER.me,m=measure(me,p.up(growth).me),cm=x=>(x*100).toFixed(1)+' 公分';
         add(grid,sm('各欄獨立四捨五入。'+(g.sta?'耐力訓練另減少消耗，不列入六項能力。':'')),
+          div('cpItem',b('理想起跳　打點估算'),
+            wide('扣球',cm(m.spike)),wide('跳發',cm(m.serve)),wide('攔網最高點',cm(m.block)),
+            wide('起跳到扣球','約 '+Math.round(m.ms)+' 毫秒'),
+            sm('按滿體力、正常托球估算，不含慢動作。起跳時機和球路會改變實際接觸點。'),
+            sm('想看攔網再變線，要在蓄滿或放手前改方向。彈跳不延長蓄力或完美判定時間。')),
           div('cpItem',b('搭檔　'+(PLAYERS[mate]?.name||'尚未配對')),
           sm('兩人同時在場，每有一人學會默契，兩人各項能力就多 3 點。換下場後暫停計算。')),
           sm('體力以十分位更新，低於五成會影響下一球表現。換人、暫停或賽後回宿舍都能恢復。'));
@@ -175,7 +181,9 @@ export function present(t,section='player'){
         const hint=!open?'解鎖條件　'+item.need:!can?'還差 '+(item.cost-growth.d.money)+' 萬經費':
           !known?'購買後剩 '+nfmt(growth.d.money-item.cost)+' 萬。永久持有，可換回隊發款。':
           '裝備套用於生涯比賽。更換外出穿搭不影響能力。';
-        const note=div('cpKitNote',b(feedback||delta||(wearing?'選一件試穿，看看能力變化':'常態能力不變')),sm(hint));
+        const gain=measure(me,p.up(growth,tryOn).me).spike-measure(me,p.up(growth).me).spike;
+        const example=Math.abs(gain)>.0001?'　扣球打點 '+(gain>0?'+':'')+(gain*100).toFixed(1)+' 公分':'';
+        const note=div('cpKitNote',b(feedback||delta||(wearing?'選一件試穿，看看能力變化':'常態能力不變')),sm(hint+example));
         note.setAttribute('role','status');
         add(row('比賽裝備',sm('經費 '+nfmt(growth.d.money)+' 萬')),tabs,choices,note);
         const choose=button('cpPrimary cpEquip',()=>{
@@ -195,7 +203,7 @@ export function present(t,section='player'){
           const c=div('cpItem',row(n,pill((i<0?set.length:i)+' / '+set.length)));
           if(s){
             const can=growth.can('me',r,i), f=button('cpDo',()=>{if(growth.learn('me',r,i)){snd.stamp?.(4);draw(true);}},s.cost+' 點　學習');
-            f.disabled=!can;f.dataset.learn=r;c.append(div('cpBetween',div('',b(s.n+(s.v?' +'+Math.round(s.v*100):'')),sm(s.t)),f));
+            f.disabled=!can;f.dataset.learn=r;c.append(div('cpBetween',div('',b(s.n+(s.v?' +'+Math.round(s.v*100):'')),sm(s.s==='jump'?jumpGain(me.jump+p.up(growth).me.jump,s.v):s.t)),f));
           }else c.append(sm('這條路線已學完'));
           add(c);
         }

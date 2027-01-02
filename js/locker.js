@@ -1,6 +1,7 @@
 // Where the team grows: every player has a locker, its door full of stickers. Three strips of them (what her body can do, her own moves, the play with her partner), and next door the rooms of the club.
 import { PLAYERS, SP_COL } from './config.js';
 import { HOME, ROUTES, PARTNER, ROOMS, PRICE, route } from './growth.js';
+import { jumpGain } from './reach.js';
 import { face } from './faces.js';
 
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
@@ -37,7 +38,7 @@ export class Locker {
   }
   info() {
     const G = this.G, k = this.k, B = el('div', 'gI'); if (!this.sel) for (const r in ROUTES) { const i = G.next(k, r); if (G.can(k, r, i)) { this.sel = [r, i]; break; } } if (!this.sel) { const r = Object.keys(ROUTES).find(q => G.next(k, q) >= 0) || 'body'; this.sel = [r, Math.max(0, G.next(k, r))]; }
-    const [r, i] = this.sel, s = route(k, r)[i], got = G.has(k, s.id), nx = G.next(k, r) === i, tx = el('div', 'gIt'); tx.append(el('h4', '', s.v ? `${s.n} +${Math.round(s.v * 100)}` : s.n), el('p', '', s.v ? s.t + '。' : s.t)); if (s.id === 'cmd') tx.append(el('small', '', '學會以後，它會出現在按鈕旁邊。')); if (s.id === 'duo') { const q = PLAYERS[PARTNER[k]].name; tx.append(el('small', '', G.has(PARTNER[k], 'duo') ? `${q}已經學會了` : `${q}還沒學`)); } B.append(tx);
+    const [r, i] = this.sel, s = route(k, r)[i], got = G.has(k, s.id), nx = G.next(k, r) === i, tx = el('div', 'gIt'); tx.append(el('h4', '', s.v ? `${s.n} +${Math.round(s.v * 100)}` : s.n), el('p', '', s.s==='jump'&&!got?jumpGain(PLAYERS[k].jump+(this.io.cardUp?.()||G.up())[k].jump,s.v):s.v ? s.t + '。' : s.t)); if (s.id === 'cmd') tx.append(el('small', '', '學會以後，它會出現在按鈕旁邊。')); if (s.id === 'duo') { const q = PLAYERS[PARTNER[k]].name; tx.append(el('small', '', G.has(PARTNER[k], 'duo') ? `${q}已經學會了` : `${q}還沒學`)); } B.append(tx);
     if (got) B.append(el('span', 'gOk', '學會了')); else { const c = G.can(k, r, i), b = el('button', 'go' + (c ? '' : ' no'), c ? `學！${s.cost} 點` : nx ? `要 ${s.cost} 點` : '先學前面'); b.disabled = !c; if (c) b.onclick = () => this.learn(r, i); B.append(b); } return B;
   }
   // back to the start: asked once, on the spot
