@@ -2,7 +2,7 @@
 import { PLAYERS, TEAMS } from './config.js';
 import { SKINS, HAIRS, EYES, BANDS, STYLES, FACES, SPOTS, NATURES, CLUBS, fresh, dress, dressLook, applyPersona, motions, voices, randomName } from './career.js';
 import { cleanParts } from './appearance.js';
-import { cleanEdit, dialLimits, GROUPS, SUPPORT_NOTE } from './sculpt.js';
+import { cleanEdit, dialLimits, contourButtons, GROUPS, SUPPORT_NOTE } from './sculpt.js';
 import { tools, note, personalize, slider } from './atelier.js';
 import { lookOf } from './looks.js';
 import { Fitting } from './fitting.js';
@@ -167,6 +167,13 @@ export class Creator {
       const more=el('button','mkFine','身形細調與動作預覽');
       more.onclick=()=>{snd.tap();this.io.studio('kit');};B.append(more);
       for(const [k,label] of GROUPS.find(([id])=>id==='kit')[2]){
+        if(k==='contour'){
+          h('胸型');
+          B.append(contourButtons(me.sculpt?.contour,n=>{
+            snd.tap();this.dial(k,n);this.finish();
+          }));
+          continue;
+        }
         if(k==='size')h('上身與支撐');
         if(k==='waist')h('腰臀與腿部');
         slider(this,B,k,label,me.sculpt?.[k]||0,v=>this.dial(k,v),...dialLimits(k));

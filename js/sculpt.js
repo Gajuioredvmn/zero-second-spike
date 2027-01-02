@@ -52,7 +52,7 @@ export const GROUPS = [
     ['skinTone','膚色'],['skinWarm','膚色冷暖'],['skinLight','膚色明暗']
   ]],
   ['kit','身形',[
-    ['size','大小'],['level','高低'],['space','間距'],['tension','內衣支撐'],['softness','柔軟度'],
+    ['contour','胸型'],['size','大小'],['level','高低'],['space','間距'],['tension','內衣支撐'],['softness','柔軟度'],
     ['waist','腰圍'],['hips','胯寬'],['projection','臀部大小'],['thigh','大腿圍'],['rebound','臀部回彈']
   ]]
 ];
@@ -80,10 +80,39 @@ export const PALETTE = {
     ['琥珀棕','#ad6748'],['深棕','#905239'],['可可','#764031']
   ]
 };
+// Pattern coefficients are independent of the size and support dials.
+// Name, projection, width, lower span, drop (m), upper and lower fullness.
+export const CONTOURS=[
+  ['原始',1,1,1,0,0,0],
+  ['圓盤',.72,1.13,1.10,-.008,.68,.72],
+  ['圓錐',1.01,.968,1.045,-.012,-.12,.18],
+  ['水滴',.98,1.025,.97,.023,-.51,.61],
+  ['紡錘',.93,.95,1.15,.002,-.35,-.48],
+  ['半球',1,1.055,1.075,-.010,.96,.98]
+];
+// One accessible selector shared by both editors. Keep the same button
+// nodes when changing profile so focus and scroll position are stable.
+export function contourButtons(current,select){
+  const row=document.createElement('div');
+  row.className='contours';row.setAttribute('role','group');row.setAttribute('aria-label','胸型');
+  for(const [i,[name]] of CONTOURS.entries()){
+    const b=document.createElement('button');
+    b.type='button';b.dataset.contour=i;b.textContent=name;
+    b.setAttribute('aria-pressed',(current||0)===i);
+    b.onclick=()=>{
+      if(b.getAttribute('aria-pressed')==='true')return;
+      select(i);
+      for(const item of row.children)item.setAttribute('aria-pressed',item===b);
+    };
+    row.append(b);
+  }
+  return row;
+}
 const fields=GROUPS.flatMap(g=>g[2]);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 // Dial units remain absolute. A saved +100 retains its original measurements.
 export function dialLimits(id){
+  if(id==='contour')return [0,CONTOURS.length-1];
   if(id==='size')return [-100,200];
   if(id==='level'||id==='space')return [-200,200];
   return [id==='freckles'?0:-100,100];
@@ -201,6 +230,7 @@ export function sculpt(base,input){
   }
   if(edit.lipShade)shape.lipShade=edit.lipShade*.01;
   if(edit.blush)shape.blush=edit.blush*.01;
+  if(edit.contour)look.contour=edit.contour;
   if(edit.size)look.size=edit.size/100;
   if(edit.space)look.spacing=edit.space*.000098;
   if(edit.level)look.level=edit.level*.000125;

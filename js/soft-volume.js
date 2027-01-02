@@ -59,7 +59,7 @@ export class SoftVolume {
   fit(c,remeasure){
     if(remeasure)this.points=samples(c);
     this.x=.069+(c.look.spacing||0);
-    this.y=1.265+(c.look.level||0)+(.136-c.band.z);
+    this.y=1.265+(c.look.level||0)+(.136-c.band.z)-(c.contourDrop||0);
     // Reserve the two slider endpoints even for the shortest stock cut.
     const fit=clamp((c.look.chestDepth-.003)/.048,0,1), edit=c.look.size||0;
     // Only the added material is mobile. Cap local strain separately from

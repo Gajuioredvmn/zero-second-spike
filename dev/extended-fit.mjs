@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as T from '../js/vendor/three.module.min.js';
 import {clothPoint} from './cloth-surface.mjs';
 import {Character,loadModel} from '../js/figure.js';
-import {cleanEdit,dialLimits} from '../js/sculpt.js';
+import {cleanEdit,dialLimits,CONTOURS} from '../js/sculpt.js';
 import {lookOf,PLAYERS} from '../js/looks.js';
 import '../js/streetfolk.js';
 import {fresh,dress} from '../js/career.js';
@@ -33,8 +33,9 @@ function profile(c,key){
     return {ids,curve:new Float32Array(ids.length*2)};
   });
   let frames=0,narrowest=Infinity,most=0;
-  for(const size of [100,150,200])for(const tension of [-100,0,100])for(const move of ['run','hop','spike']){
-    c.refit(lookOf(key,{size,tension}));c.fitY=null;
+  const options=process.argv.includes('--contours')?CONTOURS.map((_,i)=>i):[0];
+  for(const contour of options)for(const size of [100,150,200])for(const tension of [-100,0,100])for(const move of ['run','hop','spike']){
+    c.refit(lookOf(key,{size,tension,contour}));c.fitY=null;
     const pose=settle(c,key);
     pose.play(move);
     for(let frame=0;frame<144;frame++){
@@ -54,7 +55,7 @@ function profile(c,key){
         for(let j=0;j<curve.length;j+=2)if(curve[j]>=z-.012){
           lo=Math.min(lo,curve[j+1]);hi=Math.max(hi,curve[j+1]);
         }
-        const tag=[size,tension,move,frame];
+        const tag=[contour,size,tension,move,frame];
         narrowest=Math.min(narrowest,hi-lo);
         assert(hi-lo>.046,'narrow tip '+tag+' '+mm(hi-lo));
         if(move==='run'){
@@ -138,6 +139,9 @@ async function check(key){
   console.log(key, 'front min / previous / new',base.front,old.front,mid.front,
     'excursion low / mid / high',...full.map(r=>r.vertical));
 }
+assert.deepEqual(cleanEdit({contour:880}),{contour:5});
+assert.deepEqual(cleanEdit({contour:0}),{});
+assert.deepEqual(cleanEdit({contour:'water'}),{});
 assert.deepEqual(dialLimits('size'),[-100,200]);
 assert.deepEqual(cleanEdit({size:999,level:-999,space:999,tension:999,softness:-999}),
   {size:200,level:-200,space:200,tension:100,softness:-100});

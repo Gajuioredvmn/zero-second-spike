@@ -3,6 +3,7 @@ import {STREET_COLOR,STREET_GEOMETRY} from './tailoring.js';
 import {kitShell,outsideKit} from './garment.js';
 import {SoftVolume, SOFT_VERTEX, VOLUME_SIZE} from './soft-volume.js';
 import {ROM, minReach, trunk, finishJoints, twistSkin} from './joint-limits.js';
+import {CONTOURS} from './sculpt.js';
 import { LOOKS } from './looks.js';
 import { G } from './config.js';
 // Everybody on court: one clean body, one living face, and hair built lock by lock. Drawn as cel animation: one clear shadow tone, thin coloured lines,
@@ -426,6 +427,7 @@ uniform vec4 uBand;
 // Outer radius, lower and upper runout, transverse stretch. The same
 // dimensions are used by the contact mesh and the material normals.
 uniform vec4 uPanelSpan;
+uniform vec2 uContour;
 float panelCentre(float grade) { return .078+.003*grade+uSpacing; }
 vec2 panelUV(vec2 xy, float grade, float rest) {
   rest-=uBand.w;
@@ -650,6 +652,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
     float roll=1.76-.99*uBand.y;
     float fall=roll*(.48+1.20*upper)*(1.-upper*upper);
     cap+=extra*((.31-fall)*upper*upper+lower*lower*(1.91+7.0*lower*lower));
+    cap+=dot(uContour,vec2(upper*upper,lower*lower));
     float base=max(0.,1.-lower*lower);
     float turn=base*(1.+lower*lower);
     float turn4=turn*turn; turn4*=turn4;
@@ -662,6 +665,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
     slope.y+=uv.y>0.?-lift.x:1.13*t-lift.y;
     float draw=roll*(.48+1.80*upper-(.96+3.0*upper)*upper*upper);
     slope.y+=extra*(uv.y>0.?.31-draw:1.91+14.*lower*lower);
+    slope.y+=uv.y>0.?uContour.x:uContour.y;
     vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(uPanelSpan.x,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     gradient.x-=d*a*a*cap*4.*sag*bridge*position.x/width2;
@@ -2900,6 +2904,7 @@ export class Character {
       uSpacing: { value:look.spacing||0 },
       uBand: { value:this.band },
       uPanelSpan: { value:this.span },
+      uContour: { value:this.contour },
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
@@ -2970,12 +2975,21 @@ export class Character {
     const free=1-t;
     const drop=(.013*grade+.026*ease)*(.30+.70*free);
     const front=1-t*(.204+.118*grade)-.051*ease*free*free;
-    this.band.set(front,t,.136-rise,.036+.009*grade+drop);
+    const [,depth,width,lower,shift,upperCap,lowerCap]=CONTOURS[this.court && this.look.contour || 0];
+    const cut=1-.27*t;
+    this.contour??=new THREE.Vector2();
+    this.contour.set(upperCap*cut,lowerCap*cut);
+    this.contourDrop=shift*cut;
+    this.band.set(front*(1+(depth-1)*cut),t,.136-rise,.036+.009*grade+drop+this.contourDrop);
+
     const g=THREE.MathUtils.smoothstep(this.depth,.053,.070)+THREE.MathUtils.smoothstep(this.depth,.070,.101);
     const high=Math.max(0,(this.look.level||0)-.0125);
     this.span??=new THREE.Vector4();
     this.span.set(.095+.003*g+.016*ease,.166+.022*ease,
       this.band.z+this.band.w+.012*ease-high,.084-.061*t+.072*ease);
+    this.span.x*=1+(width-1)*cut;
+    this.span.y*=1+(lower-1)*cut;
+    this.span.w+=.20*(width-1)*cut;
     this.lever=.095+.032*ease*this.band.x;
     this.halfSpan=.068+(this.look.spacing||0);
     this.rise=this.look.level||0;
@@ -3015,7 +3029,7 @@ export class Character {
       u.uSeatSize.value=this.seatSize=seatSize(look);
       this.patternDirty=true;
     }
-    if(look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing || look.tension!==before.tension){
+    if(look.contour!==before.contour || look.size!==before.size || look.level!==before.level || look.spacing!==before.spacing || look.tension!==before.tension){
       this.depth=courtDepth(look);
       this.fullness=fullness(look);
       this.fitBand();
@@ -3491,7 +3505,8 @@ export class Character {
     const edge=turn**3*((1-extra)*turn*turn+extra);
     return this.fit.x*a*a*tuck*tuck*edge*(1+t*(1.40+1.15*t+1.13*lower*lower)
       -(1.22-.16*tension)*upper*upper-(.45+.22*tension)*lower*lower
-      +extra*((.31-fall)*upper*upper+lower*lower*(1.91+7.0*lower*lower)));
+      +extra*((.31-fall)*upper*upper+lower*lower*(1.91+7.0*lower*lower))
+      +(this.contour?.x||0)*upper*upper+(this.contour?.y||0)*lower*lower);
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.

@@ -1,6 +1,6 @@
 import {TEAMS,PLAYERS} from './config.js';
 import {face} from './faces.js';
-import {GROUPS,PALETTE,dialLimits,SUPPORT_NOTE,cleanEdit,savedEdit,saveEdit} from './sculpt.js';
+import {GROUPS,PALETTE,contourButtons,dialLimits,SUPPORT_NOTE,cleanEdit,savedEdit,saveEdit} from './sculpt.js';
 import {StudioView,EXPRESSIONS,MOVES} from './studio-view.js';
 
 const $=(el,q)=>el.querySelector(q);
@@ -84,6 +84,7 @@ export function studio(io){
       $(row,'.st-minus').disabled=n===+input.min;
       $(row,'.st-plus').disabled=n===+input.max;
     });
+    each(rows,'[data-contour]',b=>b.setAttribute('aria-pressed',(edit.contour||0)===+b.dataset.contour));
     each(rows,'[data-colour]',b=>b.setAttribute('aria-pressed',(edit[b.dataset.colour]||0)===+b.dataset.n));
   }
   function clean(){edit=cleanEdit(edit);}
@@ -170,7 +171,16 @@ export function studio(io){
     rows.replaceChildren();
     rows.classList.toggle('st-colour',group[0]==='colour');
     rows.style.setProperty('--count',group[2].length);
-    for(const [id,label] of group[2])(PALETTE[id]?swatches:dial)(id,label);
+    for(const [id,label] of group[2]){
+      if(id==='contour'){
+        const title=document.createElement('strong');
+        title.className='contourTitle';title.textContent='胸型';
+        rows.append(title,contourButtons(edit.contour,n=>{
+          finish();stage({...edit,contour:n});
+          if(view.frameEdit){view.frameEdit=false;view.zoom=1;}
+        }));
+      }else (PALETTE[id]?swatches:dial)(id,label);
+    }
     rows.scrollTop=0;
     update();
   }

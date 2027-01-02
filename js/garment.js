@@ -257,7 +257,7 @@ function shortsPatch(c,pts){
 function measure(c){
   const geometry=c.layers[1][1], {position,aX,aJ,aW,aDrape}=geometry.attributes;
   const {x,y,z,w}=c.cut;
-  const key=[c.depth,c.restFit,c.band.y,c.look.spacing||0,c.projection,c.seatSize,x,y,z,w].join('/');
+  const key=[c.depth,c.restFit,c.band.y,c.look.contour||0,c.look.spacing||0,c.projection,c.seatSize,x,y,z,w].join('/');
   const prev=cache.get(geometry);
   if(prev?.key===key)return prev;
   const shirt=new Sections(.9125,44), hip=new Sections(.925,9);

@@ -25,9 +25,11 @@ for(const key of ['me','i_cannon','s_dan']){
   const a=c.layers[1][1].attributes,p=a.position;
   const ids=new Surface(c).ids.filter(i=>a.aX.getX(i)>=28 && p.getY(i)>1.02 && p.getZ(i)>.025);
   assert(ids.length>100);
-  for(const [size,tension,level=0,space=0] of key==='me'?tests:tests.slice(0,3)){
-    const label=[key,size,tension,level,space];
-    c.refit(lookOf(key,{size,tension,level,space}));c.fitY=null;c.seatMotion=null;
+  const cases=key==='me'?[...tests]:tests.slice(0,3);
+  if(key==='me')for(let i=1;i<=5;i++)cases.push([200,-100,0,0,i],[200,100,0,0,i]);
+  for(const [size,tension,level=0,space=0,contour=0] of cases){
+    const label=[key,size,tension,level,space,contour];
+    c.refit(lookOf(key,{size,tension,level,space,contour}));c.fitY=null;c.seatMotion=null;
     const actor=settle(c,key,'dive');
     let min=Infinity,loss=0;
     for(let frame=1;frame<=103;frame++){
@@ -56,7 +58,7 @@ for(const key of ['me','i_cannon','s_dan']){
       frames++;
     }
     assert(min>-.013 && loss<.085,label+' penetration '+min+' loss '+loss);
-    if(size===200 && !level)assert(min<.01,label+' floating '+min);
+    if(size===200 && !level && !contour)assert(min<.01,label+' floating '+min);
     worst=Math.max(worst,loss);
   }
 }
