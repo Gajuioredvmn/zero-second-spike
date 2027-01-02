@@ -125,6 +125,12 @@ try{
   await tap('#next');await at(32);
   assert.equal(await p.textContent('#offset'),'+12.3 mm');
   assert.match(await p.getAttribute('#timeline','aria-valuetext'),/低支撐.*高支撐/);
+  const type=p.locator('#contour');
+  assert.equal(await type.locator('option').count(),6);
+  await type.selectOption('3');await ready();await at(32);
+  assert.notEqual(await p.textContent('#offset'),'+12.3 mm');
+  await type.selectOption('0');await ready();await at(32);
+  assert.equal(await p.textContent('#offset'),'+12.3 mm');
   assert.equal(await p.evaluate(()=>new Set(Array.from(document.querySelectorAll('#player option'),e=>e.value)).size),78);
   assert.deepEqual(await p.evaluate(()=>({...localStorage})),{'qa-marker':'do not edit'});
   assert.deepEqual(errors,[]);

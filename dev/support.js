@@ -1,4 +1,5 @@
 import * as T from '../js/vendor/three.module.min.js';
+import {CONTOURS} from '../js/sculpt.js';
 import {Character,loadModel,shared} from '../js/figure.js';
 import {fresh,dress} from '../js/career.js';
 import {PLAYERS,TEAMS} from '../js/config.js';
@@ -55,6 +56,12 @@ let generation=0,playing=false,firstPlay=true,rate=0,start=0,origin=0,raf,rig,pr
 let loadedKey,loadedSize,loadedAction,mirror,makeRig;
 let paired=params.get('pair')==='1';
 const comparison=$('pair');
+const type=$('contour');
+for(const [i,[name]] of CONTOURS.entries())type.add(new Option('胸型 · '+name,i));
+let contour=Number(params.get('contour'));
+if(!Number.isInteger(contour)||!CONTOURS[contour])contour=0;
+type.value=contour;
+type.onchange=()=>{contour=+type.value;cache.clear();load();};
 const selected=()=>paired?-100:tension;
 function controls(){
   document.querySelector('main').classList.toggle('paired',paired);
@@ -119,7 +126,7 @@ function fail(e){
 }
 async function capture(support,id){
   if(cache.has(support))return cache.get(support);
-  rig.refit(lookOf(key,{size,tension:support}));
+  rig.refit(lookOf(key,{size,contour,tension:support}));
   rig.fitY=null;rig.seatMotion=null;
   const move=action.value;
   const actor=settle(rig,key,move);
@@ -277,10 +284,10 @@ async function load(){
       if(!mirror){
         mirror=makeRig();mirror.group.visible=false;scene.add(mirror.group);
       }
-      mirror.refit(lookOf(key,{size,tension:100}));
+      mirror.refit(lookOf(key,{size,contour,tension:100}));
     }
     tape=cache.get(selected());
-    rig.refit(lookOf(key,{size,tension:selected()}));
+    rig.refit(lookOf(key,{size,contour,tension:selected()}));
     graph();show(frame,true);loading(false);
   }catch(e){if(id===generation)fail(e)}
 }

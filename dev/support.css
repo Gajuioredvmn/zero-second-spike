@@ -101,3 +101,6 @@ h1{gap:3px}
   .paired .readout strong{font-size:20px}
   .paired header select{max-width:240px}
 }
+#contour{position:absolute;left:50%;transform:translateX(-50%);top:9px;width:auto;min-height:38px;max-width:40%;font-size:14px;padding:0 7px;border:0;border-radius:12px;background:#fffffff2;color:var(--navy);box-shadow:0 2px 6px #18384910}
+.paired #contour{top:45px;left:9px;transform:none}
+@media(max-width:359px){#contour{font-size:13px;padding:0 4px}}
