@@ -89,7 +89,35 @@ export class Match {
   // what she can do right now: what she has learned, a little more beside her partner, less when she is out of breath
   able(p) { const s = p.tq / 10, f = s >= .5 ? 0 : (.5 - s) / .5; p.d = { ...p.d0 }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) p.d[k] = Math.max(.05, Math.min(1.2, p.d0[k] + p.near * .03) - f * { pow: .16, jump: .20, rec: .10, spd: .16, blk: .10, srv: .08 }[k]); p.body(); }
   // breath: every jump, dive and run costs some, every pause gives some back. Ability only changes while she stands still, so nothing under way is worked out twice
-  breathe(dt) { if (this.opt.drill) return; const rest = ['point', 'preServe', 'serveWait', 'timeout', 'intro'].includes(this.state); for (const tm of this.teams) for (const p of tm.all) { const k = 1.15 - (p.sb || 0) * 1.6; let c = 0; if (p.air && p.air !== p.air_) c += p.act.k === 'blk' ? .024 : .044; p.air_ = p.air; if (p.down > this.t && !(p.dn_ > 0)) c += .034; p.dn_ = p.down > this.t ? 1 : 0; const v = Math.hypot(p.vx, p.vz); if (v > 2) c += v * v / 36 * .020 * dt; p.sta = Math.max(0, Math.min(1, p.sta - c * k + (this.state === 'timeout' ? .030 : rest ? .0036 : .0004) * dt)); if (rest && !p.air) { const q = Math.round(p.sta * 10); if (q !== p.tq) { p.tq = q; this.able(p); } } } }
+  breathe(dt) {
+    if (this.opt.drill) return;
+    const rest = ['point', 'preServe', 'serveWait', 'timeout', 'intro'].includes(this.state);
+    for (const tm of this.teams) for (const p of tm.all) {
+      const k = 1.15 - (p.sb || 0) * 1.6;
+      let c = 0;
+      if(p.air && p.air!==p.air_){
+        const cost=p.act.k==='blk'?.024:.044;
+        // Equipment is an optional career perk. The first jump, body
+        // measurements and permanent abilities never enter its calculation.
+        const gear=this.opt.jumpSupport;
+        if(gear>0 && p.team===0 && p.key==='me'){
+          const repeat=p.jumpRally===this.rally && this.t-p.lastJump<=4;
+          c+=cost*(repeat?1-.08*Math.min(gear,1):1);
+          p.lastJump=this.t;p.jumpRally=this.rally;
+        }else c+=cost;
+      }
+      p.air_=p.air;
+      if(p.down>this.t && !(p.dn_>0))c+=.034;
+      p.dn_=p.down>this.t?1:0;
+      const v=Math.hypot(p.vx,p.vz);
+      if(v>2)c+=v*v/36*.020*dt;
+      p.sta=Math.max(0,Math.min(1,p.sta-c*k+(this.state==='timeout'?.030:rest?.0036:.0004)*dt));
+      if(rest && !p.air){
+        const q=Math.round(p.sta*10);
+        if(q!==p.tq){p.tq=q;this.able(p);}
+      }
+    }
+  }
   owns(p, id) { return p.team !== 0 || !this.opt.up || !!p.n?.[id]; }
   makeTeam(id, i) {
     const T = TEAMS[id], roles = ['S', 'OH', 'MB', 'OPP', 'OH', 'MB'], tm = { id, T, i, s: i ? -1 : 1, ai: T.ai || { time: .06, read: .18, move: 1.05, rec: .68, smart: .6, adapt: .5, dig: .58, blkTime: .05, w: { L: 1.1, Q: 1, R: .9, P: .7 }, tempo: 1, srv: .65, tip: .12 } };
