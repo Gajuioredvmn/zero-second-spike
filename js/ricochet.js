@@ -7,6 +7,15 @@ const FLOOR={
   hall:[.78,.84],plaza:[.76,.83],park:[.51,.65],river:[.73,.78],
   roof:[.74,.79],hill:[.70,.77],beach:[.27,.40]
 };
+export const kmh=v=>Number.isFinite(v)&&v>0?Math.round(v*3.6):0;
+
+// A tip may score as well. A ball redirected by a block, net exchange
+// or receiver must not be credited to the original hitter as a rebound.
+export function pointSpeeds({by,why,info,rebound}){
+  if(!by||info?.p!==by||!['kill','ace'].includes(why)||
+     !['tip','spike','serve','roll'].includes(info.kind)||!kmh(info.spd))return;
+  return {launch:kmh(info.spd),bounce:kmh(rebound?.speed)};
+}
 export function rebound(v,spin,surface){
   const [cor,glide]=Object.hasOwn(FLOOR,surface)?FLOOR[surface]:FLOOR.hall;
   const normal=Math.max(0,-v.y),flat=Math.hypot(v.x,v.z);

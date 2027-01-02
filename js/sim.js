@@ -255,7 +255,10 @@ export class Match {
       else { ay = -(G + 6.5 + power * 3); path = this.clearNet(pos, tgt, dist / lerp(15.5, 23.5, power), ay, .12); if (p.d.lefty) { ax = 5 * s; path = this.clearNet(pos, tgt, path.T, ay, .12, ax); } }
       if (h.hg === 'b' || (!human && h.hg === 'o' && this.rng.chance(.12))) { path = this.rng.chance(.5) ? Path.to(this.t, pos, { x: tgt.x * .4, y: NET - .3, z: 0 }, .5, -G) : this.clearNet(pos, { ...tgt, z: -s * 10.4 }, path.T, ay || -G, .3); }
     } else {
-      const sp = lerp(12.5, 26.5, clamp(power, 0, 1.15)); ay = -(G + 7 + power * 5);
+      // Leave some headroom for 116–120 and perfect combinations. A hard
+      // cap let extra topspin reduce launch speed as power increased.
+      const drive=power>1.15?1.15+(power-1.15)*.35:Math.max(0,power);
+      const sp = lerp(12.5,26.5,drive); ay = -(G + 7 + power * 5);
       if (h.hg === 'a') { kind = 'roll'; path = this.clearNet(pos, tgt, dist / 9.5, -G, .35); } else {
         if (art === 'curve') ax = (h.bend = Math.abs(tgt.x) > .6 ? Math.sign(tgt.x) : p.d.lefty ? 1 : -1) * 76; path = art === 'trick' ? this.clearNet(pos, tgt, dist / 19, -40, .05) : this.clearNet(pos, tgt, dist / (sp * (art === 'flash' ? 1.28 : art === 'curve' ? 1.08 : art === 'moon' ? .76 : 1)), ay, art === 'moon' ? .02 : .05, ax); if (art === 'drift') { path = this.clearNet(pos, tgt, dist / (sp * .74), -G * 1.25, .12); path.wob = .62; path.ph = this.rng.range(0, 6); }
         if (h.hg === 'b' && !art && this.rng.chance(.3)) path = Path.to(this.t, pos, { x: pos.x * .9, y: NET - .22, z: 0 }, Math.abs(pos.z) / 11 + .02, -G);
@@ -287,11 +290,20 @@ export class Match {
     if (art === 'high') return { x: clamp(tgt.x, -3.6, 3.6), z: -s * clamp(Math.abs(tgt.z), 3.6, 6.6) }; return tgt;
   }
   aimYaw(p, w, from) { let d = (Math.atan2(w.x - from.x, w.z - from.z) - (p.s > 0 ? Math.PI : 0)) % 6.283185; if (d > Math.PI) d -= 6.283185; if (d < -Math.PI) d += 6.283185; return clamp(d, -.7, .7) * .6; }
-  // slow a flight down (or push it deeper) until it clears the tape
+  // The tape is a fraction u along the flight. Height there equals
+  // lerp(y0,y1,u) - ay*T²*u*(1-u)/2. Solve for the shortest legal
+  // flight without stepping the speed down 3% or moving the aim point.
   clearNet(p0, p1, T, ay, gap, ax = 0) {
-    let q = Path.to(this.t, p0, p1, T, ay, ax); if (p0.z * p1.z > 0) return q; const need = NET + BALL_R + gap, tg = { ...p1 };
-    for (let n = 0; n < 60; n++) { const y = q.at(q.tNet()).y; if (y >= need) break; if (n % 3 === 2 && Math.abs(tg.z) < 8.3) tg.z += Math.sign(tg.z) * .22; else T *= 1.03; q = Path.to(this.t, p0, tg, T, ay, ax); }
-    return q;
+    if(p0.z*p1.z<0&&ay<0){
+      const u=p0.z/(p0.z-p1.z);
+      const lift=NET+BALL_R+gap-lerp(p0.y,p1.y,u);
+      if(lift>0){
+        const shortest=Math.sqrt(2*lift/(-ay*u*(1-u)));
+        // Very low, late contacts right at the tape can still hit it.
+        T=Math.max(T,Math.min(shortest,1.6));
+      }
+    }
+    return Path.to(this.t,p0,p1,T,ay,ax);
   }
 
   neutralAim(h) {
@@ -910,10 +922,10 @@ export class Match {
     Object.assign(b,{x:L.x,y:BALL_R,z:L.z,path:null,free:true});
     const rebound=ground(this,v);
     this.emit('floor',{pos:{...L},speed:hyp(v.x,v.y,v.z),inn,tier:b.tier,win,why,rebound,fromPlayer:this.lastTouch});
-    this.point(win,why,info);
+    this.point(win,why,info,this.lastTouch===info.p?rebound:null);
   }
 
-  point(win, why, info) {
+  point(win, why, info, rebound) {
     const loss=lossAt(this,win,why,info);
     this.press = null; this.loose = null; this.cv = null; this.sel = null; this.half = 0; for (const k of ['ball', 'jump', 'hit', 'choose', 'appr', 'fake', 'setjump']) this.cancel(k); this.beat = null; this.hit = null; this.dig = null; this.setPlan = null; this.tsWant = 1; this.skip = false;
     this.lastWin = win; this.score[win]++; this.streak[win]++; this.streak[1 - win] = 0; this.stats.rallies.push(this.cross); const by = (why === 'kill' || why === 'ace' || why === 'tool') ? info.p : why === 'stuff' ? this.lastBlocker() : null; if (why === 'kill' || why === 'tool') this.stats.kills[win]++; if (why === 'ace') this.stats.aces[win]++; if (!by) this.stats.errors[1 - win]++; else by.kills = (by.kills || 0) + 1;
@@ -926,7 +938,7 @@ export class Match {
     { const pal = this.players.filter(p => p.on && p.team !== win && p !== sorry).sort((a, b) => hyp(a.x - sorry.x, a.z - sorry.z) - hyp(b.x - sorry.x, b.z - sorry.z))[0]; if (pal) this.at(this.t + 2.0, () => { if (this.state !== 'point' || pal.air || sorry.air || hyp(pal.x - sorry.x, pal.z - sorry.z) > 5) return; const d = Math.atan2(pal.x - sorry.x, pal.z - sorry.z), k = .66; this.act(pal, 'comfort', { q: sorry }); this.go(pal, sorry.x + Math.sin(d) * k, sorry.z + Math.cos(d) * k, 2.6, { face: d + Math.PI }); }, 'react'); }
     // slapping hands: the scorer with a team-mate, and two others with each other
     const flank = mates.map(q => q.p).sort((a, b) => Math.abs(Math.abs(a.sa) - 1.98) - Math.abs(Math.abs(b.sa) - 1.98)), near = flank.slice(0, 2), rear = flank.slice(2).filter(p => Math.abs(p.sa) > 2.3); this.pairs = near.length > 1 && !this.over ? [[hero, near[this.fun.next() < .5 ? 0 : 1]], rear.length > 1 ? [rear[0], rear[1]] : null] : null; for (const p of this.players) p.err_ = p === sorry && loss.reason!=='gap';
-    this.emit('point', { win, why, by, loss, rally: this.cross, score: [...this.score], over: this.over, special: info?.special && win === info.p?.team, info });
+    this.emit('point', { win, why, by, loss, rebound, rally: this.cross, score: [...this.score], over: this.over, special: info?.special && win === info.p?.team, info });
     if (!this.over && win !== this.serving) { this.pendingRot = win; }
   }
   // how far they keep from the scorer: at arm's length, or well behind her when she needs room to run

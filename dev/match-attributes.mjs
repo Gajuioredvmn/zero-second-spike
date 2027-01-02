@@ -1,11 +1,11 @@
 // Repeat a play with the same contact, aim and RNG. Change one rating only.
 import assert from 'node:assert/strict';
 import {Match,Path} from '../js/sim.js';
-import {BALL_R} from '../js/config.js';
-import {rebound,strikeForce} from '../js/ricochet.js';
+import {NET,BALL_R} from '../js/config.js';
+import {rebound,strikeForce,pointSpeeds,kmh} from '../js/ricochet.js';
 import {Scorebook} from '../js/pro.js';
 import {Animator} from '../js/anim.js';
-function contact(value,mode='attack',surface='hall'){
+function contact(value,mode='attack',surface='hall',deflected=false){
   const m=new Match({away:'iron',human:0,seed:312,surface});
   const p=m.teams[0].rot[1],serve=mode!=='attack';
   const origin={x:1.3,y:3.10,z:serve?8.95:.74};
@@ -16,9 +16,19 @@ function contact(value,mode='attack',surface='hall'){
   m.contact({p,hg:'p',jg:'p',target,opt:serve?'SV':'L',float:mode==='float',pc:origin});
   const e=m.ev.find(e=>e.type===(serve?'serve':'attack'));
   const path=m.ball.path;m.t=path.tDown(BALL_R);
+  if(deflected)m.lastTouch=m.teams[1].rot[0];
   m.floor(path,0);
   const f=m.ev.find(e=>e.type==='floor');
+  const point=m.ev.find(e=>e.type==='point');
+  const rates=pointSpeeds(point);
+  if(deflected){
+    assert.equal(point.rebound,null);
+    assert(!rates?.bounce);
+    return;
+  }
   assert.equal(f.fromPlayer,p);
+  assert.deepEqual(rates,{launch:Math.round(e.speed*3.6),bounce:Math.round(f.rebound.speed*3.6)});
+  for(const why of ['tool','out','net','stuff'])assert.equal(pointSpeeds({...point,why}),undefined);
   const log=new Scorebook();
   const me={key:'me',team:0};
   log.see({...e,p:me});log.see({...f,fromPlayer:me});
@@ -27,9 +37,10 @@ function contact(value,mode='attack',surface='hall'){
   block.see({...e,p:me});block.see({type:'block',p:{key:'rival',team:1}});block.see(f);
   assert.equal(block.peak.rebound,0);
   assert(f.rebound.speed<f.speed);assert.equal(f.rebound.vy,m.ball.vy);
-  return {e,f,spin:path.wob,v:e.speed,ball:m.ball};
+  return {e,f,spin:path.wob,v:e.speed,ball:m.ball,path};
 }
 for(const mode of ['attack','serve','float']){
+  contact(.75,mode,'hall',true);
   const low=contact(.55,mode),high=contact(.95,mode);
   if(mode==='float')assert(high.spin>low.spin);
   else{
@@ -38,6 +49,23 @@ for(const mode of ['attack','serve','float']){
     console.log(mode,[low,high].map(q=>[q.v*3.6,q.f.rebound.speed*3.6].map(v=>v.toFixed(1))));
   }
 }
+// Sweep the entire usable rating range through the match solver. Even
+// when net clearance limits the shot, adding a point cannot make it slower.
+for(const mode of ['serve','attack']){
+  let old;
+  for(let value=30;value<=120;value++){
+    const q=contact(value/100,mode);
+    const {path,e,f}=q;
+    assert(path.at(path.tNet()).y>=NET+BALL_R+(mode==='serve'?.12:.05)-1e-8);
+    assert(Math.hypot(f.pos.x-e.target.x,f.pos.z-e.target.z)<1e-7);
+    if(old){
+      assert(q.v>old.v,mode+' launch speed at '+value);
+      assert(f.rebound.speed>old.f.rebound.speed,mode+' rebound at '+value);
+    }
+    old=q;
+  }
+}
+assert.equal(kmh(25),90);assert.equal(kmh(NaN),0);
 for(const v of [.55,.79,.95,1.2]){
   const hall=contact(v),sand=contact(v,'attack','beach');
   assert.deepEqual(sand.f.pos,hall.f.pos);assert.equal(sand.f.win,hall.f.win);

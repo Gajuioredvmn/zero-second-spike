@@ -1,6 +1,7 @@
 // Personal record for a signed player. No clock, dice, or simulated games:
 // one ledger observes the same contacts as the camera, then settles once.
 import { PLAYERS, TEAMS, RIVALS } from './config.js';
+import { kmh } from './ricochet.js';
 import { loadGear,addGear } from './equipment.js';
 import { PARTNER } from './growth.js';
 
@@ -60,13 +61,13 @@ export class Scorebook {
     }
     const a=this.stats, p=e.p, mine=p?.team===0 && p.key==='me';
     if(mine&&(e.type==='serve'||e.type==='attack')&&Number.isFinite(e.speed)){
-      this.peak[e.type]=Math.max(this.peak[e.type],Math.round(e.speed*3.6));
+      this.peak[e.type]=Math.max(this.peak[e.type],kmh(e.speed));
     }
     // Count the outgoing speed of a direct floor impact only. A block,
     // deflection or shanked pass belongs to the last player who touched it.
     if(e.type==='floor'&&e.rebound&&e.fromPlayer?.key==='me'&&e.fromPlayer.team===0&&
       this.prev===e.fromPlayer&&(this.lastKind==='attack'||this.lastKind==='serve')){
-      this.peak.rebound=Math.max(this.peak.rebound,Math.round(e.rebound.speed*3.6));
+      this.peak.rebound=Math.max(this.peak.rebound,kmh(e.rebound.speed));
     }
     // Only consecutive live contacts by different teammates on our side.
     if(['recv','set','attack','block','serve'].includes(e.type)) {
