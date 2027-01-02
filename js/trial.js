@@ -69,4 +69,3 @@ export function describe(up,key,inc){
   const diff=(b[field]-a[field])*scale;
   return label+'約 '+(diff>0?'+':'')+diff.toFixed(digits)+' '+unit;
 }
-
