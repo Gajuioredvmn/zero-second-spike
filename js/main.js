@@ -54,6 +54,8 @@ import { stylePlayer, matchGear } from './accessories.js';
 import { World } from './walk.js';
 import { reportCard } from './citybook.js';
 import { Scorebook } from './pro.js';
+import { PointBook } from './pointbook.js';
+import { reviewButton } from './pointview.js';
 import { Box } from './seasonstats.js';
 import { Tale, streetPage } from './tale.js';
 import { STREET } from './streetfolk.js';
@@ -109,6 +111,7 @@ class Game {
     this.blockPoints = 0;
     this.pro=(!o.demo&&!o.drill&&joinedTeam&&tale.t&&(o.street||o.saga||!o.league))?tale.t.pro:null;
     if(this.pro)this.logbook=new Scorebook();
+    if(!o.demo&&!o.drill)this.pointbook=new PointBook();
     if(o.fixture)this.leagueBook=new Box();
     this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, surface:o.street?.court||'hall', human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { jumpSupport:joinedTeam&&!o.drill?(save.d.me?.sculpt?.tension||0)/100:0, six: o.fixture?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
     this.arena = o.street ? new StreetArena(this.scene, o.street.town, o.street.court, TEAMS.gale, TEAMS[away]) : new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, league.plan), this.dr); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
@@ -195,6 +198,7 @@ class Game {
 
   // ---------------- match events -> film, effects, sound ----------------
   on(e) {
+    if(!this.ended)this.pointbook?.see(e);
     if(!this.ended)this.logbook?.see(e,this.m);
     if(!this.ended&&this.leagueBook){
       this.leagueBook.see(e,this.m);
@@ -590,7 +594,7 @@ class Game {
   // ---------------- every frame ----------------
   frame(dt) {
     const m = this.m, fx = this.fx, demo = this.demo; if (this.stop) { this.draw(0, 0); return; } for (let i = this.lips.length - 1; i >= 0; i--) if ((this.lips[i].t -= dt) <= 0) { const q = this.lips.splice(i, 1)[0]; q.a.mi.talk(q.lip); } if (m.over && !this.ended && !demo && m.state === 'point' && (m.skip && m.rt - m.stR > 1 || m.rt - m.stR > 13)) endMatch(this); for (let i = this.tm.length - 1; i >= 0; i--) if (!(this.tm[i].afterReplay && this.repB && this.rep.tracking) && (this.tm[i].t -= dt) <= 0) { const q = this.tm.splice(i, 1)[0]; q.fn(); } if (this.sm) { this.sm.l -= dt; m.tsWant = this.sm.v; if (m.state === 'point') m.ts = Math.min(m.ts, lerp(m.ts, this.sm.v, .5)); if (this.sm.l <= 0) { this.sm = null; m.tsWant = 1; } }
-    if (this.dr) this.drFrame(); if (this.hd.on) this.hd.tick(dt); this.film.tick(dt); if (this.lu) { this.lineTick(dt); m.t += dt; m.rt += dt; } else if (screen !== 'vs') { if(!servicePause(m,dt)) m.update(dt); } else { m.t += dt; m.rt += dt; } for (const e of m.ev.splice(0)) this.on(e); const sdt = m.serviceBeat ? dt : Math.max(0, m.t - this.lastT); this.lastT = m.t; const b = m.ball; if (this.repB) { const R_ = this.rep; if (m.skip || !R_.update(dt, cam, this.repB)) { if (R_.chase && !m.skip) snd.replayImpact('land'); this.endRep(); } else {
+    if (this.dr) this.drFrame(); if (this.hd.on) this.hd.tick(dt); this.film.tick(dt); if (this.lu) { this.lineTick(dt); m.t += dt; m.rt += dt; } else if (screen !== 'vs') { if(!servicePause(m,dt)) m.update(dt); } else { m.t += dt; m.rt += dt; } for (const e of m.ev.splice(0)) this.on(e); if(!this.ended)this.pointbook?.capture(m); const sdt = m.serviceBeat ? dt : Math.max(0, m.t - this.lastT); this.lastT = m.t; const b = m.ball; if (this.repB) { const R_ = this.rep; if (m.skip || !R_.update(dt, cam, this.repB)) { if (R_.chase && !m.skip) snd.replayImpact('land'); this.endRep(); } else {
       if(R_.finish)this.finishFX(R_);
       if (R_.justHit) { snd.replayImpact(R_.chase ? 'chase' : 'hit'); if (!R_.chase) { snd.roar(.6, { v: .5, at: .1 }); fx.shake = .5; fx.lines.want = .6; const q = this.repB; fx.ring(q.x, q.y, q.z, 2.2, .5, '#fffaf0', { n: V(0, 0, 1), jag: 1 }); } this.ballV.hit(0, .3, -R_.sp.s, .6); } if (R_.t > R_.tc + .10) fx.lines.want = 0; } }
     if (!this.repB) for (const p of m.players) { const q = this.an.get(p), k = fx.panels.find(o => o && o.l > .1 && o.camFn.only === q.c && o.camFn.look); q.camP = k ? k.cam.position : cam.position; const far = cam.position.distanceTo(q.c.wp[5]) * Math.tan(cam.fov * .008727); q.near = k || far < 1.7 ? 1 : far < 3.4 ? .6 : .3; } if (!this.repB) { this.beside(); for (const p of m.players) this.an.get(p).update(m.t, sdt, dt, m, b);
@@ -1042,6 +1046,7 @@ function endMatch(g) {
   if (after && !after.fin) g.later(Math.max(2.4, announced + .18), () => snd.word(win ? 'lg_coach_0' : 'lg_coach_1', .8));
   show('res'); $('hud').classList.add('hide'); const best = m.teams[win ? 0 : 1].rot.slice().sort((a, b) => (b.kills || 0) - (a.kills || 0))[0]; podium(g, best);
   g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: win }, true); m.hold = true; const R = $('res'), nx = RIVALS[RIVALS.indexOf(g.away) + 1]; R.replaceChildren(); const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; R.append(e); return e; }; el('h1', win ? '勝利！' : '惜敗'); el('div', `${m.score[0]} : ${m.score[1]}`, 'big'); const tb = el('table'); for (const [a, b] of [['扣球得分', s.kills[0]], ['攔網得分', g.blockPoints], ['發球得分', s.aces[0]], ['完美出手', s.perfect], ['最長來回', s.longest]]) { const tr = tb.insertRow(); tr.insertCell().textContent = a; const c = tr.insertCell(), bb = document.createElement('b'); bb.textContent = b; c.append(bb); } if (!win) el('p', TEAMS[g.away].hint + '。'); if (stk.length) { const q = el('div', undefined, 'gift'); q.append(...stk.map(k => face(k))); const t = document.createElement('span'); t.textContent = `拿到貼紙：${stk.map(k => PLAYERS[k].name).join('、')}`; q.append(t); } const r = document.createElement('div'); r.className = 'row'; const bt = (t, f, alt) => { const b = document.createElement('button'); b.className = 'go' + (alt ? ' alt' : ''); b.textContent = t; b.onclick = f; r.append(b); }; const nm = document.createElement('p'); nm.innerHTML = ''; nm.textContent = `${win ? '最佳球員' : '對手王牌'}　${best.d.name}　${best.d.pos}　${best.kills || 0} 分`; nm.style.cssText = 'font:400 17px/1.2 var(--b)'; R.insertBefore(nm, tb);reportCard(R,report); R.append(gainRow(grown.sort((a, b) => (b.to.lv - b.from.lv) - (a.to.lv - a.from.lv) || b.n - a.n), cash)); if (g.o.saga) bt('繼續', () => { snd.go(); home.wipe(() => g.o.end({ won: win, sta: g.breath() })); }); else if (after) bt('回聯賽', async () => { const id = lgp.comic(), told = id && !(save.d.seen || {})[id]; if (told) await story(id); else await evening(); if (G_) { G_.dispose(); G_ = null; } titleOn(); lgp.show(after); }); else if (win && nx) bt('下一隊', async () => { rival = nx; await evening(0, { next: 1 }); startMatch(nx); }); else bt(win ? '再打一次' : '再挑戰', () => startMatch(g.away)); if (!after && !g.o.saga) bt('換對手', async () => { await evening(); toTitle(); openPick(); }, 1); if (growth.open() && !g.o.saga) { bt('去升級', () => { const L = after; toTitle(); locker.show(L ? () => { story(lgp.comic()).then(() => lgp.show(L)); } : null); }, 1); r.lastChild.classList.add('new'); } R.append(r); show('res');
+  reviewButton(R,g.pointbook,()=>snd.tap());
 }
 // three against three starts where one stands: everybody who plays is there already
 async function startStreet(away, st) {
@@ -1050,6 +1055,7 @@ async function startStreet(away, st) {
 }
 function endStreet(g) {
   g.ended = true; g.repDone = null; g.fx.clearPanels(1); g.endRep(); const m = g.m, won = !!g.st.won, W = g.o.street.pay(won, g); snd.fanfare(won); show('res'); $('hud').classList.add('hide'); const best = m.teams[won ? 0 : 1].all.slice().sort((a, b) => (b.kills || 0) - (a.kills || 0))[0]; podium(g, best); g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: won }, true); m.hold = true; streetPage($('res'), g, won, W, () => { snd.go(); home.wipe(() => g.o.street.end({ won, sta: g.breath(), adv:W.adv })); });
+  reviewButton($('res'),g.pointbook,()=>snd.tap());
 }
 // ---- the town ----
 const wipe = f => new Promise(r => home.wipe(() => { f?.(); r(); })), shutG = () => { if (G_) { G_.dispose(); G_ = null; } };
