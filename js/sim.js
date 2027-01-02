@@ -4,6 +4,7 @@
 // World: x across the court, z along it, net at z = 0. Team 0 plays on z > 0, team 1 on z < 0.
 // "Local" coordinates (lx, d): lx = to the player's right when facing the net, d = distance from the net.
 
+import {rivalBoost,rivalRead,timingWindows} from './match-level.js';
 import {ground} from './ricochet.js';
 import {riseBy,blockBy,contactHeight} from './reach.js';
 import { COMMAND, PARTNER } from './growth.js';
@@ -75,7 +76,8 @@ export const BEAT = 60 / 172; // the pulse of the music
 export class Match {
   constructor(o) {
     this.opt = { home: 'gale', away: 'iron', human: 0, level: 'normal', target: 11, cap: 17, ...o, seed: o?.seed ?? ((Math.random() * 0x100000000) >>> 0 || 1) };
-    this.rng = new RNG(this.opt.seed); this.fun = new RNG((this.opt.seed ^ 0x9e3779b9) >>> 0); /* only for looks, never for results */ this.human = this.opt.human; this.win = WINDOWS[this.opt.level];
+    this.rng = new RNG(this.opt.seed); this.fun = new RNG((this.opt.seed ^ 0x9e3779b9) >>> 0); /* only for looks, never for results */ this.human = this.opt.human; this.win = timingWindows(WINDOWS[this.opt.level],this.opt.duelLevel);
+    if(this.opt.duelLevel)this.opt.foeUp=rivalBoost(this.opt.foeUp,this.opt.duelLevel);
     // A separate stream selects feasible lanes. A different number of
     // candidates must not roll the dice again for the dig, wall or error.
     this.scrambles = new RNG(this.opt.seed ^ 0x645ace);
@@ -128,6 +130,7 @@ export class Match {
   makeTeam(id, i) {
     const T = TEAMS[id], roles = ['S', 'OH', 'MB', 'OPP', 'OH', 'MB'], tm = { id, T, i, s: i ? -1 : 1, ai: T.ai || { time: .06, read: .18, move: 1.05, rec: .68, smart: .6, adapt: .5, dig: .58, blkTime: .05, w: { L: 1.1, Q: 1, R: .9, P: .7 }, tempo: 1, srv: .65, tip: .12 } };
     if (i === 1 && this.human !== null) { const L = LEVELS[this.opt.level], a = tm.ai; tm.ai = { ...a, time: a.time * L.time, read: a.read + L.read, dig: a.dig + L.dig, rec: Math.min(.96, a.rec + L.rec), blkTime: a.blkTime * L.blk, smart: clamp(a.smart + L.smart, .1, .96), adapt: clamp(a.adapt * L.learn, 0, 1), combo: (a.combo || 0) * L.combo, zero: (a.zero || 0) * L.combo, aim: clamp((a.aim ?? .55) + L.aim, .1, 1), move: a.move * L.move, pow: L.pow }; }
+    if(i===1&&this.human!==null)tm.ai=rivalRead(tm.ai,this.opt.duelLevel);
     const F = i ? {} : this.opt.form || {}, turn = i ? 0 : this.opt.turn || 0; tm.rot = ((i ? this.opt.foeSix : this.opt.six) || T.six).map((k, n) => { const p = new Player(k, i, roles[n], F[k], i ? this.opt.foeUp : this.opt.up?.[k]); p.slot = (n + 6 - turn) % 6 + 1; return p; });
     tm.lib = new Player(T.libero, i, 'L', F[T.libero], i ? this.opt.foeUp : this.opt.up?.[T.libero]); tm.all = [...tm.rot, tm.lib]; for (const p of tm.all) { p.sta = i ? 1 : this.opt.sta?.[p.key] ?? 1; p.tq = Math.round(p.sta * 10); if (p.tq < 10) this.able(p); } return tm;
   }

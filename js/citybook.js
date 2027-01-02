@@ -8,7 +8,7 @@ import {GEAR,SLOTS,equip} from './equipment.js';
 import {changeFit,matchGear,stylePlayer} from './accessories.js';
 import {wardrobe} from './wardrobe.js';
 import { TEAMS, PLAYERS, HEARTS } from './config.js';
-import { HOME, PARTNER, ROUTES, route, savingAt } from './growth.js';
+import { HOME, PARTNER, ROUTES, route, savingAt, TREE_CAP } from './growth.js';
 import { face } from './faces.js';
 import { STOPS, CIRCUIT, JOB, DEALS, LEVELS, TASKS, ATTRS, SCOREKEYS } from './pro.js';
 import { GOALS } from './street.js';
@@ -147,7 +147,8 @@ export function present(t,section='player'){
         add(row('等級與能力來源',pill('Lv.'+lv.lv)),
           button('cpSchedule cpCompare',()=>goto('trial'),div('',b('同球比較'),sm('試加能力點，慢放比較動作和彈勁')),b('試打 ›')),
           div('cpItem',b('跑動、起跳、撲救省力 '+now+'%'),sm(lv.top?'已達最高等級。體力恢復速度維持不變。':
-            '再拿 '+(lv.need-lv.xp)+' XP，下一級省力 '+(now+1)+'%，另得 1 點成長點數。')),
+            '再拿 '+(lv.need-lv.xp)+' XP 升級。'+(lv.lv<TREE_CAP?'下一級省力 '+(now+1)+'%，另得 1 點成長點數。':'成長點數與省力已滿，升級仍可縮小對戰差距。'))),
+          div('cpItem',b('對戰等級　最高 99 級'),sm('對手的等級隨賽程固定。高出 7 級，完美時機放寬 36%，對手合攔較慢。低 7 級則縮短 40%，對手追防更快。再大的差距也能靠落點與時機取勝。')),
           sm('表中是滿體力時的常態值，上限 120。入場還要看當日狀態、搭檔和體力。'));
         const grid=div('cpBreakdown');
         const fmt=n=>n?'+'+Number(n.toFixed(1)):'–';

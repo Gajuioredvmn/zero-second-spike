@@ -1,4 +1,5 @@
 // Runs the story in the town: what comes next, who is out today, what happens when she meets somebody, and what it was worth.
+import {encounter,levelLabel} from './match-level.js';
 import { TEAMS, PLAYERS, SP_COL, RIVALS } from './config.js';
 import { HELLO, CHAPTERS, AFTER, AGAIN, PROWL, GOALS_OF, FRIENDS, WORK, INFO, HALL, OFFICE, LIFT } from './saga.js';
 import { STREET } from './streetfolk.js';
@@ -180,7 +181,7 @@ export class Tale {
     const { $, snd, growth } = this.io, B = $('tCard'), G = GOALS[g.goal], T = TEAMS[g.team]; this.io.world.io.$('tBox').classList.add('hide'); return new Promise(res => {
       const draw = pick => {
         const top = el('div', 'kF'); top.style.setProperty('--f', T.col.main); top.append(el('h3', '', T.name), el('p', '', T.hint.replace(/。?$/, '。'))); const fs = el('div', 'kW'); for (const k of g.keys) { const c = el('span'); c.append(face(k), el('b', '', PLAYERS[k].name)); fs.append(c); } top.prepend(fs);
-        const mid = el('div', 'kG'); mid.append(el('small', '', '這一場要做到'), el('b', '', G.n), el('small', 'lo', G.how + (G.T > 1 ? `對方先拿 ${G.T} 分就輸。` : '')));
+        const mid = el('div', 'kG'); mid.append(el('small', '', levelLabel(encounter(growth,g.team,{street:g},this.S.ch))), el('b', '', G.n), el('small', 'lo', G.how + (G.T > 1 ? `對方先拿 ${G.T} 分就輸。` : '')));
         const us = el('div', 'kU'), row = el('div', 'kW'); this.S.trio.forEach((k, i) => { const b = el('button', pick === i ? 'on' : ''); b.append(face(k), el('b', '', PLAYERS[k].name), el('i', '', growth.at(k).lv + '級'), this.bar(k)); if (!i||g.buddy===k) b.classList.add('fix'); b.onclick = () => { if (!i||g.buddy===k) return; snd.tap(); draw(pick === i ? undefined : i); }; row.append(b); }); us.append(row); const parts = [top, mid, us];
         const job=this.pro.task, pitch=el('button','pAssign');
         pitch.append(el('span','',STOPS[g.court].n+'　'+(g.stage||'三對三')),
@@ -202,8 +203,8 @@ export class Tale {
       if(!g.L){W.hush();return;}
     }
     const pos = [W.hero.p.x, W.hero.p.z]; const L = [...W.us, ...g.L], us = this.line(S.trio, 'gale'), them = this.line(g.keys, g.team); const body = W.lend(L);
-    const rec = (g.role==='tour'||g.buddy)?this.pro.d.visits[g.court]:(S.n[g.team] = S.n[g.team] || { w: 0, l: 0 }), avg = S.trio.reduce((s, k) => s + this.io.growth.at(k).lv, 0) / 3, up = (.012 * (avg - 1) + .010 * S.ch + .012 * Math.min(6, rec.w)) * (g.role === 'gate' ? .6 : 1), u = up > .004 ? { pow: up, jump: up * .8, rec: up, spd: up * .8, n: null } : null;
-    const r = await street(g.team, { town: W.town, court: g.court, goal: g.goal, tour:g.role==='tour', stage:g.stage, buddy:g.buddy, us, them, up: u, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])), body, level: this.io.save.d.lv, seed: (Date.now() ^ S.fights * 7919) >>> 0 }, (won,game) => this.pay(g, won, rec, game));
+    const rec = (g.role==='tour'||g.buddy)?this.pro.d.visits[g.court]:(S.n[g.team] = S.n[g.team] || { w: 0, l: 0 });
+    const r = await street(g.team, { town: W.town, court: g.court, goal: g.goal, tour:g.role==='tour', stage:g.stage, buddy:g.buddy, us, them, role:g.role,step:g.step,levelGoal:g.levelGoal,sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])), body, level: this.io.save.d.lv, seed: (Date.now() ^ S.fights * 7919) >>> 0 }, (won,game) => this.pay(g, won, rec, game));
     const adv=!!r.adv;
     if(r.quit)this.spend(r.sta);
     this.io.$('tCard').classList.add('hide'); W.back(L); W.mode = 'talk'; W.place(g); { const y = Math.atan2(g.at[0] - pos[0], g.at[1] - pos[1]); W.us.forEach((w, i) => { const s = i === 1 ? -1 : 1, q = i ? { x: pos[0] + Math.cos(y) * s * .95 - Math.sin(y) * .5, z: pos[1] - Math.sin(y) * s * .95 - Math.cos(y) * .5 } : { x: pos[0], z: pos[1] }; if (i) W.town.clear(q); w.p.x = q.x; w.p.z = q.z; W.rest(w, y); }); } this.io.show('town'); if (r.quit || !words) { W.hush(); W.calm = 4; } else { await W.say(r.won ? words.win : words.lose, g); }
@@ -259,7 +260,7 @@ export class Tale {
   // ---------- doors ----------
   sheet(h, L, o = {}) { const { $, snd } = this.io, W = this.io.world, B = $('tCard'); W.mode = 'note'; W.ui(); return new Promise(r => { const p = el('div', 'mn'); p.append(el('h3', '', h)); for (const [t, w, v, c] of L) { const b = el('button', c || ''); b.append(el('b', '', t), ...(w ? [el('small', '', w)] : [])); b.onclick = () => { snd.go(); end(v); }; p.append(b); } const x = el('button', 'x', o.x || '回鎮上'); const end = v => { B.classList.add('hide'); W.mode = 'walk'; W.calm = 1.2; W.ui(); r(v); }; x.onclick = () => { snd.tap(); end(); }; p.append(x); B.replaceChildren(p); B.className = 'mnC'; }); }
   async on_hall() {
-    const S = this.S, C = this.C, T = TEAMS[C.rival], ready = this.done || S.st >= 3, n = (S.info[Math.min(S.ch, 6)] || []).length, A = this.done ? [['衛冕戰　對'+TEAMS[this.pro.challenger].name,`已成功衛冕 ${this.pro.d.defenses} 次，七戰一輪獎金 170 萬`,'title','big'],['打一場', '找聯盟裡任何一隊', 'any']] : ready ? [[`名次賽　對${T.name}`, `贏了就是第 ${this.rank - 1} 名　看穿 ${n} / 3`, 'go', 'big']] : [['名次賽', S.st <= 1 ? '先照上面的目標做' : `先去見見${T.name}`, 'no', 'big off']];
+    const S = this.S, C = this.C, T = TEAMS[C.rival], ready = this.done || S.st >= 3, n = (S.info[Math.min(S.ch, 6)] || []).length, A = this.done ? [['衛冕戰　對'+TEAMS[this.pro.challenger].name,`已成功衛冕 ${this.pro.d.defenses} 次，七戰一輪獎金 170 萬`,'title','big'],['打一場', '找聯盟裡任何一隊', 'any']] : ready ? [[`名次賽　對${T.name}`, levelLabel(encounter(this.io.growth,C.rival,{saga:1},S.ch))+'　看穿 '+n+' / 3', 'go', 'big']] : [['名次賽', S.st <= 1 ? '先照上面的目標做' : `先去見見${T.name}`, 'no', 'big off']];
     const v = await this.sheet('市民球館', [...A, ['職業球季　'+this.season.fixtureName,this.season.subtitle,'season'], ['練球', '發球、接扣球、托球。練得好有經驗', 'dr'], ['排先發', '決定哪六個人先上場', 'six']]); if(v==='season')return this.seasonHub(); if (v === 'no') return this.on_hall(); if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'any') { this.keep(); this.leave(); return this.io.pick(); }
     if (v === 'dr') { const k = await this.sheet('練球', Object.keys(DRILLS).map(k => [DRILLS[k].n, DRILLS[k].how.split('\n')[0], k])); if (!k) return; this.keep(); const L = this.away(); await this.io.drill(k); this.io.world.back(L); this.resume(); return; }
     if (v === 'go') return this.official();

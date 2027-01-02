@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {fresh,join} from '../js/career.js';
 import {measure,jumpGain} from '../js/reach.js';
-import {Growth,PARTNER,HOME,need,TOP} from '../js/growth.js';
+import {Growth,PARTNER,HOME,need,TOP,TREE_CAP,savingAt} from '../js/growth.js';
 import {GEAR,loadGear,equip} from '../js/equipment.js';
 import {Pro,ATTRS} from '../js/pro.js';
 import {PLAYERS,TEAMS} from '../js/config.js';
@@ -30,9 +30,9 @@ function costs(k,mode){
 const actions=['run','dive','jump'],normal=actions.map(a=>costs('me',a));
 for(let lv=1;lv<=TOP;lv++){
   assert.equal(g.at('me').lv,lv);
-  assert.equal(g.points('me'),lv);
+  assert.equal(g.points('me'),Math.min(TREE_CAP,lv));
   for(const [i,a] of actions.entries()){
-    close(costs('me',a),normal[i]*(1-(lv-1)/100));
+    close(costs('me',a),normal[i]*(1-savingAt(lv)/100));
     close(costs(PARTNER.me,a),normal[i]);
   }
   assert.deepEqual(p.ratings(g),bare);
@@ -104,4 +104,4 @@ for(const q of street.teams[0].all){
   close(q.spd,(4.6+1.8*q.d.spd)*1.1);
 }
 assert.deepEqual(PLAYERS.me,baseline);
-console.log('12 levels, 3 costs, rest, stock, 6 purchases, storage failure, reload, caps, substitutions, 12 rotations and street OK');
+console.log('99 levels, 3 costs, rest, stock, 6 purchases, storage failure, reload, caps, substitutions, 12 rotations and street OK');

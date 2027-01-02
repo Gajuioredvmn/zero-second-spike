@@ -1,5 +1,6 @@
 // Portrait-only club diary and match room. The town stays resident behind
 // this page, and its animation loop goes idle while the page owns input.
+import {levelLabel,encounter} from './match-level.js';
 import {epilogueSeason} from './closings.js';
 import {face} from './faces.js';
 import {PLAYERS} from './config.js';
@@ -135,6 +136,8 @@ export function seasonHub(t,tab='home',notice=null){
       row(title('例行賽結束'),tableCard(s.table,team));
       dock('查看冠軍戰結果',play);return;
     }
+    const level=encounter(t.io.growth,s.awayId,{fixture:true,season:d.year,final:s.final,round:s.day});
+    row(title('對戰等級',levelLabel(level)));
     const r=s.rotation();
     const bar=block('ssTrack'),fill=el('i','');fill.style.width=Math.min(100,Math.max(0,r.rating/r.need*100))+'%';bar.append(fill);
     row(title('教練的安排','體力 '+Math.round(100*r.energy)+'%'),

@@ -1,4 +1,5 @@
 // How the team grows from match to match: experience and levels, three routes for every player, and the rooms of the club.
+import {MAX_RANK} from './match-level.js';
 import { PLAYERS } from './config.js';
 
 export const HOME = ['ace', 'setter', 'quick', 'lefty', 'elegant', 'tower', 'libero', 'xia', 'han', 'tang'];
@@ -45,7 +46,8 @@ export function route(k, r) { // r: body, move, pair. Every step: id, name, word
 export const ROUTES = { body: '能力', move: '招式', pair: '搭檔' };
 const START = {}; // the captain brings hers along
 // All the steps of one player cost 17. At the top she has 12 points, and at most 3 more from beating new teams in the town: nobody can learn everything, so everybody becomes somebody.
-export const TOP = 12, PLUS = 3, need = lv => 60 + 28 * lv; // experience from level lv to the next
+export const TOP = MAX_RANK, PLUS = 3, TREE_CAP=12;
+export const need = lv => lv<12?60+28*lv:Math.min(1140,580+6*(lv-12)); // experience from level lv to the next
 
 export const ROOMS = {
   gym:    { n: '重訓室', t: ['練完就回家', '經驗多 15%', '經驗多 30%', '經驗多 50%'], v: [0, .15, .30, .50] },
@@ -54,7 +56,7 @@ export const ROOMS = {
 };
 // One percentage point less spent on movement per additional level.
 // Report the same figure in the player book and in the match snapshot.
-export const savingAt=lv=>Math.min(TOP-1,Math.max(0,Math.floor(lv)-1));
+export const savingAt=lv=>Math.min(TREE_CAP-1,Math.max(0,Math.floor(lv)-1));
 export const PRICE = [150, 350, 700];
 
 // the others train as well: a little stronger every season, never as much as somebody who has learned everything
@@ -70,7 +72,7 @@ export class Growth {
   at(k, xp = this.d.xp[k] || 0) { let lv = 1; while (lv < TOP && xp >= need(lv)) { xp -= need(lv); lv++; } return { lv, xp: lv >= TOP ? 0 : xp, need: need(lv), top: lv >= TOP }; }
   has(k, id) { return (START[k] || []).includes(id) || (this.d.got[k] || []).includes(id); }
   spent(k) { const all = ['body', 'move', 'pair'].flatMap(r => route(k, r)); return (this.d.got[k] || []).reduce((s, id) => s + (all.find(q => q.id === id)?.cost || 0), 0); }
-  points(k) { return this.at(k).lv + (this.d.plus[k] || 0) - this.spent(k); }
+  points(k) { return Math.min(TREE_CAP,this.at(k).lv) + (this.d.plus[k] || 0) - this.spent(k); }
   // one point more, from a win that taught her something; answers whether there was room for it
   extra(k) { if (!HOME.includes(k) || (this.d.plus[k] || 0) >= PLUS) return false; this.d.plus[k] = (this.d.plus[k] || 0) + 1; this.save.put(); return true; }
   // everything back to the start, all points in her hand again

@@ -249,7 +249,7 @@ export class Season {
     }
     const foe=this.rival;
     const fixture={...this.rotation(),token,results,host:was(this.pair[0]),foe};
-    return {saga:1,season:this.d.year,final:this.final,target:this.final?15:11,
+    return {saga:1,season:this.d.year,round:this.day,final:this.final,target:this.final?15:11,
       know:this.d.reads[foe],fixture};
   }
   // There is one possible record for a (year, day, franchise) tuple.
