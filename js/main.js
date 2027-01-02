@@ -317,7 +317,7 @@ class Game {
       case 'slide': if (!demo) { fx.mark(this.ch.get(e.p), 'bang', .7, { s: .22 }); snd.shiftCue(this.pan(e.p)); } break;
       case 'noopt': if (!demo) this.say('一傳太差，那一點托不到', 1.2); break;
       case 'floor': {
-        if (!demo && !e.win && e.why === 'kill' && this.rep.ballCam)
+        if (!demo && e.why === 'kill')
           this.rep.record(e.t, { ...m.ball, ...e.pos, y: BALL_R, contact: true });
         snd.breath(0); const q = e.pos, big = e.speed > 14, tier = e.tier; snd.floor(clamp(e.speed / 22, .3, 1), this.pan(q)); if (big) { const ours = !this.mk || this.mk.p.team === 0; fx.shake = .18 + tier * .055; if (!demo) {
         const T=.075+tier*.028;
@@ -446,13 +446,23 @@ class Game {
     // Theirs: one soft change to whoever has a face worth seeing, and that is all.
     this.film.winnerAt=0;
     const q = m.ball, F = this.film, big = info.spd > 15 && e.why !== 'net' && e.why !== 'stuff' && Math.abs(q.z) < 11, slow = e.special || e.over; d.hold = 0; d.queue = []; let at = .75; if (this.wild === m.rally && !us) { /* the ball is somewhere under the seats: stay with the one who could not hold it */ } else if (this.hero === m.rally) { /* seen already, and still in the picture */ at = .62; } else if (big || info.kind === 'tip') d.shot('impact', { q: { x: big ? q.x : clamp(q.x, -5, 5), z:q.z }, driven:big }); else if (e.why === 'stuff') { at = 1.45; const h_ = this.shut; if (us && h_ && h_.r === m.rally && h_.p.team === 0 && this.hero !== m.rally) this.later(.04, () => { if (!this.gone) this.film.stuff(h_.p, h_.vic); }); } /* the big page only when the ball is really down */ if (slow) { this.slowmo(.35, .5); at += .25; }
-    const mk = e.why === 'stuff' ? this.mkB : this.mk, chase = this.rep.ballCam && us && e.why === 'kill' && mk && mk.p === by, want = (e.over || chase) && mk && info.kind !== 'tip' && info.kind !== 'roll';
+    const mk=e.why==='stuff'?this.mkB:this.mk;
+    const winner=e.why==='kill' && mk && mk.p===by;
+    const chase=this.rep.ballCam && us && winner;
+    // Once for our first clean winner, then the match point. Never take
+    // the controls or change the camera while a ball is still playable.
+    const showFinish=!this.dr && !chase && winner && info.kind==='spike' &&
+      !info.overpass && this.lastSpd>14 && (e.over || us&&!this.finishSeen);
+    const plan=showFinish && this.rep.finishPlan(mk.p,mk.t);
+    const want=(e.over||chase||plan) && mk && info.kind!=='tip' && info.kind!=='roll';
     F.mourn(1 - e.win);
     if (want) {
       m.pauseLen = 9;
       F.when(at + .05, () => {
         fx.clearPanels(1);
-        if (this.startRep(mk, chase ? 'chase' : e.why === 'stuff' ? 'stuff' : 'hit') === false) this.repDone();
+        const kind=chase?'chase':plan?'finish':e.why==='stuff'?'stuff':'hit';
+        if(this.startRep(mk,kind,plan)===false)this.repDone();
+        else if(this.rep.finish)this.finishSeen=true;
       });
       this.repDone = () => {
         this.repDone = null;
@@ -516,7 +526,37 @@ class Game {
     // Capture the line before placeForServe changes everyone's positions.
     if (!this.lu.skip) this.softCut();
     this.lu = null; snd.pa('start', .1); snd.roar(1, { v: .8 }); const m = this.m; $('vs').replaceChildren(); show(''); m.placeForServe(true); m.server.act.opening = true; m.hold = false; for (const p of m.players) { p.yaw = p.team ? 0 : Math.PI; this.an.get(p).placeFeet(); for (const h of this.ch.get(p).chains) h.init = false; } this.dir.cutNow = true; if (m.serving === 0) this.dir.shot('serveUs', { p: m.server }, true); else this.dir.shot('rally', {}, true); }
-  startRep(mk, kind) { if (this.demo || !this.rep.start(mk.p, mk.t, kind, mk.x > 0 ? -1 : 1)) return false; this.repB = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: this.m.ball.spin, tier: 2 }; $('rep').classList.remove('hide'); $('hud').classList.toggle('ballCam', !!this.rep.chase); $('beats').classList.add('hide'); if (!this.rep.chase) snd.whoosh(.6, true); this.softCut(); this.fx.trail.pts.length = 0; this.fx.trail.set(0); this.fx.words.forEach(w => w.l = Math.min(w.l, .05)); $('cap').classList.add('hide'); }
+  finishFX(r){
+    const q=r.finish,fx=this.fx;
+    if(q.change){
+      fx.trail.pts.length=0;
+      if(q.segment===0){
+        // Clear dust and impacts still running on the live timeline.
+        for(const b of fx.bits.s)b.l=0;
+        for(const r of fx.rings){r.l=0;r.m.visible=false;}
+      }
+      if(q.segment===2)fx.lines.want=0;
+    }
+    if(!q.lifted&&r.t>=q.launch){
+      q.lifted=true;
+      fx.bits.takeoff({x:q.plant.x,z:q.plant.z,vx:0,vz:-q.s,s:q.s});
+    }
+    if(!q.spray&&r.t>=q.tc-.07){
+      q.spray=true;
+      for(let i=0;i<11;i++){
+        const a=i*2.4,k=.54+.55*(i%4),h=q.head;
+        fx.bits.add(1,h.x+.14*Math.cos(a),h.y+.095+.07*Math.sin(a),h.z-.10*q.s,
+          k*Math.cos(a),.37+k*Math.sin(a),-q.s*(.95+k),.026+.008*(i%3),.29+i*.009,'#e4faff',
+          {gr:3.8,r:a,sy:.39,sx:1.6,d:.86});
+      }
+    }
+    if(!q.bounced&&r.rt>=q.finish){
+      q.bounced=true;
+      snd.replayImpact('land');
+      fx.ring(q.floor.x,.019,q.floor.z,.88,.31,'#fff8df',{n:V(0,1,0)});
+    }
+  }
+  startRep(mk, kind, plan) { if (this.demo || !this.rep.start(mk.p, mk.t, kind, mk.x > 0 ? -1 : 1, plan)) return false; this.repB = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: this.m.ball.spin, tier: 2 }; $('rep').classList.remove('hide'); $('hud').classList.toggle('ballCam', !!this.rep.tracking); $('beats').classList.add('hide'); if (!this.rep.chase) snd.whoosh(.6, true); this.softCut(); this.fx.trail.pts.length = 0; this.fx.trail.set(0); this.fx.words.forEach(w => w.l = this.rep.finish ? 0 : Math.min(w.l, .05)); $('cap').classList.add('hide'); }
   endRep() { if (!this.repB) return; this.repB = null; this.rep.on = false; $('hud').classList.remove('ballCam'); $('rep').classList.add('hide'); $('beats').classList.remove('hide'); this.fx.trail.set(0); this.fx.lines.want = 0; this.softCut(); this.dir.cutNow = true; for (const c of this.ch.values()) for (const h of c.chains) h.init = false; this.repDone?.(); }
   softCut() { const d = this.dir.old; if (!d.ok) return; const p = cam.position.clone(), q = cam.quaternion.clone(), f = cam.fov; cam.position.copy(d.p); cam.quaternion.copy(d.q); cam.fov = d.f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.fx.keepPicture(this.scene, cam); cam.position.copy(p); cam.quaternion.copy(q); cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } // the old picture stays for a moment and melts into the new one
   setScore(s, win) { for (const [i, k] of [[0, 'sA'], [1, 'sB']]) { const e = $(k), b = e.querySelector('b'); if (b.textContent !== String(s[i])) { b.textContent = s[i]; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } e.classList.toggle('sv', (this.m.pendingRot ?? this.m.serving) === i); } }
@@ -525,8 +565,10 @@ class Game {
 
   // ---------------- every frame ----------------
   frame(dt) {
-    const m = this.m, fx = this.fx, demo = this.demo; if (this.stop) { this.draw(0, 0); return; } for (let i = this.lips.length - 1; i >= 0; i--) if ((this.lips[i].t -= dt) <= 0) { const q = this.lips.splice(i, 1)[0]; q.a.mi.talk(q.lip); } if (m.over && !this.ended && !demo && m.state === 'point' && (m.skip && m.rt - m.stR > 1 || m.rt - m.stR > 13)) endMatch(this); for (let i = this.tm.length - 1; i >= 0; i--) if (!(this.tm[i].afterReplay && this.repB && this.rep.chase) && (this.tm[i].t -= dt) <= 0) { const q = this.tm.splice(i, 1)[0]; q.fn(); } if (this.sm) { this.sm.l -= dt; m.tsWant = this.sm.v; if (m.state === 'point') m.ts = Math.min(m.ts, lerp(m.ts, this.sm.v, .5)); if (this.sm.l <= 0) { this.sm = null; m.tsWant = 1; } }
-    if (this.dr) this.drFrame(); if (this.hd.on) this.hd.tick(dt); this.film.tick(dt); if (this.lu) { this.lineTick(dt); m.t += dt; m.rt += dt; } else if (screen !== 'vs') { if(!servicePause(m,dt)) m.update(dt); } else { m.t += dt; m.rt += dt; } for (const e of m.ev.splice(0)) this.on(e); const sdt = m.serviceBeat ? dt : Math.max(0, m.t - this.lastT); this.lastT = m.t; const b = m.ball; if (this.repB) { const R_ = this.rep; if (m.skip || !R_.update(dt, cam, this.repB)) { if (R_.chase && !m.skip) snd.replayImpact('land'); this.endRep(); } else { if (!R_.chase && R_.t > R_.tc - .02) fx.trail.set(1, 2, .15, .5, SP_COL[R_.sp.key]); if (R_.justHit) { snd.replayImpact(R_.chase ? 'chase' : 'hit'); if (!R_.chase) { snd.roar(.6, { v: .5, at: .1 }); fx.shake = .5; fx.lines.want = .6; const q = this.repB; fx.ring(q.x, q.y, q.z, 2.2, .5, '#fffaf0', { n: V(0, 0, 1), jag: 1 }); } this.ballV.hit(0, .3, -R_.sp.s, .6); } if (R_.t > R_.tc + .10) fx.lines.want = 0; } }
+    const m = this.m, fx = this.fx, demo = this.demo; if (this.stop) { this.draw(0, 0); return; } for (let i = this.lips.length - 1; i >= 0; i--) if ((this.lips[i].t -= dt) <= 0) { const q = this.lips.splice(i, 1)[0]; q.a.mi.talk(q.lip); } if (m.over && !this.ended && !demo && m.state === 'point' && (m.skip && m.rt - m.stR > 1 || m.rt - m.stR > 13)) endMatch(this); for (let i = this.tm.length - 1; i >= 0; i--) if (!(this.tm[i].afterReplay && this.repB && this.rep.tracking) && (this.tm[i].t -= dt) <= 0) { const q = this.tm.splice(i, 1)[0]; q.fn(); } if (this.sm) { this.sm.l -= dt; m.tsWant = this.sm.v; if (m.state === 'point') m.ts = Math.min(m.ts, lerp(m.ts, this.sm.v, .5)); if (this.sm.l <= 0) { this.sm = null; m.tsWant = 1; } }
+    if (this.dr) this.drFrame(); if (this.hd.on) this.hd.tick(dt); this.film.tick(dt); if (this.lu) { this.lineTick(dt); m.t += dt; m.rt += dt; } else if (screen !== 'vs') { if(!servicePause(m,dt)) m.update(dt); } else { m.t += dt; m.rt += dt; } for (const e of m.ev.splice(0)) this.on(e); const sdt = m.serviceBeat ? dt : Math.max(0, m.t - this.lastT); this.lastT = m.t; const b = m.ball; if (this.repB) { const R_ = this.rep; if (m.skip || !R_.update(dt, cam, this.repB)) { if (R_.chase && !m.skip) snd.replayImpact('land'); this.endRep(); } else {
+      if(R_.finish)this.finishFX(R_);
+      if (!R_.chase && R_.t > R_.tc - .02) fx.trail.set(1, 2, .15, .5, SP_COL[R_.sp.key]); if (R_.justHit) { snd.replayImpact(R_.chase ? 'chase' : 'hit'); if (!R_.chase) { snd.roar(.6, { v: .5, at: .1 }); fx.shake = .5; fx.lines.want = .6; const q = this.repB; fx.ring(q.x, q.y, q.z, 2.2, .5, '#fffaf0', { n: V(0, 0, 1), jag: 1 }); } this.ballV.hit(0, .3, -R_.sp.s, .6); } if (R_.t > R_.tc + .10) fx.lines.want = 0; } }
     if (!this.repB) for (const p of m.players) { const q = this.an.get(p), k = fx.panels.find(o => o && o.l > .1 && o.camFn.only === q.c && o.camFn.look); q.camP = k ? k.cam.position : cam.position; const far = cam.position.distanceTo(q.c.wp[5]) * Math.tan(cam.fov * .008727); q.near = k || far < 1.7 ? 1 : far < 3.4 ? .6 : .3; } if (!this.repB) { this.beside(); for (const p of m.players) this.an.get(p).update(m.t, sdt, dt, m, b);
       for (const a of this.an.values()) if (a.S?.cp?.pat) finishPat(a, a.S.cp.pat);
       finishTeams(this,sdt);
@@ -549,11 +591,14 @@ class Game {
       const spin=dt && !this.repB && this.display?.serveContact?.turn;
       snd.turnBall(spin,spin ? this.pan(this.display)*.4 : 0);
     }
-    const m = this.m, fx = this.fx, b = this.repB || this.display || m.ball; if (dt && !this.repB) { this.dir.free = false; this.dir.update(dt, sdt, b); this.smash.frame(cam); const cut = this.dir.fade || this.fx.cut; if (this.dir.fade) { this.dir.fade = false; this.softCut(); } if (this.smash.fl) this.landT = 1;  this.dir.unblock(dt, cam, this.dir.name === 'line' ? this.lu && this.lu.L[this.lu.i] : this.dir.name === 'team' ? null : this.dir.o.p, this.arena.posts, cut); } else if (dt) { this.dir.free = true; cam.userData.approach=null; if (this.rep.chase) {
+    const m = this.m, fx = this.fx, b = this.repB || this.display || m.ball; if (dt && !this.repB) { this.dir.free = false; this.dir.update(dt, sdt, b); this.smash.frame(cam); const cut = this.dir.fade || this.fx.cut; if (this.dir.fade) { this.dir.fade = false; this.softCut(); } if (this.smash.fl) this.landT = 1;  this.dir.unblock(dt, cam, this.dir.name === 'line' ? this.lu && this.lu.L[this.lu.i] : this.dir.name === 'team' ? null : this.dir.o.p, this.arena.posts, cut); } else if (dt) { this.dir.free = true; cam.userData.approach=null; if (this.rep.tracking) {
       // The scorer is behind this camera. A line of sight back to her
       // would fade out receivers as we fly past the block.
       this.dir.seeT = b; this.dir.seeC = true;
-      for (const c of this.rep.ch) { c.gone = false; c.fade(1, 9); }
+      for(const c of this.rep.ch){
+        const q=this.rep.finish;
+        c.gone=false;c.fade(!q||q.visible(c,cam)?1:0,q&&!q.change?dt:9);
+      }
     } else this.dir.unblock(dt, cam, this.rep.sp, this.arena.posts, this.rep.rt < .05); } staffView.y = H * renderer.getPixelRatio(); this.staff.update(sdt || dt * .3, dt, b, cam, this.dir.seeT, this.dir.seeC); this.ballV.m.visible = this.ballV.l.visible = this.ballV.sh.visible = !this.lu && screen !== 'vs'; this.ballV.update(b, this.repB ? dt * .3 : sdt, cam.position.distanceTo(V(b.x, b.y, b.z)), dt); this.ballV.u.uHot.value = lerp(this.ballV.u.uHot.value, b.tier > 1 ? .9 : 0, .3); const h = m.hit; if (h && h.jumped && !this.demo) { const a = this.an.get(h.p), hp = a.hand(!h.p.d.lefty), sw = !h.p.act.tip && h.p.act.swing && m.t > h.p.act.swing - .055; fx.arm.set(sw ? 1 : 0, 0, .106, .094); fx.arm.push(hp.x, hp.y, hp.z, m.t); } else fx.arm.set(0);
     if (dt) {
       this.swingInk.clear();
@@ -613,7 +658,7 @@ class Game {
   // who is in the picture, and how big
   // who stands within arm's reach of whom
   beside() { const L = this.m.players; for (const p of L) { const c = this.ch.get(p); (c.near = c.near || []).length = 0; } for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const p = L[i], q = L[j]; if (Math.abs(p.x - q.x) > 1.3 || Math.abs(p.z - q.z) > 1.3) continue; const a = this.ch.get(p), b = this.ch.get(q); a.near.push(b); b.near.push(a); } }
-  seeAll() { cam.updateMatrixWorld(); PM_.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); FR_.setFromProjectionMatrix(PM_); const k = 1.75 / (2 * Math.tan(cam.fov * .008727)) * H * renderer.getPixelRatio(); for (const c of this.all_ || (this.all_ = [...this.ch.values(), this.ref.c])) { const pos = this.repB && this.rep.chase?.centres.get(c); SP_.center.copy(pos || c.wp[1]); SP_.radius = pos ? 1.65 : 1.35; c.view(k / Math.max(.4, cam.position.distanceTo(pos || c.wp[3])), FR_.intersectsSphere(SP_)); } if (this.dr) for (const p of this.m.teams[1].all) if (p.x > 50) this.ch.get(p).group.visible = false; }
+  seeAll() { cam.updateMatrixWorld(); PM_.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); FR_.setFromProjectionMatrix(PM_); const k = 1.75 / (2 * Math.tan(cam.fov * .008727)) * H * renderer.getPixelRatio(); for (const c of this.all_ || (this.all_ = [...this.ch.values(), this.ref.c])) { const pos = this.repB && this.rep.tracking?.centres.get(c); SP_.center.copy(pos || c.wp[1]); SP_.radius = pos ? 1.65 : 1.35; c.view(k / Math.max(.4, cam.position.distanceTo(pos || c.wp[3])), FR_.intersectsSphere(SP_)); } if (this.dr) for (const p of this.m.teams[1].all) if (p.x > 50) this.ch.get(p).group.visible = false; }
   proj(x, y, z) { const v = this.fx.project(V(x, y, z).project(cam),cam); return [v.x * .5 + .5, v.y * .5 + .5, v.z]; }
   hud(dt) {
     const m = this.m, bt = m.beat, us = bt && !bt.done && this.smash.mode !== 'hold' ? bt : null, live = !this.repB && this.smash.mode !== 'hold';
