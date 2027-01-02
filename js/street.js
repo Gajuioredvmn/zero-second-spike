@@ -17,7 +17,7 @@ export class Street {
   constructor(m, goal = 'first') {
     this.m = m; this.k = goal; this.G = GOALS[goal]; this.got = 0; this.srv = [0, 0]; this.first = true; m.street = this; m.tmo = [0, 0];
     this.real = m.teams.map(t => [t.rot[0], t.rot[1], t.rot[3]]); this.ghost = m.teams.map(t => [t.rot[2], t.rot[4], t.rot[5], t.lib]);
-    m.teams.forEach((t, i) => { t.rot.forEach((p, n) => { p.slot = [1, 4, 3, 2, 6, 5][n]; }); for (const p of this.real[i]) { p.isFront = true; p.spd *= 1.10; } for (const p of this.ghost[i]) { p.ghost = true; p.on = false; p.x = p.goal.x = FAR; p.z = p.goal.z = p.s * FAR; } t.all = [...this.real[i]]; }); m.players = m.teams.flatMap(t => t.all);
+    m.teams.forEach((t, i) => { t.rot.forEach((p, n) => { p.slot = [1, 4, 3, 2, 6, 5][n]; }); for (const p of this.real[i]) { p.isFront = true; p.street = true; p.body(); } for (const p of this.ghost[i]) { p.ghost = true; p.on = false; p.x = p.goal.x = FAR; p.z = p.goal.z = p.s * FAR; } t.all = [...this.real[i]]; }); m.players = m.teams.flatMap(t => t.all);
     const own = k => { const f = m[k].bind(m); return f; }, go = own('go'), PA = own('planApproach'), PB = own('planBlock'), RB = own('readyBlock'), RD = own('readyDefense'), EM = own('emit'), SR = own('setRoute'), PS = own('planSet');
     m.court = i => this.real[i]; m.func = i => { const [S, L, R] = this.real[i], g = this.ghost[i]; return { S, OPP: R, LF: L, RF: R, MF: g[0], BM: g[1], BL: g[2], BR: S }; };
     m.go = (p, ...a) => { if (!p.ghost) go(p, ...a); }; const LP = own('leap'); m.leap = (p, g) => { if (!p.ghost) LP(p, g); }; m.placeForServe = snap => this.place(snap); m.change = () => null; m.askTimeout = () => false;
@@ -46,6 +46,7 @@ export class Street {
     for (let i = 0; i < 2; i++) { const [S, L, R] = this.real[i], rec = i !== m.serving, set = (p, x, d) => { p.on = true; p.air = null; p.y = 0; p.down = -9; m.goL(p, x, d, m.hasty ? 5.0 : 3.8); m.act(p, rec ? 'ready' : 'idle'); };
       if (rec) { set(L, -2.0, 5.7); set(R, 2.0, 5.7); set(S, 1.2, 2.4); } else { set(L, -2.2, 4.8); set(R, 2.2, 4.8); set(S, 0, 6.6); m.server = this.real[i][this.srv[i] % 3]; m.goL(m.server, 1.0, 12.0, m.hasty ? 5.8 : 4.4); m.act(m.server, 'serveIdle'); }
       if (snap) for (const p of this.real[i]) { p.x = p.goal.x; p.z = p.goal.z; p.vx = p.vz = 0; } }
+    m.nearby(m.teams[0]);
     m.ball.held = m.server; m.state = 'preServe'; m.stT = m.t;
   }
 }

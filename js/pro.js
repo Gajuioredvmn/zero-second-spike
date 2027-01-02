@@ -1,6 +1,7 @@
 // Personal record for a signed player. No clock, dice, or simulated games:
 // one ledger observes the same contacts as the camera, then settles once.
 import { PLAYERS, TEAMS, RIVALS } from './config.js';
+import { loadGear,addGear } from './equipment.js';
 import { PARTNER } from './growth.js';
 
 export const STOPS = {
@@ -117,6 +118,7 @@ export class Pro {
     this.save=save;
     const S=save.d.saga, old=table(S.pro), spot=save.d.me?.spot;
     const d=this.d=S.pro={
+      gear:loadGear(old.gear),
       sunrise:Math.min(nat(old.sunrise),nat(old.games)), games:nat(old.games), wins:nat(old.wins), fans:nat(old.fans??(S.ch*22)),
       trust:nat(old.trust??(S.ch*4)), totals:table(old.totals),
       job:has(TASKS,old.job)?old.job:JOB[spot]||'attack',
@@ -158,14 +160,17 @@ export class Pro {
   }
   // Only one specialisation at once. Add to a fresh Growth.up() sheet;
   // buying a route or swapping the focus never mutates a roster.
-  up(growth) {
+  up(growth,worn=this.d.gear.worn) {
     const u=growth.up(), a=this.task.attr;
-    if(u.me) u.me[a]=(u.me[a]||0)+.025*this.skill();
+    if(u.me){
+      u.me[a]=(u.me[a]||0)+.025*this.skill();
+      addGear(u.me,worn);
+    }
     return u;
   }
-  ratings(growth) {
-    const u=this.up(growth).me||{}, me=PLAYERS.me;
-    const stats=Object.fromEntries(Object.keys(ATTRS).map(k=>[k,Math.round(100*(me[k]+(u[k]||0)))]));
+  ratings(growth,worn) {
+    const u=this.up(growth,worn).me||{}, me=PLAYERS.me;
+    const stats=Object.fromEntries(Object.keys(ATTRS).map(k=>[k,Math.min(120,Math.round(100*(me[k]+(u[k]||0))))]));
     const avg=Object.values(stats).reduce((a,b)=>a+b,0)/6;
     const weights={S:['spd','rec'],W:['pow','jump'],M:['blk','jump'],O:['pow','srv']}[this.save.d.me?.spot]||['pow','jump'];
     return {stats,overall:Math.round(avg*.56+(stats[weights[0]]+stats[weights[1]])*.22)};

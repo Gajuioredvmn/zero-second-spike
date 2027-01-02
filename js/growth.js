@@ -52,6 +52,9 @@ export const ROOMS = {
   film:   { n: '影片室', t: ['只能看臨場反應', '有時看得出她要打哪邊', '常常看得出她要打哪邊', '幾乎都看得出她要打哪邊'], v: [0, .35, .60, .85] },
   lounge: { n: '休息室', t: ['偶爾有人留下來聊天', '隊友事件變多', '隊友事件更多，聊得更深', '每次比賽完幾乎都有事'], v: [.30, .50, .70, .90] },
 };
+// One percentage point less spent on movement per additional level.
+// Report the same figure in the player book and in the match snapshot.
+export const savingAt=lv=>Math.min(TOP-1,Math.max(0,Math.floor(lv)-1));
 export const PRICE = [150, 350, 700];
 
 // the others train as well: a little stronger every season, never as much as somebody who has learned everything
@@ -84,6 +87,6 @@ export class Growth {
   build(id) { const l = this.d.room[id], c = PRICE[l]; if (c === undefined || this.d.money < c) return false; this.d.money -= c; this.d.room[id] = l + 1; this.save.put(); return true; }
   // what the match has to know
   up() {
-    const U = {}; for (const k of HOME) { const o = { pow: 0, jump: 0, rec: 0, spd: 0, sta: 0, n: {} }; for (const s of route(k, 'body')) if (this.has(k, s.id)) o[s.s] += s.v; for (const r of ['move', 'pair']) for (const s of route(k, r)) if (this.has(k, s.id)) o.n[s.id] = 1; U[k] = o; } U.film = ROOMS.film.v[this.d.room.film]; return U;
+    const U = {}; for (const k of HOME) { const o = { pow: 0, jump: 0, rec: 0, spd: 0, sta: 0, saving:savingAt(this.at(k).lv), n: {} }; for (const s of route(k, 'body')) if (this.has(k, s.id)) o[s.s] += s.v; for (const r of ['move', 'pair']) for (const s of route(k, r)) if (this.has(k, s.id)) o.n[s.id] = 1; U[k] = o; } U.film = ROOMS.film.v[this.d.room.film]; return U;
   }
 }
