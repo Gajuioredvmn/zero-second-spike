@@ -8,6 +8,7 @@ import {PARTNER} from './growth.js';
 import {ALL,fits} from './squad.js';
 import {addBox,simulate} from './seasonstats.js';
 
+import {newClub} from './road.js';
 export const CLUB_IDS=Object.keys(CLUBS);
 export const club=id=>TEAMS[was(id)];
 export const ROUNDS=PLAN.length;
@@ -330,7 +331,8 @@ export class Season {
     if(team!==old){
       // A separate spot for each club's optional legacy league and lineup.
       const lockers=data.clubLockers??={};
-      const keep=['six','turn','form','lg','won'];
+      newClub(s);
+      const keep=['six','turn','form','lg','won','contests'];
       lockers[old]={};
       for(const key of keep){
         if(hasKey(data,key))lockers[old][key]=data[key];

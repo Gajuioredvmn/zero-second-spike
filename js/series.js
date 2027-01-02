@@ -16,7 +16,7 @@ const pick=(o,keys)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
 const clone=o=>JSON.parse(JSON.stringify(o));
 const rotate=tm=>(7-tm.rot[0].slot)%6;
 const rngSeed=()=>Math.floor(Math.random()*0x100000000)>>>0||1;
-const grade=['xp','nice','blockPoints','called'];
+const grade=['xp','nice','blockPoints','called','road'];
 const strings=['stats','streak','soul','heat','tmo','subs','rally','lastWin'];
 const recall=['all','n','quiet','when','after','reads','touch','who','srv','won','lost','said','focus','fell','met'];
 const scope=(o,away)=>o.fixture?'season':o.defend?'belt':o.route?'route':o.saga?'story':'free-'+away;
@@ -37,8 +37,8 @@ export function openSeries(data,away,o,squad){
   if(best===1)return;
   const seed=o.seed??rngSeed();
   return {...seriesID(data,away,o),best,seed,sets:[],tally:[0,0],level:o.level||data.lv||'normal',
-    first:(seed>>>9)&1,toss:(seed>>>19)&1,six:[...(o.fixture?.six||squad.six)],
-    turn:squad.turn,sta:{...o.sta},know:o.know,starter:o.fixture?.starter,standin:o.fixture?.standin};
+    first:(seed>>>9)&1,toss:(seed>>>19)&1,six:[...(o.fixture?.six||o.route?.six||squad.six)],
+    turn:squad.turn,sta:{...o.sta},know:o.know,starter:(o.fixture||o.route)?.starter,standin:(o.fixture||o.route)?.standin};
 }
 export function setOptions(s){
   if(!s)return {};
@@ -94,7 +94,7 @@ export function restoreGame(g){
   const s=g.series;
   if(!s)return;
   startSet(g.m,s);
-  if(g.o.fixture)Object.assign(g.o.fixture,{starter:s.starter,standin:s.standin});
+  if(g.o.fixture||g.o.route)Object.assign(g.o.fixture||g.o.route,{starter:s.starter,standin:s.standin});
   if(s.grades){Object.assign(g,clone(s.grades));g.promise=s.promise&&clone(s.promise);}
   if(g.leagueBook&&s.box)g.leagueBook.stat=clone(s.box);
   if(g.logbook&&s.book){

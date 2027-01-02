@@ -201,6 +201,7 @@ class GrandstandLens {
 
 export class Arena {
   static hostFor(rival,options,season,plan){
+    if(options.route?.host)return options.route.host;
     if(options.fixture?.host)return options.fixture.host;
     if(options.drill || options.demo)return 'gale';
     if(!options.league)return rival;

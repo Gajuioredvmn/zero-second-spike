@@ -44,8 +44,8 @@ export class Huddle {
     // ---- the page ----
     $('hHead').textContent = this.ours ? '暫停' : '對手喊暫停'; $('hSay').classList.add('hide'); const E = $('hEye'); E.replaceChildren(); E.classList.toggle('none', !seen); const t = this.el('b', '', seen ? '對手在等' : '對手還沒看出你愛托給誰'); E.append(t); if (seen) { const most = ['L', 'Q', 'R', 'P'].reduce((a, b) => was[b] > was[a] ? b : a), bars = []; for (const k of ['L', 'Q', 'R', 'P']) { const s = this.el('span', k === most ? 'most' : '', OPTION_NAME[k]), i = this.el('i'), u = this.el('u'); u.style.width = Math.round(was[k] * 100) + '%'; i.append(u); s.append(i); E.append(s); bars.push([u, k]); } if (this.ours) this.after(3.4, () => { for (const [u, k] of bars) u.style.width = Math.round(now[k] * 100) + '%'; t.textContent = '忘掉一半'; }); }
     const bd = this.board = new Board({ six: this.first, slots: this.us.rot.map(p => p.slot), off: io.squad.off(this.first), form: m.opt.form, sta: k => (this.us.all.find(p => p.key === k) || this.us.off?.get(k))?.sta ?? m.opt.sta?.[k] ?? 1, left: m.subs, free: false, at: io.at, tick: () => snd.tap(), snd: () => snd.card(.8), pick: k => this.info(k), undo: (a, b) => this.first.some((k, i) => k === a && bd.six[i] === b || k === b && bd.six[i] === a), swap: (out, inn) => { bd.left = m.subs - this.diff().length; this.ready(inn); snd.speak('ok', { key: inn, team: 0 }, { must: 1 }); } }); $('hBoard').replaceChildren(bd.el); this.info(null);
-    if(g.callDue&&g.o.fixture&&!this.first.includes('me')){
-      const preferred=g.o.fixture.standin;
+    if(g.callDue&&(g.o.fixture||g.o.route)&&!this.first.includes('me')){
+      const preferred=(g.o.fixture||g.o.route).standin;
       const out=bd.may(preferred,'me')&&this.first.includes(preferred)?preferred:this.first.find(k=>bd.may(k,'me'));
       if(out){
         bd.trade(out,'me');

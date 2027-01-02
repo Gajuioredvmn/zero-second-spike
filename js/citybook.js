@@ -1,4 +1,5 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
+import {elapsed,displayHours} from './road.js';
 import {people,sideData,teamFor,invite,claim,activeSide,routeCount,tasks} from './people.js';
 import {STORIES_BY_PLAYER} from './sidelines.js';
 import {FRIENDS,WORK} from './saga.js';
@@ -49,6 +50,11 @@ function changeFocus(t,k){t.pro.pick(k);t.io.snd.tap();}
 export function reportCard(R,r){
   if(!r)return;
   const task=TASKS[r.job],extra=[];
+  if(r.week)extra.push('章節訓練 +'+elapsed(r.week.value)+'　累計 '+displayHours(r.week.total));
+  if(r.challenge){
+    const {met,task,count}=r.challenge;
+    extra.push((met?'✓ ':'')+tasks[task][0]+'　'+count+' / '+tasks[task][1]);
+  }
   if(r.round)extra.push('第 '+r.round+' 場'+(r.starter?'先發':r.grade==='候補'?'候補':'替補上場')+
     (r.salary?'　含合約收入 '+r.salary+' 萬':''));
   if(r.role)extra.push('升為'+LEVELS[r.role][1]);

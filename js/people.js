@@ -42,10 +42,11 @@ export function suspend(S){
 }
 // Team actions, so any position can finish any story. A play from a
 // previous match cannot complete a newly accepted invitation mid-series.
+export const tracker=(k,path)=>({k,path,t:{},lanes:[],read:[],last:-1});
 export function startPromise(S){
   const v=activeSide(S);
   if(!v||v.p.ready)return;
-  return {k:v.k,path:v.p.chosen,t:{},lanes:[],read:[],last:-1};
+  return tracker(v.k,v.p.chosen);
 }
 export function seePromise(q,e,m){
   if(!q)return;

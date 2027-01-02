@@ -43,6 +43,7 @@ const table=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
 const has=(o,key)=>typeof key==='string'&&Object.hasOwn(o,key);
 const rank=trust=>LEVELS.reduce((n,[v],i)=>v<=trust?i:n,0);
 
+import {tally,goalResult} from './road.js';
 export class Scorebook {
   constructor() {
     this.peak={attack:0,serve:0,rebound:0};
@@ -248,6 +249,9 @@ export class Pro {
     d.diary.unshift(rec);if(d.diary.length>10)d.diary.pop();
     const invitation=completePromise(this.save.d.saga,g,won);
     if(invitation)rec.invitation=invitation;
+    const week=tally(this.save.d.saga,g);
+    if(week)rec.week=week;
+    if(g.road?.selected)rec.challenge={task:g.road.selected.task,...goalResult(g,won)};
     g.personal=rec;
     return rec;
   }

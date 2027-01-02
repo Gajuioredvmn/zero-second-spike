@@ -32,6 +32,7 @@ export const hand = {
       if (this.over || this.rt - this.stR > .9) { this.skip = true; this.hurry = this.rt; }
       return;
     }
+    this.stats.livePress=(this.stats.livePress||0)+1;
     if (this.state === 'preServe' && this.serviceBeat) this.serviceBeat.skip = true;
     if (this.state === 'serveWait' && this.t - this.stT > .3 && this.srvStyle) {
       this.cancel('srv'); const s = this.srvStyle; this.srvStyle = null; this.toss(s);

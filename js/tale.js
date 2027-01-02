@@ -1,4 +1,5 @@
 // Runs the story in the town: what comes next, who is out today, what happens when she meets somebody, and what it was worth.
+import {earn} from './road.js';
 import {formats,formatOf,nextFormat,describe,setLabel,resumeOf} from './series.js';
 import {encounter,levelLabel} from './match-level.js';
 import { TEAMS, PLAYERS, SP_COL, RIVALS } from './config.js';
@@ -234,7 +235,7 @@ export class Tale {
     if(report?.link){
       this.io.bond.add(g.buddy,6);got[g.buddy]+=12;
     }
-    const L = this.io.growth.give(got); this.io.growth.d.money += cash; const plus = won && first && g.role === 'gate' ? S.trio.filter(k => this.io.growth.extra(k)) : []; for (const k of S.trio) this.io.bond.add(k, won ? 3 : 2); this.io.save.put(); return game.payout={ L, cash, plus, report, adv }; }
+    const L = this.io.growth.give(earn(game,got)); this.io.growth.d.money += cash; const plus = won && first && g.role === 'gate' ? S.trio.filter(k => this.io.growth.extra(k)) : []; for (const k of S.trio) this.io.bond.add(k, won ? 3 : 2); this.io.save.put(); return game.payout={ L, cash, plus, report, adv }; }
 
   // ---------- friends, colleagues, clues ----------
   async talk2(g, d) { const W = this.io.world, { growth, bond } = this.io; await W.say(d.lines, g, { stay: 1 }); const i = await W.ask(d.q, d.a, g), A = d.a[i]; await W.say([A.say], g); const xp = {}; for (const k in A.xp || {}) xp[k === 'me' ? this.S.trio[0] : k] = A.xp[k]; if (A.us) for (const k of this.S.trio) xp[k] = A.us; const L = growth.give(xp); if (A.bond) for (const k in A.bond) bond.add(k, A.bond[k]); if (A.team) for (const k of HOME) bond.add(k, A.team); if (A.cash) growth.d.money += A.cash; this.toast([...L.map(q => `${PLAYERS[q.k].name} 經驗 +${q.n}${q.to.lv > q.from.lv ? `　升到 ${q.to.lv} 級！` : ''}`), ...(A.cash ? [`經費 +${A.cash} 萬`] : []), ...(A.bond || A.team ? ['默契變好了'] : [])]); this.io.snd.stamp?.(4); return i; }
