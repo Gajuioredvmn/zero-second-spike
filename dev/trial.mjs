@@ -26,6 +26,10 @@ for(const id of ['pow','srv'])for(const depth of [4.2,6.3,8.2]){
   assert(h.bounce>s.bounce&&h.height>s.height);
   for(const sim of [h,s]){
     assert.equal(sim.at(sim.land).y,BALL_R);
+    const v=sim.velocity(sim.land);
+    assert.equal(3.6*Math.hypot(v.x,v.y,v.z),sim.bounce);
+    assert(v.y>0&&sim.velocity(sim.land-.0001).y<0);
+    assert(Math.abs(sim.at((sim.land+sim.until)/2).y-sim.height-BALL_R)<1e-6);
     assert(Math.abs(sim.at(sim.until).y-BALL_R)<1e-5);
     for(let i=0;i<=50;i++)assert(sim.at(sim.until*i/50).y>BALL_R-1e-6);
   }

@@ -4,13 +4,18 @@ import {Match,Path} from './sim.js';
 import {BALL_R,G} from './config.js';
 import {contactHeight,toBall} from './reach.js';
 
-export function trial(up,stat,by=0,surface='hall',target=6.3){
+export function trialPlayer(up,stat,by=0,surface='hall'){
   const sheet={...up,n:{...up.n}};
   if(by>0)sheet[stat]=(sheet[stat]||0)+by/100;
   const m=new Match({away:'iron',seed:312,human:0,up:{me:sheet},surface});
   const p=m.teams[0].all.find(q=>q.key==='me');
   // Compare full-strength solo play, without a changing partner bonus.
   p.near=0;m.able(p);
+  return {m,p};
+}
+
+export function trial(up,stat,by=0,surface='hall',target=6.3){
+  const {m,p}=trialPlayer(up,stat,by,surface);
   const rating=stat==='sta'?p.sb*100:p.d[stat]*100;
   const common={rating,stat};
   if(stat==='spd')return {...common,pace:p.spd,reach:p.spd*.75};
@@ -39,9 +44,9 @@ export function trial(up,stat,by=0,surface='hall',target=6.3){
   const r=m.ev.find(e=>e.type==='floor').rebound;
   const at=t=>t<land?path.at(t):{x:ball.x+r.vx*(t-land),
     y:BALL_R+(t-land)*(r.vy-G*.5*(t-land)),z:ball.z+r.vz*(t-land)};
-  return {...common,launch:m.attackInfo.spd*3.6,bounce:r.speed*3.6,
+  return {...common,launch:m.attackInfo.spd*3.6,bounce:r.speed*3.6,rebound:r,
     height:r.height,ms:land*1000,air:toBall(p.jumpH)*1000,spike:pos.y,block:p.reach+p.blkH,
-    angle:Math.atan2(-v.y,Math.hypot(v.x,v.z))*180/Math.PI,at,land,until:land+2*r.vy/G};
+    angle:Math.atan2(-v.y,Math.hypot(v.x,v.z))*180/Math.PI,velocity:t=>t<land?path.vel(t):{x:r.vx,y:r.vy-G*(t-land),z:r.vz},at,land,until:land+2*r.vy/G};
 }
 
 export const units={
@@ -54,7 +59,7 @@ export const units={
   sta:[['spent','消耗體力','%',2],['left','剩餘體力','%',2]]
 };
 export const tests={
-  pow:'從左翼扣向後排，固定打點、落點和出手時機。第一次落地即判分。',
+  pow:'固定打點、落點與出手時機，第一次落地就判分。',
   srv:'在底線跳發，瞄準同一個位置。需要過網的高度越多，球速提升越小。',
   jump:'以標準托球比較理想打點。想再改方向，要在蓄滿或放手前操作。',
   spd:'以正常球場的穩定跑速比較。實戰還要考慮起步、轉身和煞車。',
