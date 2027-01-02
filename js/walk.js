@@ -595,7 +595,7 @@ export class World {
 
   // ---------- once per frame ----------
   frame(dt) {
-    if (!this.on || !this.hero || this.mapOpen) return;
+    if (!this.on || !this.hero || this.mapOpen || this.tryout) return;
     this.syncParty();
     if (this.view && this.mode!=='make' || this.mode==='career') this.pose(dt); const m = this.m, { renderer: r, cam, $ } = this.io, [W, H] = this.io.size(); this.t += dt; shared.uTime.value = this.t; this.calm = Math.max(0, (this.calm || 0) - dt); if(!this.view&&this.mode!=='career'&&this.mode!=='wardrobe'){ this.drive(dt); this.others(dt); this.stroll(dt); } if (!this.on) return;
     const pepper=this.pepper??=new Pepper();

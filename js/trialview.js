@@ -35,6 +35,7 @@ function court(a,b,stat){
   range.setAttribute('aria-label','擊球後經過的毫秒數');
   const time=node('output',''),play=node('button','','慢放'),reset=node('button','','觸地');
   const panel=node('div','trBoard',first.el,second.el,node('div','trActions',play,range,reset,time));
+  panel.addEventListener('pause',()=>stop());
   let raf=0,last=0,clock=0;
   function seek(t){
     clock=Math.min(limit,t);range.value=Math.round(clock*1000);
@@ -61,7 +62,7 @@ function court(a,b,stat){
   return panel;
 }
 
-export function compare(up,tap){
+export function compare(up,tap,perform){
   const root=node('section','cpTrial'),stats=node('div','trStats'),body=node('div','trBody');
   root.append(stats,body);
   const names={...ATTRS,sta:'耐力'};
@@ -73,7 +74,7 @@ export function compare(up,tap){
     const diff=b.rating-a.rating;
     const option=(group,text,active,f)=>toggle(text,active,change(f,'.'+group));
     stats.replaceChildren(...Object.entries(names).map(([k,n])=>option('trStats',n,k===stat,()=>{stat=k;})));
-    const controls=node('div','trTools',node('b','',names[stat]+'　'+Number(a.rating.toFixed(1))+' → '+Number(b.rating.toFixed(1))),
+    const controls=node('div','trTools',node('b','',(stat==='sta'?'耐力加成':names[stat])+'　'+Number(a.rating.toFixed(1))+' → '+Number(b.rating.toFixed(1))),
       node('div','trSteps',...[1,5,10].map(n=>option('trSteps','+'+n,n===inc,()=>{inc=n;}))));
     const report=node('div','trReport');
     report.setAttribute('aria-live','polite');
@@ -88,6 +89,11 @@ export function compare(up,tap){
       node('div','trAim',...[4.2,6.3,8.2].map((n,i)=>option('trAim',['短','中','深'][i],n===depth,()=>{depth=n;})))),
       court(a,b,stat));
     widgets.push(report);
+    if(perform){
+      const demo=node('button','trDemo','兩組動作同步慢放',node('span','','看動作　›'));
+      demo.type='button';demo.onclick=()=>{tap();root.querySelector('.trBoard')?.dispatchEvent(new Event('pause'));perform({key:stat,inc,surface,depth,up,title:names[stat]});};
+      widgets.push(demo);
+    }
     if(diff<inc-.0001)widgets.push(node('small','trCap','常態上限 120，本次只增加 '+Number(diff.toFixed(1))+' 點。'));
     widgets.push(node('small','',tests[stat]),node('small','',
       (ball?'雙球同步，側視圖放大球體。完美出手，無蓄力、攔網或風向變化。':'')+'以滿體力試算，不含默契加成，不扣成長點數。'));

@@ -3,6 +3,7 @@ import {FRIENDS,WORK} from './saga.js';
 import {measure,jumpGain} from './reach.js';
 import {describe} from './trial.js';
 import {compare} from './trialview.js';
+import {showTryout} from './tryoutview.js';
 import {GEAR,SLOTS,equip} from './equipment.js';
 import {changeFit,matchGear,stylePlayer} from './accessories.js';
 import {wardrobe} from './wardrobe.js';
@@ -138,13 +139,13 @@ export function present(t,section='player'){
         foot(navLink('train','成長　'+pt+' 點'),button('cpWhite cpWardrobe',()=>launch(cb=>wardrobe(t,cb)),'外出衣櫥'));break;
       }
       case 'trial':{
-        add(compare(p.up(growth).me,()=>snd.tap()));
+        add(compare(p.up(growth).me,()=>snd.tap(),opts=>showTryout(W,save,opts)));
         foot(navLink('train','使用成長點'),navLink('ability','回到明細','cpWhite'));break;
       }
       case 'ability':{
         const g=growth.up().me,now=savingAt(lv.lv);
         add(row('等級與能力來源',pill('Lv.'+lv.lv)),
-          button('cpSchedule cpCompare',()=>goto('trial'),div('',b('同球比較'),sm('試算加點，慢看扣球和跳發落地後的反彈')),b('試打 ›')),
+          button('cpSchedule cpCompare',()=>goto('trial'),div('',b('同球比較'),sm('試加能力點，慢放比較動作和彈勁')),b('試打 ›')),
           div('cpItem',b('跑動、起跳、撲救省力 '+now+'%'),sm(lv.top?'已達最高等級。體力恢復速度維持不變。':
             '再拿 '+(lv.need-lv.xp)+' XP，下一級省力 '+(now+1)+'%，另得 1 點成長點數。')),
           sm('表中是滿體力時的常態值，上限 120。入場還要看當日狀態、搭檔和體力。'));
