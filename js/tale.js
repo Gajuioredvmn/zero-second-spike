@@ -1,5 +1,5 @@
 // Runs the story in the town: what comes next, who is out today, what happens when she meets somebody, and what it was worth.
-import {earn,enroll,current,ready as promoted,storyLabel} from './road.js';
+import {earn,enroll,current,lineUp,ready as promoted,storyLabel} from './road.js';
 import {trialDue,playQueue,recordDay,enterRoad,queueOpening,queueFinal,startRank,banner as longBanner} from './roadhub.js';
 import {formats,formatOf,nextFormat,describe,setLabel,resumeOf} from './series.js';
 import {encounter,levelLabel} from './match-level.js';
@@ -272,6 +272,10 @@ export class Tale {
     const paused=resumeOf(this.io.save.d,this.done?this.pro.challenger:C.rival,this.done?{saga:1,defend:1,season:1+Math.floor(this.pro.d.defenses/7)}:{saga:1});
     const best=paused?.best||formatOf(this.io.save.d.best);
     if(paused&&ready)A[0][1]='接續比賽　'+setLabel(paused)+'　'+(paused.live?.score.join(' – ')||'局間');
+    if(!paused&&ready&&S.road&&promoted(S)&&!this.done){
+      const lineup=lineUp(S,this.io.save.d.six||TEAMS.gale.six);
+      A[0][1]+=lineup.starter?'　妳先發':'　妳替補，最晚打完三分上場';
+    }
     if(!promoted(S))A[0]=[longBanner(S),storyLabel(S),'long','big'];
     else if(!this.done)A.push([S.road?'本章戰績':'長篇生涯',S.road?storyLabel(S):'保留進度，展開 20 話長篇賽程','long']);
     const v = await this.sheet('市民球館', [...A, ...(paused?[]:[['賽制　'+formats[best]+' ↻',describe(best)+'。點一下切換。','best']]), ['職業球季　'+this.season.fixtureName,this.season.subtitle,'season'], ['練球', '發球、接扣球、托球。練得好有經驗', 'dr'], ['排先發', '決定哪六個人先上場', 'six']]); if(v==='best'){this.io.save.d.best=nextFormat(best);this.io.save.put();return this.on_hall();}if(v==='season')return this.seasonHub(); if (v === 'no') return this.on_hall(); if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'any') { this.keep(); this.leave(); return this.io.pick(); }
@@ -338,7 +342,7 @@ export class Tale {
     if(!promoted(this.S))return this.routeHub();
     if(this.S.road&&!accepted)return startRank(this);
     const S = this.S, C = this.C, W = this.io.world, { film, league } = this.io;
-    const ch=S.ch,retried=S.lost>0; this.keep(); S.at = [10, -2.6]; const L = this.away(); if (S.ch === 0 && !S.op) { S.op = 1; await film('open'); } const r = await league(C.rival, { saga: 1, final: C.final, scout: (S.info[S.ch] || []).length, rank: this.rank, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])) }); if (r.quit) this.spend(r.sta); let after = null; if (r.quit) { W.back(L); W.hero.p.x = 10; W.hero.p.z = -2.6; return this.resume(); }
+    const ch=S.ch,retried=S.lost>0; this.keep(); S.at = [10, -2.6]; const L = this.away(); if (S.ch === 0 && !S.op) { S.op = 1; await film('open'); } const r = await league(C.rival, { saga: 1, qualifier:S.road?lineUp(S,this.io.save.d.six||TEAMS.gale.six):null, final: C.final, scout: (S.info[S.ch] || []).length, rank: this.rank, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])) }); if (r.quit) this.spend(r.sta); let after = null; if (r.quit) { W.back(L); W.hero.p.x = 10; W.hero.p.z = -2.6; return this.resume(); }
     if (r.won) { await film(C.film,{chapter:true}); after = C.win; } else after = C.lose;
     W.back(L); W.us.forEach((w, i) => { w.p.x = 10 + (i ? i === 1 ? -.9 : .9 : 0); w.p.z = -2.6 + (i ? .9 : 0); W.rest(w, 0); }); this.resume(); W.mode = 'talk';
     if (r.won) { const cap = TEAMS[C.rival].cap, g = { id: 'cap', kind: 'talk', team: C.rival, keys: [cap], at: [10, -4.6], yaw: 0 }; g.d = 1; W.cast.set('cap', g); g.L = null; await W.wake(g); W.mode = 'talk'; if (g.L) await W.say(after, g); W.send(g); this.news(`第 ${this.rank} 名！`); this.io.snd.fanfare?.(true); this.refresh();

@@ -98,7 +98,7 @@ export function newClub(S){
 export function lineUp(S,six){
   const p=current(S),size=p?.days.length||0;
   const seat=S.road?.seat;
-  const last=p?.days[size-1];
+  const last=p?.days[size-1]??S.road?.years[S.ch-1]?.days.at(-1);
   const starter=seat?.ch===S.ch&&seat.first===size?seat.won:
     last?last.won||last.met||['A','S'].includes(last.grade):seat?.won;
   const lineup=[...six],slot=TEAMS.gale.six.indexOf('me'),v=challenger();
@@ -117,7 +117,7 @@ export function choice(S,index,task,role){
   return true;
 }
 export function clock(){
-  return {time:0,live:0,press:0,seen:0,points:0,input:false,drill:false,selected:null,last:null};
+  return {time:0,live:0,press:0,seen:0,points:0,drill:false,selected:null,last:null};
 }
 // A frame in a menu, replay, intermission, time-out or static serve wait
 // has no value. A brief anticipation before a toss is part of the rally.
@@ -131,17 +131,17 @@ export function tick(g,dt){
 export function onPlay(g,e){
   const q=g.road;if(!q||g.ended)return;
   if(q.selected)seePromise(q.selected,e,g.m);
-  if(e.type==='judge'||e.type==='letgo'||e.type==='command')q.input=true;
+  // Only Down consumes a real input. Autoplay and a missed cue also emit a judge.
   if(e.type==='drill'&&e.k==='ball'&&q.live>0)confirm(q,g.m);
   if(e.type==='point')confirm(q,g.m);
 }
 function confirm(q,m){
   const press=m.stats.livePress||0;
-  if((q.input||press>q.press)&&q.live>0){
+  if(press>q.press&&q.live>0){
     q.time+=q.live;
     q.points++;
   }
-  q.input=false;q.press=press;q.live=0;
+  q.press=press;q.live=0;
 }
 export function openTrack(g,S){
   const p=current(S);if(!p)return;

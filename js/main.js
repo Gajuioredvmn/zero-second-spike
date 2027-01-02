@@ -1,6 +1,6 @@
 import {openTrack,tick as roadTick,onPlay,gamePlan,tally,earn} from './road.js';
 import {seePromise,startPromise} from './people.js';
-import {checkpoint,finishSet,matchBall,openSeries,recordPoint,restoreGame,resumeOf,resultLine,setLabel,setOptions} from './series.js';
+import {coachOrder,checkpoint,finishSet,matchBall,openSeries,recordPoint,restoreGame,resumeOf,resultLine,setLabel,setOptions} from './series.js';
 import {interval,pickFormat,showEnds} from './series-view.js';
 import { beginService, rememberPoint, servicePause } from './serve-routines.js';
 import { Touch } from './touch.js';
@@ -120,8 +120,8 @@ class Game {
     if(this.pro){this.logbook=new Scorebook();this.promise=startPromise(save.d.saga);}
     const duelLevel=this.pro?encounter(growth,away,o,save.d.saga?.ch):null;
     if(!o.demo&&!o.drill)this.pointbook=new PointBook();
-    if(o.fixture||o.route)this.leagueBook=new Box();
-    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, duelLevel, plan:o.route?gamePlan(o.route.plan,away):null, surface:o.street?.court||'hall', human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { jumpSupport:joinedTeam&&!o.drill?(save.d.me?.sculpt?.tension||0)/100:0, six: o.fixture?.six||o.route?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }), ...setOptions(this.series) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
+    if(coachOrder(o))this.leagueBook=new Box();
+    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, duelLevel, plan:o.route?gamePlan(o.route.plan,away):null, surface:o.street?.court||'hall', human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { jumpSupport:joinedTeam&&!o.drill?(save.d.me?.sculpt?.tension||0)/100:0, six: coachOrder(o)?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }), ...setOptions(this.series) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
     if(this.pro||o.drill&&o.end)openTrack(this,save.d.saga);
     restoreGame(this);
     this.arena = o.street ? new StreetArena(this.scene, o.street.town, o.street.court, TEAMS.gale, TEAMS[away]) : new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, league.plan), this.dr); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
@@ -214,7 +214,7 @@ class Game {
     if(!this.ended&&this.promise)seePromise(this.promise,e,this.m);
     if(!this.ended&&this.leagueBook){
       this.leagueBook.see(e,this.m);
-      const f=this.o.fixture||this.o.route,match=this.m;
+      const f=coachOrder(this.o),match=this.m;
       if(e.type==='point'&&!e.over&&!this.called&&!f.starter&&
          !match.teams[0].rot.some(q=>q.key==='me')&&match.subs>0&&
          (e.score[0]+e.score[1]>=f.early||e.score[1]-e.score[0]>=2)){

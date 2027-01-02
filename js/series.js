@@ -19,6 +19,7 @@ const rngSeed=()=>Math.floor(Math.random()*0x100000000)>>>0||1;
 const grade=['xp','nice','blockPoints','called','road'];
 const strings=['stats','streak','soul','heat','tmo','subs','rally','lastWin'];
 const recall=['all','n','quiet','when','after','reads','touch','who','srv','won','lost','said','focus','fell','met'];
+export const coachOrder=o=>o.fixture||o.route||o.qualifier;
 const scope=(o,away)=>o.fixture?'season':o.defend?'belt':o.route?'route':o.saga?'story':'free-'+away;
 export function seriesID(data,away,o){
   const slot=scope(o,away);
@@ -37,8 +38,8 @@ export function openSeries(data,away,o,squad){
   if(best===1)return;
   const seed=o.seed??rngSeed();
   return {...seriesID(data,away,o),best,seed,sets:[],tally:[0,0],level:o.level||data.lv||'normal',
-    first:(seed>>>9)&1,toss:(seed>>>19)&1,six:[...(o.fixture?.six||o.route?.six||squad.six)],
-    turn:squad.turn,sta:{...o.sta},know:o.know,starter:(o.fixture||o.route)?.starter,standin:(o.fixture||o.route)?.standin};
+    first:(seed>>>9)&1,toss:(seed>>>19)&1,six:[...(coachOrder(o)?.six||squad.six)],
+    turn:squad.turn,sta:{...o.sta},know:o.know,starter:coachOrder(o)?.starter,standin:coachOrder(o)?.standin};
 }
 export function setOptions(s){
   if(!s)return {};
@@ -94,8 +95,19 @@ export function restoreGame(g){
   const s=g.series;
   if(!s)return;
   startSet(g.m,s);
-  if(g.o.fixture||g.o.route)Object.assign(g.o.fixture||g.o.route,{starter:s.starter,standin:s.standin});
-  if(s.grades){Object.assign(g,clone(s.grades));g.promise=s.promise&&clone(s.promise);}
+  const order=coachOrder(g.o);
+  if(order)Object.assign(order,{starter:s.starter??s.six.includes('me'),standin:s.standin||order.standin});
+  if(s.grades){
+    const {road,...old}=clone(s.grades);
+    Object.assign(g,old);
+    if(road&&g.road&&!road.done){
+      // A season match can straddle two story chapters. Bank the played
+      // time with the finished match without reattaching an expired goal.
+      if(road.ch===g.road.ch)g.road=road;
+      else Object.assign(g.road,pick(road,['points','press','live','time']));
+    }else if(g.road)g.road.press=g.m.stats.livePress||0;
+    g.promise=s.promise&&clone(s.promise);
+  }
   if(g.leagueBook&&s.box)g.leagueBook.stat=clone(s.box);
   if(g.logbook&&s.book){
     const {links,...rest}=clone(s.book);

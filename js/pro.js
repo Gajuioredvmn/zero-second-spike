@@ -212,7 +212,7 @@ export class Pro {
   finish(g,won) {
     if(g.personal)return g.personal;
     if(!g.logbook || !g.m.over)return null;
-    const d=this.d, stats={...g.logbook.stats}, opt=g.o.street, k=opt?.court, v=d.visits[k];
+    const d=this.d, stats={...g.logbook.stats}, opt=g.o.street, k=opt?.role==='trial'?null:opt?.court, v=d.visits[k];
     const played=stats.play>0||g.logbook.played;
     const job=d.job, task=TASKS[job], met=played && stats[job]>=task.goal;
     const pp=stats.points*2+stats.assist*2+stats.pass+stats.block+stats.clean*.5+stats.links*.5;
