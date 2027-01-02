@@ -48,12 +48,16 @@ export class Path {
 const shaped = (d, f) => { const o = { ...d, form: f }; for (const k of ['pow', 'jump', 'spd', 'rec', 'blk', 'srv']) o[k] = clamp(d[k] + f * .055, .05, 1); return o; };
 export class Player {
   constructor(key, team, role, form = 0, up = null) {
-    let d = form ? shaped(PLAYERS[key], form) : PLAYERS[key]; if (up) { d = { ...d }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) if (up[k]) d[k] = Math.min(1.2, d[k] + up[k]); } this.n = up?.n || null; this.u = up?.n ? up : { pow: 0, jump: 0, rec: 0, spd: 0 }; /* what she has trained, on top of what she was born with */ Object.assign(this, { key, team, role, d, s: team ? -1 : 1 });
-    this.d0 = d; this.near = 0; this.sta = 1; this.tq = 10; this.sb = up?.sta || 0; this.body();
+    const base = form ? shaped(PLAYERS[key], form) : PLAYERS[key];
+    let d = base; if (up) { d = { ...d }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) if (up[k]) d[k] = Math.min(1.2, d[k] + up[k]); } this.n = up?.n || null; this.u = up?.n ? { ...up } : { pow: 0, jump: 0, rec: 0, spd: 0 }; /* what she has trained, on top of what she was born with */ Object.assign(this, { key, team, role, d, s: team ? -1 : 1 });
+    // These three learned skills enter contact calculations directly.
+    // Only credit the increment actually used before the rating cap.
+    if(up?.n)for(const k of ['pow','jump','rec'])this.u[k]=Math.min(up[k]||0,1.2-base[k]);
+    this.d0 = d; this.near = 0; this.sta = 1; this.tq = 10; this.sb = up?.sta || 0; this.effort = 1 - clamp(up?.saving || 0, 0, 11) / 100; this.body();
     this.x = this.z = this.y = this.vx = this.vz = 0; this.yaw = team ? 0 : Math.PI; this.look = null;
     this.goal = { x: 0, z: 0, spd: 3, t: 0 }; this.act = { k: 'idle', t0: 0 }; this.air = null; this.landT = -9; this.down = -9; this.slot = 0; this.on = true;
   }
-  body() { const d = this.d; this.reach = d.h * 1.165; this.jumpH = lerp(.70, .99, d.jump); this.blkH = lerp(.54, .74, d.jump) + d.blk * .07; this.spd = lerp(4.6, 6.4, d.spd); }
+  body() { const d = this.d; this.reach = d.h * 1.165; this.jumpH = lerp(.70, .99, d.jump); this.blkH = lerp(.54, .74, d.jump) + d.blk * .07; this.spd = lerp(4.6, 6.4, d.spd) * (this.street ? 1.10 : 1); }
   get front() { return this.slot >= 2 && this.slot <= 4; }
   lx() { return this.x * this.s; }
   dd() { return this.z * this.s; }
@@ -85,7 +89,7 @@ export class Match {
   }
 
   // two who know each other are both a little better for it, as long as both are on the court
-  nearby(tm) { for (const p of tm.all) { const q = tm.all.find(o => o.key === PARTNER[p.key]), n = q ? (p.n?.near ? 1 : 0) + (q.n?.near ? 1 : 0) : 0; if (n === p.near) continue; p.near = n; this.able(p); } }
+  nearby(tm) { for (const p of tm.all) { const q = p.on && tm.all.find(o => o.on && o.key === PARTNER[p.key]), n = q ? (p.n?.near ? 1 : 0) + (q.n?.near ? 1 : 0) : 0; if (n === p.near) continue; p.near = n; this.able(p); } }
   // what she can do right now: what she has learned, a little more beside her partner, less when she is out of breath
   able(p) { const s = p.tq / 10, f = s >= .5 ? 0 : (.5 - s) / .5; p.d = { ...p.d0 }; for (const k of ['pow', 'jump', 'rec', 'spd', 'blk', 'srv']) p.d[k] = Math.max(.05, Math.min(1.2, p.d0[k] + p.near * .03) - f * { pow: .16, jump: .20, rec: .10, spd: .16, blk: .10, srv: .08 }[k]); p.body(); }
   // breath: every jump, dive and run costs some, every pause gives some back. Ability only changes while she stands still, so nothing under way is worked out twice
@@ -111,7 +115,7 @@ export class Match {
       p.dn_=p.down>this.t?1:0;
       const v=Math.hypot(p.vx,p.vz);
       if(v>2)c+=v*v/36*.020*dt;
-      p.sta=Math.max(0,Math.min(1,p.sta-c*k+(this.state==='timeout'?.030:rest?.0036:.0004)*dt));
+      p.sta=Math.max(0,Math.min(1,p.sta-c*k*p.effort+(this.state==='timeout'?.030:rest?.0036:.0004)*dt));
       if(rest && !p.air){
         const q=Math.round(p.sta*10);
         if(q!==p.tq){p.tq=q;this.able(p);}
@@ -123,7 +127,7 @@ export class Match {
     const T = TEAMS[id], roles = ['S', 'OH', 'MB', 'OPP', 'OH', 'MB'], tm = { id, T, i, s: i ? -1 : 1, ai: T.ai || { time: .06, read: .18, move: 1.05, rec: .68, smart: .6, adapt: .5, dig: .58, blkTime: .05, w: { L: 1.1, Q: 1, R: .9, P: .7 }, tempo: 1, srv: .65, tip: .12 } };
     if (i === 1 && this.human !== null) { const L = LEVELS[this.opt.level], a = tm.ai; tm.ai = { ...a, time: a.time * L.time, read: a.read + L.read, dig: a.dig + L.dig, rec: Math.min(.96, a.rec + L.rec), blkTime: a.blkTime * L.blk, smart: clamp(a.smart + L.smart, .1, .96), adapt: clamp(a.adapt * L.learn, 0, 1), combo: (a.combo || 0) * L.combo, zero: (a.zero || 0) * L.combo, aim: clamp((a.aim ?? .55) + L.aim, .1, 1), move: a.move * L.move, pow: L.pow }; }
     const F = i ? {} : this.opt.form || {}, turn = i ? 0 : this.opt.turn || 0; tm.rot = ((i ? this.opt.foeSix : this.opt.six) || T.six).map((k, n) => { const p = new Player(k, i, roles[n], F[k], i ? this.opt.foeUp : this.opt.up?.[k]); p.slot = (n + 6 - turn) % 6 + 1; return p; });
-    tm.lib = new Player(T.libero, i, 'L', F[T.libero], i ? this.opt.foeUp : this.opt.up?.[T.libero]); tm.all = [...tm.rot, tm.lib]; for (const p of tm.all) { p.sta = i ? 1 : this.opt.sta?.[p.key] ?? 1; p.tq = Math.round(p.sta * 10); if (p.tq < 10) this.able(p); } if (!i) this.nearby(tm); return tm;
+    tm.lib = new Player(T.libero, i, 'L', F[T.libero], i ? this.opt.foeUp : this.opt.up?.[T.libero]); tm.all = [...tm.rot, tm.lib]; for (const p of tm.all) { p.sta = i ? 1 : this.opt.sta?.[p.key] ?? 1; p.tq = Math.round(p.sta * 10); if (p.tq < 10) this.able(p); } return tm;
   }
 
   // --- small helpers ---
@@ -153,6 +157,7 @@ export class Match {
     for (let i = 0; i < 2; i++) {
       const f = this.func(i), on = new Set(this.court(i)), rec = i !== this.serving;
       for (const p of this.teams[i].all) { p.on = on.has(p); p.air = null; p.y = 0; p.down = -9; if (!p.on) { const n = this.teams[i].all.filter(q => !on.has(q)).indexOf(p); this.go(p, -8.1, p.s * (4.6 + n * .9), 3.4, { face: Math.PI / 2 }); this.act(p, 'bench'); } }
+      if (!i) this.nearby(this.teams[i]);
       const glad = this.lastWin === i && !snap, glum = this.lastWin === 1 - i && !snap, set = (p, lx, d) => { p.skip = glad && this.fun.chance(.5); p.slump = glum && this.fun.chance(.45); this.goL(p, lx, d, this.hasty ? 5.0 : p.skip ? 2.5 : p.slump ? 2.2 : 3.6); this.act(p, rec ? 'ready' : 'idle'); };
       if (rec) { set(f.LF, -2.9, 5.6); set(f.BL, 0, 6.3); set(f.BM, 2.9, 5.6); set(f.MF, -.9, 1.7); const S = f.S, O = f.OPP; if (S.isFront) { set(S, 1.3, 1.0); set(O, 3.9, 7.5); } else { set(S, 2.0, 3.4); set(O, 3.7, 2.1); } }
       else {
@@ -946,7 +951,7 @@ export class Match {
   }
   resume() { if (this.state !== 'timeout') return; this.goOn(); this.at(this.t + 3.2, () => { this.round = null; }); }
   // one comes off, another takes her place in the rotation; whoever has been on before comes back as she was
-  change(i, out, key) { const tm = this.teams[i], n = tm.rot.indexOf(out); if (n < 0) return null; const off = tm.off = tm.off || new Map(), p = off.get(key) || new Player(key, i, out.role, i ? 0 : this.opt.form?.[key], i ? this.opt.foeUp : this.opt.up?.[key]); if (!off.has(key)) { p.sta = i ? 1 : this.opt.sta?.[key] ?? 1; p.tq = Math.round(p.sta * 10); this.able(p); } off.delete(key); off.set(out.key, out); p.role = out.role; p.slot = out.slot; p.on = true; tm.rot[n] = p; tm.all = [...tm.rot, tm.lib]; if (!i) this.nearby(tm); this.players = this.teams.flatMap(t => t.all); if (this.server === out) this.server = p; return p; }
+  change(i, out, key) { const tm = this.teams[i], n = tm.rot.indexOf(out); if (n < 0) return null; const off = tm.off = tm.off || new Map(), p = off.get(key) || new Player(key, i, out.role, i ? 0 : this.opt.form?.[key], i ? this.opt.foeUp : this.opt.up?.[key]); if (!off.has(key)) { p.sta = i ? 1 : this.opt.sta?.[key] ?? 1; p.tq = Math.round(p.sta * 10); this.able(p); } off.delete(key); off.set(out.key, out); p.role = out.role; p.slot = out.slot; p.on = out.on; tm.rot[n] = p; tm.all = [...tm.rot, tm.lib]; if (!i) this.nearby(tm); this.players = this.teams.flatMap(t => t.all); if (this.server === out) this.server = p; return p; }
   matchPoint() { const T = this.opt.target, f = i => this.score[i] >= T - 1 && this.score[i] > this.score[1 - i]; return f(0) ? 0 : f(1) ? 1 : -1; }
 
   // --- clock ---
