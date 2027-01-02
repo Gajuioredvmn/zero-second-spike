@@ -33,7 +33,7 @@ export function invite(S,k,i){
   if(!people.includes(k)||![0,1].includes(i))return false;
   const a=S.people??={},p=a[k]??={done:0};
   if(p.done&(1<<i))return false;
-  if(i!==p.chosen){p.tally=0;p.last=0;p.streak=0;p.paths=[];}
+  if(i!==p.chosen){delete p.ready;p.tally=0;p.last=0;p.streak=0;p.paths=[];}
   p.chosen=i;S.invite=k;
   return true;
 }
@@ -148,14 +148,14 @@ export function personalScene(o){
   const hero=(shot,text)=>talk(0,shot,text);
   let shots;
   if(o.step===0){
-    shots=[by(act,'',{item,establish:true}),by(n%2?'reverse':'look',line[3],{item}),
+    shots=[by(act,'',{item,establish:true}),by('object','',{item}),by(n%2?'reverse':'look',line[3],{item}),
       hero('listen',''),by(history[n%6],line[4]),by('face','',{options:ask.filter(a=>!(first&(1<<a.value)))})];
   }else if(o.step===1){
     shots=[hero('turn',ask[i].label),by(i?'reverse':'face',line[i?10:7],{item}),
       hero('promise',REPLIES[12]),hero(challenge==='win'?'dash':challenge,'')];
   }else{
     shots=[hero(challenge,''),by('listen',''),by(n%3===0?'laugh':n%3===1?'reverse':'look',line[i?12:11],{item}),
-      by('pair','',{item,end:true})];
+      by('object','',{item,end:true}),by('pair','',{item,end:true})];
   }
   return {title:line[0],crest:PLAYERS[k].name+'　'+['相遇','約定','回音'][o.step],
     keys:['me',k],teams:['gale',teamFor(k)],court,shots,

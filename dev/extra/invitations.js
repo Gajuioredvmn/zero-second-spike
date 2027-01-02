@@ -22,10 +22,12 @@ await ready(0);
 const keys=await p.evaluate(()=>{
   const c=dev.encore,a=c.active;
   c.toggle();
-  c.seek(a.film.shots[1].start+1);
+  c.seek(a.film.shots[1].start+.79);
   return [a.film.shots.map(x=>[x.shot,x.take?.length]),a.film.keys];
 });
-console.log(JSON.stringify(keys));verify(keys[0][1][1]>1,'no speech');
+console.log(JSON.stringify(keys));verify(keys[0][2][1]>1,'no speech');
+await snap('camera');
+await p.evaluate(()=>{const c=dev.encore;c.seek(c.active.film.shots[2].start+1.65);});
 await snap('face');
 await tap('.acSkip');
 await snap('choices');

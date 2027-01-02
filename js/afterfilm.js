@@ -12,6 +12,7 @@ import {touchBall} from './ink7.js';
 import {displayBall} from './contact.js';
 import {CLIP} from './motion.js';
 import {closing} from './closings.js';
+import {keepsake} from './keepsakes.js';
 import {makeStage} from './aftercourt.js';
 import {rebound} from './ricochet.js';
 
@@ -19,7 +20,7 @@ const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const {clamp,lerp,smoothstep:step}=T.MathUtils;
 
 const action={save:'dive',receive:'pass',set:'set',hit:'spike',wall:'block'};
-const lengths={between:2.25,save:1.30,receive:1.25,set:1.15,hit:1.36,wall:1.34,dash:1.60,win:2};
+const lengths={object:1.83,between:2.25,save:1.30,receive:1.25,set:1.15,hit:1.36,wall:1.34,dash:1.60,win:2};
 function duration({line,shot,take,time}){
   return time||Math.max(lengths[shot]||({listen:1.29,face:2,pair:2.53}[shot]||1.65),
     line?.length ? .158*line.length+.82 : 0,take?take.length+.50:0);
@@ -168,6 +169,8 @@ export class Encore {
     if(film.keys.length!==2)throw Error('兩人鏡頭');
     const cold=film.source.kind==='loss'||film.source.won===false;
     a.stage=makeStage(scene,film.court,cold);
+    const detail=film.shots.find(s=>s.shot==='object');
+    if(detail)a.keepsake=keepsake(scene,detail.item,detail.end);
     a.ballGroup=new T.Group();scene.add(a.ballGroup);
     a.ball=new BallView(a.ballGroup);
     await Promise.all(film.keys.map(async(k,i)=>{
@@ -227,7 +230,7 @@ export class Encore {
     try{
       hush(a);a.controller.abort();a.el?.remove();this.io.$('stage').classList.remove('rolling');
       for(const pl of a.cast)pl?.c.free();
-      a.stage?.dispose();if(a.ballGroup)cleanup(a.ballGroup);
+      a.keepsake?.dispose();a.stage?.dispose();if(a.ballGroup)cleanup(a.ballGroup);
       if(a.focus?.isConnected)a.focus.focus({preventScroll:true});
     }finally{a.release(answer);}
   }
@@ -298,7 +301,7 @@ export class Encore {
       const c=pl.c,p=pl.pose;
       c.group.visible=true;p.move=clip;p.expression=mood;
       // Facial beats never trigger a second voice in the live match mix.
-      if(pl===actor&&s.who>=0&&t>.14&&t<s.dur-.33){
+      if(pl===actor&&s.who>=0&&s.line&&t>.14&&t<s.dur-.33){
         const vowel='aiueoa_i_ae_u'[Math.floor(t*9)%13];
         p.a.mi.talk([[vowel,vowelAt(s,t)]]);
       }else p.a.mi.hush();
@@ -328,7 +331,18 @@ export class Encore {
     }
     for(const pl of cast)pl.c.group.visible=false;
     let flash=0;
-    if(move==='between'){
+    const prop=a.keepsake;
+    if(prop)prop.root.visible=move==='object';
+    if(move==='object'&&prop){
+      const {center,pitch,view,kind}=prop;
+      prop.animate(t);
+      if(s.end&&kind==='camera'){
+        cue('snap',.56*s.dur,'tap');
+        flash=.75*(1-step(Math.abs(u-.56),.005,.10));
+      }
+      const across=s.end?1-gain:gain;
+      lens(center,-.29+.44*across,pitch+.065*across,view*(1.14-.21*across),.035-.056*gain);
+    }else if(move==='between'){
       for(let i=0;i<2;i++)pose(cast[i],'idle2',.8+t,'worry',(i?1:-1)*.47,-.05,i?-.36:.36);
       const {p,v,hits}=courtBall(V(.092,-1.05,.60),t,V(-.12,1.06,-.26),film.court);
       hits.forEach(([at,k],i)=>cue('floor'+i,at,'floor',.22+.78*k,.08,.9));
