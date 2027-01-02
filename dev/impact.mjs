@@ -130,7 +130,7 @@ const fx={
   panel(i,shape,T,camFn,opts){ this.panels[i]={shape,T,camFn,opts}; },
   dropPanel(i){ this.panels[i]=null; }
 };
-const g={ballV,fx,display:b,ring:{visible:true},ch:new Map([[p,{}]])};
+const g={ballV,fx,display:b,glint:{visible:true},ch:new Map([[p,{}]])};
 const area=q=>Math.abs(q.reduce((sum,[x,y],i)=>sum+x*q[(i+1)%4][1]-y*q[(i+1)%4][0],0))*.5;
 const smash=new Smash(g);
 // The blocker redirects the visible ball within the same frame as a spike.
@@ -149,7 +149,7 @@ for (const sd of [-1,1]) for(const time of [0,.07,.31]) {
 for(const [w,h] of [[360,800],[412,824],[768,1024],[844,390],[1280,720]]){
   fx.W=w; fx.H=h;
   smash.hit(p,b,V(6,-12,18),{T:.35});
-  assert(!g.ring.visible);
+  assert(!g.glint.visible);
   assert(fx.panels.every(q=>q.camFn.strike&&!q.opts.full));
   assert(fx.panels.reduce((a,q)=>a+area(q.shape),0)<.112);
   let peak=0;
@@ -298,7 +298,7 @@ for (const [key,d] of Object.entries(PLAYERS)) {
   } else {
     const m=g.m={human:0,lastTouch:q,t:1,rt:100*motions.size,offBlock:p,attackInfo:{p:q,serve:true,spd:20}};
     g.inkMeet={type:s.play,p:q,time:1,zero:true,dive:true};
-    g.ring.visible=false;
+    g.glint.visible=false;
     smash.reply();
     assert.equal(fx.panels[1]?.camFn.only,g.ch.get(q),key);
     assert(area(fx.panels[1].shape)<.065);
@@ -323,14 +323,14 @@ for (const aspect of [.5,1.9]) {
   cam.updateMatrixWorld();
   g.m={ball:V(0,-2,-4)};
   g.display=V(.01,1.15,-4);
-  g.ring.visible=false;
+  g.glint.visible=false;
   const panel=fx.panels[1]={l:.2,L:.2,camFn:{glance:true},shape:[[.34,.82],[.98,.82],[.98,.66],[.34,.66]]};
   smash.frameGlance(cam);
   assert(panel.pinned && panel.shape.every(([x])=>x<.48));
   const before=JSON.stringify(panel);
   smash.frameGlance(cam);
   assert.equal(JSON.stringify(panel),before);
-  g.ring.visible=true;
+  g.m.beat={done:false};
   smash.frameGlance(cam);
   assert(!fx.panels[1]);
 }
@@ -379,7 +379,7 @@ for (const sd of [-1,1]) {
   g.ch.set(p,{court:true});
   g.an=new Map([[p,{impact:{t:1,strength:.92}}]]);
   fx.panels=[];
-  g.ring.visible=false;
+  g.glint.visible=false;
   smash.reply();
   assert(fx.panels[1]?.camFn.glance && area(fx.panels[1].shape)<.055);
   g.m.beat={kind:'set',done:false};

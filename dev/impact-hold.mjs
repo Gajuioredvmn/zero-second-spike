@@ -9,7 +9,7 @@ const ball=new Vector3(0,2,0), p={team:0,key:'ace',d:{}};
 const smash=new Smash({fx, onCourt:true, ch:new Map([[p,{wp:{4:ball}}]]),
   glint:{visible:true}, m:{matchPoint:()=>-1}, dir:{}, ballV:{u:{uDn:{value:{}}}}});
 for(const rate of [20,30,60,120]){
-  const step=()=>fx.update(1/rate,0,cam,ball,0);
+  const step=()=>fx.update(1/rate,0,cam,ball);
   const count=k=>fx.bits.s.filter(s=>s.k===k&&s.l>0).length;
   fx.bits.sparks(0,2,0,16,1,'#ffb105');
   fx.bits.dust(0,0,3);
@@ -60,7 +60,7 @@ for(const rate of [20,30,60,120]){
   for(let i=0;i*dt<.72;i++){
     const t=i*dt;
     const b=smash.g.display=smash.contact(real,block,dt);
-    fx.update(dt,0,cam,b,7);
+    fx.update(dt,0,cam,b);
     smash.update(dt);
     assert(real.equals(same),'match path mutated');
     assert(b.z<=z+.00001,'backwards travel towards hitter');
@@ -88,16 +88,14 @@ for(const rate of [20,30,60,120]){
 console.log('One path, two ordered contacts and two distinct loads at 20/30/60/120 fps.');
 
 // The first palm, the short flight and the second palm use wall time.
-// Let the tail age while the player and the ground are held still.
+// Follow the actual contacts without drawing over the flight between them.
 for(const rate of [20,30,60,120]){
   const ink=new FX(new Scene(),{});
   const c=new PerspectiveCamera(64,412/915,.03,80);
   const end=new Vector3(.75,2.41,-.20);
-  const dt=1/rate, pts=ink.trail.pts;
+  const dt=1/rate;
+  assert(!('trail' in ink),'no persistent flight ribbon');
   ink.holdImpact=true;
-  ink.trail.set(1,3,.08,.14);
-  ink.trail.push(-.4,3,0,4-.03);
-  ink.trail.push(-.2,2.5,0,4-.01);
   ink.flash=1;
   for(let i=0;i<rate*.6;i++){
     const t=i*dt;
@@ -105,18 +103,18 @@ for(const rate of [20,30,60,120]){
     c.position.set(2*Math.sin(t*3),1.62,2*Math.cos(t*3));
     c.lookAt(ball);
     c.updateMatrixWorld();
-    ink.update(dt,0,c,b,4);
+    ink.update(dt,0,c,b);
     const expected=b.clone().applyMatrix4(c.matrixWorldInverse);
     const {value:mask}=ink.contact;
     assert(expected.distanceTo(mask)<1e-6,'stroke mask off the displayed ball');
     assert(mask.w>.1 && mask.w<.12);
     assert(ink.lu.uFl.value<.37,'flash hides first contact');
-    if(t>.46)assert(pts.every(o=>Math.hypot(o.x-end.x,o.y-end.y,o.z-end.z)<1e-6),'trail stuck in hold');
+    assert(!('trail' in ink),'flight ribbon in hold');
   }
   assert.equal(ink.bits.m.material.uniforms.contact,ink.contact);
   assert(ink.rings.every(r=>r.m.material.uniforms.contact===ink.contact));
   ink.holdImpact=false;
-  ink.update(dt,dt,c,ball,4+dt);
+  ink.update(dt,dt,c,ball);
   assert.equal(ink.contact.value.z,0);
 }
 console.log('Held collision ink follows the ball, then clears at all four rates.');

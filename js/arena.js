@@ -1149,9 +1149,105 @@ function palmPrint(){
   mesh.visible=mesh.frustumCulled=false;
   return mesh;
 }
+// Manga flight is a deformation of the ball in this camera's view plane.
+// Project the velocity at the ball centre, including for an off-axis lens.
+// At a head-on angle the direction is undefined, so fade to a sphere.
+const flightBasis=`
+  uniform vec4 uFlight;
+  void flightBasis(out vec3 along,out vec3 across,out float weight){
+    vec3 centre=modelMatrix[3].xyz;
+    vec3 eye=normalize(cameraPosition-centre);
+    vec3 side=cross(eye,uFlight.xyz);
+    float v=length(side);
+    across=side/max(v,.00001);
+    along=cross(across,eye);
+    weight=uFlight.w*smoothstep(.10,.84,v);
+  }`;
+const bullet=`
+  if(uFlight.w>0.){
+    vec3 along,across;
+    float k;
+    flightBasis(along,across,k);
+    float R=${BALL_R}*uFar;
+    float h=dot(p,along),e=h/R;
+    float width=1.-.10*k;
+    // Smooth, short nose and a longer back. Derivative stays positive.
+    float stretch=1.+k*(.55-.25*e);
+    p=(p-along*h)*width+along*(h*stretch);
+    float a=dot(n,along);
+    n=normalize((n-a*along)/width+along*a/(1.+k*(.55-.50*e)));
+    vN=n;
+    vFlight=vec3(e,dot(p,across)/(width*R),k);
+  }
+`;
+
+// A local patch of broken ink and soft dry-brush marks, centred on the
+// current ball, with no stored path. The real sphere hides the inside
+// of each stroke and nearer hands/mesh occlude it in the same depth pass.
+function flightInk(uniforms){
+  const mat=new THREE.ShaderMaterial({
+    uniforms, transparent:true, depthWrite:false, depthTest:true,
+    vertexShader:`
+      ${flightBasis}
+      uniform float uFar;
+      varying vec2 q;
+      varying float power;
+      void main(){
+        vec3 along,across;
+        float k;
+        flightBasis(along,across,k);
+        power=k;
+        q=position.xy*vec2(3.9,2.5)-vec2(1.13,0.);
+        q.x*=.42+.58*k;
+        vec3 w=modelMatrix[3].xyz+(along*q.x+across*q.y)*${BALL_R}*uFar;
+        gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 q;
+      varying float power;
+      float pen(float y,float x,float start,float end,float w,float aa){
+        float t=clamp((x-start)/(end-start),0.,1.);
+        float nib=w*sqrt(max(0.,4.*t*(1.-t)));
+        return (1.-smoothstep(nib-aa*.45,nib+aa,abs(y)))*
+          smoothstep(0.,.05,t)*(1.-smoothstep(.88,1.,t));
+      }
+      void main(){
+        float k=power;
+        if(k<.01) discard;
+        float y=q.y/(1.-.10*k);
+        float x=-q.x/(.42+.58*k);
+        float aa=clamp(fwidth(y),.009,.21);
+        float edge=sqrt(max(0.,1.-y*y));
+        float d=-q.x-edge*(1.+k*(.55+.25*edge));
+        // Feather the trailing edge in the direction of travel only.
+        float fog=(1.-smoothstep(-.06,.62*k,d))*(1.-smoothstep(.91,1.08,abs(y)))*
+          smoothstep(-.15,.55,x);
+        float dark=pen(y-1.016+.019*x,x,-.44,1.60,.035,aa)
+                  +pen(y-.818+.025*x,x,.38,2.23,.024,aa)
+                  +pen(y+.999-.012*x,x,-.22,1.83,.044,aa)
+                  +pen(y+.51-.014*x,x,1.08,2.62,.032,aa)
+                  +pen(y-.238+.007*x,x,1.34,2.81,.023,aa);
+        float glint=pen(y-.954+.011*x,x,-.19,1.94,.057,aa)
+                   +pen(y-.595+.023*x,x,.86,2.59,.045,aa)
+                   +pen(y+.058-.015*x,x,1.35,2.94,.053,aa)
+                   +pen(y+.907-.031*x,x,-.07,2.20,.042,aa);
+        vec3 c=mix(vec3(.61,.71,.89),vec3(.10,.09,.18),min(1.,dark));
+        c=mix(c,vec3(1.,.998,.97),min(1.,glint));
+        float opacity=max(.42*fog,max(.82*dark,.94*glint))*k;
+        gl_FragColor=vec4(c,min(1.,opacity));
+      }`
+  });
+  const patch=new THREE.Mesh(new THREE.PlaneGeometry(),mat);
+  patch.visible=false;
+  patch.frustumCulled=false;
+  patch.renderOrder=5;
+  return patch;
+}
+
 export class BallView {
   constructor(scene) {
-    const g = new THREE.SphereGeometry(BALL_R, 40, 28); this.u = { ...shared, uSq: { value: new THREE.Vector4(0, 1, 0, 0) }, uRot: { value: new THREE.Matrix3() }, uWhirl:{value:new THREE.Vector4(0,0,1,0)}, uBrush:{value:0}, uHot: { value: 0 }, uHotC: { value: col('#ff5a1f') }, uFar: { value: 1 }, uGround: { value: 0 }, uFree: { value: 0 }, uDn: { value: new THREE.Vector4(0, 1, 0, 0) } }; const V = `uniform vec4 uSq,uDn; uniform float uGround,uFree; uniform mat3 uRot; uniform float uFar; varying vec3 vL,vN,vW; varying vec4 vD; void main(){ vL=normalize(position); vec3 p=uRot*position*uFar; vec3 n=normalize(p); float s=dot(p,uSq.xyz); p+=uSq.xyz*s*uSq.w-(p-uSq.xyz*s)*uSq.w*.5; vN=n; vD=vec4(0.);
+    const g = new THREE.SphereGeometry(BALL_R, 40, 28); this.u = { ...shared, uFlight:{value:new THREE.Vector4(0,1,0,0)}, uSq: { value: new THREE.Vector4(0, 1, 0, 0) }, uRot: { value: new THREE.Matrix3() }, uWhirl:{value:new THREE.Vector4(0,0,1,0)}, uBrush:{value:0}, uHot: { value: 0 }, uHotC: { value: col('#fff4d8') }, uFar: { value: 1 }, uGround: { value: 0 }, uFree: { value: 0 }, uDn: { value: new THREE.Vector4(0, 1, 0, 0) } }; const V = `${flightBasis}
+ varying vec3 vFlight; uniform vec4 uSq,uDn; uniform float uGround,uFree; uniform mat3 uRot; uniform float uFar; varying vec3 vL,vN,vW; varying vec4 vD; void main(){ vL=normalize(position); vec3 p=uRot*position*uFar; vec3 n=normalize(p); float s=dot(p,uSq.xyz); p+=uSq.xyz*s*uSq.w-(p-uSq.xyz*s)*uSq.w*.5; vN=n; vD=vec4(0.); vFlight=vec3(0.);
       if(uDn.w>.002){
         vec3 d=uDn.xyz;
         float k=uDn.w, R=${BALL_R}*uFar, h=dot(p,d), e=clamp(h/R,-1.,1.);
@@ -1174,8 +1270,10 @@ export class BallView {
         n=normalize((n-d*e)/width+d*(e/slope));
         vD=vec4(k*.45,an,e,0.);
         vN=n;
-      } OUT vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; END }`;
-    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: V.replace('OUT', '').replace('END', ''), fragmentShader: `precision highp float; varying vec3 vL,vN,vW; varying vec4 vD; uniform vec3 uLight,uHotC; uniform float uInk,uHot;
+      }
+      ${bullet}
+      OUT vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; END }`;
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: V.replace('OUT', '').replace('END', ''), fragmentShader: `precision highp float; varying vec3 vL,vN,vW; varying vec4 vD; varying vec3 vFlight; uniform vec3 uLight,uHotC; uniform float uInk,uHot;
       uniform mat3 uRot;
       uniform vec4 uWhirl;
       uniform float uBrush;
@@ -1216,6 +1314,14 @@ export class BallView {
         vec3 n=normalize(vN);
         float lit=smoothstep(-.16,-.08,dot(n,uLight));
         c=mix(c,c*vec3(.47,.40,.52),seam*.72);
+        // Fray the back edge, keeping the leading half and the panel
+        // pattern readable even at a few pixels across.
+        if(vFlight.z>.0){
+          float y=vFlight.y, tail=vFlight.z*smoothstep(.08,.92,-vFlight.x);
+          float tooth=smoothstep(.64,1.,sin(38.*y+1.1)+.32*sin(71.*y));
+          c=mix(c,vec3(.79,.82,.96),tail*.34);
+          c=mix(c,vec3(1.,.995,.97),tail*tooth*.79);
+        }
         if(speed>.001){
           vec3 rim=normalize(vec3(uWhirl.z,0.,-uWhirl.x));
           vec2 xy=vec2(dot(n,rim),dot(n,cross(uWhirl.xyz,rim)));
@@ -1247,8 +1353,21 @@ export class BallView {
         if(vD.x>.03){ // folds run out from the palm, drawn with a pen
         float q=vD.y*1.7507+.37*sin(vD.y*3.+1.), id=floor(q), g=abs(fract(q)-.5), len=.35+.65*fract(sin(id*47.3)*917.), s0=(1.-smoothstep(.55,.98,vD.z))*smoothstep(-1.05*len*vD.x,-.55*len*vD.x+.25,vD.z); float wd=fwidth(q)+.02; c=mix(c,c*vec3(.45,.40,.52),smoothstep(.30,.44,g)*s0*vD.x*.75); c=mix(c,vec3(.10,.09,.20),smoothstep(.5-.030-wd,.5-.012,g)*s0*vD.x); }
       float fr=1.-max(dot(normalize(vN),V),0.); c+=uHotC*uHot*(.10+fr*.9); c=mix(c,vec3(1.),uInk); gl_FragColor=vec4(c,1.); }` }));
-    this.l = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, vertexShader: V.replace('OUT', 'float dist=length(cameraPosition-(modelMatrix*vec4(0.,0.,0.,1.)).xyz); p+=n*clamp(dist*.0014,.003,.03);').replace('END', ''), fragmentShader: 'precision mediump float; varying vec3 vL,vN,vW; uniform float uHot; uniform vec3 uHotC; void main(){ gl_FragColor=vec4(mix(vec3(.20,.13,.22),uHotC*.9,min(1.,uHot)),1.); }' })); for (const m of [this.m, this.l]) { m.frustumCulled = false; m.renderOrder = 5; scene.add(m); }
+    this.l = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, vertexShader: V.replace('OUT', 'float dist=length(cameraPosition-(modelMatrix*vec4(0.,0.,0.,1.)).xyz); p+=n*clamp(dist*.0014,.003,.03);').replace('END', ''), fragmentShader: `precision mediump float;
+      varying vec3 vFlight;
+      uniform float uHot;
+      uniform vec3 uHotC;
+      void main(){
+        float bristle=sin(38.*vFlight.y+1.1)+.32*sin(71.*vFlight.y);
+        float soft=vFlight.z*smoothstep(-.2,.82,-vFlight.x);
+        if(soft*(1.04+.48*bristle)>.58)discard;
+        vec3 c=mix(vec3(.17,.12,.21),uHotC,.29*uHot);
+        gl_FragColor=vec4(mix(c,vec3(.54,.58,.72),soft),1.);
+      }` })); for (const m of [this.m, this.l]) { m.frustumCulled = false; m.renderOrder = 5; scene.add(m); }
     this.rebound=new THREE.Vector4(0,1,0,0);
+    this.ink=flightInk(this.u);
+    this.m.add(this.ink);
+    this.reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.stamp=palmPrint();
     this.m.add(this.stamp);
     this.sh = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.ShaderMaterial({
@@ -1268,6 +1387,8 @@ export class BallView {
     // rebound intact until the ball actually separates from the player.
     if(animated && !ground) this.pressHandled=true;
     const k=Math.max(0,Math.min(amount,1));
+    this.ink.visible=false;
+    this.u.uFlight.value.w=0;
     this.u.uSq.value.w=0;
     this.u.uFar.value=1;
     this.u.uGround.value=ground?1:0;
@@ -1322,7 +1443,7 @@ export class BallView {
     }
     this.seamOwner=b.held;
     this.seam=seam;
-    const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 && v > 9) { k = Math.min(.12, (v - 9) * .008); ax = new THREE.Vector3(b.vx / v, b.vy / v, b.vz / v); } this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z);
+    const w = b.spin, q = new THREE.Quaternion(), a = Math.hypot(w.x, w.y, w.z); if (a > .01) { q.setFromAxisAngle(new THREE.Vector3(w.x / a, w.y / a, w.z / a), a * dt); this.q.premultiply(q); } this.sqv += (-this.sq * 2600 - this.sqv * 34) * Math.min(dt, .012); this.sq += this.sqv * Math.min(dt, .012); const v = Math.hypot(b.vx, b.vy, b.vz); let k = this.sq, ax = this.ax; if (Math.abs(k) < .04 || v > 12) k=0; this.u.uSq.value.set(ax.x, ax.y, ax.z, b.contact ? 0 : k); this.m3.makeRotationFromQuaternion(this.q); this.u.uRot.value.setFromMatrix4(this.m3); this.u.uFar.value = b.contact ? 1 : Math.max(1, Math.min(1.45, camD / 13)); for (const m of [this.m, this.l]) m.position.set(b.x, b.y, b.z);
     // Preserve the vertical height cue. This is a diffuse overhead
     // shadow, so its edge dissolves quickly when the ball lifts off.
     const h=Math.max(0,b.y-BALL_R), s=BALL_R*(1.08+h*.25);
@@ -1394,5 +1515,13 @@ export class BallView {
       const drop=THREE.MathUtils.smoothstep(age,.026+load*(release-.026),end);
       this.compress(b.normal,strength*(1-drop),false,false);
     }
+    // Only the rendered silhouette changes. No advance sampling or past
+    // positions, so this turns with deflections and survives replay cuts.
+    const smooth=THREE.MathUtils.smoothstep;
+    const force=(!b.held && !b.contact && !touch && !b.cushion && !this.reduced?.matches)
+      ? smooth(v,11,27)*smooth(h,.015,.245)*(1-smooth(this.u.uDn.value.w,0,.24)) : 0;
+    this.ink.visible=force>.001;
+    if(this.ink.visible) this.u.uFlight.value.set(b.vx/v,b.vy/v,b.vz/v,force);
+    else this.u.uFlight.value.w=0;
   }
 }

@@ -45,6 +45,8 @@ for(const s of [1,-1])for(const left of [false,true])for(const back of [false,tr
   for(const aspect of [.355,.462,.56,.65])for(const fps of [20,30,60,120]){
     const plan=r.finishPlan(p,0);
     assert.ok(plan);
+    assert.ok(plan.finish-plan.slam<=Math.max(.29,(plan.end-plan.tc)*1.07+.065));
+    assert.ok(plan.time((plan.exit+plan.finish)*.5)<(plan.time(plan.exit)+plan.end)*.5);
     const cam=new PerspectiveCamera(55,aspect,.035,80);
     let prev=-1,at=null,seq=[];
     for(let j=0;j/fps<=plan.duration;j++){

@@ -1,30 +1,10 @@
-// Manga effects: ink trails, dust, shock rings, focus lines, hand-lettered sound words, and live comic panels.
+// Manga effects: dust, shock rings, focus lines, hand-lettered sound words, and live comic panels.
 import { CourtLens, projectLens } from './lens.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { BALL_R } from './config.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const TIER = ['#ffb08a', '#ffc62e', '#ff8a1f', '#ff4326'];
-
-// A ribbon that follows a moving point and always faces the camera
-export class Trail {
-  constructor(scene, n = 34) {
-    this.n = n; this.pts = []; const g = new THREE.BufferGeometry(); this.p = new Float32Array(n * 6); this.u = new Float32Array(n * 4); const ix = []; for (let i = 0; i < n - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.u, 2)); g.setIndex(ix); this.g = g;
-    this.un = { ...shared, uC: { value: new THREE.Color('#fff') }, uK: { value: 0 }, uBrush: { value: n === 18 ? 1 : 0 }, uSeed: { value: Math.random() * 9 }, uDark: { value: 0 } };
-    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.un, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: `precision highp float; varying vec2 vU; uniform vec3 uC; uniform float uBrush,uK,uSeed,uInk,uTime,uDark; float h(float n){return fract(sin(n*127.1+uSeed)*43758.5);} void main(){ float y=abs(vU.y-.5)*2.; float row=floor(vU.y*13.); float len=.35+.65*h(row+floor(uTime*18.)*.37); float a=step(vU.x,len)*step(y,1.-vU.x*.55); float core=step(y,.42*(1.-vU.x)); vec3 c=mix(uC,vec3(1.),core*.75); if(uDark>.5) c=mix(vec3(1.),uC,step(.35,h(row*3.1))); if(uBrush>.5){
-      float t=vU.x, lane=vU.y*10.+.32*t*t;
-      float end=.48+.50*h(floor(lane));
-      float ink=1.-smoothstep(.026,.086,abs(fract(lane)-.5)/(1.05-t));
-      a=ink*(1.-smoothstep(end-.12,end,t))*smoothstep(.015,.13,t);
-      c=mix(vec3(1.,.43,.06),vec3(1.,.98,.78),step(.4,h(floor(lane)*2.)));
-    }
-    c=mix(c,vec3(core),uInk); a*=uK*(1.-smoothstep(.75,1.,vU.x)); if(a<.03) discard; gl_FragColor=vec4(c,a); }` })); this.m.frustumCulled = false; this.m.renderOrder = 7; scene.add(this.m); this.k = 0; this.want = 0; this.w = .1; this.life = .16;
-  }
-  set(k, tier, w, life, col) { this.want = k; if (tier !== undefined) { this.un.uC.value.set(col || TIER[tier]); this.un.uDark.value = tier === 3 ? 1 : 0; } if (w) this.w = w; if (life) this.life = life; }
-  push(x, y, z, t) { const l = this.pts[0]; if (l && Math.hypot(l.x - x, l.y - y, l.z - z) > 3) this.pts.length = 0; this.pts.unshift({ x, y, z, t }); if (this.pts.length > this.n) this.pts.length = this.n; }
-  update(cam, t, dt) { this.k += (this.want - this.k) * Math.min(1, dt * 14); this.un.uK.value = this.k; this.m.visible = this.k > .02 && this.pts.length > 2; if (!this.m.visible) return; while (this.pts.length > 2 && t - this.pts[this.pts.length - 1].t > this.life) this.pts.pop(); const P = this.pts, n = this.n, c = cam.position; for (let i = 0; i < n; i++) { const a = P[Math.min(i, P.length - 1)], b = P[Math.min(i + 1, P.length - 1)], q = i < P.length - 1 ? b : P[Math.max(0, P.length - 2)]; let dx = a.x - q.x, dy = a.y - q.y, dz = a.z - q.z; const s = i < P.length - 1 ? 1 : -1; const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z; let nx = dy * vz - dz * vy, ny = dz * vx - dx * vz, nz = dx * vy - dy * vx; const l = Math.hypot(nx, ny, nz) || 1, u = clamp((t - a.t) / this.life, 0, 1), dc = clamp((Math.hypot(vx, vy, vz) - .9) / 3.2, 0, 1), w = this.w * dc * (1 - u * .8) / l * s; nx *= w; ny *= w; nz *= w; const o = i * 6; this.p[o] = a.x + nx; this.p[o + 1] = a.y + ny; this.p[o + 2] = a.z + nz; this.p[o + 3] = a.x - nx; this.p[o + 4] = a.y - ny; this.p[o + 5] = a.z - nz; const k = i * 4; this.u[k] = this.u[k + 2] = u; this.u[k + 1] = 0; this.u[k + 3] = 1; } this.g.attributes.position.needsUpdate = true; this.g.attributes.uv.needsUpdate = true; }
-}
 
 // Give the ball a clear centre during a held strike. The sparks face the
 // camera and the ring faces the net, so a hole in texture space would
@@ -163,7 +143,7 @@ function pressureInk() {
 
 export class FX {
   constructor(scene, renderer) {
-    this.scene = scene; this.r = renderer; this.trail = new Trail(scene); this.arm = new Trail(scene, 18); this.arm.life = .14;
+    this.scene = scene; this.r = renderer;
     this.contact={value:new THREE.Vector4(0,0,0,BALL_R)};
     this.bits = new Bits(scene, this.contact); this.rings = []; this.words = []; this.panels = []; this.t = 0; this.ink = 0; this.shake = 0; this.dim = 0; this.dimWant = 0; this.night = 0; this.nightWant = 0; this.lines = { k: 0, want: 0, x: .5, y: .5, r: .35, c: new THREE.Color('#0d0a14'), w: 0 }; this.flash = 0;
     const rg = new THREE.PlaneGeometry(2, 2); for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(rg, new THREE.ShaderMaterial({ uniforms: { ...shared, contact:this.contact, uP: { value: 0 }, uC: { value: new THREE.Color('#fff') }, uS: { value: i }, uJag: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: `
@@ -343,7 +323,7 @@ export class FX {
     u.guard.value=guard ? 1 : 0;
     mesh.visible=true;
   }
-  update(dt, sdt, cam, ball, simT) {
+  update(dt, sdt, cam, ball) {
     this.bend=cam.userData.bend;
     const contact=this.contact.value;
     contact.z=0;
@@ -352,17 +332,11 @@ export class FX {
     const block=this.onCourt && ball.contact && ball.impact==='block';
     const held=this.holdImpact || block || ball.cushion || (ball.contact && this.burst?.power && ball.charge);
     // A deflection can leave the fingers inside the previous sparks.
-    // Track the moving ball for a few frames without holding its trail.
+    // Track the ball until it clears the contact effects.
     this.blockClear=block ? .128 : ball.held || ball.contact ? 0 : Math.max(0,(this.blockClear||0)-dt);
     if(held || this.blockClear){
       contact.set(ball.x,ball.y,ball.z,1).applyMatrix4(cam.matrixWorldInverse);
       contact.w=block ? BALL_R*1.54 : this.blockClear ? BALL_R*1.22 : BALL_R;
-    }
-    if(held){
-      // A frozen rally still has a moving camera. Old segments should
-      // expire with the swipe, even at low FPS and during a block.
-      const age=Math.max(0,dt-sdt);
-      for(const p of this.trail.pts)p.t-=age;
     }
     if(this.flash>0) {
       const centre=this.lu.uHit.value;
@@ -372,7 +346,7 @@ export class FX {
       } else centre.set(-4,-4);
     }
     this.t += dt; shared.uTime.value = this.t; this.ink = Math.max(0, this.ink - dt); shared.uInk.value = this.ink > 0 ? 1 : 0; this.shake *= Math.exp(-dt * 9); this.dim += (this.dimWant - this.dim) * Math.min(1, dt * 7); shared.uDim.value = this.dim; this.flash = Math.max(0, this.flash - dt * 7); { const T = this.tu, k = T.uA.value + (this.rushW - T.uA.value) * (1 - Math.exp(-dt * (this.rushW > T.uA.value ? 13 : 9))); T.uA.value = k; T.uT.value += dt; this.tun.visible = k > .015; } const L = this.lines; L.k += (L.want - L.k) * Math.min(1, dt * 16); this.lu.uK.value = L.k; this.lu.uCen.value.set(L.x, L.y); this.lu.uR.value = L.r; this.lu.uW.value = L.w; this.lu.uFl.value = this.holdImpact ? .36*this.flash : this.flash; if (this.flash <= 0) this.lu.uFc.value.set('#fff'); this.lu.uVg.value = this.dim * .55; this.night += (this.nightWant - this.night) * (1 - Math.exp(-dt * (this.nightWant > this.night ? 4.5 : 9))); this.lu.uNg.value = this.night; let wk = 0; if (this.wh) { this.wh.t += dt; const q = this.wh.t / .20; wk = q >= 1 ? 0 : Math.sin(Math.PI * q); this.lu.uWd.value = this.wh.d; if (q >= 1) this.wh = null; } this.lu.uWh.value = wk; this.fl.visible = L.k > .02 || this.flash > .01 || this.dim > .02 || wk > .01 || this.night > .01; if (this.snap.a > 0) { this.snap.a = Math.max(0, this.snap.a - dt / this.snap.duration); const u = this.snap.a; this.snap.m.material.opacity = u * u * (3 - 2 * u); this.snap.m.visible = u > 0; }
-    this.trail.push(ball.x, ball.y, ball.z, simT); this.trail.update(cam, simT, dt); this.arm.update(cam, simT, dt); this.bits.update(sdt, held ? Math.max(dt, sdt) : sdt,dt); for (const r of this.rings) if (r.l > 0) { if(r.wait>1e-5){r.wait-=dt;continue;} r.m.visible=true; r.l -= dt; const u = 1 - Math.max(0, r.l) / r.L; r.m.material.uniforms.uP.value = 1 - (1 - u) ** 2.4; r.m.scale.setScalar(r.s); if (r.l <= 0) r.m.visible = false; }
+    this.bits.update(sdt, held ? Math.max(dt, sdt) : sdt,dt); for (const r of this.rings) if (r.l > 0) { if(r.wait>1e-5){r.wait-=dt;continue;} r.m.visible=true; r.l -= dt; const u = 1 - Math.max(0, r.l) / r.L; r.m.material.uniforms.uP.value = 1 - (1 - u) ** 2.4; r.m.scale.setScalar(r.s); if (r.l <= 0) r.m.visible = false; }
     const W = this.W, H = this.H; for (let i = this.words.length - 1; i >= 0; i--) { const w = this.words[i]; if (w.late > 0 && w.l > .11) { w.late -= dt; w.l -= dt; w.L = w.l; w.m.visible = false; continue; } w.l -= dt; if (w.l <= 0) { this.o.remove(w.m); w.m.geometry.dispose(); w.m.material.dispose(); this.words.splice(i, 1); continue; } let sx, sy; if (w.pos.sx !== undefined) { sx = w.pos.sx; sy = w.pos.sy; } else if (this.cut && w.sx !== undefined) { w.pos = { sx: w.sx, sy: w.sy }; sx = w.sx; sy = w.sy; if (w.L - w.l > .22) w.l = Math.min(w.l, .09); } else { projectLens(w.v.copy(w.pos).project(cam),cam); sx = w.v.x * .5 + .5; sy = w.v.y * .5 + .5; if (w.v.z > 1) { w.m.visible = false; continue; } } w.m.visible = true; const u = 1 - w.l / w.L, pop = u < .12 ? .4 + 5.4 * u : 1.05 - .05 * Math.min(1, (u - .12) * 6), jx = 0, jy = 0; const base = Math.min(H, W * .72), h = base * w.h * pop; w.sx = sx; w.sy = sy; const hw = Math.min(W * .5, base * w.h * w.a * .56 + 10), hh = base * w.h * .62 + 6; const px = clamp((sx + w.dx + jx) * W, hw, W - hw), py = clamp((sy + w.dy + jy) * H, hh, H - hh - 44); w.m.position.set(px, py, 2); w.m.scale.set(h * w.a, h, 1); w.m.rotation.z = w.rot; w.m.material.opacity = w.l < .12 ? w.l / .12 : 1; }
     if (this.marks) for (let i = this.marks.length - 1; i >= 0; i--) { const q = this.marks[i]; if (q.late > 0) { q.late -= dt; continue; } q.l -= dt; if (q.l <= 0) this.dropMark(i); else this.placeMark(q, cam); }
     this.cut = false; for (const p of this.panels) if (p) { if (p.delay > 0) p.delay -= dt; else p.l -= dt; }
@@ -388,4 +362,3 @@ export class FX {
     r.clearDepth(); r.render(this.o, this.cam); r.autoClear = a;
   }
 }
-export { TIER };

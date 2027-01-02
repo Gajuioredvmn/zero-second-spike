@@ -91,11 +91,13 @@ export function planFinish(rep,star,tc){
     const u=(a.t-tc)/(end.t-tc),p=a.path||a;
     if(Math.hypot(p.x-hit.x-u*delta.x,p.z-hit.z-u*delta.z)>.56)return null;
   }
-  const first=.46, slam=first+clamp((tc-cut)*2.75,.67,1.06);
-  const exit=slam+.135, finish=exit+clamp((end.t-tc)*1.88,.55,.95);
+  // Save the slow frames for the plant and the hand. Once clear of the
+  // palm the ball crosses the court in close to real time.
+  const first=.39, slam=first+clamp((tc-cut)*2,.53,.84);
+  const exit=slam+.063, finish=exit+clamp((end.t-tc)*1.06,.218,.57);
   const side=facing(rep,i,star,start,tc);
   return new Finish({i,c,side,s:star.s,start,cut,launch,tc,first,slam,exit,finish,
-    frames:f, duration:finish+.14,end:end.t,plant:shoes(c,plant.B[i]),hit:vec().copy(hit),
+    frames:f, duration:finish+.13,end:end.t,plant:shoes(c,plant.B[i]),hit:vec().copy(hit),
     floor:vec().copy(end),head:joint(c,hit.B[i],5),wrist:star.d.lefty?9:16,
     centres:new Map(rep.ch.map(ch=>[ch,vec()]))});
 }
@@ -118,10 +120,11 @@ class Finish {
   time(clock){
     const {first,slam,exit,finish,tc}=this;
     const release=tc+.011;
-    if(clock<first)return timeline(this.start,this.cut,0,first,.51,.32,clock);
-    if(clock<slam)return timeline(this.cut,tc,first,slam,.34,.086,clock);
-    if(clock<exit)return timeline(tc,release,slam,exit,.086,.135,clock);
-    return timeline(release,this.end,exit,finish,.28,.079,clock);
+    if(clock<first)return timeline(this.start,this.cut,0,first,.51,.38,clock);
+    if(clock<slam)return timeline(this.cut,tc,first,slam,.51,.115,clock);
+    if(clock<exit)return timeline(tc,release,slam,exit,.115,.34,clock);
+    const pace=(this.end-release)/(finish-exit);
+    return timeline(release,this.end,exit,finish,.86*pace,1.14*pace,clock);
   }
   // The shot is framed before playback. A single moving fingertip must not
   // pull the camera a metre backwards in one frame. Fit a smooth eye path
@@ -216,14 +219,14 @@ class Finish {
   descent(cam,ball){
     const {floor,hit,direction,side,s}=this;
     const u=ease(clamp((this.clock-this.exit)/(this.finish-this.exit)));
-    const target=hit.clone().lerp(floor,.47+.35*u).lerp(ball,.27);
-    const pos=target.clone().addScaledVector(direction,-5.4+2.9*u);
+    const target=hit.clone().lerp(floor,.47+.20*u).lerp(ball,.12);
+    const pos=target.clone().addScaledVector(direction,-5.65+1.20*u);
     // A small cross-court offset keeps the far receiver and sideline in view.
-    pos.x-=direction.z*side*s*(1.68-.86*u);
-    pos.z+=direction.x*side*s*(1.68-.86*u);
-    pos.y=8.55-2.46*u;
+    pos.x-=direction.z*side*s*(1.68-.34*u);
+    pos.z+=direction.x*side*s*(1.68-.34*u);
+    pos.y=8.55-1.16*u;
     cam.position.copy(pos);
-    cam.fov=58-7*u;
+    cam.fov=58-4*u;
     cam.lookAt(target);
     cam.rotateZ(-side*s*.05*(1-u));
     fit(cam,target,[[ball,.18],[floor,.30]],.84);
