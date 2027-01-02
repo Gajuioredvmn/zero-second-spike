@@ -13,9 +13,9 @@ const inv=Q(), invTop=Q(), axes=Q(), predicted=V(), patch=V();
 const POINTS=Array.from({length:8},V);
 const down=new Vector3(0,-1,0);
 const bound=(x,k)=>k*Math.tanh(x/k);
-// Two affine fields, two local contacts and a panel load (11 vec4s).
+// Two affine fields, two local contacts and a panel load and the two lower turns (12 vec4s).
 // Replay interpolates all of them, including the direction of gravity.
-export const VOLUME_SIZE=44;
+export const VOLUME_SIZE=48;
 const centroid=V(), spot=V();
 const FOCUS_RADIUS=.142;
 
@@ -59,8 +59,15 @@ export class SoftVolume {
     this.y=1.265+(c.look.level||0)+(.136-c.band.z);
     // Reserve the two slider endpoints even for the shortest stock cut.
     const fit=clamp((c.look.chestDepth-.003)/.048,0,1), edit=c.look.size||0;
-    const size=fit+Math.abs(edit)*((edit>0?1:0)-fit);
+    // Only the added material is mobile. Cap local strain separately from
+    // mass so the spring never pulls the collar away from its seam.
+    const extra=c.extra||0;
+    const size=fit+Math.min(1,Math.abs(edit))*((edit>0?1:0)-fit)+.095*extra;
     this.size=size;
+    // Graduated give under load. The neutral pattern and the length of
+    // the upper straps are unchanged when the player stands still.
+    this.give=smooth(c.depth,.060,.177)*(1-.43*(c.look.tension||0));
+    this.turn=c.extra||0;
     this.z=.095+.40*c.depth*c.band.x;
     // Band support limits the range. Compliance changes the time course
     // and amount of local strain without changing the unloaded pattern.
@@ -72,7 +79,7 @@ export class SoftVolume {
     // Normalize spring force by the moving mass relative to the medium
     // cut. Acceleration due to gravity is independent of this mass.
     // See dev/jersey-response.mjs for references and calibration tests.
-    const mass=1+.18*(size-.5);
+    const mass=1+.18*(size-.5)+.172*extra;
     this.k=(200+9*hold-30*soft)/mass;
     this.damping=(1.04-.08*size-.22*soft+.03*hold)*Math.sqrt(this.k);
     const compliance=(.83+.30*soft)*(1-.14*hold);
@@ -87,12 +94,12 @@ export class SoftVolume {
     // later. Only the rib motion drives this spring (see dev/kit-support).
     this.verticalK=(194-23*size+5*hold-14*soft)/mass;
     this.rollK=705-158*size-112*soft+19*hold;
-    this.verticalDrag=(.74-.25*size-.02*soft)*Math.sqrt(this.verticalK);
-    this.verticalLag=.17+.74*size+.045*hold-.03*soft;
+    this.verticalDrag=(.74-.25*size-.02*soft+.035*extra)*Math.sqrt(this.verticalK);
+    this.verticalLag=Math.min(1,.17+.74*size+.045*hold-.03*soft);
     this.gravityShare=.26*this.strength;
     this.droop=.026+.013*size-.005*hold;
     this.lower=.245-.072*hold+.062*soft;
-    this.recovery=251-48*size-11*soft+9*hold;
+    this.recovery=(251-48*size-11*soft+9*hold)/(1+.11*extra);
     // Dissipation during unloading determines the first rebound, separately
     // from the swing excited by an accelerating torso.
     this.release=(.994-.06*soft+.035*hold)*Math.sqrt(this.recovery);
@@ -260,6 +267,10 @@ export class SoftVolume {
     }
     this.write(L,0,c.support.x);
     this.write(R,12,c.support.y);
+    // Track the turn in the moving panel instead of pinning it at the
+    // fitted height. Both sides share one continuous fabric surface.
+    f[46]=c.panelHeight()+.5*(c.support.x+c.support.y)-.036;
+    f[47]=this.x;
     // The fabric is a continuous sling. When inertia carries it across
     // the ribs, spread the turn over the lower panel. Sample the mean
     // motion of the two supported areas, not a camera or an action ID.
@@ -439,7 +450,11 @@ export class SoftVolume {
     // A shear, determinant one. Tissue near the rib attachment follows
     // the band first. The outer edge travels further, then rolls back.
     // Multiplying on the left keeps the normal response under pressure.
-    const sx=tx*2.8, sy=ty*2.8-cap*3.6;
+    // As the support brakes, the lower turn continues briefly. Share
+    // the weight between both rib anchors. A contact takes up that slack.
+    const loadShare=this.give*smooth(-ty-travel,.006,.055)*(1-l.contact);
+    f[44+(o===0?0:1)]=loadShare*this.turn;
+    const sx=tx*2.8, sy=ty*2.8-cap*3.6-(.082-.025*this.turn)*loadShare;
     for(let i=0;i<3;i++){
       const depth=f[o+8+i]+(i===2?1:0);
       f[o+i]+=sx*depth;
@@ -447,8 +462,8 @@ export class SoftVolume {
     }
     // Spread during compression, narrow while stretching. Opposite
     // changes of section on a lateral turn preserve volume on each side.
-    const width=1+.095*rise+.104*l.sign*side;
-    const height=1-(.125-.102*taut)*rise-.026*l.sign*side;
+    const width=1+.095*rise+.104*l.sign*side-.015*loadShare;
+    const height=1-(.125-.102*taut)*rise-.026*l.sign*side-(.023-.011*this.turn)*loadShare;
     const depth=1/(width*height);
     for(let i=0;i<3;i++){
       f[o+i]*=width;
@@ -458,7 +473,7 @@ export class SoftVolume {
     f[o]+=width-1; f[o+5]+=height-1; f[o+10]+=depth-1;
     // Roll over the support. As the front rises, the upper curve
     // retreats before the lower one, keeping the shoulder seam open.
-    const roll=-cap*(8.5-3*taut)-.089*rise-.081*this.pitch*tension;
+    const roll=-cap*(8.5-3*taut)-.089*rise-.081*this.pitch*tension-(.155-.033*this.turn)*loadShare;
     const tail=-.20*side;
     for(let i=0;i<3;i++){
       const vertical=f[o+4+i]+(i===1?1:0);
@@ -495,6 +510,20 @@ function warp(f,x,y,z,out){
     l*(f[8]*x+f[9]*y+f[10]*z+f[11])+r*(f[20]*x+f[21]*y+f[22]*z+f[23]));
   dent(f,24,x,y,z,out,l);
   dent(f,32,x,y,z,out,r);
+  // The side seam's smoothstep has maximum slope 1.5/.111.
+  // Limit the raw (unmasked) displacement before that gradient can
+  // reverse the panel. The first 42 mm and its derivative are untouched.
+  if(w>0){
+    const excess=Math.abs(out.x)/w-.042;
+    if(excess>0)out.x=Math.sign(out.x)*w*(.042+excess/(1+excess/.012));
+  }
+  if(f[44] || f[45]){
+    const cy=(y-f[46])/.101, cx=(Math.hypot(x,.032)-f[47])/.114;
+    const spread=Math.max(0,1-cy*cy-cx*cx);
+    const pad=spread*spread*(l*f[44]+r*f[45]);
+    out.z+=.011*pad;
+    out.y-=.007*pad;
+  }
   if(f[41]){
     const h=(y-f[40])/.116;
     const mask=f[41]*smooth(z,.035,.125)*(1-smooth(Math.abs(x),.082,.172));
@@ -570,11 +599,29 @@ void softFit(inout vec3 p, inout vec3 n){
   pressureFit(p,uVolume[6],uVolume[7],a,l);
   pressureFit(p,uVolume[8],uVolume[9],b,r);
   vec3 d=mix(b,a,blend);
+  float dx=max(0.,abs(d.x)-.042);
+  float gain=1./(1.+dx/.012);
+  d.x-=sign(d.x)*dx*(1.-gain);
   mat3 j=mat3(1.)+m*(blend*l+(1.-blend)*r);
-  // Columns are the gradients of the three outputs (J transposed).
-  j[0]+=d.x*dm;j[1]+=d.y*dm;j[2]+=d.z*dm;
   vec3 seam=(a-b)*(m*6.*s*(1.-s)/.104);
   j[0].x+=seam.x;j[1].x+=seam.y;j[2].x+=seam.z;
+  vec3 ex=vec3(1.,0.,0.);
+  j[0]=ex+(j[0]-ex)*(gain*gain);
+  // Columns are the gradients of the three outputs (J transposed).
+  j[0]+=d.x*dm;j[1]+=d.y*dm;j[2]+=d.z*dm;
+  vec4 tuck=uVolume[11];
+  if(tuck.x+tuck.y>0.){
+    float root=length(vec2(p.x,.032));
+    float cx=(root-tuck.w)/.114,cy=(p.y-tuck.z)/.101;
+    float radius=max(0.,1.-cx*cx-cy*cy);
+    float load=mix(tuck.y,tuck.x,blend);
+    float pad=load*radius*radius;
+    vec3 grad=vec3(-4.*load*radius*cx*p.x/(.114*root)
+        +(tuck.x-tuck.y)*6.*s*(1.-s)*radius*radius/.104,-4.*load*radius*cy/.101,0.);
+    d.yz+=vec2(-.007,.011)*pad;
+    j[1]-=.007*(pad*dm+m*grad);
+    j[2]+=.011*(pad*dm+m*grad);
+  }
   vec4 hang=uVolume[10];
   if(hang.y!=0.){
     float h=(p.y-hang.x)/.116;

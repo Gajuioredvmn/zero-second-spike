@@ -107,3 +107,5 @@
  .acShow,.acPin,.acClear,#make.atelier .acLine .mkFine{font-size:13px;padding:0 6px}
  .acBook,.atelier .mkD{font-size:14px;padding:0 9px}
 }
+
+.gearNote{margin:0 0 6px;padding:8px 12px;line-height:1.48;color:#36567e;font-size:13px;font-weight:600;background:#ecf5fc;border-radius:8px}

@@ -242,6 +242,12 @@ try{
   renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,stencil:true});
   renderer.setPixelRatio(dpr);
   if(['0','45','90'].includes(params.get('angle')))orbit(Number(params.get('angle'))*Math.PI/180);
+  for(const id of ['size','tension']){
+    const set=$(id), value=params.get(id);
+    if(!value||![...set.querySelectorAll('button')].some(el=>el.dataset.value===value))continue;
+    if(id==='size')size=+value;else tension=+value;
+    for(const el of set.querySelectorAll('button'))press(el,el.dataset.value===value);
+  }
   new ResizeObserver(paint).observe(canvas);
   load();
 }catch(e){fail(e)}

@@ -1,6 +1,6 @@
 import {TEAMS,PLAYERS} from './config.js';
 import {face} from './faces.js';
-import {GROUPS,PALETTE,cleanEdit,savedEdit,saveEdit} from './sculpt.js';
+import {GROUPS,PALETTE,dialLimits,SUPPORT_NOTE,cleanEdit,savedEdit,saveEdit} from './sculpt.js';
 import {StudioView,EXPRESSIONS,MOVES} from './studio-view.js';
 
 const $=(el,q)=>el.querySelector(q);
@@ -78,11 +78,11 @@ export function studio(io){
     each(rows,'input',input=>{
       const n=edit[input.name]||0;
       input.value=n;
-      input.style.setProperty('--val',100*(n-input.min)/(100-input.min)+'%');
+      input.style.setProperty('--val',100*(n-input.min)/(input.max-input.min)+'%');
       const row=input.parentElement;
       $(row,'output').textContent=n>0?'+'+n:n;
       $(row,'.st-minus').disabled=n===+input.min;
-      $(row,'.st-plus').disabled=n===100;
+      $(row,'.st-plus').disabled=n===+input.max;
     });
     each(rows,'[data-colour]',b=>b.setAttribute('aria-pressed',(edit[b.dataset.colour]||0)===+b.dataset.n));
   }
@@ -117,8 +117,13 @@ export function studio(io){
       '<input id="'+rid+'" name="'+id+'" type="range" min="-100" max="100" step="1">'+
       button('plus','增加'+label)+'<output for="'+rid+'"></output>';
     rows.append(row);
+    if(id==='tension'&&key==='me'){
+      const note=document.createElement('p');
+      note.className='gearNote';note.textContent=SUPPORT_NOTE;
+      rows.append(note);
+    }
     const input=$(row,'input');
-    if(id==='freckles')input.min=0;
+    [input.min,input.max]=dialLimits(id);
     function focusPart(){
       if(!view.kit)return;
       const full=['waist','hips','projection','thigh','rebound'].includes(id);

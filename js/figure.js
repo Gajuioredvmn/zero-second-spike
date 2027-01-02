@@ -399,10 +399,13 @@ uniform float uSpacing;
 // w = vertical offset from the support to the turn of the front panel.
 // Shared between the colour, outline and skin passes.
 uniform vec4 uBand;
+// Outer radius, lower and upper runout, transverse stretch. The same
+// dimensions are used by the contact mesh and the material normals.
+uniform vec4 uPanelSpan;
 float panelCentre(float grade) { return .078+.003*grade+uSpacing; }
 vec2 panelUV(vec2 xy, float grade, float rest) {
   rest-=uBand.w;
-  vec2 span=vec2(.095+.003*grade,xy.y<rest ? .166 : uBand.z+uBand.w);
+  vec2 span=vec2(uPanelSpan.x,xy.y<rest ? uPanelSpan.y : uPanelSpan.z);
   return (vec2(length(vec2(xy.x,.018)),xy.y)-vec2(panelCentre(grade),rest))/span;
 }
 `;
@@ -608,16 +611,21 @@ void fitJersey(inout vec3 p,inout vec3 n){
     // lower edge returns earlier, without a sharp line at the band.
     vec2 lift=vec2(1.22-.16*uBand.y, .45+.22*uBand.y);
     float cap=1.+t*(1.40+1.15*t+1.13*lower*lower)-lift.x*upper*upper-lift.y*lower*lower;
+    // Additional lower runout is a smooth, round turn, not a deeper
+    // copy of the old apex. Keep its first derivative zero at rest.
+    float extra=smoothstep(.111,.177,uFit.x);
+    cap+=extra*(.31*upper*upper+lower*lower*(1.91+3.8*lower*lower));
     float base=max(0.,1.-lower*lower);
     float turn=base*(1.+lower*lower);
     float turn4=turn*turn; turn4*=turn4;
     float tuck=base*base*turn4*turn;
     p.z+=d*a*a*cap*cover*tuck;
-    float h=uv.y<0. ? .166 : uBand.z+uBand.w;
+    float h=uv.y<0. ? uPanelSpan.y : uPanelSpan.z;
     // Analytical negative gradient for both the fill and the ink pass.
     vec2 slope=vec2(1.40+2.30*t+1.13*lower*lower);
     slope.y+=uv.y>0.?-lift.x:1.13*t-lift.y;
-    vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(.095+.003*grade,h);
+    slope.y+=extra*(uv.y>0.?.31:1.91+7.6*lower*lower);
+    vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(uPanelSpan.x,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     gradient.x-=d*a*a*cap*4.*sag*bridge*position.x/width2;
     gradient.y-=d*a*a*cap*bridge*bridge*(.274*6./(.57*h))*mix(1.,1./uBand.x,.75)*fold*(1.-fold);
@@ -625,7 +633,7 @@ void fitJersey(inout vec3 p,inout vec3 n){
     gradient.y+=d*a*a*cap*cover*(4.*lower*base*turn4*(turn+5.*base*lower*lower)/h);
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
-    float expand=(.084-.061*uBand.y)*smoothstep(.026,.085,position.z);
+    float expand=uPanelSpan.w*smoothstep(.026,.085,position.z);
     p.x+=position.x*expand*b*b;
     n.x/=1.+expand*b*b;
     n.y+=n.x*position.x*expand*4.*uv.y*b/h;
@@ -2679,7 +2687,7 @@ function fullness(look) {
 // Vary the two components of the original grade continuously. Editing the
 // bust never crosses the pattern-size break at .036 or resizes the waist.
 function sizeBlend(look,base,min,max) {
-  const t=look.size||0;
+  const t=clampN(look.size||0,-1,1);
   return base+Math.abs(t)*((t>0?max:min)-base);
 }
 // Use each player's existing frame and jersey measurements. The two
@@ -2699,7 +2707,10 @@ export function courtCut(look) {
 const band=(y,centre,span)=>Math.max(0,1-((y-centre)/span)**2)**2;
 
 export function courtDepth(look) {
-  return look.chestDepth ? sizeBlend(look,.051+.365*look.chestDepth,.040,.079)+.032*fullness(look) : 0;
+  // The first range is the original pattern, including both endpoints.
+  // Add a common allowance beyond it, even for stock rigs at the old max.
+  const extra=clampN((look.size||0)-1,0,1);
+  return look.chestDepth ? sizeBlend(look,.051+.365*look.chestDepth,.040,.079)+.032*fullness(look)+.066*extra : 0;
 }
 export function supportedDepth(look) {
   // The outer jersey spans the supported bust. Grade its projection by
@@ -2772,6 +2783,7 @@ export class Character {
       uCap:{value:new THREE.Vector4(0,0,0,0)},
       uSpacing: { value:look.spacing||0 },
       uBand: { value:this.band },
+      uPanelSpan: { value:this.span },
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
@@ -2835,6 +2847,17 @@ export class Character {
     const grade=THREE.MathUtils.smoothstep(this.depth,.040,.111);
     const rise=t*(.007+.010*grade);
     this.band.set(1-t*(.204+.118*grade),t,.136-rise,.036+.009*grade);
+    // Spread additional volume over the panel. Keep the collar and
+    // armhole clear for high, wide settings.
+    const ease=this.extra=THREE.MathUtils.smoothstep(this.depth,.111,.177);
+    const g=THREE.MathUtils.smoothstep(this.depth,.053,.070)+THREE.MathUtils.smoothstep(this.depth,.070,.101);
+    const high=Math.max(0,(this.look.level||0)-.0125);
+    this.span??=new THREE.Vector4();
+    this.span.set(.095+.003*g+.011*ease,.166+.022*ease,
+      this.band.z+this.band.w+.012*ease-high,.084-.061*t+.052*ease);
+    this.lever=.095+.032*ease*this.band.x;
+    this.halfSpan=.068+(this.look.spacing||0);
+    this.rise=this.look.level||0;
   }
   panelHeight(){
     return this.restFit-(this.band?.w||0);
@@ -3334,7 +3357,7 @@ export class Character {
     const rest=this.panelHeight();
     const lo=rest+Math.min(0,this.support.x,this.support.y);
     const hi=rest+Math.max(0,this.support.x,this.support.y);
-    const h=y<lo ? (y-lo)/.166 : y>hi ? (y-hi)/(this.band ? this.band.z+this.band.w : .136) : 0;
+    const h=y<lo ? (y-lo)/(this.span?.y??.166) : y>hi ? (y-hi)/(this.span?.z??.136) : 0;
     return this.panelDepth(h*h,h)*(this.band?.x??1);
   }
   panelDepth(t,height=0) {
@@ -3342,7 +3365,8 @@ export class Character {
     const tension=this.band?.y||0;
     const tuck=Math.max(0,1-lower*lower),turn=tuck*(1+lower*lower);
     return this.fit.x*a*a*tuck*tuck*turn**5*(1+t*(1.40+1.15*t+1.13*lower*lower)
-      -(1.22-.16*tension)*upper*upper-(.45+.22*tension)*lower*lower);
+      -(1.22-.16*tension)*upper*upper-(.45+.22*tension)*lower*lower
+      +(this.extra||0)*(.31*upper*upper+lower*lower*(1.91+3.8*lower*lower)));
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.
@@ -3394,9 +3418,9 @@ export class Character {
     const grade=THREE.MathUtils.smoothstep(this.fit.x,.053,.070)+THREE.MathUtils.smoothstep(this.fit.x,.070,.101);
     const centre=.078+.003*grade+(this.look?.spacing||0);
     const bridge=Math.max(0,1-x*x/(centre*centre-.018**2));
-    const u=Math.max(0,(Math.sqrt(x*x+.018**2)-centre)/(.095+.003*grade));
+    const u=Math.max(0,(Math.sqrt(x*x+.018**2)-centre)/(this.span?.x??(.095+.003*grade)));
     const peak=this.panelHeight();
-    const v=(y-peak)/(y<peak ? .166 : (this.band ? this.band.z+this.band.w : .136));
+    const v=(y-peak)/(y<peak ? (this.span?.y??.166) : (this.span?.z??.136));
     const t=u*u+v*v;
     const sag=.26-.055*grade+.274*THREE.MathUtils.smoothstep(-v,0,.57);
     const depth=this.band?.x??1;
@@ -3414,15 +3438,15 @@ export class Character {
     if (!this.restFit || !this.fit.x || z<=.026) return 1;
     const t=clampN((z-.026)/.059,0,1);
     const peak=this.panelHeight();
-    const v=(y-peak)/(y<peak ? .166 : (this.band ? this.band.z+this.band.w : .136));
-    return 1+(.084-.061*(this.band?.y||0))*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
+    const v=(y-peak)/(y<peak ? (this.span?.y??.166) : (this.span?.z??.136));
+    return 1+(this.span?.w??(.084-.061*(this.band?.y||0)))*t*t*(3-2*t)*Math.max(0,1-v*v)**2;
   }
   updateFit(dt) {
     if (!this.depth && !this.restFit) return;
     if (dt<=.0001 && this.fitY!==null) return;
     // A supported, damped spring driven by vertical chest acceleration.
     // Project world down into the torso as the player leans forward.
-    const y = this.wp[2].y / this.scale, q = this.wq[2];
+    const q = this.wq[2];
     const up = 1 - 2 * (q.x * q.x + q.z * q.z), front = 2 * (q.y * q.z - q.w * q.x);
     // Differential height of two anchors on the upper ribs, relative to
     // the sternum. Rotation around world up should excite neither side.
@@ -3431,12 +3455,14 @@ export class Character {
     // turn with a planted trunk still transfers load across the jersey.
     const shoulders = this.restFit && this.wp[14] ? (this.wp[7].y - this.wp[14].y) / this.scale : 0;
     const arms = this.restFit && this.wp[15] ? (this.wp[8].y - this.wp[15].y) / this.scale : 0;
-    const bank = .068 * 2 * (q.x * q.y + q.z * q.w) + .18*shoulders + .034*arms;
+    const bank = (this.halfSpan??.068) * 2 * (q.x * q.y + q.z * q.w) + .18*shoulders + .034*arms;
     // Follow a point in front of the ribs, so an abrupt turn produces
     // sideways inertia even if the player plants both feet. Project the
     // world-space acceleration, never the world position, onto local X.
-    const x = this.wp[2].x / this.scale + .19 * (q.x*q.z + q.y*q.w);
-    const z = this.wp[2].z / this.scale + .095 * (1 - 2*(q.x*q.x + q.y*q.y));
+    const lever=this.lever??.095, rise=this.rise||0, extra=this.extra||0;
+    const x=this.wp[2].x/this.scale + 2*lever*(q.x*q.z+q.y*q.w) + 2*rise*(q.x*q.y-q.z*q.w);
+    const z=this.wp[2].z/this.scale + lever*(1-2*(q.x*q.x+q.y*q.y)) + 2*rise*(q.y*q.z+q.x*q.w);
+    const y=this.wp[2].y/this.scale + rise*up + (lever-.095)*front;
     const dx = x - this.sideX, dz = z - this.sideZ;
     const reset = this.fitY === null || dt > .1 || Math.abs(y - this.fitY) > .25 ||
         (this.restFit && dx*dx + dz*dz > .36);
@@ -3466,8 +3492,10 @@ export class Character {
       const steps = Math.ceil(dt * (this.restFit ? 240 : 120)), h = dt / steps;
       const hold=this.look?.tension||0;
       const soft=this.look?.softness||0;
-      const damping = this.restFit ? 22 - 2 * this.fullness + 6*hold - 2.4*soft : 30;
-      const stiffness = this.restFit ? 310+76*hold-21*soft : 550;
+      // Preserve the damping ratio when adding inertia. Never scale g.
+      const mass=1+.23*extra;
+      const damping=this.restFit ? (22-2*this.fullness+6*hold-2.4*soft)/Math.sqrt(mass) : 30;
+      const stiffness=this.restFit ? (310+76*hold-21*soft)/mass : 550;
       const bias = this.restFit ? Math.tanh(5*shoulders + 2.6*arms) : 0;
       this.fitRate+=stiffness*takeup/G;
       for (let i = 0; i < steps; i++) {
@@ -3504,8 +3532,8 @@ export class Character {
       // Limit displacement independently of frame rate. A fast landing
       // has more travel than a shoulder turn. Neither adds idle motion.
       const ease=1-.21*(this.look?.tension||0);
-      const lift = up * (.020 + .014 * this.fullness) * ease * (1+.14*Math.min(0,this.look?.softness||0));
-      this.u.uDrift.value = (.011 + .004 * this.fullness) * ease * Math.tanh(this.drift);
+      const lift = up * (.020 + .014 * this.fullness + .004*extra) * ease * (1+.14*Math.min(0,this.look?.softness||0));
+      this.u.uDrift.value = (.011 + .004 * this.fullness + .002*extra) * ease * Math.tanh(this.drift);
       // Share the available travel between lift and shear. At full lift
       // the leading side can stop while the other side is still rising.
       const centre = this.travel * (1-Math.abs(this.shear));

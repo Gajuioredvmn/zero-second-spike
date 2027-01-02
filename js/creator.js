@@ -2,7 +2,7 @@
 import { PLAYERS, TEAMS } from './config.js';
 import { SKINS, HAIRS, EYES, BANDS, STYLES, FACES, SPOTS, NATURES, CLUBS, fresh, dress, dressLook, randomName } from './career.js';
 import { cleanParts } from './appearance.js';
-import { cleanEdit } from './sculpt.js';
+import { cleanEdit, dialLimits, GROUPS, SUPPORT_NOTE } from './sculpt.js';
 import { tools, note, personalize, slider } from './atelier.js';
 import { lookOf } from './looks.js';
 import { face } from './faces.js';
@@ -149,8 +149,11 @@ export class Creator {
     if(this.tab==='body'){
       const more=el('button','mkFine','身形細調與動作預覽');
       more.onclick=()=>{snd.tap();this.io.studio('kit');};B.append(more);
-      for(const [k,label] of [['waist','腰圍'],['hips','胯寬'],['projection','臀部厚度'],['thigh','大腿圍'],['rebound','臀部回彈']]){
-        slider(this,B,k,label,me.sculpt?.[k]||0,v=>this.dial(k,v));
+      for(const [k,label] of GROUPS.find(([id])=>id==='kit')[2]){
+        if(k==='size')h('上身與支撐');
+        if(k==='waist')h('腰臀與腿部');
+        slider(this,B,k,label,me.sculpt?.[k]||0,v=>this.dial(k,v),...dialLimits(k));
+        if(k==='tension')B.append(el('p','gearNote',SUPPORT_NOTE));
       }
     }
     // Height and build affect ratings, so a signed player can tailor

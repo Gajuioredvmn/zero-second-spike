@@ -82,12 +82,19 @@ export const PALETTE = {
 };
 const fields=GROUPS.flatMap(g=>g[2]);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+// Dial units remain absolute. A saved +100 retains its original measurements.
+export function dialLimits(id){
+  if(id==='size')return [-100,200];
+  if(id==='level'||id==='space')return [-200,200];
+  return [id==='freckles'?0:-100,100];
+}
+export const SUPPORT_NOTE='同一回合 4 秒內再次起跳，支撐 +100 時這一跳省 8% 體力。身形不影響能力值。';
 export function cleanEdit(input){
   const edit={};
   for(const [id] of fields){
     const n=input?.[id];
     if(!Number.isFinite(n))continue;
-    const value=PALETTE[id] ? clamp(Math.round(n),0,PALETTE[id].length) : clamp(Math.round(n),id==='freckles'?0:-100,100);
+    const value=PALETTE[id] ? clamp(Math.round(n),0,PALETTE[id].length) : clamp(Math.round(n),...dialLimits(id));
     if(value)edit[id]=value;
   }
   return edit;
