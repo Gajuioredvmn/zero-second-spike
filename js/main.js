@@ -47,6 +47,7 @@ import { League, LeaguePage, INK } from './league.js';
 import { Drill, DRILLS, medalOf } from './drill.js';
 import { Street, GOALS } from './street.js';
 import { StreetArena, NOSTAFF } from './streetarena.js';
+import { strikeForce } from './ricochet.js';
 import { stylePlayer, matchGear } from './accessories.js';
 import { World } from './walk.js';
 import { reportCard } from './citybook.js';
@@ -107,7 +108,7 @@ class Game {
     this.pro=(!o.demo&&!o.drill&&joinedTeam&&tale.t&&(o.street||o.saga||!o.league))?tale.t.pro:null;
     if(this.pro)this.logbook=new Scorebook();
     if(o.fixture)this.leagueBook=new Box();
-    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { jumpSupport:joinedTeam&&!o.drill?(save.d.me?.sculpt?.tension||0)/100:0, six: o.fixture?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
+    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, surface:o.street?.court||'hall', human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { jumpSupport:joinedTeam&&!o.drill?(save.d.me?.sculpt?.tension||0)/100:0, six: o.fixture?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
     this.arena = o.street ? new StreetArena(this.scene, o.street.town, o.street.court, TEAMS.gale, TEAMS[away]) : new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, league.plan), this.dr); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
     const mk = this.mark = new THREE.Group(); const rm = (r0, r1, c, seg = 40) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, seg), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; return m; };
     this.mFoot = rm(.34, .43, 0xffd36b); this.mAim = new THREE.Group(); this.aimO = rm(.40, .52, 0xffffff); this.aimI = rm(0, .10, 0xffffff, 16); this.aimC = [0, 1, 2, 3].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.09, .26), this.aimO.material); m.rotation.x = -Math.PI / 2; m.rotation.z = i * Math.PI / 2; const a = i * Math.PI / 2; m.position.set(Math.sin(a) * .60, 0, Math.cos(a) * .60); return m; }); this.mAim.add(this.aimO, this.aimI, ...this.aimC); this.mLand = rm(.20, .28, 0xff3b1f); this.mLandIn = rm(0, .07, 0xff3b1f, 12); mk.add(this.mFoot, this.mAim, this.mLand, this.mLandIn); this.film = new Film(this, snd, save.d); this.scene.add(mk); this.swingInk = new RushInk(this.scene); this.ghosts = new Ghosts(this.scene); this.speed = new Streaks(this.scene); this.skids = new Skids(this.scene); { const c = q => { const k = new THREE.Color(q); return [k.r, k.g, k.b]; }, W_ = c('#ffffff'); this.pal = [[W_, W_, W_, c('#ffd23e'), c('#ff5436'), c('#1b2547')], [W_, W_, c(TEAMS[away].col.acc), c(TEAMS[away].col.acc), c(TEAMS[away].col.dark)]]; } this.arts = new Arts(this); for (const x of [this.mFoot, this.mAim, this.mLand, this.mLandIn]) x.visible = false;
@@ -287,9 +288,9 @@ class Game {
       case 'serve': case 'attack':
         if (e.charge) {
           if (!demo) snd.s('boom', .56*e.charge, {fix:1, rate:1.14});
-          const q=e.pos, n=V(cam.position.x-q.x,cam.position.y-q.y,cam.position.z-q.z);
-          fx.ring(q.x,q.y,q.z,.38+.36*e.charge,.18,'#fff5d2',{n});
-          fx.ring(q.x,q.y,q.z,.26+.23*e.charge,.125,'#ffbe4a',{n});
+          const q=e.pos, n=V(cam.position.x-q.x,cam.position.y-q.y,cam.position.z-q.z),size=.72+.38*strikeForce(e);
+          fx.ring(q.x,q.y,q.z,size*(.38+.36*e.charge),.18,'#fff5d2',{n});
+          fx.ring(q.x,q.y,q.z,size*(.26+.23*e.charge),.125,'#ffbe4a',{n});
         }
         if (!demo && e.type === 'attack' && this.bigHit(e)) break; this.strike(e); if (!demo && e.sq) this.cannon(e); else if (this.aimed) this.letGo(); if (!demo && !us(e.p) && e.type === 'attack' && !e.tip) { this.riseT = 0; const w = m.dig?.b, T = this.touch('foehit', { p: e.p, grade: e.grade }, { pos: e.pos, who: [e.p, ...(m.blk?.list || []).filter(q => q.air)] }); const hit_ = m.hands(0); this.later(T, () => { if (!hit_ && !this.aimed && m.state !== 'point' && d.name === 'theirs') { const D = m.dig, q = D && D.def === 0 && D.b ? D.b : w; if (q) this.fling(q.p.act.style === 'dive' ? 'digLow' : 'dig', { p: q.p }, q.P); } }); } if (!demo && !us(e.p) && e.tip) fx.mark(this.ch.get(m.dig?.b?.p || m.teams[0].rot[4]), 'bang', .8, { s: .26 }); if (!demo && !us(e.p) && e.tip) snd.speak('tip', m.teams[0].all.find(p => p.on && p.key === 'libero') || m.teams[0].rot.find(p => p.on && p.key === 'setter') || this.mate(), { any: 1, must: 1, at: .05 }); break;
       case 'set': { if (e.mix && !demo) { fx.mark(this.ch.get(e.to), 'heart', 1.2, { s: .24 }); if (e.mix !== e.to) { fx.mark(this.ch.get(e.mix), 'heart', 1.0, { s: .20, late: .1 }); { const r = Math.random(); snd.speak('co', r < .55 ? e.mix : r < .8 ? e.p : e.to, { must: 1, at: .02 }); } } this.tut('mix', '合擊！', '她先跳起來騙對手，真正的主角從她背後竄出來打。<br>兩個人越有默契，這一招越準。'); } if (e.k !== 'D') snd.setT(this.pan(e.pos), !demo && us(e.p) ? e.grade : undefined); if (!demo && !e.zero && !e.mix) snd.speak('set', e.p, {p:.40,pan:this.pan(e.pos)}); if (!demo) { fx.bits.sparks(e.pos.x, e.pos.y, e.pos.z, us(e.p) ? 10 : 4, us(e.p) ? .5 : .35, '#fffaf0'); if (us(e.p) && e.to) { const T = this.touch('set', e, { pos: e.pos, who: [e.p], to: m.hit?.pc }), go = () => { if (this.gone || m.hit?.p !== e.to || d.name === 'soul') return; cinema('hitter', { p: e.to, zero: e.zero }); this.an.get(e.to).mi.set('grit',1.5,8); if (e.zero) this.zero(e); }; this.later(T, go); if (e.grade === 'p' && e.k === 'Q') this.grades[2] = 2; } else if (!us(e.p)) { const b_ = m.blk?.def === 0 && m.blk.list[0]; if (b_ && !e.zero) this.fling('theirs', { p: b_ }, { x: b_.act.tgt ?? b_.x, z: .4 }); else cinema('theirs', {}); if (e.zero) this.zero(e); } } break; }
@@ -319,17 +320,19 @@ class Game {
       case 'floor': {
         if (!demo && e.why === 'kill')
           this.rep.record(e.t, { ...m.ball, ...e.pos, y: BALL_R, contact: true });
-        snd.breath(0); const q = e.pos, big = e.speed > 14, tier = e.tier; snd.floor(clamp(e.speed / 22, .3, 1), this.pan(q)); if (big) { const ours = !this.mk || this.mk.p.team === 0; fx.shake = .18 + tier * .055; if (!demo) {
+        const impact=e.rebound?.force??clamp(e.speed/28,0,1);
+        if(e.rebound)fx.landing(e.pos,e.rebound);
+        snd.breath(0); const q = e.pos, big = e.speed > 14, tier = e.tier; snd.floor(.16+.84*impact, this.pan(q)); if (big) { const ours = !this.mk || this.mk.p.team === 0; fx.shake = .07+.16*impact + tier * .055; if (!demo) {
         const T=.075+tier*.028;
-        this.focus.hit({ T, pos:q, floor:true, sq:clamp(e.speed/33,.42,.88), n:V(0,1,0), big:0 });
+        this.focus.hit({ T, pos:q, floor:true, sq:.28+.65*impact, n:V(0,1,0), big:0 });
         if(tier>0) snd.boom(.34+.16*tier);
         navigator.vibrate?.(ours ? [60+tier*20,40,30] : 45);
-        this.dir.kick=-(1+tier*.42);
+        this.dir.kick=-(.38+impact*.87+tier*.42);
       }
       fx.lines.want=fx.lines.k=0;
       this.speed.clear();
       m.freeze = demo ? .04 : .075 + tier * .028;
-    } this.ballV.hit(0, 1, 0, .4); break; }
+    } this.ballV.hit(0,1,0,.065+.27*impact); break; }
       case 'bounce': this.ballV.hit(0, 1, 0, clamp(e.speed*.052,.10,.32)); snd.bounce(clamp(e.speed / 6, .1, 1), this.pan(e.pos || m.ball)); break;
       case 'point': if (this.aimed) this.letGo(); if (!demo) { this.film.shutIn(.12); Brush.uncount(); } this.pointFilm(e); if(!demo)save.put(); break;
     }
@@ -389,9 +392,9 @@ class Game {
   strike(e, sounded = false) {
     const m = this.m, fx = this.fx, p = e.p, us = p.team === 0, demo = this.demo, c = this.ch.get(p), pw = clamp((e.speed - 10) / 16, .15, 1.15), t = e.tier, soft = e.tip || e.kind === 'roll', dir = V(m.ball.path.v0.x, m.ball.path.v0.y, m.ball.path.v0.z).normalize(); c.u.uGlow.value = 0; c.u.uLit.value = 0; $('score').style.opacity = ''; if (this.smash.on) this.smash.end(); fx.dropPanel(0); fx.dropPanel(1); if (us && !demo) { this.punch(1.2); this.film.shutIn(e.special ? .7 : .42); } fx.dimWant = 0; fx.nightWant = 0; fx.lines.want = 0; this.lastSpd = e.speed; if (snd.quietT) snd.hush(0); if (!demo) snd.breath(0);
     if (soft) { if (!sounded) snd.setT(this.pan(e.pos), !demo && us ? e.grade : undefined); fx.word(e.tip ? '吊!' : '輕推', V(e.pos.x, e.pos.y + .15, e.pos.z), { h: .11, c: '#fffaf0' }); if (us && !demo) this.dir.shot('smash', { p }); else if (!demo) this.dir.shot('dig', { p: m.dig?.b?.p || m.players[0] }); return; }
-    if (!sounded) snd.spike(pw, e.special ? 2 : t, this.pan(e.pos)); this.ballV.hit(dir.x, dir.y, dir.z, .5); this.mk = { p, t: m.t, x: e.pos.x }; const stop=.045 + pw * .03 + t * .018; m.freeze = demo ? 0 : sounded ? stop : this.smash.strikeHold(e,stop); fx.shake = .075 + pw * .055 + t * .022;
+    if (!sounded) snd.spike(pw, e.special ? 2 : t, this.pan(e.pos)); this.ballV.hit(dir.x,dir.y,dir.z,.11+.235*strikeForce(e)); this.mk = { p, t: m.t, x: e.pos.x }; const stop=.045 + pw * .03 + t * .018; m.freeze = demo ? 0 : sounded ? stop : this.smash.strikeHold(e,stop); fx.shake = .075 + pw * .055 + t * .022;
     if (demo) return;
-    const L = fx.lines; this.dir.kick = .85 + t * .36; L.want = e.special ? .23 : .14; L.w = 0; L.r = .54; this.later(.20 + t * .05, () => { L.want = 0; L.w = 0; });
+    const L = fx.lines; this.dir.kick = .48 + .5*strikeForce(e) + t * .36; L.want = e.special ? .23 : .06+.11*strikeForce(e); L.w = 0; L.r = .54; this.later(.20 + t * .05, () => { L.want = 0; L.w = 0; });
     if (us) { if (e.art) { const T_ = m.ball.path.tDown(BALL_R) - m.t; m.film(.34, T_ * .82 / .34); this.dir.cutNow = true; this.dir.shot('free', { p, fn: this.arts.view(e), force: true }, true); } else if (e.type === 'attack' && !this.dr && m.fate() === 'kill' && (m.attackInfo?.duo || e.grade === 'p' || m.attackInfo?.lane) && (this.heat = this.heat || new Heat(this)).spike(e, !!m.attackInfo?.duo)) { /* the lens has it */ } else this.dir.shot(e.type === 'serve' ? 'rally' : 'fly', { p }); if (e.special) { snd.hush(0); snd.soul(e.art, this.pan(e.pos)); } if (e.zero) for (const q of m.teams[1].rot) if (q.on && q.act.k === 'blk') fx.mark(this.ch.get(q), 'what', 1.1, { late: .25, s: .24 }); }
     else if (e.type === 'serve') this.dir.shot(m.beat?.kind === 'recv' && m.beat.col === 'b' ? 'digLow' : 'dig', { p: m.dig?.b?.p || m.players[0] });
   }
