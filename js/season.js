@@ -1,5 +1,6 @@
 // The career ledger is separate from the stand-alone league and the story
 // promotion ladder. Persist franchise IDs, not the runtime home-team alias.
+import {formatOf} from './series.js';
 import {TEAMS,PLAYERS,was} from './config.js';
 import {PLAN} from './league.js';
 import {CLUBS,SPOTS} from './career.js';
@@ -86,7 +87,7 @@ function tally(d,games){
       d.clubs[k]=[...a.six,a.libero,...a.bench||[]].includes(k)?g.a:g.b;
     }
   }
-  d.days.push(games.map(({a,b,score})=>({a,b,score})));
+  d.days.push(games.map(({a,b,score,sets})=>sets?{a,b,score,sets}:{a,b,score}));
 }
 function compact(d){
   const record={};
@@ -172,7 +173,12 @@ export class Season {
   }
   get team(){return this.d.contract.team;}
   get day(){return this.d.days.length;}
-  get token(){return [this.d.year,this.day,this.team,this.d.seed].join('/');}
+  get best(){return formatOf(this.d.best??(this.day?1:this.save.d.best));}
+  setBest(best){
+    if(this.day||this.save.d.contests?.season?.id.includes('/'+this.token+'/'))return false;
+    this.d.best=formatOf(best);this.waiting=null;this.save.put();return true;
+  }
+  get token(){return [this.d.year,this.day,this.team,this.d.seed,this.best].join('/');}
   get finished(){return !!this.d.cup;}
   get final(){return this.day===ROUNDS;}
   get table(){return standings(this.d);}
@@ -233,7 +239,7 @@ export class Season {
     if(this.finished||this.d.interview)return Promise.resolve([]);
     if(this.waiting?.token===this.token)return this.waiting.promise;
     const pairs=this.final?(this.involved?[]:[this.pair]):PLAN[this.day].filter(a=>!a.includes(this.team));
-    const jobs=pairs.map(([a,b])=>({a,b,final:this.final,seed:seedFor(this.d,a,b)}));
+    const jobs=pairs.map(([a,b])=>({a,b,best:this.best,final:this.final,seed:seedFor(this.d,a,b)}));
     const token=this.token;
     const promise=batch(jobs).catch(e=>{if(this.waiting?.token===token)this.waiting=null;throw e;});
     this.waiting={token,promise};return promise;
@@ -248,8 +254,9 @@ export class Season {
       return null;
     }
     const foe=this.rival;
+    this.d.best=this.best;
     const fixture={...this.rotation(),token,results,host:was(this.pair[0]),foe};
-    return {saga:1,season:this.d.year,round:this.day,final:this.final,target:this.final?15:11,
+    return {saga:1,best:this.best,season:this.d.year,round:this.day,final:this.final,target:this.final?15:11,
       know:this.d.reads[foe],fixture};
   }
   // There is one possible record for a (year, day, franchise) tuple.
@@ -266,6 +273,7 @@ export class Season {
     const payment=(played?d.contract.wage:0)+(report.won?d.contract.bonus:0);
     const stat=g.leagueBook.stat;
     const game={a,b,score,stat};
+    if(g.series)game.sets=g.series.sets.map(([x,y])=>a===this.team?[x,y]:[y,x]);
     if(!full){
       if(fx.results.length!==3)return false;
       tally(d,[game,...fx.results]);
@@ -288,6 +296,7 @@ export class Season {
     if(!this.final||this.finished)return;
     const d=this.d;
     d.cup={a:g.a,b:g.b,score:[...g.score],winner:win(g)};
+    if(g.sets)d.cup.sets=g.sets;
     d.medals=awards(d);
     d.offers=chooseOffers(d,this.pro.d);
     const old=compact(d);

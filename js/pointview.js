@@ -14,7 +14,7 @@ const btn=(cls,label,fn)=>{
 };
 const aria=(node,value)=>node.setAttribute('aria-label',value);
 const sides=['我方','對方'];
-const score=r=>r.score.join(' – ');
+const score=r=>(r.set?'第 '+r.set+' 局　':'')+r.score.join(' – ');
 const sideOf=r=>r.win===0?'我方得分':'對方得分';
 const spot=(z)=>z?sides[z.side]+' '+z.id+' 區':'界外';
 const last=a=>a[a.length-1];

@@ -1105,7 +1105,7 @@ export class Arena {
     const points=s[this.host===this.home?0:1];
     if(points>this.hostPoints)this.pulse.value=0;
     this.hostPoints=points;
-    this.props.flip(s); const g = this.sc.getContext('2d'), W = 768, H = 384; g.fillStyle = '#17325c'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff5a3c'; g.fillRect(0, 0, W / 2, 98); g.fillStyle = this.away.col.main; g.fillRect(W / 2, 0, W / 2, 98); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `60px ${FONT}`; g.fillStyle = '#fff'; g.fillText(this.home.short, W / 4, 53); g.fillStyle = this.away.col.acc; g.fillText(this.away.short, W * .75, 53); g.font = '236px "Vn",sans-serif'; g.fillStyle = '#fff'; g.fillText(s[0], W / 4, 252); g.fillText(s[1], W * .75, 252); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(serving ? W - 40 : 40, 130, 15, 0, 7); g.fill(); this.stx.needsUpdate = true; }
+    this.props.flip(s); const g = this.sc.getContext('2d'), W = 768, H = 384; g.fillStyle = '#17325c'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff5a3c'; g.fillRect(0, 0, W / 2, 98); g.fillStyle = this.away.col.main; g.fillRect(W / 2, 0, W / 2, 98); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `60px ${FONT}`; g.fillStyle = '#fff'; g.fillText(this.home.short+(this.series?'　'+this.series.tally[0]:''), W / 4, 53); g.fillStyle = this.away.col.acc; g.fillText(this.away.short+(this.series?'　'+this.series.tally[1]:''), W * .75, 53); g.font = '236px "Vn",sans-serif'; g.fillStyle = '#fff'; g.fillText(s[0], W / 4, 252); g.fillText(s[1], W * .75, 252); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(serving ? W - 40 : 40, 130, 15, 0, 7); g.fill(); this.stx.needsUpdate = true; }
   update(dt) {
     this.t += dt;
     this.netStep(dt);

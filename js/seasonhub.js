@@ -1,5 +1,6 @@
 // Portrait-only club diary and match room. The town stays resident behind
 // this page, and its animation loop goes idle while the page owns input.
+import {formats,describe,nextFormat,resumeOf,setLabel} from './series.js';
 import {levelLabel,encounter} from './match-level.js';
 import {epilogueSeason} from './closings.js';
 import {face} from './faces.js';
@@ -36,7 +37,9 @@ const result=(g,team)=>g.a===team?g.score[0]>g.score[1]:g.score[1]>g.score[0];
 const playerRow=(key,line,value)=>block('ssPlayer',avatar(key),block('ssFlex',b(who(key)),small(line)),num(value));
 function gameLine(g,team){
   const h=g.a===team,v=g.b===team;
-  return block('ssMatch'+(h||v?' mine':''),badge(g.a),b(short(g.a)),num(g.score?points(g):'VS'),b(short(g.b)),badge(g.b));
+  const line=block('ssMatch'+(h||v?' mine':''),badge(g.a),b(short(g.a)),num(g.score?points(g):'VS'),b(short(g.b)),badge(g.b));
+  if(g.sets?.length)line.append(small(g.sets.map(p=>p.join('–')).join('　')));
+  return line;
 }
 function tableCard(table,team){
   const box=block('ssTable',block('ssTr labels',small('名次'),b('球隊'),b('勝'),b('敗'),b('得失分差')));
@@ -138,6 +141,12 @@ export function seasonHub(t,tab='home',notice=null){
     }
     const level=encounter(t.io.growth,s.awayId,{fixture:true,season:d.year,final:s.final,round:s.day});
     row(title('對戰等級',levelLabel(level)));
+    const paused=resumeOf(t.io.save,s.awayId,{fixture:{token:s.token},season:d.year});
+    const rule=paused?'回到'+setLabel(paused)+'　'+(paused.live?.score?.join(' – ')||'局間') : describe(s.best);
+    if(s.day===0&&!paused)row(button('ssReply','best',()=>{
+      if(!busy&&s.setBest(nextFormat(s.best))){snd.tap();draw();}
+    },b(formats[s.best]+'　切換賽制 ↻'),small(rule+'。首戰開始後本季固定。')));
+    else row(title(formats[s.best],rule));
     const r=s.rotation();
     const bar=block('ssTrack'),fill=el('i','');fill.style.width=Math.min(100,Math.max(0,r.rating/r.need*100))+'%';bar.append(fill);
     row(title('教練的安排','體力 '+Math.round(100*r.energy)+'%'),
@@ -149,7 +158,7 @@ export function seasonHub(t,tab='home',notice=null){
     for(const k of r.six)lineup.append(block('ssMate',avatar(k),b(who(k)),small(PLAYERS[k].pos)));
     row(title('先發名單','自由球員　'+who(club(team).libero)),lineup);
     recent();
-    dock((s.final?'冠軍賽':'第 '+(s.day+1)+' 輪')+'　出賽',play);
+    dock((paused?'接續比賽':s.final?'冠軍賽':'第 '+(s.day+1)+' 輪')+'　出賽',play);
   };
   const renderTable=()=>{
     row(title('例行賽排名',s.day+' / '+ROUNDS+' 輪'),tableCard(s.table,team),

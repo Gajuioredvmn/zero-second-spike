@@ -1,0 +1,31 @@
+#score[data-set]::after{content:attr(data-set);position:absolute;top:100%;left:6%;right:6%;background:#142843;color:#fff;border-radius:0 0 7px 7px;text-align:center;font:700 12px/21px var(--t);white-space:nowrap}
+#pick #format{position:absolute;top:calc(8px + var(--st));right:calc(9px + var(--sr));font:700 13px/1 var(--t);padding:12px 10px;border-radius:9px;background:#f8ce59;color:#142843;z-index:3;min-height:38px}
+#res .setLine{font:800 15px/1.45 var(--t);padding:5px 10px;background:#142843;color:white;border-left:5px solid #ff5436}
+#res:has(>.interval){padding:0;overflow:hidden}
+#res>.interval{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(130deg,#0c2246ed 10%,#1d446eb8 85%);padding:calc(8px + var(--st)) calc(9px + var(--sr)) calc(8px + var(--sb)) calc(9px + var(--sl));overflow:auto}
+.interSheet{width:min(100%,470px);height:min(100%,830px);min-height:min(540px,99%);display:flex;flex-direction:column;align-items:stretch;gap:6px;font-family:var(--t);text-align:center;color:white}
+.interMatch{display:flex;align-items:center;justify-content:center;font:400 23px/1.25 var(--b);gap:24px}
+.interMatch b{font:900 21px/1 var(--t)}
+.interMatch span{font:400 44px/1.06 var(--n);color:#ffda5a}
+.interGames{font-weight:900;font-size:17px;letter-spacing:1px;white-space:pre-wrap}
+.interRule{background:#fff;color:#183051;font-weight:900;border-left:6px solid #ff593b;border-radius:3px;font-size:15px;padding:8px}
+#res .interSheet .tb{flex:1;min-height:285px;color:var(--navy)}
+#res .tb,#res .tb *{touch-action:none}
+.interTip{font-size:13px;margin:0}
+.interNav{display:flex;gap:7px}
+.interNav button{padding:12px 4px;border-radius:10px;color:#172845;background:#ffdc51;font:400 19px/1.1 var(--b);flex:1.2}
+.interNav button.secondary{background:#20385e;border:1.5px solid #7295b4;color:#fff;flex:1}
+.interNav button:nth-child(2){flex:.7}
+.endBanner{position:absolute;top:36%;width:100%;text-align:center;color:white;background:linear-gradient(90deg,transparent,#1b2a5c 21% 79%,transparent);font:400 23px/48px var(--b);animation:changeSide 1.4s both}
+@keyframes changeSide{0%{opacity:0;transform:translateX(-42%)}18%,74%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(42%)}}
+@container(max-height:530px){.interSheet{gap:4px}.interMatch span{font-size:28px}.interMatch{font-size:19px}.interNav button{font-size:16px;padding:10px 2px}.interRule{font-size:13px;padding:5px}.interTip{font-size:12px}.interGames{font-size:14px}}
+@container(min-aspect-ratio:1.2) and (max-height:550px){.interSheet{width:100%;display:grid;grid-template-columns:58% 1fr;grid-template-rows:1fr auto auto auto 1fr;gap:8px}.interMatch{align-self:end}.interSheet .tb{grid-area:1/1/6/2}.interNav{align-self:start}}
+
+
+@container(max-aspect-ratio:1/1){#score[data-set]~#beats{top:calc(106px + var(--st))}}
+
+.ss .ssReply[data-season=best]{flex-direction:column;align-items:flex-start;gap:4px}
+.ss .ssReply[data-season=best] small,.ss .ssMatch small{white-space:normal;line-height:1.5}
+.ss .ssMatch small{grid-column:1/-1;text-align:center;color:#385776}
+
+.ss .ssMatch:has(small){flex-wrap:wrap}.ss .ssMatch small{flex-basis:100%}

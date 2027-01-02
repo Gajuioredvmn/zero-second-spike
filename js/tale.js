@@ -1,4 +1,5 @@
 // Runs the story in the town: what comes next, who is out today, what happens when she meets somebody, and what it was worth.
+import {formats,formatOf,nextFormat,describe,setLabel,resumeOf} from './series.js';
 import {encounter,levelLabel} from './match-level.js';
 import { TEAMS, PLAYERS, SP_COL, RIVALS } from './config.js';
 import { HELLO, CHAPTERS, AFTER, AGAIN, PROWL, GOALS_OF, FRIENDS, WORK, INFO, HALL, OFFICE, LIFT } from './saga.js';
@@ -261,7 +262,10 @@ export class Tale {
   sheet(h, L, o = {}) { const { $, snd } = this.io, W = this.io.world, B = $('tCard'); W.mode = 'note'; W.ui(); return new Promise(r => { const p = el('div', 'mn'); p.append(el('h3', '', h)); for (const [t, w, v, c] of L) { const b = el('button', c || ''); b.append(el('b', '', t), ...(w ? [el('small', '', w)] : [])); b.onclick = () => { snd.go(); end(v); }; p.append(b); } const x = el('button', 'x', o.x || '回鎮上'); const end = v => { B.classList.add('hide'); W.mode = 'walk'; W.calm = 1.2; W.ui(); r(v); }; x.onclick = () => { snd.tap(); end(); }; p.append(x); B.replaceChildren(p); B.className = 'mnC'; }); }
   async on_hall() {
     const S = this.S, C = this.C, T = TEAMS[C.rival], ready = this.done || S.st >= 3, n = (S.info[Math.min(S.ch, 6)] || []).length, A = this.done ? [['衛冕戰　對'+TEAMS[this.pro.challenger].name,`已成功衛冕 ${this.pro.d.defenses} 次，七戰一輪獎金 170 萬`,'title','big'],['打一場', '找聯盟裡任何一隊', 'any']] : ready ? [[`名次賽　對${T.name}`, levelLabel(encounter(this.io.growth,C.rival,{saga:1},S.ch))+'　看穿 '+n+' / 3', 'go', 'big']] : [['名次賽', S.st <= 1 ? '先照上面的目標做' : `先去見見${T.name}`, 'no', 'big off']];
-    const v = await this.sheet('市民球館', [...A, ['職業球季　'+this.season.fixtureName,this.season.subtitle,'season'], ['練球', '發球、接扣球、托球。練得好有經驗', 'dr'], ['排先發', '決定哪六個人先上場', 'six']]); if(v==='season')return this.seasonHub(); if (v === 'no') return this.on_hall(); if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'any') { this.keep(); this.leave(); return this.io.pick(); }
+    const paused=resumeOf(this.io.save.d,this.done?this.pro.challenger:C.rival,this.done?{saga:1,defend:1,season:1+Math.floor(this.pro.d.defenses/7)}:{saga:1});
+    const best=paused?.best||formatOf(this.io.save.d.best);
+    if(paused&&ready)A[0][1]='接續比賽　'+setLabel(paused)+'　'+(paused.live?.score.join(' – ')||'局間');
+    const v = await this.sheet('市民球館', [...A, ...(paused?[]:[['賽制　'+formats[best]+' ↻',describe(best)+'。點一下切換。','best']]), ['職業球季　'+this.season.fixtureName,this.season.subtitle,'season'], ['練球', '發球、接扣球、托球。練得好有經驗', 'dr'], ['排先發', '決定哪六個人先上場', 'six']]); if(v==='best'){this.io.save.d.best=nextFormat(best);this.io.save.put();return this.on_hall();}if(v==='season')return this.seasonHub(); if (v === 'no') return this.on_hall(); if (v === 'six') { this.keep(); return this.io.six(() => this.resume()); } if (v === 'any') { this.keep(); this.leave(); return this.io.pick(); }
     if (v === 'dr') { const k = await this.sheet('練球', Object.keys(DRILLS).map(k => [DRILLS[k].n, DRILLS[k].how.split('\n')[0], k])); if (!k) return; this.keep(); const L = this.away(); await this.io.drill(k); this.io.world.back(L); this.resume(); return; }
     if (v === 'go') return this.official();
     if(v==='title'&&this.done) {
