@@ -2,7 +2,6 @@ import { beginService, rememberPoint, servicePause } from './serve-routines.js';
 import { Touch } from './touch.js';
 import { keepArms } from './elbow.js';
 import { finishPat, finishTeams } from './team.js';
-import { displayBall } from './contact.js';
 // Ties everything together: loading, screens, input, and turning match events into film.
 import * as THREE from './vendor/three.module.min.js';
 import { TEAMS, RIVALS, PLAYERS, OPTION_NAME, SP_COL, NET, G, BALL_R, byTeam, was } from './config.js';
@@ -485,7 +484,7 @@ class Game {
       for (const a of this.an.values()) if (a.S?.cp?.pat) finishPat(a, a.S.cp.pat);
       finishTeams(this,sdt);
       if (!demo && !this.lu) keepArms(this, sdt);
-    } if (!this.repB) this.ref.update(m.t, sdt, b); if (!this.repB) this.display = this.inHands(m,b) || displayBall(this.inkMeet?.time===m.t ? this.smash.contact(b,this.inkMeet,dt) : b, this.ch.values());
+    } if (!this.repB) this.ref.update(m.t, sdt, b); if (!this.repB) this.display = this.inHands(m,b) || this.smash.present(b,this.inkMeet?.time===m.t ? this.inkMeet : null,dt);
     if (m.state !== 'point' && !demo && !m.serviceBeat) this.rep.record(m.t, this.display || b, b); this.arena.update(sdt || dt * .3); if (this.sayT > 0 && (this.sayT -= dt) <= 0) $('say').classList.add('hide'); if (this.capT > 0 && (this.capT -= dt) <= 0) $('cap').classList.add('hide'); if (this.bondT > 0 && ((this.bondT -= dt) <= 0 || m.state !== 'point')) { this.bondT = 0; $('bond').className = 'hide'; }
     const sections=demo || this.dr ? null : this.arena.stands.support.frame(dt,m,snd.chantBeat(),cam);
     this.draw(dt, sdt); if (!demo) this.hud(dt);
