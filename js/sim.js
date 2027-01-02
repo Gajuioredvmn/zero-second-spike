@@ -1031,7 +1031,17 @@ export class Match {
     else {
       const A = p.act; if (A.k === 'recv' && A.style === 'dive') { if (this.t > A.tc && !A.slid) this.fall(p); else if (this.t > A.tc - (A.swift ? .30 : this.isHuman(p.team) ? .36 : .30) && this.t <= A.tc && A.gx !== undefined) { const left = Math.max(.02, A.tc - this.t), l = hyp(A.gx - p.x, A.gz - p.z), limit=A.swift ? 24 : this.isHuman(p.team) ? 15.5 : 11, pressure=clamp(l/(left*limit)-.72,0,.4), v=Math.min(limit,l/left), k=1-Math.exp(-dt*(26+100*pressure)); if (l > .02) { p.vx += ((A.gx - p.x) / l * v - p.vx) * k; p.vz += ((A.gz - p.z) / l * v - p.vz) * k; } p.x += p.vx * dt; p.z += p.vz * dt; if (p.z * p.s < .3) p.z = p.s * .3; this.turn(p, dt); return; } }
       if (this.t < p.down) { const k = Math.exp(-dt * (p.fell?.how === 'roll' ? (p.down - this.t > .28 ? 1.5 : 7) : p.fell?.how === 'slide' ? 3.4 : 5.5)); p.vx *= k; p.vz *= k; p.x += p.vx * dt; p.z += p.vz * dt; if (p.z * p.s < .3) p.z = p.s * .3; return; }
-      if (p.shv && this.t < p.shv.t1) { const k = Math.exp(-dt * p.shv.k); p.vx *= k; p.vz *= k; p.bvx = p.bvz = 0; p.x += p.vx * dt; p.z += p.vz * dt; return; } // sliding back with her weight against it
+      if (p.shv && !p.shv.stopped && this.t-dt <= p.shv.t1) {
+        // Integrate the whole skid, including the last partial frame. Keep the
+        // original launch speed d*k and stop at d with zero residual velocity.
+        const s=p.shv, remain=clamp((s.t1-this.t)/s.T,0,1);
+        const travel=s.d*(1-remain**3.2), step=travel-(s.travel||0), speed=s.d*s.k*remain**2.2;
+        p.x+=s.x*step; p.z+=s.z*step; s.travel=travel;
+        p.bvx=p.bvz=0; p.vx=s.x*speed; p.vz=s.z*speed;
+        if(remain>0)return;
+        s.stopped=true; dt=Math.min(dt,this.t-s.t1);
+        if(dt<=0)return;
+      }
       let dx = g.x - p.x, dz = g.z - p.z; if (this.round) { // round the coach, not through him
         const O = this.round[p.team], l2 = dx * dx + dz * dz || 1, u = ((O.x - p.x) * dx + (O.z - p.z) * dz) / l2; if (u > 0 && u < 1) { const cx = p.x + dx * u - O.x, cz = p.z + dz * u - O.z, e = hyp(cx, cz); if (e < .85) { const nx = e > .03 ? cx / e : -dz / Math.sqrt(l2), nz = e > .03 ? cz / e : dx / Math.sqrt(l2); dx = O.x + nx * 1.02 - p.x; dz = O.z + nz * 1.02 - p.z; } } }
       const d = hyp(dx, dz); let sp = g.spd; if (g.arr) { const left = g.arr - this.t; sp = left > .03 ? clamp(d / left * (p.act.k === 'hit' && !p.air && left > .10 ? g.ramp ?? (g.ramp = .66) : left > .35 ? 1.0 : 1.02), 0, 8.2) : Math.min(8, d * 12); /* a spiker starts softly and is fastest on the last, long step */ } else sp = Math.min(sp, Math.sqrt(2 * 13 * d) * .72, d * 14); if (this.t - p.landT < .22) sp *= .15;

@@ -98,11 +98,21 @@ for(const [id,field] of Object.entries({pow:'power',jump:'power',rec:'defence',s
     last=technique[field];
   }
 }
-function push(rec){
+function push(rec,hz=60){
   const m=new Match({away:'iron',human:0,seed:312});
   const p=m.teams[0].rot[1];p.d={...p.d,rec};
   m.shove(p,{path:{vel:()=>({x:1,z:-19})},spd:24,grade:'g',info:{}});
-  return p.shv.d;
+  m.go(p,p.x,p.z,0,{face:'net'});
+  const {x,z}=p;
+  let last=0;
+  for(let i=1;i<=Math.ceil(p.shv.T*hz)+2;i++){
+    m.t=i/hz;m.movePlayer(p,1/hz);
+    const d=Math.hypot(p.x-x,p.z-z);
+    assert(d>=last-1e-9&&d<=p.shv.d+1e-9,'skid '+hz);
+    last=d;
+  }
+  assert(Math.abs(last-p.shv.d)<1e-9&&Math.hypot(p.vx,p.vz)<1e-8,'settled '+hz);
+  return last;
 }
-assert(push(.95)<push(.55));
+for(const hz of [24,30,48,60,90,120])assert(push(.95,hz)<push(.55,hz));
 console.log('All six attributes, hard/soft contacts, reception recoil, surfaces and winner OK');
