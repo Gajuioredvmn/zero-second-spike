@@ -84,6 +84,14 @@
       <div class="kicker"><i></i><b id="result"></b><span id="origin">測試賽回放</span></div>
       <h2 id="summary"></h2>
       <p id="comment"></p>
+      <fieldset id="marks" aria-label="跳至動作關鍵幀" hidden>
+        <button data-at="takeoff">起跳</button>
+        <button data-at="land">落地</button>
+        <button data-at="cushion">緩衝</button>
+        <button data-at="dip">下沉</button>
+        <button data-at="rebound">回彈</button>
+        <button data-at="ready">回穩</button>
+      </fieldset>
     </section>
     <section class="controls" aria-label="播放控制">
       <div class="seek"><i></i><input type="range" min="0" max="1000" value="0" id="seek" aria-label="回放進度"></div>

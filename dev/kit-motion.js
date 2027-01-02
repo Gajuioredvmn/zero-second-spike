@@ -12,6 +12,7 @@ import { Bot } from './bot/bot.mjs';
 import { Replay, sampleRig } from '../js/replay.js';
 import { Smash } from '../js/smash.js';
 import { BallView } from '../js/arena.js';
+import { panelProbe } from './landing-sample.js';
 
 const V=(...args)=>new THREE.Vector3(...args);
 export const clubs=['gale',...RIVALS];
@@ -67,7 +68,8 @@ class Tape extends Replay {
   orbitView(){}
   constructor(rigs,mode,m){
     const ch=new Map(rigs.map(a=>[a.p,a.c]));
-    super(ch,mode==='stand'?4.5:undefined);
+    // Hold the entire approach while the player absorbs the landing.
+    super(ch,mode==='stand'?4.5:(mode==='spike'||mode==='tip')?3:undefined);
     this.mode=mode;
     this.film=Object.assign(Object.create(Smash.prototype),{g:{ch,m}});
     this.scene=new THREE.Group();
@@ -296,6 +298,32 @@ function drill(mode,p,m){
   if(mode==='receive'||mode==='dive')m.dig={b:{p,tc:1,P:pos},path:from,def:p.team,spd:e.speed,info:{}};
   return {from,to:new Path(1,pos,out,-G),e,hold};
 }
+// Choose actual frames in replay time (including the contact hold).
+// The lowest pelvis and the first crest of the knit are separate events.
+// Measure the latter before skinning so straightening the spine cannot
+// masquerade as a rebound.
+function attackMarks(tape){
+  // Ease the full-body framing over a short, symmetric time window.
+  // Precompute it so stepping backwards and switching players are stable.
+  const s=tape.ch[0].scale;
+  for(const [i,f] of tape.f.entries()){
+    let y=0;
+    for(let j=-6;j<=6;j++){
+      const k=THREE.MathUtils.clamp(i+j,0,tape.f.length-1);
+      y+=tape.f[k].pelvis[0].y*(7-Math.abs(j));
+    }
+    f.trackY=Math.max(1.10*s,1.12*s+.78*(y/49-.90*s));
+  }
+  const recovery=tape.f.filter(f=>f.t>=tape.landing);
+  const low=recovery.filter(f=>f.t<tape.landing+.30)
+    .reduce((a,b)=>a.pelvis[0].y<=b.pelvis[0].y?a:b);
+  const dip=recovery.filter(f=>f.t<tape.landing+.32)
+    .reduce((a,b)=>a.panel<=b.panel?a:b);
+  const high=recovery.filter(f=>f.t>dip.t && f.t<dip.t+.36)
+    .reduce((a,b)=>a.panel>=b.panel?a:b);
+  return {takeoff:tape.takeoff,land:tape.landing,cushion:low.t,dip:dip.t,rebound:high.t,ready:recovery.at(-1).t};
+}
+
 async function demo(mode,key,make,tick){
   const {m,p}=drillGame(key);
   const {from,to,e,hold}=drill(mode,p,m);
@@ -307,7 +335,11 @@ async function demo(mode,key,make,tick){
   const tape=new Tape([a],mode,m);
   tape.server=a;
   const dt=1/60, serve=mode==='serve',attack=mode==='spike'||mode==='tip';
-  const frames=Math.round(hold/dt), mark=serve?29:60, end=serve?131:frames+(mode==='dive'?115:90);
+  const frames=Math.round(hold/dt), mark=serve?29:60;
+  const jump=attack?{t0:p.act.tj,v:4.2}:null;
+  const floor=to.tDown(BALL_R);
+  const panel=attack?panelProbe(a.c):null;
+  const end=serve?131:frames+(attack?Math.ceil((jump.t0+2*jump.v/G+1.05)/dt):mode==='dive'?115:90);
   let t0=0;
   try{
     for(let n=0;n<=end;n++){
@@ -315,17 +347,43 @@ async function demo(mode,key,make,tick){
       m.t=t;m.rt=n*dt;
       if(serve)Object.assign(m.ball,{x:0,y:1,z:p.z-.42*p.s});
       else {
-        const path=t<1?from:to, v=path.vel(t);
-        Object.assign(m.ball,path.at(t),{vx:v.x,vy:v.y,vz:v.z,path});
+        // The drill has no scoring or defenders. Keep the actual floor
+        // contact on a recorded frame and use normal loose-ball dynamics.
+        if(m.ball.free)m.moveBall(t-t0);
+        else if(t>=floor){
+          const v=to.vel(floor);
+          Object.assign(m.ball,to.at(floor),{y:BALL_R,vx:v.x*.72,vy:-v.y*.66,vz:v.z*.72,path:null,free:true});
+        }else{
+          const path=t<1?from:to,v=path.vel(t);
+          Object.assign(m.ball,path.at(t),{vx:v.x,vy:v.y,vz:v.z,path});
+        }
         if(attack){
           // The jump is already in progress when the player chooses a dink.
           if(e.tip&&t>=p.act.swing)p.act.tip=m.hit.tip=true;
-          const u=Math.min(1,(t-p.act.start)/.74);
-          p.z=(3.83-2.5*u)*p.s;p.vz=u<1?-p.s*2.5/.74:0;
-          if(t>=.61){
-            p.air??={t0:.61,v:4.2};
-            p.act.jumped=true;p.y=p.heightAt(t);
-            if(t>1.47)p.air=null;
+          if(!tape.landing){
+            const u=Math.min(1,(t-p.act.start)/.74);
+            p.z=(3.83-2.5*u)*p.s;p.vz=u<1?-p.s*2.5/.74:0;
+            if(t>=jump.t0){
+              if(!p.air){
+                tape.takeoff=m.rt;
+                p.air=jump;
+                p.act.jumped=true;
+              }
+              // Match.movePlayer detects the first grounded frame. It
+              // also records landT for the animator's recovery gesture.
+              m.movePlayer(p,t-t0);
+              if(!p.air){
+                tape.landing=m.rt;
+                // This player has no second ball or partner to cover.
+                // Skip off-ball calls once the solo landing starts.
+                m.opt.drill=mode;
+              }
+            }
+          }else{
+            // Run the same landing event as a match, without moving to
+            // a new position or starting a second rally.
+            const k=m.sched.findIndex(e=>e.tag==='land' && e.t<=t);
+            if(k>=0)m.sched.splice(k,1)[0].fn();
           }
         }
         if(n===mark){
@@ -338,8 +396,10 @@ async function demo(mode,key,make,tick){
       t0=t;
       m.ev.length=0;
       if(n>=(attack||serve?0:24))tape.note(m.rt,n>=mark&&n<=mark+frames?e:null,dt,n>=mark&&n<mark+frames?0:dt);
+      if(tape.landing)tape.f.at(-1).panel=panel.point().y;
       if(n%6===0)await tick(n/end);
     }
+    if(attack)tape.phases=attackMarks(tape);
     return tape;
   }catch(e){tape.dispose();throw e;}
 }

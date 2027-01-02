@@ -11,6 +11,7 @@ const $=id=>document.getElementById(id);
 const V=(...args)=>new THREE.Vector3(...args);
 const {lerp,clamp}=THREE.MathUtils;
 const has=(obj,key)=>Object.hasOwn(obj,key);
+const marks=$('marks'), stops=[...marks.querySelectorAll('button')];
 const board=$('board'),canvas=$('court'),loading=$('loading');
 const text=(id,value)=>$(id).textContent=value;
 const busy=(v)=>board.setAttribute('aria-busy',String(v));
@@ -21,6 +22,7 @@ let action=has(drills,state.get('shot'))?state.get('shot'):'serve';
 let key=has(PLAYERS,state.get('player'))?state.get('player'):'i_cannon';
 let active=has(drills,state.get('shot'))?'practice':'duel';
 let scene,cam,renderer,net,tape,shell,room,frame=-1,playing=false,time=0,rate=.5,serial=0;
+let wide=state.get('wide')==='1';
 let full=false,wire=state.get('lines')==='1',touched=false;
 let yaw=0,pitch=0,zoom=1,angle=0,tilt=0;
 const aim=V(),look=V(),direction=V();
@@ -29,13 +31,14 @@ const aim=V(),look=V(),direction=V();
 let offset=/^-?\d{1,3}$/.test(state.get('after'))?Number(state.get('after')):0;
 const sideView=/^-?\d{1,3}$/.test(state.get('side'))?Number(state.get('side')):null;
 let profile=false;
-const reviewing=mode=>active==='practice' && mode===state.get('shot') &&
-  (sideView!==null || state.has('after'));
+const isAttack=mode=>mode==='spike'||mode==='tip';
+const reviewing=mode=>active==='practice' && (isAttack(mode) ||
+  mode===state.get('shot') && (sideView!==null || state.has('after')));
 function reviewLink(mode){
   profile=false;
   if(!reviewing(mode))return;
   time=clamp(tape.tc+offset/60,tape.f[0].t,tape.f.at(-1).t);
-  if(sideView===null)return;
+  if(sideView===null || mode!==state.get('shot'))return;
   tape.show(time,cam);
   ribView(tape.ch[0],aim,direction,THREE.MathUtils.degToRad(sideView));
   pitch=Math.asin(clamp(direction.y,-1,1));
@@ -47,6 +50,7 @@ function reviewLink(mode){
 function remember(){
   if(!tape||!reviewing(tape.mode))return;
   offset=Math.round((clamp(time,tape.f[0].t,tape.f.at(-1).t)-tape.tc)*60);
+  state.delete('play');
   syncUrl();
 }
 const pointer=new Map();
@@ -66,35 +70,13 @@ roster(clubOf(key));
 options($('action'),Object.entries(drills));
 $('action').value=action;
 
-function gym(){
-  // A light practice floor, with the match's regulation sprung net.
-  const g=new THREE.Group();
-  const rect=(x,z,w,d,tone,h=0)=>{
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),new THREE.MeshBasicMaterial({color:tone}));
-    m.rotation.x=-Math.PI/2;m.position.set(x,h,z);g.add(m);
-  };
-  rect(0,0,25,36,0xf4d8ad);
-  rect(0,0,9,18,0x53bfc7,.001);
-  for(const s of [-1,1]){
-    rect(4.475*s,0,.05,18,0xfffef0,.003);
-    rect(0,s*8.975,9,.05,0xfffef0,.003);
-    rect(0,s*2.975,9,.05,0xfffef0,.003);
-  }
-  rect(0,0,9,.05,0xfffef0,.003);
-  // Alternate the finish of the strips outside the white service line.
-  for(let i=-70;i<70;i+=2){
-    rect(i*.176,0,.176,36,0xf9deb5,.0004);
-  }
-  return g;
-}
-
 function init(){
   renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,stencil:true,powerPreference:'high-performance'});
   renderer.outputColorSpace=THREE.LinearSRGBColorSpace;
   renderer.setClearColor(0,0);
   scene=new THREE.Scene();
   cam=new THREE.PerspectiveCamera(34,1,.036,46);
-  room=gym();
+  room=Arena.practiceFloor();
   net=Object.assign(Object.create(Arena.prototype),{g:new THREE.Group()});
   net.net();
   scene.add(room,net.g);
@@ -135,6 +117,10 @@ function choices(){
   $('player').hidden=duel;$('scoreboard').hidden=!duel;
   text('origin',duel?'測試賽回放':'動作練習');
   text('foot',duel?'用比賽引擎重跑的回合，並非上傳原片。':'練習姿勢沿用比賽骨架。選擇球員即可換人。');
+  const attack=!duel&&isAttack(action);
+  marks.hidden=!attack;
+  $('comment').hidden=attack;
+  if(attack)text('foot','緩衝看重心，下沉和回彈看球衣。數字為距觸球的幀數。');
   syncUrl();
 }
 function syncUrl(){
@@ -143,10 +129,13 @@ function syncUrl(){
   if(duel)url.searchParams.delete('player');else url.searchParams.set('player',key);
   if(reviewing(action)){
     url.searchParams.set('after',offset);
-    if(sideView!==null)url.searchParams.set('side',sideView);
+    if(sideView!==null && action===state.get('shot'))url.searchParams.set('side',sideView);
+    else url.searchParams.delete('side');
   }else{
     url.searchParams.delete('after');url.searchParams.delete('side');
   }
+  if(wide && !duel && isAttack(action))url.searchParams.set('wide','1');else url.searchParams.delete('wide');
+  if(!state.has('play'))url.searchParams.delete('play');
   if(wire)url.searchParams.set('lines','1');else url.searchParams.delete('lines');
   if(url.href!==location.href)history.replaceState(null,'',url);
   for(const use of document.querySelectorAll('use'))use.setAttribute('href',url.href.split('#')[0]+'#'+use.getAttribute('href').split('#').at(-1));
@@ -174,8 +163,8 @@ function describe(){
     }
   }else{
     text('result',TEAMS[clubOf(hero.key)].name+' · '+d.no+' 號');
-    const spin=tape.f.some(f=>Math.abs(f.whirl.w)>0);
-    const bounces=tape.f.filter((f,i)=>f.sole&&!tape.f[i-1]?.sole).length;
+    const spin=kind==='serve' && tape.f.some(f=>Math.abs(f.whirl.w)>0);
+    const bounces=kind==='serve' && tape.f.filter((f,i)=>f.sole&&!tape.f[i-1]?.sole).length;
     text('summary',d.name+'　'+(kind==='stand'?drills.stand:spin?'雙手轉球':bounces?'發球前拍球':drills[kind]));
     const habit={
       i_cannon:'雙手靠近胸前，用掌心撥轉，收住再發。',
@@ -196,7 +185,13 @@ function describe(){
 
 async function load(){
   const id=++serial;
+  if(tape && (active!=='practice' || tape.mode!==action))offset=0;
   start(false);choices();busy(true);loading.hidden=false;
+  marks.disabled=true;
+  for(const btn of stops){
+    pressed(btn,false);
+    delete btn.dataset.frame;
+  }
   const bar=loading.querySelector('progress');
   bar.value=0;
   const mode=active==='duel'?shot:action;
@@ -229,11 +224,18 @@ async function load(){
     scene.add(tape.scene);
     net.g.visible=!!rounds[mode];
     describe();
+    if(tape.phases){
+      for(const btn of stops){
+        const delta=Math.round((tape.phases[btn.dataset.at]-tape.tc)*60);
+        btn.dataset.frame=delta>0?'+'+delta:String(delta);
+        btn.setAttribute('aria-label',btn.textContent+'，擊球'+(delta<0?'前':'後')+Math.abs(delta)+'幀');
+      }
+    }
     const flip=tape.keys[0].s<0?Math.PI:0;
     const side=tape.keys[0].d.lefty?1:-1;
     angle=flip+({stuff:.35,low:-.91,touch:.34,miss:-.70,spike:side*.57,tip:side*1.02,receive:-.86,dive:-.94,set:-1.66,serve:.44,stand:-2.24}[mode]);
     tilt={stuff:.17,low:.06,touch:.155,miss:.16,spike:-.1,tip:.05,receive:.14,dive:.26,set:.26,serve:.06,stand:.12}[mode];
-    full=mode==='stand';zoom=1;yaw=angle;pitch=tilt;
+    full=mode==='stand'||(wide&&isAttack(mode));zoom=1;yaw=angle;pitch=tilt;
     rate=mode==='stand'?1:.5;
     text('rate',rate+'×');
     time=tape.tc;
@@ -242,7 +244,7 @@ async function load(){
     bar.value=1;
     await pauseForPaint();
     if(id!==serial)return;
-    busy(false);loading.hidden=true;
+    busy(false);loading.hidden=true;marks.disabled=false;
     if(state.get('play')==='1'&&!reduced)start(true);
   }catch(error){if(id===serial)problem(error);}
 }
@@ -252,7 +254,7 @@ function tools(){
   $('wide').querySelector('span').textContent=full?(standing?'看腿':'近景'):'全身';
   $('legend').classList.toggle('knees',standing);
   $('legend').hidden=!wire;
-  document.querySelector('.hint').hidden=touched;
+  document.querySelector('.hint').hidden=touched||!!tape?.phases;
   if(tape&&wire&&!shell){
     shell=new ShellView(tape);scene.add(shell.group);
   }
@@ -273,7 +275,7 @@ function render(){
     }).join('　'));
   }
   const p=tape.keys[0], isWall=!!rounds[mode], flip=p.s;
-  const attack=mode==='spike'||mode==='tip';
+  const attack=isAttack(mode);
   const h=look.lerpVectors(a.head[0],b.head[0],u);
   const at=tape.centre;
   let w,ht;
@@ -291,7 +293,11 @@ function render(){
   }else{
     aim.copy(h);
     if(attack){
-      aim.lerp(tape.centre,.24);aim.y-=.14;
+      // After release, track the player rather than the now empty
+      // contact point over her head. Ease off before the landing.
+      const release=THREE.MathUtils.smoothstep(tape.t,tape.tc,tape.landing);
+      aim.lerp(tape.centre,.24*(1-release));
+      aim.y-=.14+.195*release;
       w=1.64;ht=1.88;
     }else if(mode==='receive'){
       aim.lerp(tape.centre,.33);aim.y-=.18;
@@ -319,11 +325,20 @@ function render(){
   }
   if(full&&mode==='stand'){
     aim.y=.943*tape.ch[0].scale;w=1.42;ht=2.38*tape.ch[0].scale;
-  }else if(full){w=isWall?3.25:1.98;ht=isWall||attack?3.83:2.74;}
+  }else if(full&&attack){
+    const s=tape.ch[0].scale;
+    aim.y=lerp(a.trackY,b.trackY,u);
+    w=1.98*s;ht=2.89*s;
+  }else if(full){w=isWall?3.25:1.98;ht=isWall?3.83:2.74;}
   const fov=profile&&!full?28:34;
   if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix();}
-  const span=Math.max(ht,w/cam.aspect)/zoom;
+  const margin=attack&&!profile ? clamp(48/canvas.clientHeight-.085,0,.16) : 0;
+  const span=Math.max(ht/(1-margin),w/cam.aspect)/zoom;
+  aim.y+=margin*span*.5;
   const r=span*.5/Math.tan(cam.fov*Math.PI/360);
+  // Keep the ball and raised fingers below the in-canvas controls,
+  // even on a short portrait display. Reserve space in the projection
+  // instead of changing the camera angle partway through a swing.
   const cp=Math.cos(pitch);
   cam.position.set(Math.sin(yaw)*cp,Math.sin(pitch),-Math.cos(yaw)*cp).multiplyScalar(r).add(aim);
   cam.lookAt(aim);cam.updateMatrixWorld();
@@ -333,9 +348,13 @@ function render(){
   $('seek').value=String(Math.round(1000*frac));
   $('seek').parentNode.style.setProperty('--pos',frac*100+'%');
   $('seek').parentNode.style.setProperty('--mark',(tape.tc-min)/dt*100+'%');
-  const n=Math.round((time-tape.tc)*1000);
-  if(reviewing(mode) && (mode==='spike'||mode==='tip')){
-    const delta=Math.round((time-tape.tc)*60);
+  const n=Math.round((tape.t-tape.tc)*1000);
+  if(tape.phases){
+    for(const btn of stops){
+      const at=Math.abs(tape.phases[btn.dataset.at]-tape.t)<1/120;
+      if(btn.getAttribute('aria-pressed')!==String(at))pressed(btn,at);
+    }
+    const delta=Math.round((tape.t-tape.tc)*60);
     const label=delta===0?'觸球幀':(delta<0?'擊球前 ':'擊球後 ')+Math.abs(delta)+' 幀';
     if($('origin').textContent!==label)text('origin',label);
   }
@@ -345,7 +364,7 @@ function step(d){
   if(!tape)return;
   start(false);
   const f=tape.f;
-  const at=d<0?f.findLast(o=>o.t<time-.0001)||f[0]:f.find(o=>o.t>time+.0001)||f.at(-1);
+  const at=d<0?f.findLast(o=>o.t<tape.t-.0001)||f[0]:f.find(o=>o.t>tape.t+.0001)||f.at(-1);
   time=at.t;remember();render();
 }
 function start(on){
@@ -369,7 +388,12 @@ function start(on){
 $('go').onclick=()=>{start(!playing);if(!playing)remember();};
 $('back').onclick=()=>step(-1);
 $('next').onclick=()=>step(1);
-$('meet').onclick=()=>{if(tape){start(false);time=tape.tc;remember();render();}};
+function jump(t){
+  if(!Number.isFinite(t))return;
+  start(false);time=t;remember();render();
+}
+$('meet').onclick=()=>jump(tape?.tc);
+for(const btn of stops)btn.onclick=()=>jump(tape?.phases?.[btn.dataset.at]);
 $('rate').onclick=()=>{
   rate=rate===.5?1:rate===1?.25:.5;
   text('rate',rate+'×');
@@ -382,7 +406,11 @@ $('seek').oninput=()=>{
 };
 $('seek').onchange=remember;
 $('shell').onclick=()=>{wire=!wire;tools();choices();render();};
-$('wide').onclick=()=>{full=!full;zoom=1;tools();render();};
+$('wide').onclick=()=>{
+  full=!full;zoom=1;
+  if(tape?.phases){wide=full;syncUrl();}
+  tools();render();
+};
 $('reset').onclick=()=>{profile=false;yaw=angle;pitch=tilt;zoom=1;render();};
 const distance=()=>{
   const [p,z]=pointer.values();

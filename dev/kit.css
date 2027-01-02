@@ -107,6 +107,12 @@ select{width:100%;padding:0 22px 0 9px;height:36px;appearance:none;font-size:14p
 #origin{margin-left:auto;color:var(--muted);font-size:12px;font-weight:650}
 h2{font-size:clamp(18px,5vw,25px);line-height:1.35;margin:3px 0 4px;letter-spacing:.015em}
 #comment{font-size:14px;color:#344f64;line-height:1.53;min-height:1.53em;font-weight:550}
+#marks{display:flex;gap:5px;margin-top:5px}
+#marks button{flex:1;flex-direction:column;gap:1px;min-height:44px;font-size:14px;line-height:1.18;border:1px solid var(--line);border-radius:9px;background:white}
+#marks button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+#marks button::after{content:attr(data-frame);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted)}
+#marks button[aria-pressed=true]::after{color:#ffe28e}
+#marks button:disabled{opacity:.45;cursor:wait}
 .controls{padding-block:1px 8px}
 .seek{height:33px;position:relative;display:flex;align-items:center;--pos:0%;--mark:50%}
 .seek:before{content:"";position:absolute;left:9px;right:9px;height:5px;border-radius:5px;background:linear-gradient(to right,var(--ink) var(--pos),#d7e2e4 var(--pos))}

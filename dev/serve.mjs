@@ -59,13 +59,21 @@ for(const [turn,button,fps,wait,expected,opponent] of [
     }
   };
   for(let i=0;i<fps*6;i++){
-    if(button && i===Math.round(wait*fps)) m.press(button);
-    if(m.beat&&!m.beat.done&&m.realLeft(m.beat)<=0)m.press(m.colour(m.beat)==='b'?'tip':'hit');
+    if(button && i===Math.round(wait*fps)){
+      m.down(0,button==='tip'?'d':null);m.up();
+    }
+    if(m.beat&&!m.beat.done&&m.realLeft(m.beat)<=0){
+      m.down();m.up();
+    }
     const start=m.t;
     m.update(dt);
     const b=m.ball, raw=[b.x,b.y,b.z];
     a.update(m.t,m.t-start,dt,m,b);
     assert.deepEqual([b.x,b.y,b.z],raw);
+    if(a.grip?.action && a.finalArms)for(const [k,j] of [[0,7],[1,14]]){
+      const visible=v.subVectors(rig.wp[j+2],rig.wp[j]);
+      assert(visible.distanceTo(a.finalArms[k].position)<1e-6,'the toss must end at the rendered wrist');
+    }
     if(m.state==='serveWait')waitZ=rig.wp[0].z;
     if(p.act.k==='serve' && p.act.style==='jump' && (!p.air || m.t-p.air.t0<.075)){
       const toes=[rig.wp[23],rig.wp[27]];

@@ -30,6 +30,9 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 * [鐵壁 8 號扣球收勢](kit.html?shot=spike&player=i_cannon&after=20&side=-90)停在擊球後第 20 幀。`after` 以每秒 60 幀計算，負數代表觸球前。`side` 是相對軀幹正面的初始角度，從右手側看用 `-90`，從左手側看用 `90`。逐幀時鏡頭跟隨位置，角度由玩家控制。暫停後換球員會保留相對幀數。
   * 用 `FULL=1 node dev/kit-view.mjs` 測所有聯賽球員的觸球與收勢。第 18 至 22 幀從左右側與慣用手斜側檢查近、遠景下緣曲線。用 `node dev/armholes.mjs` 檢查袖口與拼接處，用 `node dev/kit-link.mjs http://localhost:8123/game/` 測直式逐幀連結及換人。
 
+* [扣球全身慢放](kit.html?shot=spike&player=i_cannon&wide=1&play=1)與[左手輕吊](kit.html?shot=tip&player=lefty&wide=1&play=1)從助跑播到回穩。點選起跳、觸球、落地、緩衝、下沉、回彈或回穩即可暫停定位。緩衝取落地後骨盆最低的一幀，下沉與回彈取球衣相對軀幹的最低點和隨後的高點。兩種最低點有時會在同一幀。暫停時可分享網址，例如[馬若晨落地](kit.html?shot=spike&player=i_cannon&wide=1&after=41)。換球員會保留相對幀數，換動作回到觸球幀。
+  * 全隊逐幀測試同時檢查球是否穿地、手肘和手腕是否跳動，以及緩衝後是否重複下蹲。用 `node dev/attack-steps.mjs --all` 檢查助跑與空中換球銜接。
+
 * [跳躍與落地對照](support.html)可逐幀檢查球衣。[雙臂上舉](support.html?frame=54&angle=45)會從斜側顯示第 54 幀。可加 `player` 切換球員。橫滑球員改變視角。切換支撐或尺寸會保留同一幀，點「下沉」或「回彈」會重新定位到該設定的轉折點。數值來自同一個布面頂點，扣除了骨架平移與轉動。
   * 用 `node dev/jersey-response.mjs` 測單次減速、持續上下移動和接觸回復。兩段參考動作的週期約為 0.56 秒與 0.455 秒，依肩頸和前片的格紋追蹤估計相對位移的延遲。測試用正弦輸入檢查時序，振幅採遊戲內設定。
   * 用 `FULL=1 node dev/kit-support.mjs` 檢查各模型的三段尺寸與支撐，包含落地後的第一、二次回彈和收斂。用 `node dev/landing-check.mjs http://localhost:8123/game/dev/support.html` 檢查直式頁面與回放。
@@ -59,6 +62,7 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 
 | 指令 | 用途 |
 |---|---|
+| `node dev/idle.mjs` | 檢查全隊等待發球的姿勢，以及舉球員左右回位、轉身時雙肘和手腕的速度（30、60 幀） |
 | `FULL=1 node dev/serve-stance.mjs` | 59 位球員分別從兩邊走到發球線，檢查收步、站定屈膝、踩地、換人和按下發球的第一步 |
 | `FULL=1 node dev/service-habits.mjs` | 檢查四人的轉球握法、兩側拍球和跳發、飄球中斷拍球時的球速、手腕與球掌間距 |
 | `node dev/block-contact.mjs` | 檢查攔網高度、橫向可及範圍、雙人攔網間隙、擦手和漏過後的接球 |

@@ -472,6 +472,7 @@ export function drawPose(anim, t, S) {
 // Adding an offset to the input clip alone gets erased at the apex.
 export function driveSwing(anim) {
   const {sw,c,p}=anim;
+  followThrough(anim);
   if (!sw?.charge || sw.tip) return;
   const act=anim.airA && p.air ? anim.airA : p.act;
   if (act.decoy || act.none || act.whiff || (act.k!=='hit' && act.k!=='serve')) return;
@@ -527,6 +528,26 @@ export function driveSwing(anim) {
     steer(c,free,-113,-side*.48,1,.63*snap);
     steer(c,free+1,-53,-side*.27,1,.60*snap);
   }
+}
+
+// The source clip still reaches forward on touchdown. Carry the hand
+// down from the cross-body finish as the player opens for balance.
+function followThrough(anim) {
+  const {c,airA,air0,airL,land,sw,p}=anim;
+  const swing=sw && airA?.k==='hit' ? sw : p.act.k==='ready' && land?.swing;
+  if(!swing || swing.skipInk)return;
+  const after=anim.m.t-air0.t0-airL;
+  const d=sw ? swing.d : swing.d+after;
+  const side=swing.sd,j=side>0 ? 7 : 14;
+  const blend=smooth((d-.158)/(swing.tip ? .34 : .195))*smooth((.395-after)/.199);
+  if(!blend)return;
+  const coast=smooth((d-.18)/.304);
+  const drop=smooth((after+.076)/.224);
+  const cross=swing.tip ? 0 : 1-coast;
+  steer(c,j,-49-29*coast-13*drop,side*(.42-.55*cross),1,.98*blend);
+  steer(c,j+1,-46-7*coast+25*drop,-side*(.18+.31*cross),1,.96*blend);
+  steer(c,21-j,-106+20*drop,-side*.46,1,.96*blend);
+  steer(c,22-j,-58+42*drop,-side*.17,1,.96*blend);
 }
 
 // Final airborne silhouette. Work on world rotations, after foot planting

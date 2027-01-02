@@ -10,7 +10,7 @@ import { loadMotion } from '../js/motion.js';
 import { capture,rounds,drills,clubs,members,clubOf,ribView } from './kit-motion.js';
 import { clothPoint } from './cloth-surface.mjs';
 import { ShellView } from './kit-lines.js';
-import { PLAYERS } from '../js/config.js';
+import { PLAYERS,BALL_R } from '../js/config.js';
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 THREE.TextureLoader.prototype.load=(_,done)=>done(new THREE.Texture());
 await loadMotion();
@@ -18,7 +18,45 @@ const camera=new THREE.PerspectiveCamera(),spin=['i_cannon','lefty','c_queen','f
 const all=clubs.flatMap(members);
 assert.deepEqual([...all].sort(),Object.keys(PLAYERS).sort());
 const chosen=process.env.FULL?all:[...spin,'quick','han','i_wave','t_wake'];
-let n=0,maxGap=0,profiles=0;
+let n=0,maxGap=0,profiles=0,landings=0;
+function checkLanding(tape,tag){
+  const {takeoff,land,cushion,dip,rebound,ready}=tape.phases;
+  const frames=tape.f;
+  const at=t=>frames.find(f=>f.t===t);
+  const low=at(cushion),peak=at(rebound);
+  assert(takeoff<tape.tc && tape.tc<land && land<cushion && cushion<rebound && rebound<ready,tag+' order');
+  assert(at(takeoff) && at(land) && low && peak && at(ready)===frames.at(-1),tag+' bookmark');
+  assert(ready-land>=1 && frames[0].t===0,tag+' incomplete approach or landing');
+  assert(low.pelvis[0].y<at(land).pelvis[0].y-.14 && low.pelvis[0].y<at(ready).pelvis[0].y-.03,tag+' load');
+  assert(land<dip && dip<rebound && at(dip),tag+' dip bookmark');
+  const depth=Math.min(...frames.filter(f=>f.t>=land && f.t<land+.32).map(f=>f.panel));
+  assert.equal(at(dip).panel,depth,tag+' cloth minimum');
+  assert(peak.panel>low.panel+.003,tag+' no cloth recovery');
+  const floor=frames.findIndex(f=>f.t>tape.tc && f.y<=BALL_R+.0001);
+  assert(floor>0 && frames[floor+1].y>BALL_R && frames.every(f=>f.y>=BALL_R-.0001),tag+' floor crossing');
+  const j=tape.keys[0].d.lefty?7:14;
+  let height=-Infinity,previous,velocity;
+  for(const f of frames){
+    if(f.t<land-.065)continue;
+    if(f.t>=cushion){
+      height=Math.max(height,f.pelvis[0].y);
+      assert(height-f.pelvis[0].y<.025,tag+' second squat');
+    }
+    if(f.t>land+.255)continue;
+    tape.show(f.t,camera);
+    tape.distances();
+    const w=tape.rigs[0].wp;
+    assert(w[j+2].y<w[j].y-.23,tag+' hand reaches up again');
+    const pose=[8,9,15,16].map(k=>w[k].clone().sub(w[k<14?7:14]));
+    if(previous){
+      const speed=pose.map((v,k)=>v.clone().sub(previous[k]));
+      if(velocity)assert(speed.every((v,k)=>v.distanceTo(velocity[k])<.050),tag+' elbow or wrist pop at '+f.t);
+      velocity=speed;
+    }
+    previous=pose;
+  }
+  landings++;
+}
 // Measure the skinned jersey during follow-through, including the frames
 // between the three reported silhouettes. Width is the span of the last
 // 10 px of the curve in a 520 px square, independent of device resolution.
@@ -149,6 +187,7 @@ async function check(mode,key){
       }
       before={pos:xyz.clone(),gap:d,q:tape.ball.q.clone()};
     }
+    if(attack)checkLanding(tape,tag);
     if(mode==='spike')checkTurn(tape,key);
     if(mode==='spike' && key==='i_cannon'){
       // A fresh visit should land on the same moving surface, including
@@ -172,4 +211,4 @@ async function check(mode,key){
 }
 for(const mode of Object.keys(rounds))await check(mode);
 for(const key of chosen)for(const mode of Object.keys(drills))await check(mode,key);
-console.log('Contact viewer OK',n,'sequences,',profiles,'jersey profiles, maximum gap',(maxGap*1000).toFixed(2),'mm');
+console.log('Contact viewer OK',n,'sequences,',landings,'landings,',profiles,'jersey profiles, maximum gap',(maxGap*1000).toFixed(2),'mm');

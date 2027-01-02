@@ -249,6 +249,13 @@ export class Arena {
       lens.render(r,scene,cam,this.bowl);
     } finally { hall.value=prev; }
   }
+  // The practice viewer needs the same sprung floor, without building
+  // the stands, spectators or a second net.
+  static practiceFloor(){
+    const court={g:new THREE.Group(),venue:COURTS.gale};
+    Arena.prototype.floor.call(court);
+    return court.g;
+  }
   floor() { // everything on the floor is computed, not painted, so lines never blur
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2*(FAR+2.25), 2*(FARZ+.15)), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
         uWear:{value:courtWear()}, uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)}, uApproach:{value:new THREE.Vector3()} },
@@ -355,6 +362,7 @@ export class Arena {
             c=mix(c,stroke,k*streak*fade*(seed<.32 ? .46 : .96));
           }
           c=mix(c,c*vec3(.90,.94,.97),smoothstep(10.,17.,ax)*.5); c=air(c,vW); c=focus(c,uDim); float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(1.)*mix(1.,.0,L*.0),uInk); gl_FragColor=vec4(c,1.); }` })); m.rotation.x = -Math.PI / 2; m.updateMatrix(); m.matrixAutoUpdate = false; m.renderOrder = 0; this.g.add(m); this.floorM = m;
+    if(!this.home)return;
     const nm = (txt, z, r) => { const t = canvas(2048, 384, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = `300px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e2a25a'; g.fillText(txt, w / 2, h / 2 + 12); }); const q = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 7.4 * 384 / 2048), propMat({ map: t, transparent: true, flat: 1, depthWrite: false, opacity: .85 })); q.rotation.set(-Math.PI / 2, 0, r); q.position.set(0, .004, z); q.renderOrder = 0; this.g.add(q); }; nm(this.home.name, 13.2, 0); nm(this.away.name, -13.2, Math.PI);
   }
   windows() { // sky behind tall glass on all four walls, pale ceiling

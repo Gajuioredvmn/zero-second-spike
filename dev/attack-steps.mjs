@@ -1,8 +1,7 @@
-import {RIVALS} from '../js/config.js';
 // node dev/attack-steps.mjs [--all]
 // Exercise actual set selection first and then the drawn skeleton at game speed.
 import assert from 'node:assert/strict';
-import { PLAYERS } from '../js/config.js';
+import { PLAYERS, RIVALS } from '../js/config.js';
 import {readFile} from 'node:fs/promises';
 import {loadMotion} from '../js/motion.js';
 import {Character,loadModel} from '../js/figure.js';
@@ -10,6 +9,7 @@ import {Animator} from '../js/anim.js';
 import {lookOf} from '../js/looks.js';
 import * as THREE from '../js/vendor/three.module.min.js';
 import {Match,RNG} from '../js/sim.js';
+import {Bot} from './bot/bot.mjs';
 globalThis.fetch=async path=>({json:async()=>JSON.parse(await readFile(new URL('../'+path,import.meta.url)))});
 THREE.TextureLoader.prototype.load=(_,fn)=>fn(new THREE.Texture());
 await loadMotion();
@@ -26,12 +26,11 @@ let hits=0,late=0;
 for(let i=0;i<(all?8:3);i++){
   const seed=11174+i;
   const m=new Match({seed,human:0,level:'normal',target:4,turn:seed%6,away:['bolt','crown','iron'][seed%3]});
+  const bot=new Bot(m,{sig:.041,eye:.90,blk:.66,seed});
   m.pauseLen=.2;
   m.tmo=[0,0];
   for(let n=0;!m.over&&n<24000;n++){
-    if(m.state==='serveWait'&&!m.serving)m.press('hit');
-    const b=m.beat;
-    if(b&&!b.done&&m.realLeft(b)<=0)m.press(m.colour(b)==='b'?'tip':'hit');
+    bot.frame(1/60);
     const waiting=new Set(m.players.filter(p=>p.act.k==='hit'&&p.act.decoy&&!p.act.run));
     m.update(1/60);
     for(const e of m.ev.splice(0)){
@@ -163,6 +162,21 @@ for(const [away,six] of [...RIVALS.map(k=>[k]),['iron',reserves]]){
       assert(back>.105*r.s,tag+' no backswing');
       if(!how && hz>=30)assert(plant && closed,tag+' missing foot placement '+plant+','+closed);
       if(how)assert(climb,tag+' slide blocked on two feet');
+      // A late set can replace a decoy within the current jump. A new
+      // approach before touchdown must never rewind its follow-through.
+      if(hz===60 && opt==='L' && !how){
+        const revised={...a,tc:tc+.02,swing:tc-.06};
+        p.act=revised;
+        r.choose(m.t,dt);
+        assert.equal(r.airA,revised,tag+' late set ignored');
+        const next=p.act={...a,tc:tc+3,decoy:true,run:false};
+        r.choose(m.t,dt);
+        assert.equal(r.airA,revised,tag+' next set took over in flight');
+        revised.done=true;
+        r.choose(m.t=tc+.38,dt);
+        assert(r.sw.d>.32 && !r.sw.skipInk,tag+' follow-through restarted');
+        assert.equal(p.act,next,tag+' next approach was discarded');
+      }
       approaches++;
     }
     c.free();
