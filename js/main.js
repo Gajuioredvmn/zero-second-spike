@@ -1,3 +1,5 @@
+import {checkpoint,finishSet,matchBall,openSeries,recordPoint,restoreGame,resumeOf,resultLine,setLabel,setOptions} from './series.js';
+import {interval,pickFormat,showEnds} from './series-view.js';
 import { beginService, rememberPoint, servicePause } from './serve-routines.js';
 import { Touch } from './touch.js';
 import { keepArms } from './elbow.js';
@@ -109,13 +111,15 @@ const TINT = byTeam({ gale: ['#ff5436', '#fff'], iron: ['#f0ab00', '#fff'], bolt
 const PM_ = new THREE.Matrix4(), FR_ = new THREE.Frustum(), SP_ = new THREE.Sphere();
 class Game {
   constructor(away, o = {}) {
+    this.series=openSeries(save.d,away,o,squad);
     this.blockPoints = 0;
     this.pro=(!o.demo&&!o.drill&&joinedTeam&&tale.t&&(o.street||o.saga||!o.league))?tale.t.pro:null;
     if(this.pro)this.logbook=new Scorebook();
     const duelLevel=this.pro?encounter(growth,away,o,save.d.saga?.ch):null;
     if(!o.demo&&!o.drill)this.pointbook=new PointBook();
     if(o.fixture)this.leagueBook=new Box();
-    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, duelLevel, surface:o.street?.court||'hall', human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { jumpSupport:joinedTeam&&!o.drill?(save.d.me?.sculpt?.tension||0)/100:0, six: o.fixture?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
+    this.away = away; this.demo = !!o.demo; this.onCourt=!this.demo; this.o = o; this.book = this.demo || o.drill ? null : book; this.pics = []; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#dff1f8'); this.m = new Match({ away, duelLevel, surface:o.street?.court||'hall', human: this.demo ? null : 0, level: o.level || save.d.lv, know: o.know, target: o.target || 11, cap:o.fixture&&o.final?21:17, seed: o.seed, cal: save.d.cal1 ?? .03, bond: bond.levels, sta: o.sta, ...(this.demo ? {} : { jumpSupport:joinedTeam&&!o.drill?(save.d.me?.sculpt?.tension||0)/100:0, six: o.fixture?.six||squad.six, turn: squad.turn, form: squad.form, ...(o.drill ? {} : { up: this.pro?this.pro.up(growth):growth.up(), foeUp: foeGrowth(o.season || 0) }), ...(o.street ? { six: o.street.us, foeSix: o.street.them, foeUp: o.street.up || null, turn: 0 } : {}) }), ...setOptions(this.series) }); this.xp = {}; this.nice = {}; this.m.bodies = q => { const c=this.ch.get(q); return c?.matchPose ?? c?.wp; }; if (o.drill) this.dr = new Drill(this.m, o.drill); if (o.street) this.st = new Street(this.m, o.street.goal); if (o.scout) { /* what was found out about them in the town */ const a = this.m.teams[1].ai, n = o.scout; a.adapt *= 1 - .14 * n; a.read += .012 * n; a.smart = Math.max(.1, a.smart - .045 * n); if (this.m.opt.up) this.m.opt.up.film = Math.min(1, (this.m.opt.up.film || 0) + .12 * n); } if (this.demo) this.m.pauseLen = 2.2;
+    restoreGame(this);
     this.arena = o.street ? new StreetArena(this.scene, o.street.town, o.street.court, TEAMS.gale, TEAMS[away]) : new Arena(this.scene, TEAMS.gale, TEAMS[away], Arena.hostFor(away, o, league.d, league.plan), this.dr); this.ballV = new BallView(this.scene); this.fx = new FX(this.scene, renderer); this.fx.onCourt=this.onCourt; this.fx.resize(W, H); this.ch = new Map(); this.fx.figs = this.ch; this.an = new Map(); this.lastT = 0; this.ctl = null; this.uiHit = ''; this.tutQ = null; this.slowSnd = 0; this.lips = []; this.tm = []; this.hb = 0; this.acc = 0;
     const mk = this.mark = new THREE.Group(); const rm = (r0, r1, c, seg = 40) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, seg), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; return m; };
     this.mFoot = rm(.34, .43, 0xffd36b); this.mAim = new THREE.Group(); this.aimO = rm(.40, .52, 0xffffff); this.aimI = rm(0, .10, 0xffffff, 16); this.aimC = [0, 1, 2, 3].map(i => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.09, .26), this.aimO.material); m.rotation.x = -Math.PI / 2; m.rotation.z = i * Math.PI / 2; const a = i * Math.PI / 2; m.position.set(Math.sin(a) * .60, 0, Math.cos(a) * .60); return m; }); this.mAim.add(this.aimO, this.aimI, ...this.aimC); this.mLand = rm(.20, .28, 0xff3b1f); this.mLandIn = rm(0, .07, 0xff3b1f, 12); mk.add(this.mFoot, this.mAim, this.mLand, this.mLandIn); this.film = new Film(this, snd, save.d); this.scene.add(mk); this.swingInk = new RushInk(this.scene); this.ghosts = new Ghosts(this.scene); this.speed = new Streaks(this.scene); this.skids = new Skids(this.scene); { const c = q => { const k = new THREE.Color(q); return [k.r, k.g, k.b]; }, W_ = c('#ffffff'); this.pal = [[W_, W_, W_, c('#ffd23e'), c('#ff5436'), c('#1b2547')], [W_, W_, c(TEAMS[away].col.acc), c(TEAMS[away].col.acc), c(TEAMS[away].col.dark)]]; } this.arts = new Arts(this); for (const x of [this.mFoot, this.mAim, this.mLand, this.mLandIn]) x.visible = false;
@@ -147,7 +151,7 @@ class Game {
       if (sp > 4.6) this.fx.bits.dust(pos.x, pos.z, 1, .35);
     };
     this.ch.set(p, c); this.an.set(p, a); this.all_ = null; if (this.rep) this.rep = new Replay(this.ch); return a; }
-  async build() { if (!this.demo) snd.calls.cast(this.m.players); for (const tm of this.m.teams) for (const p of tm.all) this.join(p, this.o.street?.body.get(p.key) || await figure(p.key, tm.id)); { const c = new Character(await loadModel('ref', 'body_polo'), lookOf('ref'), kitOf('ref'), { height: 1.74 }); this.scene.add(c.group); this.ref = new Referee(c); if (this.arena.posts[2]) this.arena.posts[2].also = c.group; } this.staff = this.st || this.dr ? NOSTAFF : await new Staff(this.scene, this.arena).build({ ...TEAMS.gale, off: this.demo ? null : squad.off(this.o.fixture?.six) }, TEAMS[this.away]); this.hd = new Huddle(this, { $, show, snd, squad, figure, at: toStage }); if (!this.demo) { this.staff.snd = snd; snd.onLip = (p, lip, at) => { if (!lip || this.gone) return; const q = typeof p === 'string' ? this.m.players.find(a => a.key === p) : p, a = q && this.an.get(q); if (!a) return; if (at > .02) this.lips.push({ a, t: at, lip }); else a.mi.talk(lip); }; } this.smash = new Smash(this); this.focus = new Focus(this); this.rep = new Replay(this.ch); this.dir = new Director(cam, this.m, this.fx, this.ch); this.dir.cutNow = true; const hid = []; this.fx.o.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); this.scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); // Finish GPU linking before a quick exit can dispose an undrawn program.
+  async build() { if (!this.demo) snd.calls.cast(this.m.players); for (const tm of this.m.teams) for (const p of tm.all) this.join(p, this.o.street?.body.get(p.key) || await figure(p.key, tm.id)); { const c = new Character(await loadModel('ref', 'body_polo'), lookOf('ref'), kitOf('ref'), { height: 1.74 }); this.scene.add(c.group); this.ref = new Referee(c); if (this.arena.posts[2]) this.arena.posts[2].also = c.group; } this.staff = this.st || this.dr ? NOSTAFF : await new Staff(this.scene, this.arena).build({ ...TEAMS.gale, off: this.demo ? null : squad.off(this.m.teams[0].rot.map(p=>p.key)) }, TEAMS[this.away]); this.hd = new Huddle(this, { $, show, snd, squad, figure, at: toStage }); if (!this.demo) { this.staff.snd = snd; snd.onLip = (p, lip, at) => { if (!lip || this.gone) return; const q = typeof p === 'string' ? this.m.players.find(a => a.key === p) : p, a = q && this.an.get(q); if (!a) return; if (at > .02) this.lips.push({ a, t: at, lip }); else a.mi.talk(lip); }; } this.smash = new Smash(this); this.focus = new Focus(this); this.rep = new Replay(this.ch); this.dir = new Director(cam, this.m, this.fx, this.ch); this.dir.cutNow = true; const hid = []; this.fx.o.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); this.scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); // Finish GPU linking before a quick exit can dispose an undrawn program.
     try {
       await Promise.all([
         renderer.compileAsync(this.scene, cam), renderer.compileAsync(this.fx.o, this.fx.cam),
@@ -249,7 +253,11 @@ class Game {
     this.staff.on(e, m); A.stands.react(e, m);
     if (!demo && (e.type==='recv' || e.type==='set' || e.type==='newRally')) this.film.trackTouch(e);
     switch (e.type) {
-      case 'newRally': this.tidy(); cinema(e.serving === 0 ? 'serveUs' : 'serveThem', { p: e.server }); if (e.point >= 0) { $('mp').textContent = (e.point ? '對手' : '我方') + (m.opt.target ? '賽末點' : ''); $('mp').classList.remove('hide'); if (!demo) this.say(e.point ? '對手賽末點，守住！' : '賽末點，拿下它！', 1.8); } else $('mp').classList.add('hide'); break; // the camera glides back and the next server walks into the picture
+      case 'newRally': this.tidy();
+        if(this.series&&!this.ended){
+          showEnds(this,true);checkpoint(this,save.d);save.put();
+        }
+        cinema(e.serving === 0 ? 'serveUs' : 'serveThem', { p: e.server }); if (e.point >= 0) { const endName=matchBall(this.series,e.point)?'賽末點':'局末點'; $('mp').textContent = (e.point ? '對手' : '我方') + endName; $('mp').classList.remove('hide'); if (!demo) this.say(e.point ? '對手'+endName+'，守住！' : endName+'，拿下它！', 1.8); } else $('mp').classList.add('hide'); break; // the camera glides back and the next server walks into the picture
       case 'timeout': this.tidy(); this.hd.start(e); break;
       case 'drill': this.drill(e); break;
       case 'serveReady': if (!demo) { snd.whistle(); this.ref.signal('serve', e.p.team); if (us(e.p) || snd.calls.has(e.p.key,'serve')) snd.speak('serve', e.p, { p: .62, at: .21 }); else snd.speak('ready', this.mate(), { p: .55, at: .35 }); if (d.name !== 'serveUs' && d.name !== 'serveThem') cinema(us(e.p) ? 'serveUs' : 'serveThem', { p: e.p }); } break;
@@ -354,7 +362,7 @@ class Game {
       m.freeze = demo ? .04 : .075 + tier * .028;
     } this.ballV.hit(0,1,0,.065+.27*impact); break; }
       case 'bounce': this.ballV.hit(0, 1, 0, clamp(e.speed*.052,.10,.32)); snd.bounce(clamp(e.speed / 6, .1, 1), this.pan(e.pos || m.ball)); break;
-      case 'point': if (this.aimed) this.letGo(); if (!demo) { this.film.shutIn(.12); Brush.uncount(); } this.pointFilm(e); if(!demo)save.put(); break;
+      case 'point': if (this.aimed) this.letGo(); if (!demo) { this.film.shutIn(.12); Brush.uncount(); } this.pointFilm(e); if(this.series){recordPoint(this);checkpoint(this,save.d,e.win);} if(!demo)save.put(); break;
     }
   }
   inHands(m, b) {
@@ -817,7 +825,7 @@ async function portrait(id) {
   const o = portraits[id], cv = document.createElement('canvas'); cv.width = o.width; cv.height = o.height; cv.getContext('2d').drawImage(o, 0, 0); return cv;
 }
 async function openPick() {
-  squad.src=''; show('pick'); six_();
+  squad.src=''; show('pick'); six_();pickFormat($('format'),save,()=>snd.tap());
   const L=$('lanes');
   const mark=()=>{
     for(const b of L.children){
@@ -834,7 +842,8 @@ async function openPick() {
     b.style.backgroundColor=INK[id];
     const d=document.createElement('div'), h=document.createElement('h2'), s=document.createElement('small');
     h.textContent=T.name;
-    s.textContent=joinedTeam?levelLabel(encounter(growth,id,{})):T.tag;
+    const paused=resumeOf(save.d,id,{});
+    s.textContent=paused?'續打　'+setLabel(paused):joinedTeam?levelLabel(encounter(growth,id,{})):T.tag;
     const hint=document.createElement('span');
     hint.className='rivalPlan'; hint.textContent=T.hint.replace(/。?$/, '。');
     d.append(h,s,hint); b.append(d);
@@ -984,7 +993,11 @@ async function mugOf() {
   finally { c?.free(); }
 }
 $('hOk').onclick = () => { snd.tap(); show(howFrom); }; $('bStart').onclick = () => { snd.start(); snd.go(); startMatch(rival); };
-$('menuB').onclick = () => { snd.tap(); togglePause(); }; const askTime = () => { if (!G_ || G_.demo || paused || G_.stop || screen !== 'play') return; snd.start(); if (G_.m.askTimeout(0)) snd.go(); }; $('toB').onclick = askTime; $('huddle').addEventListener('pointerdown', e => { if (e.target.closest('.sheet')) return; G_?.hd.tap(); }); $('uGo').onclick = () => { snd.tap(); togglePause(); }; $('uHow').onclick = () => { howFrom = 'pause'; show('how'); }; $('uEnd').onclick = () => { const D = G_?.dr, L = G_?.o.league, X = G_?.o.street?.end || G_?.o.end; paused = false; if (X) { home.wipe(() => X({ quit: 1 })); return; } toTitle(); if (D) openPrac(); else if (L) lgp.show(); }; $('uSnd').onclick = () => { save.d.snd ^= 1; snd.setOn(!!save.d.snd); lbl(); save.put(); }; $('uMus').onclick = () => { save.d.mus ^= 1; snd.setMusic(!!save.d.mus); lbl(); save.put(); }; const lbl = () => { $('uSnd').textContent = '聲音：' + (save.d.snd ? '開' : '關'); $('uMus').textContent = '音樂：' + (save.d.mus ? '開' : '關'); }; snd.on = !!save.d.snd; snd.music = !!save.d.mus; lbl();
+$('menuB').onclick = () => { snd.tap(); togglePause(); }; const askTime = () => { if (!G_ || G_.demo || paused || G_.stop || screen !== 'play') return; snd.start(); if (G_.m.askTimeout(0)) snd.go(); }; $('toB').onclick = askTime; $('huddle').addEventListener('pointerdown', e => { if (e.target.closest('.sheet')) return; G_?.hd.tap(); }); $('uGo').onclick = () => { snd.tap(); togglePause(); }; $('uHow').onclick = () => { howFrom = 'pause'; show('how'); }; $('uEnd').onclick = () => { if(G_?.series&&!G_.ended){
+    if(['preServe','serveWait'].includes(G_.m.state))checkpoint(G_,save.d);
+    if(!save.put()){$('uEnd').textContent='空間不足，離開不存檔';if(!G_.warnQuit){G_.warnQuit=true;return;}}
+  }
+  const D = G_?.dr, L = G_?.o.league, X = G_?.o.street?.end || G_?.o.end; paused = false; if (X) { home.wipe(() => X({ quit: 1 })); return; } toTitle(); if (D) openPrac(); else if (L) lgp.show(); }; $('uSnd').onclick = () => { save.d.snd ^= 1; snd.setOn(!!save.d.snd); lbl(); save.put(); }; $('uMus').onclick = () => { save.d.mus ^= 1; snd.setMusic(!!save.d.mus); lbl(); save.put(); }; const lbl = () => { $('uSnd').textContent = '聲音：' + (save.d.snd ? '開' : '關'); $('uMus').textContent = '音樂：' + (save.d.mus ? '開' : '關'); }; snd.on = !!save.d.snd; snd.music = !!save.d.mus; lbl();
 function announcerButton() {
   snd.arenaVoice = save.d.paVoice !== 'male';
   $('uPA').textContent = snd.arenaVoice ? '播報：女聲' : '播報：男聲';
@@ -1012,12 +1025,22 @@ $('uCam').onclick = () => {
   cameraButton();
 };
 window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change', cameraButton);
-function togglePause() { cancelInput(); touch.hide(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) { snd.turnBall(null); cameraButton(); reportPace(); } pace.reset(null); show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
+function togglePause() { cancelInput(); touch.hide(); if (!G_ || G_.demo || (screen !== 'play' && screen !== 'pause')) return; paused = !paused; if (paused) { $('uEnd').textContent=G_.series?'存檔離場':'離開比賽';snd.turnBall(null); cameraButton(); reportPace(); } pace.reset(null); show(paused ? 'pause' : ''); } document.addEventListener('visibilitychange', () => { if (document.hidden && G_ && !G_.demo && screen === 'play' && !paused) togglePause(); });
 const bar = $('load').querySelector('.bar i');
 async function startMatch(id, o = {}) {
   if (busy) return; busy = true; snd.more();
   if (snd.arenaVoice && snd.ctx) snd.calls.preparePA();
-  show('load'); bar.style.width = '4%'; await preload(['gale', id], p => bar.style.width = 4 + p * 92 + '%'); if (G_) { G_.dispose(); G_ = null; } titleOff(); const g = await new Game(id, o).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); const T = TEAMS[id]; for (const [k, t] of [['sA', 'gale'], ['sB', id]]) { $(k).style.setProperty('--c', TINT[t][0]); $(k).lastElementChild.textContent = TEAMS[t].short; } g.setScore([0, 0]); $('mp').classList.add('hide'); $('cap').classList.add('hide'); $('say').classList.add('hide'); g.grades = [0, 0, 0, 0]; busy = false;
+  show('load'); bar.style.width = '4%'; await preload(['gale', id], p => bar.style.width = 4 + p * 92 + '%'); if (G_) { G_.dispose(); G_ = null; } titleOff(); const g = await new Game(id, o).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); const T = TEAMS[id]; for (const [k, t] of [['sA', 'gale'], ['sB', id]]) { $(k).style.setProperty('--c', TINT[t][0]); $(k).lastElementChild.textContent = TEAMS[t].short; } g.setScore(g.m.score); showEnds(g); $('mp').classList.add('hide'); $('cap').classList.add('hide'); $('say').classList.add('hide'); g.grades = [0, 0, 0, 0]; busy = false;
+  if(g.series){
+    const continuing=g.series.live||g.series.sets.length;
+    checkpoint(g,save.d);save.put();
+    if(continuing){
+      snd.start();snd.away=id;show('');
+      g.dir.shot(g.m.serving?'serveThem':'serveUs',{p:g.m.server,force:true},true);
+      g.say('第 '+(g.series.sets.length+1)+' 局　'+(g.m.serving?'對手':'我方')+'發球',1.6);
+      return g;
+    }
+  }
   if (o.quick) { show(''); return g; } // opening face-off: both aces in slanted panels
   show('vs'); $('hud').classList.add('hide'); const v = $('vs'); v.replaceChildren(); for (const t of [TEAMS.gale.name, T.name]) { const h = document.createElement('h2'); h.textContent = t; v.append(h); } const b = document.createElement('b'); b.textContent = 'VS'; v.append(b); const A = g.m.teams[0].rot[1], star = g.m.teams[1].rot.find(p => p.d.star && p.role !== 'S') || g.m.teams[1].rot[1], L = W > H; g.vs = [A, star]; for (const [p, y] of [[A, Math.PI], [star, 0]]) { p.act = { k: 'pose', t0: g.m.t + (p === A ? .42 : .60), v: 0, on: true, still: true }; p.goal.face = y; p.yaw = y; g.an.get(p).placeFeet(); } g.m.hold = true; g.vsT = 2.3; g.fx.panel(0, L ? [[0, 1], [.60, 1], [.40, 0], [0, 0]] : [[0, .47], [1, .56], [1, 0], [0, 0]], 2.4, PANEL.body(g.ch.get(A), Math.PI + .35, 1.7, '#ff6a4d', true), { from: L ? 'left' : 'bottom' }); g.fx.panel(1, L ? [[.62, 1], [1, 1], [1, 0], [.42, 0]] : [[0, 1], [1, 1], [1, .58], [0, .49]], 2.4, PANEL.body(g.ch.get(star), .35, 1.7, T.col.main, true), { from: L ? 'right' : 'top' }); snd.start(); snd.more(); snd.away = id; snd.whoosh(1, true); if (o.final) snd.pa('final', .3); snd.pa('vs_' + id, o.final ? 1.6 : .35); g.later(.17, () => { snd.floor(1); g.fx.shake = 1; }); g.later(2.3, () => g.lineUp()); return g;
 }
@@ -1038,9 +1061,19 @@ function podium(g, best) {
 function endMatch(g) {
   if (g.st && !g.ended) return endStreet(g); $('res').classList.remove('town_');
   if (g.ended) return; g.ended = true; g.repDone = null; g.fx.clearPanels(1); g.endRep();
+  if(!finishSet(g,save.d)){
+    g.stop=true;g.m.hold=true;show('res');$('hud').classList.add('hide');
+    interval(g,{root:$('res'),squad,save,snd,toStage,
+      next:()=>startMatch(g.away,{...g.o,quick:1}).catch(err=>{
+        busy=false;console.warn(err);if(g.o.end)g.o.end({quit:true,failed:true});else toTitle();
+      }),
+      leave:()=>g.o.end?home.wipe(()=>g.o.end({quit:1})):toTitle()});
+    return;
+  }
   const m = g.m, win = m.score[0] > m.score[1], s = m.stats, k = {}; if (win) { save.d.won[g.away] = 1; save.put(); } let after = null; if (g.o.saga) squad.newDay(); else if (g.o.league) { after = league.done(m.score, m.teams[0].rot.map(p => p.key), m.brain[1].share()); } else squad.newDay(); // what the evening was worth: everybody gets something, the ones on the bench a little less, and whoever did something fine a little more
   const pay = (win ? 1 : .6) * ({ easy: 1, normal: 1.15, hard: 1.3 }[m.opt.level] || 1) * (g.o.final ? 1.5 : 1), got = {}; { const on = new Set([...m.teams[0].rot, m.teams[0].lib, ...(m.teams[0].off?.keys?.() || [])].map(p => p.key || p)); for (const k of HOME) got[k] = (on.has(k) ? 90 : 36) * pay + (g.xp[k] || 0); }
   const report=g.pro?.finish(g,win);
+  if(report&&g.series)report.sets=g.series.sets;
   if(report&&m.opt.duelLevel)report.level=m.opt.duelLevel.target;
   if(g.o.saga&&g.pro)tale.t.settleOfficial(g,win);
   if(report){got.me+=report.xp;if(report.partner)bond.add(report.partner,report.bond);}
@@ -1048,13 +1081,13 @@ function endMatch(g) {
   const stk = book.earn(g.away, win); book.dirty = 1; book.put(); g.keepPics(); snd.fanfare(win); const announced = snd.pa((g.o.final ? 'champ_' : 'win_') + (win ? 'gale' : g.away), 1.0);
   if (after && !after.fin) g.later(Math.max(2.4, announced + .18), () => snd.word(win ? 'lg_coach_0' : 'lg_coach_1', .8));
   show('res'); $('hud').classList.add('hide'); const best = m.teams[win ? 0 : 1].rot.slice().sort((a, b) => (b.kills || 0) - (a.kills || 0))[0]; podium(g, best);
-  g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: win }, true); m.hold = true; const R = $('res'), nx = RIVALS[RIVALS.indexOf(g.away) + 1]; R.replaceChildren(); const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; R.append(e); return e; }; el('h1', win ? '勝利！' : '惜敗'); el('div', `${m.score[0]} : ${m.score[1]}`, 'big'); const tb = el('table'); for (const [a, b] of [['扣球得分', s.kills[0]], ['攔網得分', g.blockPoints], ['發球得分', s.aces[0]], ['完美出手', s.perfect], ['最長來回', s.longest]]) { const tr = tb.insertRow(); tr.insertCell().textContent = a; const c = tr.insertCell(), bb = document.createElement('b'); bb.textContent = b; c.append(bb); } if (!win) el('p', TEAMS[g.away].hint + '。'); if (stk.length) { const q = el('div', undefined, 'gift'); q.append(...stk.map(k => face(k))); const t = document.createElement('span'); t.textContent = `拿到貼紙：${stk.map(k => PLAYERS[k].name).join('、')}`; q.append(t); } const r = document.createElement('div'); r.className = 'row'; const bt = (t, f, alt) => { const b = document.createElement('button'); b.className = 'go' + (alt ? ' alt' : ''); b.textContent = t; b.onclick = f; r.append(b); }; const nm = document.createElement('p'); nm.innerHTML = ''; nm.textContent = `${win ? '最佳球員' : '對手王牌'}　${best.d.name}　${best.d.pos}　${best.kills || 0} 分`; nm.style.cssText = 'font:400 17px/1.2 var(--b)'; R.insertBefore(nm, tb);reportCard(R,report); R.append(gainRow(grown.sort((a, b) => (b.to.lv - b.from.lv) - (a.to.lv - a.from.lv) || b.n - a.n), cash)); if (g.o.saga) bt('繼續', () => { snd.go(); home.wipe(() => g.o.end({ won: win, sta: g.breath() })); }); else if (after) bt('回聯賽', async () => { const id = lgp.comic(), told = id && !(save.d.seen || {})[id]; if (told) await story(id); else await evening(); if (G_) { G_.dispose(); G_ = null; } titleOn(); lgp.show(after); }); else if (win && nx) bt('下一隊', async () => { rival = nx; await evening(0, { next: 1 }); startMatch(nx); }); else bt(win ? '再打一次' : '再挑戰', () => startMatch(g.away)); if (!after && !g.o.saga) bt('換對手', async () => { await evening(); toTitle(); openPick(); }, 1); if (growth.open() && !g.o.saga) { bt('去升級', () => { const L = after; toTitle(); locker.show(L ? () => { story(lgp.comic()).then(() => lgp.show(L)); } : null); }, 1); r.lastChild.classList.add('new'); } R.append(r); show('res');
+  g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: win }, true); m.hold = true; const R = $('res'), nx = RIVALS[RIVALS.indexOf(g.away) + 1]; R.replaceChildren(); const el = (t, x, c) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (c) e.className = c; R.append(e); return e; }; el('h1', win ? '勝利！' : '惜敗'); el('div', `${m.score[0]} : ${m.score[1]}`, 'big'); if(g.series)el('div',resultLine(g.series),'setLine'); const tb = el('table'); for (const [a, b] of [['扣球得分', s.kills[0]], ['攔網得分', g.blockPoints], ['發球得分', s.aces[0]], ['完美出手', s.perfect], ['最長來回', s.longest]]) { const tr = tb.insertRow(); tr.insertCell().textContent = a; const c = tr.insertCell(), bb = document.createElement('b'); bb.textContent = b; c.append(bb); } if (!win) el('p', TEAMS[g.away].hint + '。'); if (stk.length) { const q = el('div', undefined, 'gift'); q.append(...stk.map(k => face(k))); const t = document.createElement('span'); t.textContent = `拿到貼紙：${stk.map(k => PLAYERS[k].name).join('、')}`; q.append(t); } const r = document.createElement('div'); r.className = 'row'; const bt = (t, f, alt) => { const b = document.createElement('button'); b.className = 'go' + (alt ? ' alt' : ''); b.textContent = t; b.onclick = f; r.append(b); }; const nm = document.createElement('p'); nm.innerHTML = ''; nm.textContent = `${win ? '最佳球員' : '對手王牌'}　${best.d.name}　${best.d.pos}　${best.kills || 0} 分`; nm.style.cssText = 'font:400 17px/1.2 var(--b)'; R.insertBefore(nm, tb);reportCard(R,report); R.append(gainRow(grown.sort((a, b) => (b.to.lv - b.from.lv) - (a.to.lv - a.from.lv) || b.n - a.n), cash)); if (g.o.saga) bt('繼續', () => { snd.go(); home.wipe(() => g.o.end({ won: win, sta: g.breath() })); }); else if (after) bt('回聯賽', async () => { const id = lgp.comic(), told = id && !(save.d.seen || {})[id]; if (told) await story(id); else await evening(); if (G_) { G_.dispose(); G_ = null; } titleOn(); lgp.show(after); }); else if (win && nx) bt('下一隊', async () => { rival = nx; await evening(0, { next: 1 }); startMatch(nx); }); else bt(win ? '再打一次' : '再挑戰', () => startMatch(g.away)); if (!after && !g.o.saga) bt('換對手', async () => { await evening(); toTitle(); openPick(); }, 1); if (growth.open() && !g.o.saga) { bt('去升級', () => { const L = after; toTitle(); locker.show(L ? () => { story(lgp.comic()).then(() => lgp.show(L)); } : null); }, 1); r.lastChild.classList.add('new'); } R.append(r); show('res');
   reviewButton(R,g.pointbook,()=>snd.tap());
 }
 // three against three starts where one stands: everybody who plays is there already
 async function startStreet(away, st) {
   await Promise.all([loadMotion(),loadCrowd(), loadModel('ref', 'body_polo'), ...[...st.us, ...st.them].filter(k => !st.body.has(k)).slice(0, 0).map(k => loadModel(styleOf(k)))]); titleOff(); if (G_) { G_.dispose(); G_ = null; }
-  const g = await new Game(away, { street: st, sta: st.sta, quick: 1, target: 99, level: st.level, seed: st.seed }).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); snd.empty = true; const T = TEAMS[away]; for (const [k, c, n] of [['sA', TINT.gale[0], TEAMS.gale.short], ['sB', TINT[away]?.[0] || T.col.main, T.short]]) { $(k).style.setProperty('--c', c); $(k).lastElementChild.textContent = n; } g.setScore([0, 0]); for (const k of ['mp', 'cap', 'say']) $(k).classList.add('hide'); g.grades = [0, 0, 0, 0]; await wipe(() => show('')); return g;
+  const g = await new Game(away, { street: st, sta: st.sta, quick: 1, target: 99, level: st.level, seed: st.seed }).build(); G_ = g; resize(); paused = false; $('tut').classList.add('hide'); snd.empty = true; const T = TEAMS[away]; for (const [k, c, n] of [['sA', TINT.gale[0], TEAMS.gale.short], ['sB', TINT[away]?.[0] || T.col.main, T.short]]) { $(k).style.setProperty('--c', c); $(k).lastElementChild.textContent = n; } showEnds(g);g.setScore([0, 0]); for (const k of ['mp', 'cap', 'say']) $(k).classList.add('hide'); g.grades = [0, 0, 0, 0]; await wipe(() => show('')); return g;
 }
 function endStreet(g) {
   g.ended = true; g.repDone = null; g.fx.clearPanels(1); g.endRep(); const m = g.m, won = !!g.st.won, W = g.o.street.pay(won, g); snd.fanfare(won); show('res'); $('hud').classList.add('hide'); const best = m.teams[won ? 0 : 1].all.slice().sort((a, b) => (b.kills || 0) - (a.kills || 0))[0]; podium(g, best); g.dir.hold = 0; g.dir.queue = []; g.dir.shot('win', { p: best, w: won }, true); m.hold = true; streetPage($('res'), g, won, W, () => { snd.go(); home.wipe(() => g.o.street.end({ won, sta: g.breath(), adv:W.adv })); });
