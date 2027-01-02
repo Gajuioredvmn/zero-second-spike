@@ -5,6 +5,7 @@ import { loadMotion } from '../js/motion.js';
 import { PLAYERS,TEAMS } from '../js/config.js';
 import { Arena } from '../js/arena.js';
 import { capture,ribView,clubs,members,clubOf,drills,rounds } from './kit-motion.js';
+import { frameWall,wallAngles } from './kit-camera.js';
 import { ShellView } from './kit-lines.js';
 
 const $=id=>document.getElementById(id);
@@ -12,6 +13,10 @@ const V=(...args)=>new THREE.Vector3(...args);
 const {lerp,clamp}=THREE.MathUtils;
 const has=(obj,key)=>Object.hasOwn(obj,key);
 const marks=$('marks'), stops=[...marks.querySelectorAll('button')];
+const soloStops=stops.map(b=>[b.dataset.at,b.textContent]);
+const wallStops=[['takeoff','起跳'],['strike','扣球'],['release','離手'],
+  ['land','落地'],['cushion','緩衝'],['ready','回防']];
+const rescueStops={release:'撲救',land:'撐地',ready:'起身'};
 const board=$('board'),canvas=$('court'),loading=$('loading');
 const text=(id,value)=>$(id).textContent=value;
 const busy=(v)=>board.setAttribute('aria-busy',String(v));
@@ -25,20 +30,30 @@ let scene,cam,renderer,net,tape,shell,room,frame=-1,playing=false,time=0,rate=.5
 let wide=state.get('wide')==='1';
 let full=false,wire=state.get('lines')==='1',touched=false;
 let yaw=0,pitch=0,zoom=1,angle=0,tilt=0;
-const aim=V(),look=V(),direction=V();
-// Optional practice links can start a fixed number of 60 Hz frames
+const aim=V(),direction=V();
+// Optional replay links can start a fixed number of 60 Hz frames
 // after contact. Use one camera bearing per selection, never auto-orbit.
 let offset=/^-?\d{1,3}$/.test(state.get('after'))?Number(state.get('after')):0;
 const sideView=/^-?\d{1,3}$/.test(state.get('side'))?Number(state.get('side')):null;
 let profile=false;
-const isAttack=mode=>mode==='spike'||mode==='tip';
-const reviewing=mode=>active==='practice' && (isAttack(mode) ||
-  mode===state.get('shot') && (sideView!==null || state.has('after')));
+const isJump=mode=>mode==='spike'||mode==='tip'||mode==='block';
+const reviewing=mode=>!!rounds[mode] || isJump(mode) ||
+  mode===state.get('shot') && (sideView!==null || state.has('after'));
+const frameAt=t=>Math.round((t-tape.tc)*60);
+function atFrame(n){
+  // A missed ball can cross the net between recorded samples. Keep the
+  // exact crossing at zero and the actual event times on shared links.
+  if(!n)return tape.tc;
+  const event=Object.values(tape.phases||{}).find(t=>frameAt(t)===n);
+  return event??clamp(tape.tc+n/60,tape.f[0].t,tape.f.at(-1).t);
+}
 function reviewLink(mode){
   profile=false;
   if(!reviewing(mode))return;
-  time=clamp(tape.tc+offset/60,tape.f[0].t,tape.f.at(-1).t);
-  if(sideView===null || mode!==state.get('shot'))return;
+  time=atFrame(offset);
+  offset=frameAt(time);
+  syncUrl();
+  if(rounds[mode] || sideView===null || mode!==state.get('shot'))return;
   tape.show(time,cam);
   ribView(tape.ch[0],aim,direction,THREE.MathUtils.degToRad(sideView));
   pitch=Math.asin(clamp(direction.y,-1,1));
@@ -49,7 +64,7 @@ function reviewLink(mode){
 // Avoid replacing history on every animation frame or slider input.
 function remember(){
   if(!tape||!reviewing(tape.mode))return;
-  offset=Math.round((clamp(time,tape.f[0].t,tape.f.at(-1).t)-tape.tc)*60);
+  offset=frameAt(clamp(time,tape.f[0].t,tape.f.at(-1).t));
   state.delete('play');
   syncUrl();
 }
@@ -117,24 +132,31 @@ function choices(){
   $('player').hidden=duel;$('scoreboard').hidden=!duel;
   text('origin',duel?'測試賽回放':'動作練習');
   text('foot',duel?'用比賽引擎重跑的回合，並非上傳原片。':'練習姿勢沿用比賽骨架。選擇球員即可換人。');
-  const attack=!duel&&isAttack(action);
-  marks.hidden=!attack;
-  $('comment').hidden=attack;
-  if(attack)text('foot','緩衝看重心，下沉和回彈看球衣。數字為距觸球的幀數。');
+  const jumping=!duel&&isJump(action);
+  marks.hidden=!jumping&&!duel;
+  $('comment').hidden=!marks.hidden;
+  for(const [i,btn] of stops.entries()){
+    const [id,label]=(duel?wallStops:soloStops)[i];
+    btn.dataset.at=id;
+    btn.textContent=duel&&shot==='miss'?(rescueStops[id]||label):label;
+  }
+  if(jumping)text('foot',action==='block'?'個人練習依身高及彈跳力送球。拖曳可看側面。':
+    '緩衝看重心，下沉和回彈看球衣。數字為距觸球的幀數。');
   syncUrl();
 }
 function syncUrl(){
   const duel=active==='duel',url=new URL(location.href);
-  url.searchParams.set('shot',duel?shot:action);
+  const mode=duel?shot:action;
+  url.searchParams.set('shot',mode);
   if(duel)url.searchParams.delete('player');else url.searchParams.set('player',key);
-  if(reviewing(action)){
+  if(reviewing(mode)){
     url.searchParams.set('after',offset);
-    if(sideView!==null && action===state.get('shot'))url.searchParams.set('side',sideView);
+    if(!duel && sideView!==null && mode===state.get('shot'))url.searchParams.set('side',sideView);
     else url.searchParams.delete('side');
   }else{
     url.searchParams.delete('after');url.searchParams.delete('side');
   }
-  if(wide && !duel && isAttack(action))url.searchParams.set('wide','1');else url.searchParams.delete('wide');
+  if(wide && (duel || isJump(mode)))url.searchParams.set('wide','1');else url.searchParams.delete('wide');
   if(!state.has('play'))url.searchParams.delete('play');
   if(wire)url.searchParams.set('lines','1');else url.searchParams.delete('lines');
   if(url.href!==location.href)history.replaceState(null,'',url);
@@ -155,11 +177,12 @@ function describe(){
     text('visitor',TEAMS[rounds[kind].away||'iron'].short);
     text('result',hitter.no+' 號 '+hitter.name+' 扣球');
     if(kind==='miss'){
-      text('summary','沒碰到，後排接防');
-      text('comment',other.name+'和'+d.name+'都沒碰到球，換'+PLAYERS[tape.defense].name+'接。');
+      text('summary','漏過　'+PLAYERS[tape.defense].name+' 後排撲救');
+      text('foot','網前兩人都沒起跳。後排 '+tape.keys[3].d.no+' 號撲救。');
     }else{
-      text('summary',num+(tape.kind==='stuff'?' 攔下':' 擦手'));
-      text('comment',tape.kind==='stuff'?d.name+'用'+part+'把球擋回'+TEAMS[clubOf(tape.keys[2].key)].short+'半場。':'球擦過'+d.name+'的'+part+'，颶風繼續救球。');
+      const outcome=tape.kind==='stuff'?'攔下':kind==='side'?'打手側彈':'擦手';
+      text('summary',num+'　'+outcome);
+      text('foot',d.no+' 號'+part+'觸球，'+other.no+' 號沒碰到。');
     }
   }else{
     text('result',TEAMS[clubOf(hero.key)].name+' · '+d.no+' 號');
@@ -177,6 +200,7 @@ function describe(){
       kind==='stand'?'收步後站穩。拖曳看側面，按碰撞線看屈膝角度。':
       kind==='dive'?'雙手合攏迎球，球離手後分開撐地。':
       kind==='set'?'在額頭前上方接球，左右手一起送出。':
+      kind==='block'?'看雙臂越過網帶，收手後屈膝緩衝。':
       kind==='spike'?'看'+(d.lefty?'左':'右')+'臂後拉、伸展和觸球後的收勢。':
       kind==='tip'?'起跳後改用'+(d.lefty?'左':'右')+'手指腹，把球輕送過網。':
       '雙臂迎球，髖部下沉後撐起來。');
@@ -185,7 +209,7 @@ function describe(){
 
 async function load(){
   const id=++serial;
-  if(tape && (active!=='practice' || tape.mode!==action))offset=0;
+  if(tape && tape.mode!==(active==='duel'?shot:action))offset=0;
   start(false);choices();busy(true);loading.hidden=false;
   marks.disabled=true;
   for(const btn of stops){
@@ -222,20 +246,20 @@ async function load(){
     if(id!==serial){next.dispose();return;}
     tape=next;
     scene.add(tape.scene);
-    net.g.visible=!!rounds[mode];
+    net.g.visible=!!rounds[mode]||mode==='block';
     describe();
     if(tape.phases){
       for(const btn of stops){
-        const delta=Math.round((tape.phases[btn.dataset.at]-tape.tc)*60);
+        const delta=frameAt(tape.phases[btn.dataset.at]);
         btn.dataset.frame=delta>0?'+'+delta:String(delta);
-        btn.setAttribute('aria-label',btn.textContent+'，擊球'+(delta<0?'前':'後')+Math.abs(delta)+'幀');
+        btn.setAttribute('aria-label',btn.textContent+'，'+(mode==='miss'?'過網':rounds[mode]||mode==='block'?'觸球':'擊球')+(delta<0?'前':'後')+Math.abs(delta)+'幀');
       }
     }
     const flip=tape.keys[0].s<0?Math.PI:0;
     const side=tape.keys[0].d.lefty?1:-1;
-    angle=flip+({stuff:.35,low:-.91,touch:.34,miss:-.70,spike:side*.57,tip:side*1.02,receive:-.86,dive:-.94,set:-1.66,serve:.44,stand:-2.24}[mode]);
-    tilt={stuff:.17,low:.06,touch:.155,miss:.16,spike:-.1,tip:.05,receive:.14,dive:.26,set:.26,serve:.06,stand:.12}[mode];
-    full=mode==='stand'||(wide&&isAttack(mode));zoom=1;yaw=angle;pitch=tilt;
+    angle=flip+(wallAngles[mode]?.[0]??{block:-1.99,spike:side*.57,tip:side*1.02,receive:-.86,dive:-.94,set:-1.66,serve:.44,stand:-2.24}[mode]);
+    tilt=wallAngles[mode]?.[1]??{block:.09,spike:-.1,tip:.05,receive:.14,dive:.26,set:.26,serve:.06,stand:.12}[mode];
+    full=mode==='stand'||(wide&&!!tape.phases);zoom=1;yaw=angle;pitch=tilt;
     rate=mode==='stand'?1:.5;
     text('rate',rate+'×');
     time=tape.tc;
@@ -265,34 +289,28 @@ function render(){
   const mode=tape.mode;
   const segment=tape.show(time,cam),[a,b,u]=segment;
   if(wire&&shell){
-    const distances=tape.distances();
+    const distances=tape.distances(tape.inspect());
     const [left,right]=shell.show(distances);
-    text('angles',(mode==='stand'?'屈膝':tape.keys[0].d.no+' 號腕角')+'　左 '+left+'°　右 '+right+'°');
-    text('gap',distances.map((h,i)=>{
+    text('angles',(mode==='stand'?'屈膝':tape.keys[distances[0].index].d.no+' 號腕角')+'　左 '+left+'°　右 '+right+'°');
+    text('gap',distances.map(h=>{
       const mm=Math.max(0,Math.round(h.gap*1000));
       const value=mm<10?mm+' mm':mm<1000?Math.round(mm/10)+' cm':(mm/1000).toFixed(2)+' m';
-      return tape.keys[i].d.no+' 號 '+value;
+      return tape.keys[h.index].d.no+' 號 '+value;
     }).join('　'));
   }
   const p=tape.keys[0], isWall=!!rounds[mode], flip=p.s;
-  const attack=isAttack(mode);
-  const h=look.lerpVectors(a.head[0],b.head[0],u);
-  const at=tape.centre;
-  let w,ht;
+  const jumping=isJump(mode);
+  const fov=profile&&!full?28:34;
+  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix();}
   if(isWall){
-    aim.copy(at);
-    if(mode==='miss'){
-      // Leave room for the hitter on the open side of the wall.
-      aim.x=at.x+.12;aim.y-=.32;aim.z=0;w=3.1;ht=2.76;
-    }else{
-      aim.x+=mode==='stuff'?.06:-.06;
-      aim.y-=mode==='stuff'?.40:.38;
-      aim.z=flip*.06;w=1.98;ht=2.28;
-    }
-    if(full)aim.y=1.52;
+    const bar=document.querySelector('.topline'),height=canvas.clientHeight;
+    const top=(bar.offsetTop+bar.offsetHeight+5)/height;
+    const bottom=wire?1-($('legend').offsetTop-4)/height:.035;
+    frameWall(tape,cam,segment,yaw,pitch,full,zoom,top,bottom);
   }else{
-    aim.copy(h);
-    if(attack){
+    let w,ht;
+    aim.lerpVectors(a.head[0],b.head[0],u);
+    if(jumping){
       // After release, track the player rather than the now empty
       // contact point over her head. Ease off before the landing.
       const release=THREE.MathUtils.smoothstep(tape.t,tape.tc,tape.landing);
@@ -316,32 +334,31 @@ function render(){
     }
     if(full){
       aim.lerpVectors(a.pelvis[0],b.pelvis[0],u);
-      aim.y=mode==='receive'?.89:mode==='dive'?.67:attack?1.49:1.08;
+      aim.y=mode==='receive'?.89:mode==='dive'?.67:jumping?1.49:1.08;
     }
+    if(profile&&!full){
+      ribView(tape.ch[0],aim,direction,0);
+      w=ht=.86*tape.ch[0].scale;
+    }
+    if(full&&mode==='stand'){
+      aim.y=.943*tape.ch[0].scale;w=1.42;ht=2.38*tape.ch[0].scale;
+    }else if(full&&jumping){
+      const s=tape.ch[0].scale;
+      aim.y=lerp(a.trackY,b.trackY,u);
+      w=1.98*s;ht=2.89*s;
+    }else if(full){w=1.98;ht=2.74;}
+    const margin=jumping&&!profile ? clamp(48/canvas.clientHeight-.085,0,.16) : 0;
+    const span=Math.max(ht/(1-margin),w/cam.aspect)/zoom;
+    aim.y+=margin*span*.5;
+    const r=span*.5/Math.tan(cam.fov*Math.PI/360);
+    // Keep the ball and raised fingers below the in-canvas controls,
+    // even on a short portrait display. Reserve space in the projection
+    // instead of changing the camera angle partway through a swing.
+    const cp=Math.cos(pitch);
+    cam.position.set(Math.sin(yaw)*cp,Math.sin(pitch),-Math.cos(yaw)*cp).multiplyScalar(r).add(aim);
+    cam.lookAt(aim);
   }
-  if(profile&&!full){
-    ribView(tape.ch[0],aim,direction,0);
-    w=ht=.86*tape.ch[0].scale;
-  }
-  if(full&&mode==='stand'){
-    aim.y=.943*tape.ch[0].scale;w=1.42;ht=2.38*tape.ch[0].scale;
-  }else if(full&&attack){
-    const s=tape.ch[0].scale;
-    aim.y=lerp(a.trackY,b.trackY,u);
-    w=1.98*s;ht=2.89*s;
-  }else if(full){w=isWall?3.25:1.98;ht=isWall?3.83:2.74;}
-  const fov=profile&&!full?28:34;
-  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix();}
-  const margin=attack&&!profile ? clamp(48/canvas.clientHeight-.085,0,.16) : 0;
-  const span=Math.max(ht/(1-margin),w/cam.aspect)/zoom;
-  aim.y+=margin*span*.5;
-  const r=span*.5/Math.tan(cam.fov*Math.PI/360);
-  // Keep the ball and raised fingers below the in-canvas controls,
-  // even on a short portrait display. Reserve space in the projection
-  // instead of changing the camera angle partway through a swing.
-  const cp=Math.cos(pitch);
-  cam.position.set(Math.sin(yaw)*cp,Math.sin(pitch),-Math.cos(yaw)*cp).multiplyScalar(r).add(aim);
-  cam.lookAt(aim);cam.updateMatrixWorld();
+  cam.updateMatrixWorld();
   renderer.render(scene,cam);
   const f=tape.f,min=f[0].t,dt=f.at(-1).t-min;
   const frac=clamp((time-min)/dt,0,1);
@@ -354,8 +371,9 @@ function render(){
       const at=Math.abs(tape.phases[btn.dataset.at]-tape.t)<1/120;
       if(btn.getAttribute('aria-pressed')!==String(at))pressed(btn,at);
     }
-    const delta=Math.round((tape.t-tape.tc)*60);
-    const label=delta===0?'觸球幀':(delta<0?'擊球前 ':'擊球後 ')+Math.abs(delta)+' 幀';
+    const delta=frameAt(tape.t);
+    const cue=mode==='miss'?'過網':isWall||mode==='block'?'觸球':'擊球';
+    const label=delta===0?(mode==='miss'?'過網幀':'觸球幀'):cue+(delta<0?'前 ':'後 ')+Math.abs(delta)+' 幀';
     if($('origin').textContent!==label)text('origin',label);
   }
   $('seek').setAttribute('aria-valuetext',n===0?'標記幀':(n>0?'後':'前')+Math.abs(n)+' 毫秒');
@@ -363,6 +381,7 @@ function render(){
 function step(d){
   if(!tape)return;
   start(false);
+  if(rounds[tape.mode])return jump(atFrame(frameAt(tape.t)+d));
   const f=tape.f;
   const at=d<0?f.findLast(o=>o.t<tape.t-.0001)||f[0]:f.find(o=>o.t>tape.t+.0001)||f.at(-1);
   time=at.t;remember();render();
@@ -405,7 +424,7 @@ $('seek').oninput=()=>{
   render();
 };
 $('seek').onchange=remember;
-$('shell').onclick=()=>{wire=!wire;tools();choices();render();};
+$('shell').onclick=()=>{wire=!wire;tools();syncUrl();render();};
 $('wide').onclick=()=>{
   full=!full;zoom=1;
   if(tape?.phases){wide=full;syncUrl();}

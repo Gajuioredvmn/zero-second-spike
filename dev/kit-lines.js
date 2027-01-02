@@ -108,8 +108,7 @@ function contours(c){
 export class ShellView {
   constructor(tape){
     const g=this.group=new THREE.Group();
-    const pair=tape.ch.slice(0,2);
-    this.forms=pair.map(contours);
+    this.forms=[];
     this.shirt=new Lines(g,0x00a69a);
     this.arms=new Lines(g,0xf15c19);
     this.palms=new Lines(g,0x8e39c1,12);
@@ -123,7 +122,8 @@ export class ShellView {
   show(distances){
     const {arms,shirt,sphere,palms,tape}=this;
     // Measure in 3D; a straight arm viewed head on projects to a dot.
-    const {wp,wq}=tape.rigs[0];
+    const rig=tape.rigs[distances[0].index];
+    const {wp,wq}=rig;
     const angles=tape.mode==='stand'?[20,24].map(j=>{
       const thigh=at.subVectors(wp[j+1],wp[j]);
       const shin=normal.subVectors(wp[j+2],wp[j+1]);
@@ -134,7 +134,7 @@ export class ShellView {
       const fore=at.subVectors(wp[h],wp[h-1]).normalize();
       const hand=normal.set(h===9?1:-1,0,0).applyQuaternion(wq[h]);
       palms.edge(wp[h-1],wp[h]);
-      palms.edge(wp[h],vec.copy(wp[h]).addScaledVector(hand,.135*tape.rigs[0].scale));
+      palms.edge(wp[h],vec.copy(wp[h]).addScaledVector(hand,.135*rig.scale));
       return Math.round(fore.angleTo(hand)*180/Math.PI);
     });
     palms.finish();
@@ -142,8 +142,8 @@ export class ShellView {
       this.dot.visible=false;
       return angles;
     }
-    for(const [i,draw] of this.forms.entries()){
-      const c=tape.ch[i];
+    for(const {index:i} of distances){
+      const c=tape.ch[i],draw=this.forms[i]??=contours(c);
       for(const j of [7,8,14,15])arm(c,j,arms);
       for(const fn of draw)fn(shirt);
     }

@@ -25,8 +25,8 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 
 從本機伺服器或 GitHub Pages 開啟 [4 號發球站姿對照](stance.html) 或 [逐格查看動作](kit.html?shot=stand&player=ace&lines=1)。拖曳可繞著選手看，雙指可縮放。開啟碰撞線看角度及球面間距，量法見[關節與動作幅度](joint-limits.md)。
 
-* [網前回合](kit.html?shot=stuff&lines=1)用固定的比賽輸入讓引擎重新演算。以 `shot=stuff`、`touch`、`low`、`miss` 切換攔下、擦手、低球與漏過。實際玩到的不同回合不一定會得到相同結果。
-* [球員動作](kit.html?shot=dive&player=lefty&lines=1)用固定練習情境單獨檢視每位球員。以 `player` 指定球員代號，`shot` 可填 `stand`、`serve`、`receive`、`dive`、`set`、`spike` 或 `tip`。切換動作後可直接分享網址。
+* [網前回合](kit.html?shot=stuff&lines=1)用固定的比賽輸入讓引擎重新演算。以 `shot=stuff`、`touch`、`side`、`low`、`miss` 切換攔下、擦手、打手側彈、低球與漏過。面板可定位扣球、離手及落地。漏過時改追後排，按「撲救」可核對 4 號前臂或手掌與球面的距離。實際玩到的不同回合不一定會得到相同結果。
+* [球員動作](kit.html?shot=dive&player=lefty&lines=1)用固定練習情境單獨檢視每位球員。以 `player` 指定球員代號，`shot` 可填 `stand`、`serve`、`receive`、`dive`、`set`、`spike`、`tip` 或 [`block`](kit.html?shot=block&player=quick&wide=1)。個人攔網使用依身高和起跳高度安排的練習球，不影響比賽中的自由球員限制。切換動作後可直接分享網址。
 * [鐵壁 8 號扣球收勢](kit.html?shot=spike&player=i_cannon&after=20&side=-90)停在擊球後第 20 幀。`after` 以每秒 60 幀計算，負數代表觸球前。`side` 是相對軀幹正面的初始角度，從右手側看用 `-90`，從左手側看用 `90`。逐幀時鏡頭跟隨位置，角度由玩家控制。暫停後換球員會保留相對幀數。
   * 用 `FULL=1 node dev/kit-view.mjs` 測所有聯賽球員的觸球與收勢。第 18 至 22 幀從左右側與慣用手斜側檢查近、遠景下緣曲線。用 `node dev/armholes.mjs` 檢查袖口與拼接處，用 `node dev/kit-link.mjs http://localhost:8123/game/` 測直式逐幀連結及換人。
 
@@ -65,6 +65,7 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 | `node dev/idle.mjs` | 檢查全隊等待發球的姿勢，以及舉球員左右回位、轉身時雙肘和手腕的速度（30、60 幀） |
 | `FULL=1 node dev/serve-stance.mjs` | 59 位球員分別從兩邊走到發球線，檢查收步、站定屈膝、踩地、換人和按下發球的第一步 |
 | `FULL=1 node dev/service-habits.mjs` | 檢查四人的轉球握法、兩側拍球和跳發、飄球中斷拍球時的球速、手腕與球掌間距 |
+| `node dev/block-flight.mjs` | 攻擊和攔網同幀時保留兩次接觸，從 15 到 240 Hz 檢查球離手後的接軌與倒帶 |
 | `node dev/block-contact.mjs` | 檢查攔網高度、橫向可及範圍、雙人攔網間隙、擦手和漏過後的接球 |
 | `WRISTS=1 JOINTS=1 EIGHT=1 ALL=1 BLOCKS=1 CHARGE=auto MAX_GAP_MM=2 FPS=30 N=7 node dev/contacts.mjs` | 對戰七支球隊，逐幀量腕角和觸球距離。加入 `BENCH=1` 可檢查替補上場 |
 | `FULL=1 node dev/kit-view.mjs` | 檢查手機動作頁全部球員的逐格播放、碰撞線和四種網前回合 |

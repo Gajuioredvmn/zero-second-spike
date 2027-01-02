@@ -8,6 +8,7 @@ import { Character,loadModel } from '../js/figure.js';
 import { lookOf,KITS } from '../js/looks.js';
 import { loadMotion } from '../js/motion.js';
 import { capture,rounds,drills,clubs,members,clubOf,ribView } from './kit-motion.js';
+import { wallAngles,frameWall } from './kit-camera.js';
 import { clothPoint } from './cloth-surface.mjs';
 import { ShellView } from './kit-lines.js';
 import { PLAYERS,BALL_R } from '../js/config.js';
@@ -21,13 +22,13 @@ const chosen=process.env.FULL?all:[...spin,'quick','han','i_wave','t_wake'];
 let n=0,maxGap=0,profiles=0,landings=0;
 function checkLanding(tape,tag){
   const {takeoff,land,cushion,dip,rebound,ready}=tape.phases;
-  const frames=tape.f;
+  const frames=tape.f,block=tape.mode==='block';
   const at=t=>frames.find(f=>f.t===t);
   const low=at(cushion),peak=at(rebound);
   assert(takeoff<tape.tc && tape.tc<land && land<cushion && cushion<rebound && rebound<ready,tag+' order');
   assert(at(takeoff) && at(land) && low && peak && at(ready)===frames.at(-1),tag+' bookmark');
   assert(ready-land>=1 && frames[0].t===0,tag+' incomplete approach or landing');
-  assert(low.pelvis[0].y<at(land).pelvis[0].y-.14 && low.pelvis[0].y<at(ready).pelvis[0].y-.03,tag+' load');
+  assert(low.pelvis[0].y<at(land).pelvis[0].y-(block?.12:.14) && low.pelvis[0].y<at(ready).pelvis[0].y-.03,tag+' load');
   assert(land<dip && dip<rebound && at(dip),tag+' dip bookmark');
   const depth=Math.min(...frames.filter(f=>f.t>=land && f.t<land+.32).map(f=>f.panel));
   assert.equal(at(dip).panel,depth,tag+' cloth minimum');
@@ -40,17 +41,18 @@ function checkLanding(tape,tag){
     if(f.t<land-.065)continue;
     if(f.t>=cushion){
       height=Math.max(height,f.pelvis[0].y);
-      assert(height-f.pelvis[0].y<.025,tag+' second squat');
+      assert(height-f.pelvis[0].y<(block?.04:.025),tag+' second squat');
     }
     if(f.t>land+.255)continue;
     tape.show(f.t,camera);
     tape.distances();
     const w=tape.rigs[0].wp;
-    assert(w[j+2].y<w[j].y-.23,tag+' hand reaches up again');
+    if(!block)assert(w[j+2].y<w[j].y-.23,tag+' hand reaches up again');
     const pose=[8,9,15,16].map(k=>w[k].clone().sub(w[k<14?7:14]));
     if(previous){
       const speed=pose.map((v,k)=>v.clone().sub(previous[k]));
-      if(velocity)assert(speed.every((v,k)=>v.distanceTo(velocity[k])<.050),tag+' elbow or wrist pop at '+f.t);
+      if(block)assert(speed.every(v=>v.length()<.16),tag+' sudden reach '+f.t);
+      if(velocity)assert(speed.every((v,k)=>v.distanceTo(velocity[k])<(block?.11:.050)),tag+' elbow or wrist pop at '+f.t);
       velocity=speed;
     }
     previous=pose;
@@ -119,6 +121,61 @@ function checkTurn(tape,key){
     }
   }
 }
+function checkWall(tape,overlay){
+  const {mode,f,tc,phases}=tape,miss=mode==='miss';
+  const {takeoff,strike,release,land,cushion,ready}=phases;
+  assert(takeoff<strike && strike<tc && tc<release && release<land && land<cushion && cushion<ready,mode+' order');
+  for(const [t,who] of [[strike,[2]],[tc,[0,1]],[release,miss?[3]:[0,1]]]){
+    tape.show(t,camera);
+    assert.deepEqual(tape.inspect(),who);
+    const hits=tape.distances(who);
+    overlay.show(hits);
+    if(miss&&t===release)assert(overlay.dot.visible && Math.abs(hits[0].gap)<.002,'missing cover');
+  }
+  let prev;
+  for(const a of f){
+    if(a.t<tc)continue;
+    const arms=a.limbs.slice(0,2).flatMap((set,i)=>[1,3].map(j=>set[j].clone().sub(a.p[i])));
+    if(prev)assert(arms.every((v,k)=>v.distanceTo(prev[k])<.32),mode+' wrist step '+a.t);
+    prev=arms;
+  }
+  if(!miss){
+    let last;
+    const points=[];
+    for(let j=0;j<=80;j++){
+      tape.show(tc+j/600,camera);
+      const pos=tape.ball.m.position.clone();
+      if(last)assert(last.distanceTo(pos)<.032,mode+' discontinuous release '+j+' '+last.distanceTo(pos));
+      if(mode==='touch'||mode==='side')assert(tape.distances()[1].gap>.015,mode+' second touch');
+      points.push(pos);last=pos;
+    }
+    for(let j=80;j>=0;j-=5){
+      tape.show(tc+j/600,camera);
+      assert(points[j].distanceTo(tape.ball.m.position)<1e-6,mode+' rewind');
+    }
+  }
+  for(const [w,h,top,bottom] of [[320,234,49,87],[390,459,56,16]]){
+    const cam=new THREE.PerspectiveCamera(34,w/h,.036,46);
+    for(const full of [false,true])for(const a of f){
+      frameWall(tape,cam,[a,a,0],...wallAngles[mode],full,1,top/h,bottom/h);
+      cam.updateMatrixWorld();
+      const visible=(pos,r)=>{
+        const p=new THREE.Vector3().copy(pos);
+        const px=r*h/(2*Math.tan(17*Math.PI/180)*-p.clone().applyMatrix4(cam.matrixWorldInverse).z);
+        p.project(cam);
+        assert(Math.min(w*(1-Math.abs(p.x))/2,h*(1-p.y)/2-top,h*(1+p.y)/2-bottom)>=px-.01,
+          mode+' cropped at '+a.t+' '+w+' '+full);
+      };
+      if(a.t>=strike-.035&&a.t<=release+.11)visible(a,BALL_R);
+      if(!full)continue;
+      const k=Math.round((a.t-tc)*60);
+      for(const i of miss&&k>40?[3]:miss&&k>3?[]:[0,1,2]){
+        visible(a.head[i],.21);
+        for(const j of [1,3,5,6,8,9])visible(a.limbs[i][j],j===1||j===3?.183:.093);
+      }
+    }
+  }
+}
 async function check(mode,key){
   const models={};
   for(const k of rounds[mode]?.keys||[key])models[k]=await loadModel(lookOf(k).style);
@@ -156,6 +213,7 @@ async function check(mode,key){
         assert(c.wp[9].distanceTo(c.wp[16])<.06*c.scale,tag+' split clasp');
         assert(Math.max(...wrists)<48,tag+' wrist angles '+wrists);
       }
+      if(mode==='block')assert(Math.max(...wrists)<16&&tape.centre.distanceTo(xyz)<.0001,tag+' block');
       if(rounds[mode]&&!miss)assert(Math.max(...wrists)<22,tag+' '+wrists);
       if(attack){
         const k=tape.keys[0].d.lefty?0:1;
@@ -187,7 +245,8 @@ async function check(mode,key){
       }
       before={pos:xyz.clone(),gap:d,q:tape.ball.q.clone()};
     }
-    if(attack)checkLanding(tape,tag);
+    if(attack||mode==='block')checkLanding(tape,tag);
+    if(rounds[mode])checkWall(tape,overlay);
     if(mode==='spike')checkTurn(tape,key);
     if(mode==='spike' && key==='i_cannon'){
       // A fresh visit should land on the same moving surface, including
