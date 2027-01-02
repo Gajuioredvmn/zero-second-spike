@@ -196,7 +196,7 @@ class Game {
     // Two contacts can share a tick. Keep the server, scorer and
     // input logic on the live path while the shot shows both hands.
     const strike=this.inkMeet;
-    if(this.ch.get(e.p)?.court && ['recv','set','attack','serve','block'].includes(e.type))
+    if(this.ch.get(e.p)?.court && ['recv','set','attack','serve','block','joust','netPush'].includes(e.type))
       this.inkMeet={...e,time:this.m.t};
     const m = this.m, fx = this.fx, d = this.dir, us = p => p && p.team === 0, demo = this.demo, A = this.arena; const cinema = (n, o = {}, c) => { if (!demo) d.shot(n, { force: true, ...o }, c || d.name === 'stuff'); };
     if (e.type === 'point' && !demo && !e.over && !this.st) snd.announcePoint(e, this.away); if (e.type === 'goal') { this.goalUI(); snd.stamp?.(4); } if (e.type === 'nogoal') this.later(1.5, () => { if (G_ === this && !this.ended) this.say(e.say, 2.4); });
@@ -240,6 +240,36 @@ class Game {
       case 'toss': if (this.foe) this.foe.l = Math.min(this.foe.l, .5); if (!demo) { d.queue = []; if (d.name !== (us(e.p) ? 'serveUs' : 'serveThem')) cinema(us(e.p) ? 'serveUs' : 'serveThem', { p: e.p }); d.o.go = 1; } if (e.style === 'jump' && !demo) { snd.riser(.45); if (!us(e.p)) snd.gasp(.35); } break;
       case 'jump': { const p = e.p; snd.jump(this.pan(p)); if (!demo && e.opt !== 'SV') { snd.speak('hit', p, {p: us(p) ? .7 : .44,pan:this.pan(p)}); snd.breath(us(p) ? clamp(.62 + m.cross * .05 + (m.matchPoint() >= 0 ? .15 : 0), 0, .95) : clamp(.34 + m.cross * .05, 0, .7)); if (us(p)) snd.inhale(); } else if (!demo && us(p)) { snd.breath(.55); } if(e.opt==='SV') fx.bits.dust(p.x,p.z,3,.65); else fx.bits.takeoff(p); if (us(p) && !demo) { this.grades[2] = e.grade === 'p' ? 2 : 1; if (e.opt === 'SV') { if (d.name !== 'serveUs') cinema('serveUs', { p }); } else { const full = m.ready(); if (full) this.soulUp(p); else { if (d.name !== 'hitter') cinema('hitter', { p }); this.an.get(p).mi.set('grit', 1.6, 8); this.touch('jump', e, { pos: { x: p.x, y: .10, z: p.z }, who: [p] }); } if (e.grade === 'p' && !full) snd.slow(); fx.dimWant = full ? .08 : .0; this.ch.get(p).u.uLit.value = 1; } } else if (!demo && !us(p) && e.opt !== 'SV') { if (d.name !== 'theirs') cinema('theirs', {}); d.o.up = d.t; } break; }
       case 'fake': fx.bits.dust(e.p.x, e.p.z, 5, .8); if (!demo) snd.jump(this.pan(e.p)); break;
+      case 'overpass': {
+        if(this.aimed)this.letGo();
+        if(!e.tight){cinema('rally');break;}
+        if(e.contest){
+          cinema('theirs');
+          if(!demo)this.say('網上爭球，抓準時機起跳！',.94);
+        }else if(us(e.to)){
+          cinema('hitter',{p:e.to});
+          if(!demo)this.say('一傳過網，直接搶攻！',.84);
+        }else{
+          cinema('rally');
+          if(!demo)this.say('球過網了，準備接防！',.80);
+        }
+        break;
+      }
+      case 'joust': case 'netPush': {
+        snd.block(e.other ? .88 : .57,this.pan(e.pos),0);
+        if(!demo)fx.ring(e.pos.x,e.pos.y,e.pos.z,.42,.19,'#fff7ca',{n:V(0,1,0)});
+        break;
+      }
+      case 'netRelease': this.lastSpd=e.speed; cinema('rally');break;
+      case 'rescue': {
+        if(demo || !us(e.p))break;
+        if(e.emergency) this.say(e.p.d.name+' 補舉！',.88);
+        if(e.cover && (e.emergency || e.passer.down>m.t)){
+          const {x,z}=e.spot;
+          fx.ring(x,.025,z,.68,.44,'#81f6ee');
+        }
+        break;
+      }
       case 'leap': snd.jump(this.pan(e.p)); fx.bits.dust(e.p.x, e.p.z, 5, .8); if (!demo && us(e.p)) { if (d.name === 'theirs') d.o.go ??= d.t; if (!(this.riseT > m.rt)) { this.riseT = m.rt + .85; this.film.close(e.p, { mood: 'burn', quick: .12 }); this.film.shutIn(.95); this.touch('leap', e, { pos: { x: e.p.x, y: .12, z: e.p.z }, who: [...m.blk.list, m.hit?.p].filter(Boolean) }); } } break;
       case 'wall': if (!demo) this.wallUp(e); break;
       case 'sit': if (d.name === 'theirs') d.o.back = d.t; if (!demo) { if (e.right && e.p) { const p = e.p; this.film.close(p, { mood: 'glare', quick: .10 }); this.film.shutIn(1.0); this.touch('read', e, { pos: { x: p.x, y: .95, z: p.z }, who: [p] }); snd.zero(); fx.bits.dust(p.x,p.z,3,.58); } else { for (const p of e.who) fx.mark(this.ch.get(p), 'bang', .8, { s: .22 }); this.say('她真的要扣，要跳起來攔！', 1.1); } } break;
@@ -294,7 +324,7 @@ class Game {
       m.freeze = demo ? .04 : .075 + tier * .028;
     } this.ballV.hit(0, 1, 0, .4); fx.trail.set(0); break; }
       case 'bounce': this.ballV.hit(0, 1, 0, clamp(e.speed*.052,.10,.32)); snd.bounce(clamp(e.speed / 6, .1, 1), this.pan(e.pos || m.ball)); break;
-      case 'point': if (this.aimed) this.letGo(); if (!demo) { this.film.shutIn(.12); Brush.uncount(); save.put(); } this.pointFilm(e); break;
+      case 'point': if (this.aimed) this.letGo(); if (!demo) { this.film.shutIn(.12); Brush.uncount(); } this.pointFilm(e); if(!demo)save.put(); break;
     }
   }
   inHands(m, b) {
@@ -395,10 +425,10 @@ class Game {
     // The coach tracks blocks in play. The result only credits a rally won at the net.
     if (e.win === 0 && e.why === 'stuff') this.blockPoints++;
     const m = this.m, us = e.win === 0, demo = this.demo, by = e.by, d = this.dir, fx = this.fx, A = this.arena, info = e.info || {}; A.setScore(e.score, m.pendingRot ?? (e.win !== m.serving ? e.win : m.serving)); if (demo) { m.slap(1.1, .2); return; } this.setScore(e.score, e.win); if (e.over) $('mp').classList.add('hide'); this.streak = us ? Math.max(1, (this.streak || 0) + 1) : Math.min(-1, (this.streak || 0) - 1); snd.whistle(e.over); this.ref.signal('whistle'); this.later(.55, () => this.ref.signal('point', e.win)); snd.point(us); snd.pointCrowd(A.stands.support); this.cheerUp(e, us, by); this.moods(e, by); if (e.over) this.later(1.4, () => snd.whistleEnd()); fx.lines.want = 0; fx.dimWant = 0; this.grades = this.grades || [0, 0, 0, 0];
-    const kmh = Math.round((this.lastSpd || 0) * 3.6 * 1.15), n = by ? by.d.name : '', w = { kill: info.opt === 'Q' ? '快攻得分' : info.opt === 'P' ? '後排攻擊' : info.kind === 'tip' ? '吊球得分' : info.zero ? '快攻得分' : '扣球得分', ace: '發球直接得分', stuff: '攔網封殺', tool: '打手出界', out: us ? '對手出界' : '打出界了', net: us ? '對手觸網' : '掛網了', in: '落地得分' }[e.why] || '得分'; const h = info.kind === 'drop' ? '沒按到，球掉了' : n && (e.why === 'kill' || e.why === 'ace' || e.why === 'stuff' || e.why === 'tool') ? w + '！' : w; const sub = n ? `${n}${(e.why === 'kill' || e.why === 'ace') && info.kind !== 'tip' && info.kind !== 'roll' ? `　時速 <b>${kmh}</b> 公里` : ''}${e.rally >= 4 ? `　來回 <b>${e.rally}</b> 次` : ''}` : e.rally >= 4 ? `來回 <b>${e.rally}</b> 次的拉鋸戰` : ''; this.later((380) / 1000, () => { if (G_ === this && m.state === 'point') this.caption(h, sub, 5.2); });
+    const kmh = Math.round((this.lastSpd || 0) * 3.6 * 1.15), n = by ? by.d.name : '', w = { kill: info.overpass ? '過網搶攻' : info.kind === 'joust' ? '爭球得分' : info.kind === 'push' ? '網前推球' : info.opt === 'Q' ? '快攻得分' : info.opt === 'P' ? '後排攻擊' : info.kind === 'tip' ? '吊球得分' : info.zero ? '快攻得分' : '扣球得分', ace: '發球直接得分', stuff: '攔網封殺', tool: '打手出界', out: us ? '對手出界' : '打出界了', net: us ? '對手觸網' : '掛網了', in: '落地得分' }[e.why] || '得分'; const h = info.kind === 'drop' ? '沒按到，球掉了' : n && (e.why === 'kill' || e.why === 'ace' || e.why === 'stuff' || e.why === 'tool') ? w + '！' : w; const sub = n ? `${n}${(e.why === 'kill' || e.why === 'ace') && info.kind !== 'tip' && info.kind !== 'roll' ? `　時速 <b>${kmh}</b> 公里` : ''}${e.rally >= 4 ? `　來回 <b>${e.rally}</b> 次` : ''}` : e.rally >= 4 ? `來回 <b>${e.rally}</b> 次的拉鋸戰` : ''; this.later((380) / 1000, () => { if (G_ === this && m.state === 'point') this.caption(h, sub, 5.2); });
     // the film after a point. Ours: the camera lets the ball bounce, flies back over the net and finds the scorer, then opens up to the whole team; one move, no cut.
     // Theirs: one soft change to whoever has a face worth seeing, and that is all.
-    if (us) this.closer(e, by, info);
+    this.film.winnerAt=0;
     const q = m.ball, F = this.film, big = info.spd > 15 && e.why !== 'net' && e.why !== 'stuff' && Math.abs(q.z) < 11, slow = e.special || e.over; d.hold = 0; d.queue = []; let at = .75; if (this.wild === m.rally && !us) { /* the ball is somewhere under the seats: stay with the one who could not hold it */ } else if (this.hero === m.rally) { /* seen already, and still in the picture */ at = .62; } else if (big || info.kind === 'tip') d.shot('impact', { q: { x: big ? q.x : clamp(q.x, -5, 5), z:q.z }, driven:big }); else if (e.why === 'stuff') { at = 1.45; const h_ = this.shut; if (us && h_ && h_.r === m.rally && h_.p.team === 0 && this.hero !== m.rally) this.later(.04, () => { if (!this.gone) this.film.stuff(h_.p, h_.vic); }); } /* the big page only when the ball is really down */ if (slow) { this.slowmo(.35, .5); at += .25; }
     const mk = e.why === 'stuff' ? this.mkB : this.mk, chase = this.rep.ballCam && us && e.why === 'kill' && mk && mk.p === by, want = (e.over || chase) && mk && info.kind !== 'tip' && info.kind !== 'roll';
     F.mourn(1 - e.win);
@@ -419,12 +449,13 @@ class Game {
       { const T = F.celebrate(e, at); m.pauseLen = at + (this.st && !e.over ? Math.min(T, 3.0) : T); }
       if (e.over) this.later(m.pauseLen + .4, () => { if (G_ === this) endMatch(this); });
     }
+    if (us) this.closer(e, by, info);
     if (e.over) m.hold = true;
   }
   // the setter and whoever scored know each other a little better now
   closer(e, by, info) {
     { const g = info.hg === 'p' || e.grade === 'p'; if (e.why === 'stuff') this.gain(by, 12, '攔網'); else if (e.why === 'ace') this.gain(by, 12, '發球得分'); else if (by && (e.why === 'kill' || e.why === 'tool')) this.gain(by, info.duo ? 16 : info.special ? 14 : g ? 9 : 6, info.duo ? '合體技' : '扣球得分'); if (info.duo) for (const p of [info.duo.a, info.duo.b]) if (p !== by) this.gain(p, 10, '合體技'); if (this.savedBy === this.m.rally) this.gain(this.m.teams[0].lib, 6, '救球'); if (e.rally >= 6) for (const p of this.m.teams[0].all) if (p.on) this.gain(p, 3, '長來回'); }
-    const m = this.m, S = m.teams[0].rot[0], hit = by && by !== S && ['L', 'Q', 'R', 'P'].includes(info.opt) && (e.why === 'kill' || e.why === 'tool'), D = this.savedBy === m.rally ? m.teams[0].lib : null, L = []; if (hit) L.push([by, 3 + (info.mix ? 2 : 0) + (info.zero ? 1 : 0) + (info.tier > 1 ? 1 : 0)]); else if (by && by !== S && e.why === 'stuff') L.push([by, 2]); if (D) L.push([D, 3]); if (!L.length) return; const C = p => this.ch.get(p); let late = 1.15; for (const [p, n] of L) { const up = bond.add(p.key, n); m.bond = bond.levels; this.later(late, () => { if (this.gone) return; this.fx.mark(C(p), 'heart', 1.5, { s: .20, sd: -1 }); this.fx.mark(C(S), 'heart', 1.5, { s: .20, late: .12 }); this.near_(S, p, n, up); }, true); late += up ? 3.4 : 1.6; }
+    const m = this.m, S = m.teams[0].rot[0], hit = by && by !== S && !info.overpass && ['L', 'Q', 'R', 'P'].includes(info.opt) && (e.why === 'kill' || e.why === 'tool'), D = this.savedBy === m.rally ? m.teams[0].lib : null, L = []; if (hit) L.push([by, 3 + (info.mix ? 2 : 0) + (info.zero ? 1 : 0) + (info.tier > 1 ? 1 : 0)]); else if (by && by !== S && e.why === 'stuff') L.push([by, 2]); if (D) L.push([D, 3]); if (!L.length) return; const C = p => this.ch.get(p); let late = Math.max(1.15,this.film.winnerAt+.12); for (const [p, n] of L) { const up = bond.add(p.key, n); m.bond = bond.levels; this.later(late, () => { if (this.gone || m.rally!==e.loss?.rally || m.skip) return; this.fx.mark(C(p), 'heart', 1.5, { s: .20, sd: -1 }); this.fx.mark(C(S), 'heart', 1.5, { s: .20, late: .12 }); this.near_(S, p, n, up); }, true); late += up ? 3.4 : 1.6; }
   }
   near_(a, b, n, up) { const e = $('bond'), l = bond.lv(b.key); e.className = up ? 'up' : ''; e.innerHTML = `<p>${a.d.name}<span>${HEART(l)}</span>${b.d.name}</p>` + (up ? `<h4>默契 ${l} 級！</h4><small>${(b.role === 'L' ? GIFT_L : GIFT)[l]}</small>` : `<div><i style="width:${Math.round(bond.part(b.key) * 100)}%"></i></div><small>默契 +${n}</small>`); void e.offsetWidth; e.classList.add('in'); if (up) { snd.speak('bo', b, { must: 1, at: .25 }) || snd.speak('good', b, { must: 1, at: .25 }); } this.bondT = up ? 3.2 : 1.5; }
   // Both teams line up facing the net, including the two liberos.

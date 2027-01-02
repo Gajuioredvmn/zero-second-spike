@@ -6,7 +6,8 @@ import { PANEL } from './camera.js';
 import { CAM, PAGES, SHOTS, TEAM, Deck } from './joy.js';
 import { listen, responseCount, pointKind, answer } from './acknowledge.js';
 import { photoBeat, celebrationFit } from './encore.js';
-import { cardOf, MINE, PAIRS, LOSS, FAULT } from './own.js';
+import { cardOf, MINE, PAIRS } from './own.js';
+import { drawLoss } from './mistakes.js';
 import { SCENES, mirror } from './team.js';
 
 export const PAGE = byTeam({ gale: '#ff6a4d', iron: '#f5b01c', bolt: '#8d63f2', tide:'#18ac9d', beat:'#ff894c', pine:'#51a367', flare:'#5180f7', crown: '#d63a57' });
@@ -213,10 +214,10 @@ export class Film {
     const group=reaction(e,tight);
     this.when(at,()=>this.snd.speak?.(group,p,{must:1}));
   }
-  loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L[0]; }
+  loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L.find(q=>q===this.g.m.loss?.p) || L[0]; }
   when(sec, fn) { const g = this.g, m = g.m, r = m.rally; g.later(sec, () => { if (m.state === 'point' && m.rally === r && !m.skip && !g.gone) fn(); }); }
   // ---- the decks: every celebration, every camera move, every page and every team scene comes up once in a match, whoever scores ----
-  deal() { this.solo = {}; this.photos = new Set(); this.mates = {}; this.sads = {}; this.shots = new Deck(this.g.onCourt ? SHOTS.filter(k=>!PAGES[k]) : SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
+  deal() { this.solo = {}; this.photos = new Set(); this.mates = {}; this.shots = new Deck(this.g.onCourt ? SHOTS.filter(k=>!PAGES[k]) : SHOTS); this.teams = new Deck(TEAM); this.log = []; this.old = new Set(this.memo.joy || []); this.memo.joy = []; }
   // what the last match has shown comes later in this one
   fresh(k) { return this.old.has(k) ? .22 : 1; } note(k) { this.memo.joy.push(k); return k; }
   // The results screen can loop indefinitely. Continue from the player's
@@ -276,20 +277,26 @@ export class Film {
   }
   // a team-mate in the background: half of one of her gestures and half of another, never the same two again in this match
   half(p) { const D = this.mates[p.key] = this.mates[p.key] || new Deck(PAIRS[p.key]), cut = q => q.split(':')[1].split('~'), c = D.draw(q => { const n = cut(q).filter(k => D.last?.includes(k)).length; return n ? n > 1 ? .002 : .04 : 1; }); D.last = [...cut(c), ...(D.last || [])].slice(0, 6); return c; }
-  // Bind each winner to her own saved sequence. Only a visible beat
-  // advances it, so skipped celebrations do not spend a whole set of smiles.
+  // Keep smile and recovery sequences independent across rallies.
   mourn(team) {
-    const now=[], book=this.memo.smiles ??= {};
-    for (const q of this.g.m.players) {
+    const m=this.g.m, now=new Set(), book=this.memo.smiles ??= {};
+    const loss=m.loss, lead=loss?.p;
+    // Serve replays, scoring panels and solo cameras can all inspect
+    // this point. Only the first pass through it consumes the gestures.
+    if(loss && this.mourned===loss)return;
+    this.mourned=loss;
+    const players=lead ? [lead,...m.players.filter(q=>q!==lead)] : m.players;
+    for (const q of players) {
       if (!q.on) continue;
       if (q.team!==team) {
         this.g.an.get(q).smileBook=book;
         continue;
       }
-      const D = this.sads[q.key] = this.sads[q.key] || new Deck(Object.keys(LOSS));
-      const c = D.draw(k => now.includes(k) ? 0 : q.err_ ? FAULT.has(k) ? 6 : .3 : 1);
-      now.push(c);
-      this.play(q, 'sad' + c, LOSS[c], .10 + Math.random() * .35, { T: 99, at: null });
+      const reason=q===lead ? loss.reason : q.err_ ? 'late' : 'support';
+      const J=drawLoss(q,reason,this.memo,now);
+      const lag=(q===lead ? .14 : .24+(q.d.no%5)*.054);
+      this.play(q,'sad:'+q.key+':'+J.mistake.id,J,lag,{T:99,at:null});
+      this.g.an.get(q).card.armed=true;
     }
   }
   play(p, nm, J, delay, o = {}) { const g = this.g, an = g.an.get(p); an.card = { nm, J, t0: g.m.t + delay, T: o.T || J.T, at: o.at === undefined ? 'cam' : o.at, x: o.x }; }
@@ -345,7 +352,24 @@ export class Film {
       const reply=q===mate ? next(q,J.ack) : null;
       this.play(q,reply??'listen',reply?cardOf(reply):listen(q.key,beat++),reply?wait+.37:.20,{at:g.ch.get(p),T});
     }
-    this.when(wait,()=>{
+    // Show the player who made the error, once it is clear the ball
+    // has landed. Re-use part of the pause instead of delaying service.
+    // Keep the winning pair's shot for a clean winner and after replays.
+    const fault=e.loss, q=fault?.p;
+    const feature=q && q.err_ && at>=.5 && !g.dr && !g.demo &&
+      !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const groupAt=feature ? wait+1.17 : wait;
+    if(feature)this.winnerAt=groupAt;
+    if(feature)this.when(wait,()=>{
+      const yaw=q.yaw+(q.d.lefty?-.26:.26);
+      const face=g.dir.clear?.(q,yaw,2.75,q)??yaw;
+      const rising=q.down>m.t-.16;
+      const fit=this.tall ? Math.max(2.12,1.10*g.fx.H/g.fx.W) : 2.12;
+      const K={a:[0,q.d.lefty?-9:9],r:[2.75,2.60],y:[1.55,1.44],
+        l:[rising?.82:1.18,1.20],f:[fit+(rising?.32:.12),fit],k:5,cut:true};
+      g.dir.shot('grp',{p:q,c:q,K,T:groupAt-wait,face});
+    });
+    this.when(groupAt,()=>{
       if(mate) Object.assign(p.goal,{face:'mate',mate});
       const spot=m.spot?.get(mate)??mate??p, a=m.heroAt??p;
       const side=(spot.x-a.x)*(p.team?-1:1)>0?1:-1;
@@ -353,10 +377,10 @@ export class Film {
       const c=new THREE.Vector3((a.x+spot.x)*.5,0,(a.z+spot.z)*.5);
       const fit=this.tall ? Math.max(2.15,1.65*g.fx.H/g.fx.W) : 2.15;
       const K={a:[26,32],r:[3.6,3.35],y:[1.55,1.48],l:[1.28,1.25],
-        f:[fit+.24,fit],k:3.8};
-      g.dir.shot('grp',{p,c,K,T:T-wait,m:-side,face:p.team?Math.PI:0});
+        f:[fit+.24,fit],k:3.8,cut:!!feature};
+      g.dir.shot('grp',{p,c,K,T:T-groupAt,m:-side,face:p.team?Math.PI:0});
     });
-    if(credit && !p.team) this.when(wait+.85,()=>g.shoot?.('point',p.d.name+'得分'));
+    if(credit && !p.team) this.when(groupAt+.85,()=>g.shoot?.('point',p.d.name+'得分'));
     return T-at;
   }
   // Both live play and the end of a replay arrive here. Match.point gathers

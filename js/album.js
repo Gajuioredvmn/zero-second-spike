@@ -2,6 +2,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { TEAMS, PLAYERS, SP_COL, RIVALS } from './config.js';
 import { PROFILE } from './biography.js';
+import { dance, count as takes, faultNames, styleFor } from './mistakes.js';
 import { face } from './faces.js';
 import { MINE, cardOf } from './own.js';
 import { Animator } from './anim.js';
@@ -50,6 +51,15 @@ export class Booth {
     this.p.act = { k:'pose', on:true, still:true, t0:this.t };
   }
   play(id, wait = .05) { const J = cardOf(id); if (!J || !this.p) return 0; this.p.act = { k: 'joy', t0: this.t, star: true, v: .5 }; this.a.card = { nm: id + this.t, J, t0: this.t + wait, T: J.T, at: 'cam' }; this.c.signs = !!J.sign; this.till = this.t + wait + J.T; return J.T; }
+  mistake(id,reason) {
+    if(!this.p || this.orbit)return;
+    const J=dance(this.p.key,id,reason,this.p.d.voice);
+    this.p.act={k:'sad',err:true,t0:this.t};
+    this.a.card={nm:'sad:'+this.p.key+':'+id,J,t0:this.t,T:J.T,at:null};
+    this.c.signs=true;
+    this.till=this.t+J.T;
+    return J.mistake;
+  }
   // The pose stays in world space. Only the camera and the eyelids move.
   startOrbit(arena) {
     if (!this.c || !arena) return;
@@ -120,7 +130,7 @@ export class Booth {
       this.p.act = { k: 'idle', t0: this.t };
     }
     if (!this.held) { this.vy *= Math.exp(-dt * 2.6); this.yaw += this.vy * dt; const g = Math.round((this.yaw - .28) / (Math.PI * 2)) * Math.PI * 2 + .28; if (Math.abs(this.vy) < .25) this.yaw += (g - this.yaw) * (1 - Math.exp(-dt * .9)); } if (this.till && this.t > this.till) { this.till = 0; this.p.act = { k: 'idle', t0: this.t }; this.a.card = null; }
-    const tall = W < H, s = this.c.scale, cam = this.cam, m = { state: 'preServe', lastWin: 0, serving: 0, stats: { rallies: [1] }, over: false, hit: null }; if (this.till) m.state = 'point'; /* all of her while she waits, closer when she shows something: hands and face */ this.z = (this.z || 0) + ((this.till ? 1 : 0) - (this.z || 0)) * (1 - Math.exp(-dt * 3.2)); const z = this.z, a = this.yaw, f = tall ? 34 : 24, tot = tall ? lerp(4.45, 3.15, z) : lerp(2.02, 1.52, z), D = tot / 2 / Math.tan(f * Math.PI / 360), ly = lerp(.93, 1.42, z) * s; cam.clearViewOffset(); if (tall) cam.setViewOffset(W, H, 0, H * .255, W, H); else cam.setViewOffset(W, H, W * .26, 0, W, H); cam.fov = f; cam.up.set(0, 1, 0); cam.position.set(Math.sin(a) * D, ly + .30, Math.cos(a) * D); cam.lookAt(0, ly, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.a.camP = cam.position; this.c.view(1500, true); this.a.update(this.t, dt, dt, m, { x: cam.position.x, y: cam.position.y, z: cam.position.z }); this.R.info.reset(); this.R.setRenderTarget(null); this.R.render(this.S, cam);
+    const tall = W < H, s = this.c.scale, cam = this.cam, m = { state: 'preServe', lastWin: 0, serving: 0, stats: { rallies: [1] }, over: false, hit: null }; if (this.till) { m.state = 'point'; if(this.p.act.k==='sad')m.lastWin=1; } /* all of her while she waits, closer when she shows something: hands and face */ this.z = (this.z || 0) + ((this.till ? 1 : 0) - (this.z || 0)) * (1 - Math.exp(-dt * 3.2)); const z = this.z, a = this.yaw, f = tall ? 34 : 24, tot = tall ? lerp(4.45, 3.15, z) : lerp(2.02, 1.52, z), D = tot / 2 / Math.tan(f * Math.PI / 360), ly = lerp(.93, 1.42, z) * s; cam.clearViewOffset(); if (tall) cam.setViewOffset(W, H, 0, H * .255, W, H); else cam.setViewOffset(W, H, W * .26, 0, W, H); cam.fov = f; cam.up.set(0, 1, 0); cam.position.set(Math.sin(a) * D, ly + .30, Math.cos(a) * D); cam.lookAt(0, ly, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.a.camP = cam.position; this.c.view(1500, true); this.a.update(this.t, dt, dt, m, { x: cam.position.x, y: cam.position.y, z: cam.position.z }); this.R.info.reset(); this.R.setRenderTarget(null); this.R.render(this.S, cam);
   }
   close() { this.stopOrbit(); this.on = false; this.n = (this.n || 0) + 1; if (this.c) { this.S.remove(this.c.group); this.c.free(); this.c = null; } this.cam.clearViewOffset(); }
 }
@@ -210,9 +220,41 @@ export class Album {
     $('kOrbit').hidden = !this.io.arena?.();
     snd.whoosh(.3);
     this.booth.prepare();
+    if(this.lossPanel)this.lossPanel.disabled=false;
   }
   leave() { this.io.snd.calls.stopPreview(); this.booth?.close(); this.k = null; this.io.live(null); }
   again(wait) { const L = this.io.save.d.got[this.k] || [], M = L.length ? L : [this.k + ':photo0']; this.booth.play(M[Math.random() * M.length | 0], wait); }
+  reactions(k) {
+    // Browsing a take in the scrapbook never spends a match reaction.
+    const {snd}=this.io, panel=this.lossPanel=el('fieldset','lossPanel');
+    panel.disabled=true;
+    const title=el('legend','','失誤反應'), row=el('div','lossRow');
+    const cause=el('select'), replay=el('button','','重播'), prev=el('button','','上個'), next=el('button','','下個');
+    cause.setAttribute('aria-label','失誤原因');
+    for(const [key,label] of Object.entries(faultNames))cause.add(new Option(label,key));
+    cause.value='slip';
+    const counter=el('output'), caption=el('span','lossCaption'), seek=el('input');
+    seek.type='range';seek.min=1;seek.max=takes;seek.value=1;
+    seek.setAttribute('aria-label','失誤動作編號');
+    const read=()=>{counter.textContent=seek.value+' / '+takes;};
+    const show=step=>{
+      if(panel.disabled||k!==this.k||this.booth?.p?.key!==k)return;
+      seek.value=(+seek.value-1+step+takes)%takes+1;
+      this.clipButton?.classList.remove('on');this.clipButton=null;
+      snd.calls.stopPreview();this.booth.a.mi.hush();
+      const action=this.booth.mistake(+seek.value-1,cause.value);
+      if(!action)return;
+      read();
+      caption.textContent=[action.opening,action.manner? action.detail : action.answer,action.reset].join('　·　');
+    };
+    read();caption.textContent=styleFor(k,PLAYERS[k].voice).habit;
+    seek.oninput=read;seek.onchange=cause.onchange=replay.onclick=()=>show(0);
+    prev.onclick=()=>show(-1);next.onclick=()=>show(1);
+    row.append(cause,prev,replay,next);
+    const scrub=el('div','lossSeek');scrub.append(seek,counter);
+    panel.append(title,row,scrub,caption);
+    return panel;
+  }
   sheet(k) {
     this.io.snd.calls.stopPreview();
     const { $, snd, save, bond } = this.io, p = PLAYERS[k], S = $('kSheet'), t = teamOf(k), all = crew(t).filter(q => this.book.has(q)), at = all.indexOf(k); S.replaceChildren(); S.scrollTop = 0; for (const [id, d] of [['kPrev', -1], ['kNext', 1]]) $(id).onclick = () => { snd.whoosh(.3); this.booth.close(); this.booth.on = true; this.open(all[(at + d + all.length) % all.length]); };
@@ -221,6 +263,7 @@ export class Album {
     ['個性','興趣','場上習慣'].forEach((label,i)=>bio.append(el('dt','',label),el('dd','',PROFILE[k][i])));
     S.append(bio);
     const g = el('div', 'st'); for (const [q, n] of STAT) { const r = el('span', p[q] > .895 ? 'hi' : '', n), b = el('i'), u = el('u'); u.style.width = Math.round(p[q] * 100) + '%'; b.append(u); r.append(b); g.append(r); } S.append(g);
+    S.append(this.reactions(k));
     const got = save.d.got[k] || [], M = signs(k), box = el('div', 'sgs'); S.append(el('h4', '', `慶祝手勢 ${got.length}／${M.length}`), box); M.forEach((id, i) => { const ok = got.includes(id), b = el('button', ok ? '' : 'no', ok ? i + 1 : '？'); if (ok) b.onclick = () => { snd.tap(); for (const e of box.children) e.classList.toggle('on', e === b); this.booth.play(id); }; box.append(b); });
     // The album and match share the same speaker and clip allowlist.
     const events={mine:'接發',reach:'救球',saved:'救起',ask:'要球',hit:'進攻',block:'攔網',
