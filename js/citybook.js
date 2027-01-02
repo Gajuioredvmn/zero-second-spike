@@ -1,6 +1,8 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
 import {FRIENDS,WORK} from './saga.js';
 import {measure,jumpGain} from './reach.js';
+import {describe} from './trial.js';
+import {compare} from './trialview.js';
 import {GEAR,SLOTS,equip} from './equipment.js';
 import {changeFit,matchGear,stylePlayer} from './accessories.js';
 import {wardrobe} from './wardrobe.js';
@@ -102,7 +104,9 @@ export function present(t,section='player'){
   function draw(keep=false){
     const scroll=keep?page.scrollTop:0,lv=growth.at('me'),pt=growth.points('me'),{stats,overall}=p.ratings(growth);
     if(section!=='gear')resetFit();
-    const active=section==='films'?'diary':['gear','train','ability'].includes(section)?'player':section;
+    R.classList.toggle('trialOpen',section==='trial');
+    head.querySelector('b').textContent=section==='trial'?'同球比較':'我的生涯';
+    const active=section==='films'?'diary':['gear','train','ability','trial'].includes(section)?'player':section;
     nav.replaceChildren(...Object.entries(categories).map(([key,name])=>{
       const a=navLink(key,name,key===active?'on':'');a.dataset.tab=key;a.setAttribute('aria-pressed',key===active);return a;
     }));
@@ -119,7 +123,7 @@ export function present(t,section='player'){
         add(row('能力值',pill(LEVELS[p.role][1]),sm('可用點數 '+pt)));
         const o=div('cpAttrs');
         for(const [k,n] of Object.entries(ATTRS)){
-          const a=div('cpAttr',b(n),meter(stats[k]/100),num(stats[k]));
+          const a=div('cpAttr',b(n),meter(stats[k]/120),num(stats[k]));
           if(k===p.task.attr&&p.skill())a.classList.add('trained');o.append(a);
         }
         add(o);
@@ -133,9 +137,14 @@ export function present(t,section='player'){
         if(d.active){const q=DEALS[d.active];add(button('cpSchedule',()=>goto('deal'),div('',b(q.n),sm(q.t)),b(d.deals[d.active].n+' / '+q.target)));}
         foot(navLink('train','成長　'+pt+' 點'),button('cpWhite cpWardrobe',()=>launch(cb=>wardrobe(t,cb)),'外出衣櫥'));break;
       }
+      case 'trial':{
+        add(compare(p.up(growth).me,()=>snd.tap()));
+        foot(navLink('train','使用成長點'),navLink('ability','回到明細','cpWhite'));break;
+      }
       case 'ability':{
         const g=growth.up().me,now=savingAt(lv.lv);
         add(row('等級與能力來源',pill('Lv.'+lv.lv)),
+          button('cpSchedule cpCompare',()=>goto('trial'),div('',b('同球比較'),sm('試算加點，慢看扣球和跳發落地後的反彈')),b('試打 ›')),
           div('cpItem',b('跑動、起跳、撲救省力 '+now+'%'),sm(lv.top?'已達最高等級。體力恢復速度維持不變。':
             '再拿 '+(lv.need-lv.xp)+' XP，下一級省力 '+(now+1)+'%，另得 1 點成長點數。')),
           sm('表中是滿體力時的常態值，上限 120。入場還要看當日狀態、搭檔和體力。'));
@@ -156,7 +165,7 @@ export function present(t,section='player'){
             sm('想看攔網再變線，要在蓄滿或放手前改方向。彈跳不延長蓄力或完美判定時間。')),
           div('cpItem',b('能力怎麼影響動作'),
             sm('力量　扣球時轉肩、揮臂與出球速度。'),
-            sm('反彈　球第一次觸地後的速度。陡扣彈得較高，平快球向前竄。沙地會吸收更多力道。'),
+            sm('彈勁　看球第一次觸地後的反彈速度。陡扣彈得較高，平快球向前竄。沙地會吸收更多力道。'),
             sm('接球　降低重心緩衝，減少重扣造成的後退。'),
             sm('速度　補位、助跑和追球能趕到的距離。'),
             sm('攔網　伸手高度、壓網時機和手臂回震。'),
@@ -211,13 +220,13 @@ export function present(t,section='player'){
       }
       case 'train':{
         add(button('cpSchedule',()=>goto('ability'),div('',b('Lv.'+lv.lv+'　體力消耗 −'+savingAt(lv.lv)+'%'),sm('適用於跑動、起跳與撲救')),b('查看明細 ›')));
-        add(row('花費點數',sm('剩餘 '+pt+' 點')));
+        add(row('花費點數',sm('剩餘 '+pt+' 點')),navLink('trial','同球比較　查看加點前後的表現 ›','cpWhite cpCompare'));
         for(const [r,n] of Object.entries(ROUTES)){
           const i=growth.next('me',r),set=route('me',r),s=set[i];
           const c=div('cpItem',row(n,pill((i<0?set.length:i)+' / '+set.length)));
           if(s){
             const can=growth.can('me',r,i), f=button('cpDo',()=>{if(growth.learn('me',r,i)){snd.stamp?.(4);draw(true);}},s.cost+' 點　學習');
-            f.disabled=!can;f.dataset.learn=r;c.append(div('cpBetween',div('',b(s.n+(s.v?' +'+Math.round(s.v*100):'')),sm(s.s==='jump'?jumpGain(me.jump+p.up(growth).me.jump,s.v):s.t)),f));
+            f.disabled=!can;f.dataset.learn=r;c.append(div('cpBetween',div('',b(s.n+(s.v?' +'+Math.round(s.v*100):'')),sm(s.s==='jump'?jumpGain(me.jump+p.up(growth).me.jump,s.v):s.v?describe(p.up(growth).me,s.s,s.v*100):s.t)),f));
           }else c.append(sm('這條路線已學完'));
           add(c);
         }
