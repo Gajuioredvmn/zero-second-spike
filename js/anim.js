@@ -275,7 +275,7 @@ export class Animator {
         this.flight(act,t,A,t0,L);
         return;
       }
-      if (k === 'blk' && after < .30 && (after < .08 || v < 1.6)) { const C = CLIP.block, M = C.m, up = L * .5; const ct = u < up ? lerp(M.tk, M.top, 1 - Math.pow(1 - u / up, this.court ? 1.31 : 2.1)) : after < 0 ? lerp(M.top, M.ld, (u - up) / (L - up)) : M.ld + after; act('block', ct, { half: .05, yaw: p.yaw, tw: 0, look: .55 }); S.arms = ss(0, this.court ? Math.min(.19,up*.68) : .10, u) * ss(L + .02, L - .14, u); S.lean = (A.lean || 0); { const j = WAY[p.key]?.j || {}, ar = ss(.02, .16, u) * ss(L + .01, L - .12, u), l = m ? 24 : 20, r = m ? 20 : 24, G_ = S.legp = [], g = (b, th, sh, w) => { w = Math.min(.9, w * ar); if (w > .01) G_.push([b, th, w], [b + 1, sh, w]); }; if (j.tuck) { g(l, 14, 82, j.tuck / 42); g(r, 8, 68, j.tuck / 42); } if (j.split) { g(r, -26, 48, j.split / 32); g(l, 18, 44, j.split / 32); } if (j.lift) { g(r, -38, 78, j.lift / 38); } } this.exM = after > -.1 ? 1 : 3; if (A.bt !== undefined) { const d = t - A.bt, q = this.side(A.bp); S.ik = { h: A.wallHand || (q > .26 ? 'L' : q < -.26 ? 'R' : 'LR'), w: ss(-.115, -.014, d) * (1 - ss(.029, .148, d)), k: 'blk', p: A.bp }; } return; } if (after > .02 || k === 'set' || k === 'recv') { if (k !== 'set' && k !== 'recv') this.airA = null; else if (after > .02) this.airA = null; } }
+      if (k === 'blk' && after < .30 && (after < .08 || v < 1.6)) { const C = CLIP.block, M = C.m, up = L * .5; const ct = u < up ? lerp(M.tk, M.top, 1 - Math.pow(1 - u / up, this.court ? 1.31 : 2.1)) : after < 0 ? lerp(M.top, M.ld, (u - up) / (L - up)) : M.ld + after; act('block', ct, { half: .05, yaw: p.yaw, tw: 0, look: .55 }); S.arms = ss(0, this.court ? Math.min(.19,up*.68) : .10, u) * ss(L + .02, L - .14, u); S.lean = (A.lean || 0); { const j = WAY[p.key]?.j || {}, ar = ss(.02, .16, u) * ss(L + .01, L - .12, u), l = m ? 24 : 20, r = m ? 20 : 24, G_ = S.legp = [], g = (b, th, sh, w) => { w = Math.min(.9, w * ar); if (w > .01) G_.push([b, th, w], [b + 1, sh, w]); }; if (j.tuck) { g(l, 14, 82, j.tuck / 42); g(r, 8, 68, j.tuck / 42); } if (j.split) { g(r, -26, 48, j.split / 32); g(l, 18, 44, j.split / 32); } if (j.lift) { g(r, -38, 78, j.lift / 38); } } this.exM = after > -.1 ? 1 : 3; if (A.bt !== undefined) { const d = t - A.bt, q = this.side(A.bp); S.ik = { h: A.wallHand || (q > .26 ? 'L' : q < -.26 ? 'R' : 'LR'), w: ss(-.115, -.014, d) * (1 - ss(.029, .148, d)), k: 'blk', p: A.joust?this.joustTarget(A,d):A.bp }; } return; } if (after > .02 || k === 'set' || k === 'recv') { if (k !== 'set' && k !== 'recv') this.airA = null; else if (after > .02) this.airA = null; } }
     const base = this.base(a, t); let up = null; const K = p.shv && t < p.shv.t1 + .10 && !p.air && p.down <= t ? p.shv : null, held = d => K && d > .05 ? .05 + Math.min(d - .05, K.T - .05) * .20 + Math.max(0, d - K.T) : d; // a heavy ball is driving her back: she stays down in it until her shoes grip again
     switch (a.k) {
       case 'hit': if (!a.run && !p.air && a.fl > .30 && v < 2.4 && t < a.start && t - a.t0 > .32) { up = { c: CLIP.excited, t: 3.74 + .16 * Math.sin(t * 8 + this.seed * 6), m }; S.half = .15; this.calls = true; S.look = .85; } else this.calls = false; /* calls for the ball */ if (a.run && t >= a.start - .02) { const nm = this.hitClip(a), C = CLIP[nm], left = a.tj - t; let ct = C.m.tk - left; if (left < .05) ct = C.m.tk - .05 + (.05 - left) * .10; this.ctG = clamp(ct, 0, C.m.tk - .03); this.tG = t; act(nm, this.ctG, { half: .075, yaw: this.runYaw(a, 1, v), tw: 0, look: .7, yr: 16 }); this.exM = left < .3 ? 3 : 0; return; } break;
@@ -373,7 +373,10 @@ export class Animator {
           return;
         }
         if (q && !this.cityGait && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .30, look: .75, stand: true }); S.re = true; return; } break; } // round the coach
-      case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) { this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
+      case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) {
+        // A diver must finish getting up before the first reaction beat.
+        if(q.armed){q.t0=t;q.armed=false;}
+        this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
       case 'pose': this.posing(act, t, a); return;
       case 'serveIdle': {
         this.feetUnder(S,base,v,dt,null);
@@ -5218,6 +5221,15 @@ export class Animator {
   // Solve the last centimetres after the pose filters and wrist limits.
   // Use the outer capsules of this player's actual bent fingers. Never
   // change the simulation position, arm lengths or ball during contact.
+  joustTarget(a,d) {
+    // Keep a channel for the ball to enter and leave. The same pair of
+    // wrists cannot stay locked on the net while the ball flies past.
+    const approach=a.incoming ? 1-ss(-.045,0,d) : 0;
+    const open=a.escape>0 ? ss(a.pin-.002,a.pin+.065,d) : 0;
+    const lane=approach+open;
+    if(!lane)return a.bp;
+    return {x:a.bp.x-.18*lane*this.p.s,y:a.bp.y+.07*lane,z:a.bp.z+this.p.s*.116*lane};
+  }
   sealBlock(K,t) {
     const c=this.c, p=this.p, a=this.airA, point=K.p;
     const d=t-a.bt, w=ss(-.115,-.023,d)*(1-ss(.041,.127,d));
@@ -5526,6 +5538,14 @@ export class Animator {
         }
         expression=this.smile;
       }
+    }
+    // A loose ball is still live. Keep the hands available to cover
+    // and just let the eyes track the side of the miss for a moment.
+    const slip=p.recovery;
+    if(slip && m?.state!=='point' && m?.rally===slip.rally && !S.ik && !S.hold &&
+       !this.force && !this.wince && !effort && t>=slip.t && t-slip.t<.42) {
+      expression=slip.reason==='slip'?'oh':slip.reason==='timing'?'worry':'hurry';
+      if(!mi.look)mi.look=[.34*slip.side,-.18];
     }
     if(!expression && !effort && !this.wince && !this.force) expression=S.exchange?.face || S.reaction;
     const live=cue && courtExpression(this,t,cue);

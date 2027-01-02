@@ -353,6 +353,7 @@ function situation(m,p) {
     if(m.dig.touched) return 'save';
     return 'seam';
   }
+  if(m.setPlan?.save?.cover===p && p.act.protect)return 'save';
   if(m.state==='toss') return p.team===m.serving ? 'send' : 'take';
   if(m.state==='pass') {
     if(m.setPlan?.i===p.team) return p.act.k==='hit' ? 'offer' : 'build';
