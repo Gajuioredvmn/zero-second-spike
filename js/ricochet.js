@@ -30,6 +30,13 @@ export function rebound(v,spin,surface){
   return {vx,vy,vz,speed,height:vy*vy/(2*G),force:1-Math.exp(-impulse/13),
     slide:flat/(flat+normal+.01),surface};
 }
+// Shared dimensions for the live point and the seekable contact view.
+export function floorMark(r){
+  const a=r.force,flat=r.slide,soft=r.surface==='beach'||r.surface==='park';
+  const size=(.14+.78*a*a)*(1+.54*flat);
+  return {a,flat,soft,size,c:soft?'#ffe5ac':'#e5faff',life:.11+.13*a,
+    flatten:1-.46*flat,yaw:Math.atan2(r.vz,r.vx)};
+}
 export function ground(m,v){
   const b=m.ball;
   const r=rebound(v,b.spin,m.opt.surface);

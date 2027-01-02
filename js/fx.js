@@ -3,6 +3,7 @@ import { CourtLens, projectLens } from './lens.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './figure.js';
 import { BALL_R } from './config.js';
+import {floorMark} from './ricochet.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
@@ -229,17 +230,15 @@ export class FX {
   }
   landing(q,r){
     if(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
-    const a=r.force,flat=r.slide,soft=r.surface==='beach'||r.surface==='park';
+    const {a,flat,soft,c,size,life,flatten,yaw}=floorMark(r);
     if(a<.24)return;
-    const c=soft?'#ffe5ac':'#e5faff',d=.14+.78*a*a;
-    const size=d*(1+.54*flat);
-    const ring=this.ring(q.x,.014,q.z,size,.11+.13*a,c,{jag:1});
-    ring.flatten=1-.46*flat;
-    ring.m.rotateZ(-Math.atan2(r.vz,r.vx));
+    const ring=this.ring(q.x,.014,q.z,size,life,c,{jag:1});
+    ring.flatten=flatten;
+    ring.m.rotateZ(-yaw);
     if(soft)this.bits.dust(q.x,q.z,Math.round(5+7*a),.4+.8*a,c);
     // Short tapered fragments point along the departing ball, not
     // along its flight path. No continuous trail between contacts.
-    const yaw=Math.atan2(r.vz,r.vx),n=Math.round(3+9*a);
+    const n=Math.round(3+9*a);
     for(let i=0;i<n;i++){
       const side=(i%2?1:-1)*(.24+1.9*i/n),t=yaw+side*(1.26-flat*.54);
       const x=Math.cos(t),z=Math.sin(t),v=.8+(2.3+.86*i%1)*a;
