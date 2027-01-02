@@ -8,6 +8,7 @@ import { displayBall } from '../js/contact.js';
 import { Animator } from '../js/anim.js';
 import { HANDS, rollFist } from '../js/signs.js';
 import { LAST, root } from '../js/hand.js';
+import { CONTOURS } from '../js/sculpt.js';
 import { Replay } from '../js/replay.js';
 
 globalThis.fetch = async path => ({
@@ -359,7 +360,9 @@ for(const key of Object.keys(PLAYERS)){
   // The strap is still calibrated at the ribs. A larger graded cut
   // now settles progressively below that support, even while at rest.
   const grade=THREE.MathUtils.smoothstep(rig.depth,.040,.111);
-  assert(rest-turn>=.036+.015*grade-1e-8 && rest-turn<=.036+.018*grade+1e-8,
+  const shift=CONTOURS[player.contour||0][4]*(1-.27*.5);
+  assert(Math.abs(rig.contourDrop-shift)<1e-8,key+' cut-specific turn');
+  assert(rest-turn-shift>=.036+.015*grade-1e-8 && rest-turn-shift<=.036+.018*grade+1e-8,
     key+' support to front turn');
   const peak=rig.jerseyFront(.076,turn);
   // Run the same landing through every kit size. An unchanged cut
@@ -390,9 +393,11 @@ for(const key of Object.keys(PLAYERS)){
   }
   // The knit returns more gradually beneath the print. Catch both a
   // hard cutoff at the old hem and inconsistent reach for the hands.
+  const length=.166*(1+(CONTOURS[player.contour||0][3]-1)*(1-.27*.5));
+  assert(Math.abs(rig.span.y-length)<1e-8,key+' lower seam length');
   for(const x of [.024,.076,.108]){
     let prev=rig.jerseyFront(x,turn);
-    for(let mm=1;mm<=166;mm++){
+    for(let mm=1;mm<=Math.ceil(length*1000);mm++){
       const y=turn-mm*.001, z=rig.jerseyFront(x,y);
       assert(z>=0 && z<=prev+1e-9 && z<=rig.jerseyDepth(y)+1e-9,key+' discontinuous front panel');
       assert(prev-z<.002,key+' sharp fold');
