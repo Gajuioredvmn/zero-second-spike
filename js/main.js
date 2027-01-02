@@ -91,7 +91,7 @@ async function preload(ids, onP) { const jobs = [loadMotion(), loadCrowd()]; if 
 // the living title picture
 // she herself in front of the hall, with two of her team behind her. The town is built once and stays
 function getWorld() { return world || (world = new World({ $, snd, renderer, cam, size: () => [W, H], figure, outfit:(w,playing)=>{ if(joinedTeam)stylePlayer(w.c,w.k,save,playing); }, at: toStage, act: (g, t) => tale.t.act(g, t), saw: g => tale.t.saw(g), warn:t=>tale.t?.toast([t]) })); }
-async function stand(view, team) { const w = getWorld(), me = save.d.me; if (!PLAYERS.me) dress(me || fresh()); cam.clearViewOffset(); if (w.us) w.leave(); const trio = joinedTeam && view === 'title' ? ['me', ...TEAMS.gale.six.filter(k => k !== 'me').slice(0, 2)] : ['me']; w.view = view; await w.enter({ trio, at: [9.6, 14.6], yaw: .12 }); w.view = view; w.us.forEach((q, i) => { if (!i) return; const offset=Math.min(.88,Math.max(.565,W/H*1.51))*(i===1?-1:1), back=i===1?.94:1.25;
+async function stand(view, team) { const w = getWorld(), me = save.d.me; if (!PLAYERS.me) dress(me || draft); cam.clearViewOffset(); if (w.us) w.leave(); const trio = joinedTeam && view === 'title' ? ['me', ...TEAMS.gale.six.filter(k => k !== 'me').slice(0, 2)] : ['me']; w.view = view; await w.enter({ trio, at: [9.6, 14.6], yaw: .12 }); w.view = view; w.us.forEach((q, i) => { if (!i) return; const offset=Math.min(.88,Math.max(.565,W/H*1.51))*(i===1?-1:1), back=i===1?.94:1.25;
     q.p.x=9.6+offset*Math.cos(.12)-back*Math.sin(.12);
     q.p.z=14.6-offset*Math.sin(.12)-back*Math.cos(.12); w.rest(q,i===1?.38:-.11); }); w.mode = 'walk'; w.on = true; w.cut = true; }
 let joinedTeam = false;
@@ -811,9 +811,9 @@ function openStudio(fromCreator=false,section='face') {
       const me=this.self(), sculpt=cleanEdit(edit);
       const next={...me,sculpt};
       if (joinedTeam && !creating) localStorage.setItem('zerospike',JSON.stringify({...save.d,me:next}));
-      else if(!joinedTeam) localStorage.setItem(draftKey,JSON.stringify(next));
+      else if(!joinedTeam && !creating) localStorage.setItem(draftKey,JSON.stringify(next));
       me.sculpt=LOOKS.me.sculpt=sculpt;
-      if (!joinedTeam) draft=me;
+      if (!joinedTeam && !creating) draft=me;
       if(creating)creator.remember();
       else if (photo) { ++mugVersion; setMine(photo); } else mugOf();
       return sculpt;
@@ -827,12 +827,17 @@ function openStudio(fromCreator=false,section='face') {
       V_ = null;
       show(creating?'make':'title');
       if(creating){creator.draw(true);creator.look();creator.fit();}
-      else $('bStudio').focus({preventScroll:true});
+      else $('bRosterEdit')?.focus({preventScroll:true});
     }
   });
   show('studio'); V_=editor; editor.open(creating,section);
 }
-$('bStudio').onclick=()=>{snd.start();snd.tap();openStudio();};
+$('bStudio').onclick=()=>{
+  snd.start();snd.tap();
+  creator.open(joinedTeam?save.d.me:draft,()=>{
+    world.view='title';show('title');$('bStudio').focus({preventScroll:true});
+  },!joinedTeam);
+};
 let albumBack = null; const album = new Album({ $, show, snd, save, book, bond, at: toStage, disc: n => disc(n), arena: () => T_?.arena, home: () => { cam.clearViewOffset(); albumBack ? albumBack() : show('title'); }, booth: () => new Booth(renderer, cam, figure, () => [W, H]), live: b => { V_ = b; }, load: t => Promise.all([loadMotion(), ...crew(t).map(k => loadModel(styleOf(k)))]), read: k => scene(STORIES[k], { replay: 1 }) });
 const locker = new Locker({ $, show, snd, growth, home: () => show('title'), pic: async (P, w, h) => { await preload(['gale']); return comic.one(P, w, h); } });
 // ---- the practice court ----
@@ -855,10 +860,15 @@ const lgp = new LeaguePage({ $, show, snd, squad, league, portrait, story, photo
 const six_ = () => { $('sixF').replaceChildren(...squad.six.map(k => face(k))); };
 $('lv').onclick = e => { const l = e.target.dataset.l; if (l) { save.d.lv = l; save.put(); openPick.mark(); snd.tap(); } };
 $('pBack').onclick = () => { snd.tap(); show('title'); }; let howFrom = 'title';
-home = new Home({ $, snd, me: () => joinedTeam ? save.d.me : null, saga: () => tale().ticket(), on: () => !!save.d.snd, open: { go: () => joinedTeam ? openTown() : creator.open(draft), fresh: () => { try { localStorage.removeItem(draftKey); } catch {} for (const k of ['me', 'saga', 'rpg', 'six', 'turn', 'form', 'bond', 'seen', 'stk', 'prac', 'won', 'clubLockers']) delete save.d[k]; save.d.won = {}; save.put(); location.reload(); }, how: () => { howFrom = 'title'; show('how'); }, sound: () => $('uSnd').click() } });
+home = new Home({ $, snd, me: () => joinedTeam ? save.d.me : null, saga: () => tale().ticket(), on: () => !!save.d.snd, open: { roster: () => openStudio(), go: () => joinedTeam ? openTown() : creator.open(draft), fresh: () => { try { localStorage.removeItem(draftKey); } catch {} for (const k of ['me', 'saga', 'rpg', 'six', 'turn', 'form', 'bond', 'seen', 'stk', 'prac', 'won', 'clubLockers']) delete save.d[k]; save.d.won = {}; save.put(); location.reload(); }, how: () => { howFrom = 'title'; show('how'); }, sound: () => $('uSnd').click() } });
 const creator = new Creator({ $, snd, show, world: getWorld, studio: section => openStudio(true, section), remake:(t,accept)=>world.remake(world.hero,t,accept),
   draft(me){
     try{localStorage.setItem(draftKey,JSON.stringify(me));return true;}catch{return false;}
+  },
+  saveDraft(me){
+    localStorage.setItem(draftKey,JSON.stringify(me));
+    draft=structuredClone(me);
+    mugOf();
   },
   async saveLook(me){
     localStorage.setItem('zerospike',JSON.stringify({...save.d,me}));
