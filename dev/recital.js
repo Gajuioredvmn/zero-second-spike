@@ -33,9 +33,9 @@ export async function recital(key,id,reason,make,tick=()=>{}){
       act:{k:'sad',t0:2,err:true},goal:{x:0,z:4.5,spd:1}});
     const a=animator(c,p), J=dance(key,id,reason,p.d.voice);
     a.near=1;a.card={nm:'sad:'+key+':'+id,J,t0:2,T:99,at:null};
-    c.signs=true;
+    c.signs=false;
     take.info=J.mistake;
-    take.phases=J.e.map(([t],i)=>Math.min(t+J.k[i][1],J.T));
+    take.phases=[0,take.info.at,(take.info.at+take.info.back)*.5+.13,take.info.back];
     for(let i=0;i<=77;i++){
       m.rt=i/30;m.t=2+m.rt;
       a.update(m.t,1/30,1/30,m,m.ball);

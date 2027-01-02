@@ -20,7 +20,7 @@ await loadMotion();
 const kit={k:Array(8).fill('#ffffff'),s:Array(3).fill('#ffffff')};
 const keys=process.argv.slice(2);
 const hz=Number(process.env.HZ)||12, limit=Number(process.env.SAMPLES)||count;
-let cases=0,frames=0,bottom=Infinity,who=null;
+let cases=0,frames=0,bottom=Infinity,who=null,slide=0,near=Infinity,high=0;
 const models=new Map();
 for(const key of keys.length?keys:cast){
  const m=new Match({seed:5,away:'iron',human:0,target:11});
@@ -39,11 +39,20 @@ for(const key of keys.length?keys:cast){
    const a=new Animator(c,p);
    p.act={k:'sad',t0:2,err:true};a.seed=.3;a.ph=0;a.placeFeet();
    a.card={nm:'sad:'+key+':'+id,J:dance(key,id),t0:2,T:99,at:null};
-   let pts=[];
+   let pts=[], planted, raised=0;
    for(let j=0;j<=Math.ceil(2.45*hz);j++){
      m.rt=j/hz;m.t=2+m.rt;
      a.update(m.t,1/hz,1/hz,m,m.ball);
      verifyJoints(a,m);
+     if(j>=Math.ceil(hz*.4)){
+       planted??=[22,23,26,27].map(i=>c.wp[i].clone());
+       for(const [n,b] of [22,23,26,27].entries()){
+         const foot=c.wp[b];
+         slide=Math.max(slide,Math.hypot(foot.x-planted[n].x,foot.z-planted[n].z));
+       }
+       for(const b of [9,16])near=Math.min(near,c.wp[b].distanceTo(c.wp[5])/c.scale);
+       if(Math.max(c.wp[9].y,c.wp[16].y)>c.wp[4].y)raised++;
+     }
      for(const limb of [7,8,9,14,15,16]){
        const v=c.wp[limb];
        assert(Number.isFinite(v.x+v.y+v.z),key+' '+id+' '+j+' bad joints');
@@ -51,6 +60,8 @@ for(const key of keys.length?keys:cast){
      }
      frames++;
    }
+   if(raised)high++;
+   assert(!raised || Math.floor(id/10)===8,'only the forehead wipe reaches the face');
    const distance=prior=>{
      let max=0;
      for(let j=0;j<pts.length;j+=3){
@@ -68,4 +79,6 @@ for(const key of keys.length?keys:cast){
  assert(min>.065, key+' indistinct motions '+ids);
 }
 summary();
-console.log(JSON.stringify({cases,frames,closestMM:Math.round(bottom*1000),who}));
+console.log(JSON.stringify({cases,frames,closestMM:Math.round(bottom*1000),who,high,slide,near}));
+assert(slide<.018,'feet moved during rest');
+assert(near>.125,'wrist inside head');

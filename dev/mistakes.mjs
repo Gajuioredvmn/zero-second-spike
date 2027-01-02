@@ -1,10 +1,9 @@
 // node dev/mistakes.mjs — no rendering, no forced RNG. See loss-motion
 // for comparisons at the wrists after blending, IK and pose limits.
 import assert from 'node:assert/strict';
-import {cast,count,dance,drawLoss,styleFor,faultNames} from '../js/mistakes.js';
+import {cast,count,dance,drawLoss,watchLoss,styleFor,faultNames} from '../js/mistakes.js';
 import {noteFault,lossAt} from '../js/faults.js';
 import {Film} from '../js/film.js';
-import {HANDS} from '../js/signs.js';
 import {MOODS} from '../js/mimic.js';
 import {PLAYERS,RIVALS} from '../js/config.js';
 import {Street} from '../js/street.js';
@@ -17,14 +16,15 @@ assert.deepEqual([...cast].sort(),Object.keys(PLAYERS).sort());
 assert.equal(count,100);
 assert.throws(()=>dance('ace',100),RangeError);
 assert.throws(()=>dance('ace',-1),RangeError);
-const fingerprint=J=>JSON.stringify(J.k.map(([,,o])=>[o.a?.slice(0,4),o.b?.slice(0,4)]));
+// Measure the complete physical poses. Ignore face, timing, labels and identity.
+const fingerprint=J=>JSON.stringify(J.k.map(([,,o])=>o));
 const faults=Object.keys(faultNames).filter(k=>k!=='gap' && k!=='support');
 let size=0;
 const all=new Map(), groups=new Set();
 for(const key of cast) {
  const style=styleFor(key);
- assert(style.hobby && style.temper && style.habit && style.echo,key);
- const openings=new Set(),replies=new Set(),kinds=new Set(),orders=new Set();
+ assert(style.hobby && style.temper && style.habit && style.rhythm,key);
+ const openings=new Set(),replies=new Set();
  for(let id=0;id<count;id++){
    const J=dance(key,id);
    assert(J.k.at(-1)[0]+J.k.at(-1)[1]<=J.T);
@@ -33,20 +33,31 @@ for(const key of cast) {
      assert(t>=0 && d>0);
      for(const h of [o.a,o.b])if(h){
        assert(h.slice(1,13).every(Number.isFinite),key+' '+id);
-       if(typeof h[13]==='string')assert(HANDS[h[13]],h[13]);
+       assert(Number.isFinite(h[13]),'one simple resting curl, no hand signs');
      }
+   }
+   assert(!J.sign && !J.f && !J.h,'no finger loops or jumping');
+   const arms=J.k.filter(([,,p])=>p.a||p.b);
+   assert.equal(arms.length,3,'initial, one physical response, released stance');
+   assert(arms[2][0]-arms[1][0]-arms[1][1]>=.35,'let the response register');
+   assert(arms[1][1]>.35 && arms[2][1]>.52);
+   assert(arms.every(([,,o])=>o.b[0]!=='head'));
+   assert(arms.filter(([,,o])=>o.a[0]==='head').length<=1);
+   for(const reason of ['gap','support']){
+     const watch=dance(key,id,reason);
+     assert(watch.k.filter(([,,p])=>p.a||p.b).length<=2);
+     assert(!watch.k.some(([,,o])=>[o.a,o.b].some(q=>q && q[0]==='head')));
    }
    const fp=fingerprint(J);
    assert(!all.has(fp),[key,id,all.get(fp)].join(' '));
    all.set(fp,[key,id]);
    const r=J.mistake;
-   openings.add(r.opening);replies.add(r.answer);
-   kinds.add(r.manner);orders.add(r.order);
+   openings.add(r.opening);replies.add(r.reset);
    size++;
  }
- assert.deepEqual([openings.size,replies.size,kinds.size,orders.size],[10,10,4,4]);
+ assert.deepEqual([openings.size,replies.size],[10,10]);
  // The cause is a separate layer. It cannot make two IDs different.
- assert.equal(new Set(faults.map(f=>fingerprint(dance(key,13,f)).split(']]')[0])).size,faults.length,key);
+ assert.equal(new Set(faults.map(f=>JSON.stringify(dance(key,13,f).k[0][2]))).size,faults.length,key);
  const p={key,d:PLAYERS[key]};
  let memo={}, last;
  for(let pass=0;pass<3;pass++){
@@ -74,7 +85,16 @@ for(const [voice] of NATURES){
  groups.add([...ids].join(' '));
 }
 assert.equal(groups.size,NATURES.length);
-console.log(size,'different two-arm sequences,',cast.length,'players,',groups.size,'career natures, three rounds through each bag');
+console.log(size,'different physical reactions,',cast.length,'players,',groups.size,'career natures, three rounds through each bag');
+for(const yaw of [0,Math.PI/2,Math.PI]){
+  const p={x:0,z:0,yaw,d:PLAYERS.ace};
+  for(const sign of [-1,1])for(const reason of ['slip','gap','support']){
+    const J=dance('ace',33,reason);
+    watchLoss(J,p,{x:sign*Math.cos(yaw),z:-sign*Math.sin(yaw),y:.1});
+    assert(J.k[0][2].turn*sign>0);
+    if(reason!=='slip')assert(J.k[1][2].turn*sign>0);
+  }
+}
 const touched=new Set();
 let roles=0;
 for(const away of [...RIVALS,...STREET]){

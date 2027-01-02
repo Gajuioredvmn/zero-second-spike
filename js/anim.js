@@ -376,7 +376,14 @@ export class Animator {
       case 'sad': { const q = this.card; if (q && v < 1.1 && t >= q.t0 && t < q.t0 + q.T) {
         // A diver must finish getting up before the first reaction beat.
         if(q.armed){q.t0=t;q.armed=false;}
-        this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return; } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
+        this.play(S, q, q.J, t - q.t0); act('idle2', this.t * .9 + this.seed * 9, { half: .22, look: 0, stand: true }); S.re = true; return;
+      }
+      // Waiting teammates do not start a second unrelated clip in
+      // the few tenths of a second before they react to the whistle.
+      if(q?.armed && q.J?.mistake && v<1.1){
+        act('idle2',this.t*.9+this.seed*9,{half:.24,look:.26,stand:true});
+        S.re=true; return;
+      } } if (v < 1.1) { this.mope(act, t, a); return; } this.exM = 4; break;
       case 'pose': this.posing(act, t, a); return;
       case 'serveIdle': {
         this.feetUnder(S,base,v,dt,null);
@@ -1360,7 +1367,10 @@ export class Animator {
   play(S, q, J, u) {
     if (!J.tr) { J.tr = {}; for (const [t, d, o] of J.k || []) for (const k in o) { const L = J.tr[k] = J.tr[k] || []; if (k === 'a' && o.a === ARM.crossA && o.b === ARM.crossB) L.push([t + .02, .18, CROSSF], [t + .20, d, o.a]); else L.push([t, d, o[k]]); } } /* folding arms: the inner one first */ const P = this.P_ = {}, own = this.left ? 1 : -1;
     const back = x => { x = clamp(x, 0, 1) - 1; return 1 + 1.9 * x * x * x + .9 * x * x; }, cub = x => { x = 1 - (1 - clamp(x, 0, 1)) ** 1.75; return x * x * (3 - 2 * x); }; // an arm starts from rest and lands softly
-    for (const k in J.tr) if (k !== 'a' && k !== 'b') { let v = 0; for (const [t, d, w] of J.tr[k]) if (u > t) v = lerp(v, w, back((u - t) / d)); P[k] = v; }
+    // Keep a missed ball heavy and grounded. No celebration overshoot
+    // in the spine or quick hand snaps between the two resting poses.
+    const ease=J.mistake ? x=>ss(0,1,x) : back;
+    for (const k in J.tr) if (k !== 'a' && k !== 'b') { let v = 0; for (const [t, d, w] of J.tr[k]) if (u > t) v = lerp(v, w, ease((u - t) / d)); P[k] = v; }
     for (const k of ['a','b']) {
       const L=J.tr[k];
       if (!L) continue;
@@ -1373,9 +1383,19 @@ export class Animator {
       // Share the timing, not the arm's fast ease-out. The fingers
       // finish unfolding as the hand arrives at its destination.
       const phase=i ? clamp((u-t)/duration,0,1) : 1;
-      P['mix'+k]=[from,to,cub(phase),phase];
+      P['mix'+k]=[from,to,J.mistake?ease(phase):cub(phase),phase];
     }
-    /* a hand arrives before it leaves again */ { const w = .6 + this.seed * .5, o = this.seed * 7; P.nod = (P.nod || 0) + 2.2 * Math.sin(u * w * TAU + o); P.roll = (P.roll || 0) + 1.3 * Math.sin(u * w * .5 * TAU + o); P.drop = (P.drop || 0) + .008 * (1 + Math.sin(u * w * TAU + o + 1)); } if (J.f) J.f(u, P, this, q); if (P.armL) P[own > 0 ? 'mixa' : 'mixb'] = P.armL; if (P.armR) P[own > 0 ? 'mixb' : 'mixa'] = P.armR;
+    if(!J.mistake) { const w = .6 + this.seed * .5, o = this.seed * 7; P.nod = (P.nod || 0) + 2.2 * Math.sin(u * w * TAU + o); P.roll = (P.roll || 0) + 1.3 * Math.sin(u * w * .5 * TAU + o); P.drop = (P.drop || 0) + .008 * (1 + Math.sin(u * w * TAU + o + 1)); } else {
+      const still=ss(J.T-.4,J.T+.5,u);
+      P.lift-=.007*Math.sin(2.8*u+this.seed*3);
+      P.nod+=1.3*still*Math.sin(2*u+this.seed*4);
+      // Eyes take the next line of sight just before the head turns.
+      const i=J.mistake, gaze=J.k[i.focus][2], start=J.k[0][2], end=J.k.at(-1)[2];
+      const a=ss(i.at-.12,i.at+.18,u), b=ss(i.back-.22,i.back+.04,u);
+      const lead=k=>lerp(lerp(start[k],gaze[k],a),end[k],b);
+      S.lossEye=[clamp((lead('turn')-P.turn*.57)*.022,-.65,.65),clamp(-(lead('nod')-P.nod*.37+P.hinge*.15)*.039,-.74,.53)];
+    }
+    if (J.f) J.f(u, P, this, q); if (P.armL) P[own > 0 ? 'mixa' : 'mixb'] = P.armL; if (P.armR) P[own > 0 ? 'mixb' : 'mixa'] = P.armR;
     const arm = (m, sd, up, x, y, z, w, pt) => m && m[0] ? { q0: m[0], q1: m[1], e: m[2], phase:m[3], y: (up || 0) + (y || 0), x: x || 0, z: z || 0, wag: w || 0, wp: pt || 0 } : null; S.solo = { [own]: arm(P.mixa, own, P.lifta, (P.sway || 0) + (P.circa ? P.circa[0] : 0), P.rolla ? P.rolla[0] : 0, (P.rolla ? P.rolla[1] : 0) + (P.circa ? P.circa[1] : 0), P.wag, P.wave ? P.wave[0] : P.wagp), [-own]: arm(P.mixb, -own, P.liftb, 0, P.rollb ? P.rollb[0] : 0, P.rollb ? P.rollb[1] : 0, 0, P.wave ? P.wave[1] : -(P.wagp || 0)) }; if (P.oa) for (const [q, o, w, p] of [[S.solo[own], P.oa, P.wa, P.pa], [S.solo[-own], P.ob, P.wb, P.pb]]) if (q) { q.x += o[0]; q.y += o[1]; q.z += o[2]; q.wag += (w || 0) * (q === S.solo[own] ? 1 : 1); q.wp += p || 0; }
     S.cp = P; S.drop += (P.drop || 0) + (P.kneel || 0) * .565; S.drr = 17; if (P.kneel > .01) { S.kneel = clamp(P.kneel, 0, 1); S.kside = -own; } S.spread = [P.side || 0, P.fore || 0]; S.spq = 15; S.hy = 0; const G_ = [];
     for (const [t, H] of J.h || []) { const D = 2 * Math.sqrt(2 * H / G); if (u >= t && u < t + D) { const x = (u - t) / D; S.hy = 4 * H * x * (1 - x); const w = ss(0, .22, x) * (1 - ss(.72, .98, x)); G_.push([20, 12, w * .5], [24, 6, w * .5], [21, 42, w * .6], [25, 58, w * .6]); } }
@@ -5489,6 +5509,7 @@ export class Animator {
   mood(name, sec = 1.2, prio = 3, str = 1) { this.mi.set(name, sec, prio, str); this.fT = 0; }
   face(t, dt) {
     const c = this.c, mi = this.mi, S = this.S, tg = this.eyeT; if (tg && S.look > .05) { v1.set(tg.x, tg.y, tg.z).sub(c.wp[5]).applyQuaternion(q1.copy(c.wq[5]).invert()); v1.y -= .07; mi.look = v1.z > -.25 ? [clamp(Math.atan2(v1.x, Math.max(.1, v1.z)) / .62, -1, 1), clamp(Math.atan2(v1.y, Math.hypot(v1.x, v1.z)) / .52, -1, 1)] : null; } else mi.look = null;
+    if(S.lossEye&&!S.exchange&&!this.force&&!this.wince) mi.look=S.lossEye;
     this.fT = (this.fT || 0) - dt; const [key, list, hold] = this.feel(t); if (key !== this.fK || this.fT <= 0) { const one = typeof list === 'string' ? list : (() => { let n; for (let i = 0; i < 4; i++) { n = list[Math.floor(Math.random() * list.length)]; if (n !== this.fN) break; } return n; })(); this.fN = one; this.fK = key; this.fT = typeof list === 'string' ? .4 : hold * (.75 + Math.random() * .6); mi.set(one, this.fT + .12, 1); }
     // Delay the automatic blink until the ball has left the fingertips.
     if(this.court && S.ik && (S.ik.w>.05 || S.ik.f>.35 || S.ik.j>.35)){mi.bl=-1;mi.next=Math.max(mi.next,.18)}

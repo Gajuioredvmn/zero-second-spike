@@ -7,7 +7,7 @@ import { CAM, PAGES, SHOTS, TEAM, Deck } from './joy.js';
 import { listen, responseCount, pointKind, answer } from './acknowledge.js';
 import { photoBeat, celebrationFit } from './encore.js';
 import { cardOf, MINE, PAIRS } from './own.js';
-import { drawLoss } from './mistakes.js';
+import { drawLoss, watchLoss } from './mistakes.js';
 import { SCENES, mirror } from './team.js';
 
 export const PAGE = byTeam({ gale: '#ff6a4d', iron: '#f5b01c', bolt: '#8d63f2', tide:'#18ac9d', beat:'#ff894c', pine:'#51a367', flare:'#5180f7', crown: '#d63a57' });
@@ -296,7 +296,11 @@ export class Film {
       }
       const reason=q===lead ? loss.reason : q.err_ ? 'late' : 'support';
       const J=drawLoss(q,reason,this.memo,now);
-      const lag=(q===lead ? .14 : .24+(q.d.no%5)*.054);
+      // Nearby teammates check the player directly. Others
+      // take in the landing or stay at rest until their own turn.
+      const together=q!==lead && lead && Math.hypot(lead.x-q.x,lead.z-q.z)<4.5;
+      watchLoss(J,q,together?lead:m.ball);
+      const lag=q===lead ? .14 : together ? .32 : .39+(q.d.no%5)*.078;
       this.play(q,'sad:'+q.key+':'+J.mistake.id,J,lag,{T:99,at:null});
       this.g.an.get(q).card.armed=true;
     }

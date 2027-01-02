@@ -193,10 +193,7 @@ function focus([a,b,u]){
     const h=tape.keys[0].d.h;
     point(aim.set(0,.58*h,4.5),Math.max(1.36*h,1.65/cam.aspect));
     const k=tape.info;
-    const n=tape.phases.findIndex(v=>v+.08>t);
-    const beat=k.order[n-1];
-    const habit=k.manner?k.detail:k.habit;
-    text('tip',n===0?'第一反應':n<0||n===5?k.reset:beat==='a'?k.opening:beat==='b'?k.answer:habit);
+    text('tip',t<k.at?'第一反應':t<k.back?k.opening:k.reset);
     return;
   }
   for(const b of $('moments').children)pressed(b,Math.abs(t-b.dataset.t)<.017);

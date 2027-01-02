@@ -56,7 +56,7 @@ export class Booth {
     const J=dance(this.p.key,id,reason,this.p.d.voice);
     this.p.act={k:'sad',err:true,t0:this.t};
     this.a.card={nm:'sad:'+this.p.key+':'+id,J,t0:this.t,T:J.T,at:null};
-    this.c.signs=true;
+    this.c.signs=false;
     this.till=this.t+J.T;
     return J.mistake;
   }
@@ -245,7 +245,7 @@ export class Album {
       const action=this.booth.mistake(+seek.value-1,cause.value);
       if(!action)return;
       read();
-      caption.textContent=[action.opening,action.manner? action.detail : action.answer,action.reset].join('　·　');
+      caption.textContent=[action.opening,action.reset].join('　·　');
     };
     read();caption.textContent=styleFor(k,PLAYERS[k].voice).habit;
     seek.oninput=read;seek.onchange=cause.onchange=replay.onclick=()=>show(0);
