@@ -72,7 +72,8 @@ for (const px of [1000, 110, 900]) {
     // contact patches in sync with the same live pose and visibility.
     const patches=c.contactShade;
     assert.equal(patches.parent,c.shadow);
-    assert.equal(patches.geometry.index.count,7*6);
+    assert.equal(patches.geometry.index.count,8*6);
+    for(const key of ['uFit','uBand','uRest'])assert.equal(patches.material.uniforms[key],c.u[key]);
     assert.equal(patches.material.uniforms.uB,c.u.uB);
     assert.equal(patches.material.uniforms.uFade,c.u.uFade);
     assert.equal(patches.material.depthWrite,false);

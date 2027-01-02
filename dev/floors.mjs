@@ -12,10 +12,12 @@ globalThis.fetch = async path => ({ json: async () => JSON.parse(await readFile(
 THREE.TextureLoader.prototype.load = (url, done) => done(new THREE.Texture());
 await loadMotion();
 
+// Include the largest low-support edit on the real match skeleton.
+const fit=process.argv.includes('--extended')?{size:200,tension:-100}:undefined;
 const kit = { k: Array(8).fill('#ffffff'), s: Array(3).fill('#ffffff') };
 // Reproduce #9's reaching-side ankle and hand crossing at a low dig.
 for (const key of ['lefty','quick','libero']) {
-  const look = lookOf(key), model = await loadModel(look.style);
+  const look = lookOf(key,fit), model = await loadModel(look.style);
   for (const sd of [1,-1]) for (const fps of [30,60,120]) {
     const m = new Match({human:0, away:'iron', seed:4, level:'normal', target:3});
     const p = m.players.find(q=>q.key===key);
@@ -53,7 +55,7 @@ for (const key of ['lefty','quick','libero']) {
 // Follow the player past the instant of contact. The arms keep travelling
 // while a dig turns into a roll, a slide or a seated landing.
 for(const [key,how] of [['quick','dive'],['lefty','slide'],['libero','roll'],['libero','sit']]){
-  const look=lookOf(key), model=await loadModel(look.style);
+  const look=lookOf(key,fit), model=await loadModel(look.style);
   for(const fps of [20,30,60,120])for(const sd of [1,-1]){
     const m=new Match({human:0,away:'iron',seed:4,level:'normal',target:3});
     const p=m.players.find(q=>q.key===key), sit=how==='sit';

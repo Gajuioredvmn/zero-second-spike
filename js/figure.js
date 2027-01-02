@@ -329,7 +329,17 @@ ${TINT}vec3 dress(float part,vec3 p,vec3 n,vec2 uv,float px){
     }
     else if(uPat<.5){ float yc=1.004+.50*x+2.4*x*x; vec3 g=vec3(-(.50+4.8*x)*sd,1.,0.); seam(c,abs(y-yc)-(.024+.10*(x+.155)),uK[1],g,1.); seam(c,abs(y-yc+.044+.13*(x+.155))-.0062,uK[2],g,1.);
       float f=1.00+1.15*length(vec2(y-1.09,.025)),cs=cos(f),sn=sin(f),sz=p.z<0.?-1.:1.,ds=ax*cs-abs(p.z-.002)*sn,dr=(ax-(.080+.44*(1.452-y)))*.915,j=smoothstep(1.255,1.330,y),dd=mix(ds,dr,j); vec3 g1=mix(vec3(cs*sx,0.,-sn*sz),vec3(.915*sx,.403,0.),j); // one coloured panel runs from the collar over the sleeve and down the side
-      seam(c,-dd,uK[1],g1,1.); seam(c,abs(dd)-.0030,uK[2],g1,1.); }
+      seam(c,-dd,uK[1],g1,1.); seam(c,abs(dd)-.0030,uK[2],g1,1.);
+      // Run the binding through the armhole in a continuous arc.
+      // The diagonal side dye used to leave a white notch here.
+      if(cutPanel && p.z>.015 && y>1.215 && ax>.097){
+        float dy=max(0.,1.327-y);
+        float corner=.010+.071*dy+2.0*dy*dy;
+        float w=clamp(aa(vec3(.44*sx,.071+4.*dy,-.56)),.0006,.006);
+        float strip=smoothstep(corner-w,corner+w,.44*ax-.56*p.z);
+        c=mix(c,uK[2],strip*(1.-smoothstep(.034,.050,abs(y-1.289))));
+      }
+    }
     else if(uPat<1.5){ float d=1.262+.34*ax-y; vec3 g=vec3(.34*sx,-1.,0.); seam(c,d,uK[1],g,1.); seam(c,abs(d+.022)-.006,uK[1],g,1.); float h=abs(fract((y+x*.9)*13.)-.5)/13.-.0195; seam(c,max(h,y-.955),uK[1],vec3(.9*sd,1.,0.),1.); }
     else if(uPat<2.5){ float f=fract(y*5.2+.12), z=abs(f-.5)*2., k=step(.5,f), e=ax-.108-.052*z+.030*k; vec3 g=vec3(sx,(k*2.-1.)*-.54,0.); seam(c,max(-e,y-1.33),uK[1],g,1.); seam(c,max(abs(e+.018)-.004,y-1.33),uK[2],g,1.); }
     else if(uPat>3.5){
@@ -633,23 +643,32 @@ void fitJersey(inout vec3 p,inout vec3 n){
     // Additional lower runout is a smooth, round turn, not a deeper
     // copy of the old apex. Keep its first derivative zero at rest.
     float extra=smoothstep(.111,.177,uFit.x);
-    cap+=extra*(.31*upper*upper+lower*lower*(1.91+3.8*lower*lower));
+    // The base knit already rounds over the ribs. Grade the *slope*
+    // into the collar rather than stacking a second crown on that cut.
+    // A taut band draws more cloth up. In a loose fit carry it through
+    // the lower return. Both terms vanish at the broadest section.
+    float roll=1.76-.99*uBand.y;
+    float fall=roll*(.48+1.20*upper)*(1.-upper*upper);
+    cap+=extra*((.31-fall)*upper*upper+lower*lower*(1.91+7.0*lower*lower));
     float base=max(0.,1.-lower*lower);
     float turn=base*(1.+lower*lower);
     float turn4=turn*turn; turn4*=turn4;
-    float tuck=base*base*turn4*turn;
+    float turn2=turn*turn;
+    float tuck=base*base*turn2*turn*mix(turn2,1.,extra);
     p.z+=d*a*a*cap*cover*tuck;
     float h=uv.y<0. ? uPanelSpan.y : uPanelSpan.z;
     // Analytical negative gradient for both the fill and the ink pass.
     vec2 slope=vec2(1.40+2.30*t+1.13*lower*lower);
     slope.y+=uv.y>0.?-lift.x:1.13*t-lift.y;
-    slope.y+=extra*(uv.y>0.?.31:1.91+7.6*lower*lower);
+    float draw=roll*(.48+1.80*upper-(.96+3.0*upper)*upper*upper);
+    slope.y+=extra*(uv.y>0.?.31-draw:1.91+14.*lower*lower);
     vec2 gradient=2.*d*a*cover*(2.*cap-a*slope)*vec2(outer,uv.y)/vec2(uPanelSpan.x,h);
     gradient.x*=position.x/length(vec2(position.x,.018));
     gradient.x-=d*a*a*cap*4.*sag*bridge*position.x/width2;
     gradient.y-=d*a*a*cap*bridge*bridge*(.274*6./(.57*h))*mix(1.,1./uBand.x,.75)*fold*(1.-fold);
     gradient*=tuck;
-    gradient.y+=d*a*a*cap*cover*(4.*lower*base*turn4*(turn+5.*base*lower*lower)/h);
+    float edge=mix(turn4*(turn+5.*base*lower*lower),turn2*(turn+3.*base*lower*lower),extra);
+    gradient.y+=d*a*a*cap*cover*(4.*lower*base*edge/h);
     n.xy+=n.z*gradient;
     float b=max(0.,1.-uv.y*uv.y);
     float expand=uPanelSpan.w*smoothstep(.026,.085,position.z);
@@ -746,9 +765,11 @@ vec3 deform(inout vec3 n){
 #endif
   // Resolve the final millimetres in world space, after the interpolated
   // rib and shoulder pivots. Keep a smooth pressure patch on a dive.
-  if(p.y<.012 && uRest>0. && aX.x>=28. && aX.x<=30. && position.y>1.02){
-    float u=clamp((p.y+.008)/.020,0.,1.);
-    p.y=.002+.010*u*u;
+  if(p.y<.022 && uRest>0. && aX.x>=28. && aX.x<=30. && position.y>1.02){
+    // Keep the knit above the projected shadow plane. The quadratic
+    // turns tangent to the court and leaves the untouched slope at 22 mm.
+    float u=clamp((p.y+.008)/.030,0.,1.);
+    p.y=.007+.015*u*u;
   }
   return p;
 }
@@ -916,6 +937,9 @@ vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float streng
     float dart=(x-.064)/.081;
     line+=band*(.57*pleat(dart,v+.067-.039*dart-.017*dart*dart,.007,w)
           +.26*pleat(dart,v+.077-.038*dart-.005*dir,.005,w));
+    // Taut jersey above the print. A hard cross-crease over the
+    // upper turn reads like a second layer floating off the fabric.
+    line*=1.-.80*smoothstep(.068,.167,uFit.x)*smoothstep(.006,.054,v);
     line*=1.-smoothstep(.0022,.007,w);
   }
   float value=shadow*(.73+.24*full-.12*loose+.065*band)+(.33+.15*full)*dip*(1.-shadow)*(1.-.38*band)
@@ -1409,6 +1433,10 @@ void main(){
       c+=ink*(.027+.094*glint)*vec3(.70,.82,1.)*(.55+.45*dye);
     }
   }
+  if(part==30. && vDye>.5){
+    float lip=smoothstep(.043,.101,vBind.z);
+    c=mix(vec3(.073,.077,.135),uK[2]*.74,.48+.42*lip);
+  }
   // The return under the strap sits in the same warm half-shadow as
   // the upper arm. The little contact line follows the actual cut edge.
   if(part==29. && vDye>.5) {
@@ -1468,6 +1496,12 @@ void main(){
 #ifdef CIVIL
   }
 #endif
+  // The floor blocks the fill light under the loaded jersey. Give the
+  // contact patch a short, cool return even on a white uniform.
+  if(part>=28. && part<=30. && vW.y<.105){
+    float floorShade=1.-smoothstep(.006,.105,vW.y);
+    c*=1.-vec3(.215,.189,.143)*floorShade-vec3(.16,.136,.096)*floorShade*floorShade;
+  }
   c=hallTint(c,vW);
   { float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),vec3(1.),.62)*vec3(.93,.985,1.),uDim*(1.-uLit)); } c=mix(c,uGlowCol,uGlow*smoothstep(.50,.90,fr)*.85);
   if(uInk>.001){ float l=dot(alb,vec3(.3,.55,.15)), k=smoothstep(.40,.44,l*(.72+.28*smoothstep(.40,.60,lit))); vec3 ic=vec3(k); if(!hair&&sat>.55&&alb.r>.5) ic=uInkCol; c=mix(c,ic,uInk); }
@@ -1860,7 +1894,7 @@ let contactPlane;
 function contactGeometry(){
   if(contactPlane) return contactPlane;
   const corners=[], indices=[];
-  for(let i=0;i<7;i++){
+  for(let i=0;i<8;i++){
     const v=4*i;
     corners.push(-1,-1,i, 1,-1,i, 1,1,i, -1,1,i);
     indices.push(v,v+1,v+2,v,v+2,v+3);
@@ -1875,6 +1909,9 @@ uniform vec4 uB[${NB*3}];
 varying vec2 vFloor;
 varying vec4 vSize;
 varying vec3 vLightFoot;
+uniform vec2 uFit;
+uniform vec4 uBand;
+uniform float uRest;
 vec3 anchor(int bone,vec3 p){
   int i=bone*3;
   return vec3(dot(uB[i],vec4(p,1.)),dot(uB[i+1],vec4(p,1.)),dot(uB[i+2],vec4(p,1.)));
@@ -1903,12 +1940,20 @@ void main(){
     a.y-=.018*scale;
     b.y-=.012*scale;
     radius=.042;
-  }else{
+  }else if(part==6){
     a=anchor(0,vec3(.082,.891,.0));
     b=anchor(0,vec3(-.082,.891,.0));
     a.y-=.123*scale;
     b.y-=.123*scale;
     radius=.151;
+  }else{
+    // Broad, soft contact under the front of the jersey on a dive.
+    // The same recorded rib transform positions it during replay.
+    float y=uRest-uBand.w;
+    float z=.104+.89*uFit.x*uBand.x;
+    a=anchor(2,vec3(.070,y,z));
+    b=anchor(2,vec3(-.070,y,z));
+    radius=.088+.19*uFit.x;
   }
   vec2 axis=b.xz-a.xz;
   float len=length(axis);
@@ -1924,7 +1969,7 @@ void main(){
   vec3 eye=normalize(cameraPosition-vec3(pivot.x,0.,pivot.y));
   vFloor=local;
   vSize=vec4(radius*scale,len*.5,max(a.y,0.),max(b.y,0.));
-  vLightFoot=vec3(dot(eye.xz,across),dot(eye.xz,axis),shoe);
+  vLightFoot=vec3(dot(eye.xz,across),dot(eye.xz,axis),part==7?-1.:shoe);
   gl_Position=low<range ? projectionMatrix*viewMatrix*vec4(xz.x,.004,xz.y,1.) : vec4(2.,2.,2.,1.);
 }`;
 const CONTACT_F=/* glsl */`
@@ -1938,7 +1983,7 @@ void main(){
   float r=vSize.x, span=vSize.y;
   float t=clamp(.5+.5*vFloor.y/max(span,.001),0.,1.);
   float height=mix(vSize.z,vSize.w,t);
-  float shoe=vLightFoot.z;
+  float shoe=max(0.,vLightFoot.z);
   float sep=length(vec2(vFloor.x,max(0.,abs(vFloor.y)-span)));
   float gap=1.-smoothstep(.003,.081,height);
   float foot=r*(1.-.15*shoe*(1.-smoothstep(.04,.71,t)));
@@ -1952,6 +1997,7 @@ void main(){
   float spread=length(vec2(q.x,max(0.,abs(q.y)-span*.86)));
   float dry=.83+.17*sin(181.*dot(vFloor,vLightFoot.xy));
   float shine=shoe*gap*dry*(1.-smoothstep(.028,.123,spread))*(1.-core);
+  if(vLightFoot.z<0.)density=(.23*core*gap+.51*soft)*(1.-smoothstep(.008,.143,height));
   float alpha=density+.22*shine;
   vec3 pigment=mix(vec3(.064,.085,.17),uS[0],.22*shine/max(.001,alpha));
   gl_FragColor=vec4(pigment,min(alpha,.81)*uFade*(1.-uInk));
@@ -2211,7 +2257,7 @@ function sideRows({p,x,ix}) {
 // beneath an armhole used to end several cm short of the lifted knit.
 // Weld the cut edges across the three material groups in the source kit,
 // before individual builds, print coordinates or extra folds are applied.
-function armholeLining(mesh,surface) {
+function jerseyLining(mesh,surface) {
   const {h,x}=mesh, points=new Map(), weld=new Map(), copies=new Map();
   const nearArm=v=>Math.abs(surface[3*v])>.105 && surface[3*v+1]>1.27;
   function anchor(i) {
@@ -2223,14 +2269,25 @@ function armholeLining(mesh,surface) {
     return v;
   }
   const left=h.nv, right=left+1;
+  let nv=h.nv+2;
   function duplicate(v) {
-    if(!copies.has(v)) copies.set(v,h.nv+2+copies.size);
+    if(!copies.has(v)) copies.set(v,nv++);
     return copies.get(v);
+  }
+  // Follow the actual V opening in either LOD. The front of the top
+  // can lift clear of the torso on a dive. Turn the edge in to meet
+  // the sternum so a view down the neckline cannot see the court.
+  const inside=new Map();
+  const nearNeck=v=>Math.abs(surface[3*v])<.071 && surface[3*v+1]>1.29 && surface[3*v+2]>.024;
+  function facing(v) {
+    const i=duplicate(v);
+    if(!inside.has(v))inside.set(v,[i,nv++,nv++]);
+    return inside.get(v);
   }
   function lined(indices) {
     const rim=new Map();
     function see(a,b) {
-      if(!nearArm(a) || !nearArm(b)) return;
+      if(!(nearArm(a) && nearArm(b)) && !(nearNeck(a) && nearNeck(b))) return;
       a=anchor(a); b=anchor(b);
       const key=Math.min(a,b)*h.nv+Math.max(a,b);
       if(!rim.delete(key)) rim.set(key,[a,b]);
@@ -2240,17 +2297,20 @@ function armholeLining(mesh,surface) {
       if(x[4*a]<28 || x[4*a]>30) continue;
       see(a,b); see(b,c); see(c,a);
     }
-    const out=new Uint16Array(indices.length+3*rim.size);
-    out.set(indices);
-    let n=indices.length;
+    const fill=[];
     for(const [a,b] of rim.values()) {
-      out[n++]=duplicate(b);
-      out[n++]=duplicate(a);
-      out[n++]=surface[3*a]>0?left:right;
+      if(nearNeck(a)){
+        const va=facing(a),vb=facing(b);
+        for(let k=0;k<2;k++)
+          fill.push(vb[k],va[k],vb[k+1],va[k],va[k+1],vb[k+1]);
+      }else fill.push(duplicate(b),duplicate(a),surface[3*a]>0?left:right);
     }
+    const out=new Uint16Array(indices.length+fill.length);
+    out.set(indices);
+    out.set(fill,indices.length);
     return out;
   }
-  const ix=lined(mesh.ix), lo=lined(mesh.lo), nv=right+1+copies.size;
+  const ix=lined(mesh.ix), lo=lined(mesh.lo);
   const out={h:{...h,nv,nt:ix.length/3,nl:lo.length/3},ix,lo};
   const extend=(src,stride)=>{
     const dst=new src.constructor(stride*nv);
@@ -2270,6 +2330,13 @@ function armholeLining(mesh,surface) {
     out.j.set([3,i===left?40:41,2,0],4*i);
     out.w.set([132,93,30,0],4*i);
   }
+  for(const row of inside.values()){
+    for(const i of row) out.x[4*i]=30;
+    for(const i of row.slice(1)){
+      out.j[4*i]=3;
+      out.w[4*i]=255;
+    }
+  }
   out.j2=out.j; out.w2=out.w;
   return (positions,normals)=>{
     const p=extend(positions,3), n=extend(normals,4);
@@ -2277,6 +2344,15 @@ function armholeLining(mesh,surface) {
       const side=i===left?1:-1;
       p.set([.127*side,1.351,.003],3*i);
       n.set([127*side,0,0,0],4*i);
+    }
+    for(const [v,[rim,mid,base]] of inside){
+      const x=p[3*v], y=p[3*v+1], z=p[3*v+2];
+      const back=1.389+.56*Math.abs(x);
+      // Taper the facing under the trim. Fold it into the body at
+      // the inside edge, leaving the nape and clavicles uncovered.
+      p.set([x,.54*y+.46*back,.56*z+.020],3*mid);
+      p.set([.86*x,back,.033],3*base);
+      for(const i of [rim,mid,base])n.set([0,105,72,0],i*4);
     }
     return {...mesh,...out,p,n};
   };
@@ -2476,7 +2552,7 @@ function closePanel(kit) {
     h:{...kit.h,nv:count,nt:tris.length/3,nl:distant.length/3},
     ix:new Uint16Array(tris),lo:new Uint16Array(distant),
     x:extend(x,4), uv:extend(kit.uv,2), t:extend(kit.t,4), j,w,j2:j,w2:w};
-  const fair=sideRows(kit), line=armholeLining(mesh,surface);
+  const fair=sideRows(kit), line=jerseyLining(mesh,surface);
   return (positions,n)=>{
     fair(positions);
     const geo=new THREE.BufferGeometry();
@@ -2845,7 +2921,8 @@ export class Character {
     this.lineB = mesh(this.contours[1][0], mat(OVERT, OFRAG, this.u, { side: THREE.BackSide }), 4); this.lineF = mesh(this.face.geo, mat(FOVERT, FOFRAG, this.fu, { side: THREE.BackSide }), 4);
     this.shadow = mesh(model.shadow || model.low, mat(SVERT, SFRAG, { ...shared, uB: this.u.uB, uSun: { value: V(.22, 1, .26) } }, { transparent: true, depthWrite: false, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1);
     if(this.court){
-      const uniforms={ uB:this.u.uB, uS:this.u.uS, uFade:this.u.uFade, uInk:shared.uInk };
+      const uniforms={ uB:this.u.uB, uS:this.u.uS, uFade:this.u.uFade, uInk:shared.uInk,
+        uFit:this.u.uFit, uBand:this.u.uBand, uRest:this.u.uRest };
       const material=mat(CONTACT_V,CONTACT_F,uniforms,{
         transparent:true, depthWrite:false, side:THREE.DoubleSide,
         polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1
@@ -3409,9 +3486,12 @@ export class Character {
     const a=Math.max(0,1-t),upper=Math.max(0,height),lower=Math.min(0,height);
     const tension=this.band?.y||0;
     const tuck=Math.max(0,1-lower*lower),turn=tuck*(1+lower*lower);
-    return this.fit.x*a*a*tuck*tuck*turn**5*(1+t*(1.40+1.15*t+1.13*lower*lower)
+    const extra=this.extra||0;
+    const fall=(1.76-.99*tension)*(.48+1.20*upper)*(1-upper*upper);
+    const edge=turn**3*((1-extra)*turn*turn+extra);
+    return this.fit.x*a*a*tuck*tuck*edge*(1+t*(1.40+1.15*t+1.13*lower*lower)
       -(1.22-.16*tension)*upper*upper-(.45+.22*tension)*lower*lower
-      +(this.extra||0)*(.31*upper*upper+lower*lower*(1.91+3.8*lower*lower)));
+      +extra*((.31-fall)*upper*upper+lower*lower*(1.91+7.0*lower*lower)));
   }
   // The Blender exporter and triangle tests use the same cap as panelUV.
   // Input coordinates are in the unposed garment, before support travel.

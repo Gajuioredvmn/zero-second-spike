@@ -1,4 +1,5 @@
 import {segseg} from './figure.js';
+import {landingTilt} from './garment.js';
 import {actionArc,braceWrist,carryPalm,fitAnkle,fitShoulder,fitWrist,minReach} from './joint-limits.js';
 import {approachPose,attackSteps} from './approach.js';
 import {drawPose,driveSwing,finishFlight,instep,touchBall} from './ink7.js'
@@ -2514,6 +2515,8 @@ export class Animator {
         this.saveReach();
         this.alignPass(ss(.28,.84,c.joined)*(1-ss(.875,.965,S.ik.w)));
       }
+      if(!S.kick && !S.hold && !this.grip && !S.pavement && !p.air)
+        this.supportJersey(Math.max(S.ik?.w||0,c.joined||0,glide));
       this.braceLanding();
       const support=p.act.k==='recv' && !S.ik && Math.min(c.wp[9].y,c.wp[16].y)<.27*c.scale;
       if(S.ik?.k==='dive' || S.ik?.k==='slide' || support || this.floorArms)this.landArms(dt,S.ik,support);
@@ -3961,6 +3964,82 @@ export class Animator {
       }
     }
     for(const j of [20,24])rest(j,.070*s);
+  }
+  // React to the loaded surface, not an animation name or a cup size.
+  // Resolve the last part of the slide after the ball leaves the hands.
+  // The elastic solver has already seen the full impact, so this support
+  // moves actual joints without feeding a second impulse back into it.
+  supportJersey(busy=0,studio=false){
+    const c=this.c, w=c.wp, q=c.wq, s=c.scale;
+    if(!c.garment || w[2].y>.56*s || busy>=.5)return;
+    const load=(1-ss(.04,.50,busy))*ss(.42,.83,-v1.copy(Z).applyQuaternion(q[2]).y);
+    if(!load)return;
+    const b=this.landing??={axis:V(),forward:V(),tilt:Q(),pin:[V(),V()],fingers:V()};
+    const {forward,axis,tilt,pin,fingers}=b;
+    forward.subVectors(w[3],w[0]);forward.y=0;
+    if(forward.lengthSq()<.012*s*s)return;
+    forward.normalize();
+    axis.crossVectors(forward,Y);
+    pin[0].copy(w[9]);pin[1].copy(w[16]);
+    const angle=w[2].y<.38*s ? load*landingTilt(c,forward) : 0;
+    // Match play has its own palm, ball and knee constraints. Preserve
+    // the existing target and solve the two arms from the raised trunk.
+    if(!studio){
+      if(angle<=0)return;
+      this.saveReach();
+    }
+    if(angle>0){
+      tilt.setFromAxisAngle(axis,angle);
+      for(let i=1;i<40;i++){
+        if(i>=20 && i<28)continue;
+        w[i].sub(w[0]).applyQuaternion(tilt).add(w[0]);
+        q[i].premultiply(tilt);
+      }
+      for(let i=0;i<40;i++)w[i].y+=angle*.082*s;
+    }
+    const brace=load*(1-ss(.305,.54,w[2].y/s));
+    for(let k=0;k<2;k++){
+      const j=k?14:7, sd=k?-1:1,h=j+2,p=pin[k];
+      const palm=studio?brace*(1-ss(.117,.204,p.y/s)):0;
+      if(!palm&&!angle)continue;
+      if(!studio){
+        this.bend(j,j+1,h,p,null);
+        const turn=q1.copy(tilt).invert();
+        for(let r=h;r<=h+3;r++){
+          // bend has already placed the wrist. Move the fingertips with
+          // any residual reach error while keeping the hand orientation.
+          if(r!==h){
+            w[r].sub(w[0]).applyQuaternion(turn).add(w[0]);
+            w[r].y-=angle*.082*s;
+            w[r].add(w[h]).sub(p);
+          }
+          q[r].premultiply(turn);
+        }
+        continue;
+      }
+      p.addScaledVector(forward,.125*s*palm);
+      p.y=lerp(p.y,.050*s,palm);
+      this.bend(j,j+1,h,p,null);
+      if(palm>0){
+        fingers.copy(forward).addScaledVector(axis,sd*.18);
+        fingers.y=-.18;
+        this.setHand(sd,fingers.normalize(),v8.set(0,-1,0),palm,.008);
+        for(let f=5*k;f<5*k+5;f++)c.fg[f].multiplyScalar(1-palm);
+        fitWrist(c,j);
+      }
+      for(let r=h+1;r<=h+3;r++)this.one(r);
+      c.curl();
+      feel(c.u.uFg.value,5*k,c.bind[9],c.pts[k]);
+      const pieces=c.handPieces(k);
+      let gap=1;
+      for(let i=0;i<pieces.a.length;i++)
+        gap=Math.min(gap,Math.min(pieces.a[i].y,pieces.b[i].y)-pieces.r[i]);
+      const lift=(.003*s-gap)*(gap<0?load:palm);
+      if(Math.abs(lift)<.0001)continue;
+      p.copy(w[h]);p.y+=lift;
+      this.bend(j,j+1,h,p,null);
+      for(let r=h+1;r<=h+3;r++)this.one(r);
+    }
   }
   // A pancake save finishes on the floor. Slide the prone body the last
   // few centimetres with the reaching hand instead of stretching its bones.

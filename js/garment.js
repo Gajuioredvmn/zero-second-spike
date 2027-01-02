@@ -814,6 +814,52 @@ function leg(c,p,j,ring,r,out,withShin){
   }
 }
 
+// Sample the loaded front after cloth inertia but before the final skin
+// matrices exist. Keep material points from the real cut, including
+// near the lower turn. Only a player close to the floor needs this grid.
+function landingPatch(c) {
+  const {position:p,aX:id}=c.layers[1][1].attributes, grid=new Map();
+  for(let i=0;i<p.count;i++){
+    if(id.getX(i)!==28)continue;
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+    if(y<1.035 || y>1.376 || z<.046 || Math.abs(x)>.136)continue;
+    const cell=Math.round(x/.020)*64+Math.round((y-1)/.018);
+    if((grid.get(cell)?.z??0)<z)grid.set(cell,{i,z});
+  }
+  return Array.from(grid.values(),v=>v.i);
+}
+export function landingTilt(c,forward){
+  const {position:p,aDrape:d,aJ,aW}=c.layers[1][1].attributes;
+  const ids=c.garment.landing??=landingPatch(c);
+  const w=c.wp,q=c.wq,s=c.scale, breath=c.u.uBreath.value;
+  let tilt=0;
+  for(const i of ids){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i), cut=c.cutAt(y);
+    const mask=(1-smooth(Math.abs(x),.075,.154))*smooth(z,.035,.101)*
+      smooth(y,1.066,1.219)*(1-smooth(y,1.286,1.40));
+    const travel=c.support.y+(c.support.x-c.support.y)*smooth(x,-.062,.062);
+    const air=breath*Math.max(0,1-((y-1.222)/.202)**2)**2;
+    local.set(x*(cut.x+c.jerseyStretch(y,z)-1+.027*air)+d.getX(i)*c.cloth.z+mask*c.u.uDrift.value,
+      y+d.getY(i)*c.cloth.z+travel*mask+.005*air*smooth(z,-.08,.105),
+      z*(cut.y+.058*air)+d.getZ(i)*c.cloth.z+c.jerseyFront(x,y)*smooth(z,.015,.065));
+    if(y<1.26)local.add(c.hemOffset(x,y,z,offsets));
+    fitVolume(c,local);
+    point.set(0,0,0);
+    for(let j=4*i;j<4*i+4;j++){
+      const k=aJ.array[j],weight=aW.array[j];
+      if(weight)point.addScaledVector(aux.subVectors(local,c.bind[k]).applyQuaternion(q[k])
+        .multiplyScalar(s).add(w[k]),weight/255);
+    }
+    // The follow-through pivots through the pelvis. Some weight
+    // remains on the hip, which rises much less than the shoulders.
+    const height=point.y/s, arm=point.sub(w[0]).dot(forward)/s;
+    const gap=-.007-height;
+    const ease=gap<-.01?0:gap<.01?(gap+.01)**2/.04:gap;
+    tilt=Math.max(tilt,ease/Math.max(.175,arm+.082));
+  }
+  return Math.min(.25,tilt);
+}
+
 export function kitShell(c){
   return c.court && c.layers && c.cut ? measure(c) : null;
 }

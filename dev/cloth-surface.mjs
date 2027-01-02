@@ -5,7 +5,7 @@ import {Vector3,MathUtils,Triangle,Ray} from '../js/vendor/three.module.min.js';
 import {fitVolume} from '../js/soft-volume.js';
 const smooth=MathUtils.smoothstep;
 const tmp=new Vector3(), fabric=new Vector3();
-export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes,before){
+export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes,before,raw=false){
   const {position,aX,aN,aW,aJ,aDrape}=vertex;
   const id=aX.getX(i), shirt=id>=28 && id<=30;
   const a=position.getX(i),b=position.getY(i),d=position.getZ(i);
@@ -77,8 +77,8 @@ export function clothPoint(c,i,out,vertex=c.layers[1][1].attributes,before){
       out.addScaledVector(tmp,-t);
     }
   }
-  if(out.y<.012 && shirt && c.restFit && b>1.02)
-    out.y=.002+.010*MathUtils.clamp((out.y+.008)/.020,0,1)**2;
+  if(!raw && out.y<.022 && shirt && c.restFit && b>1.02)
+    out.y=.007+.015*MathUtils.clamp((out.y+.008)/.030,0,1)**2;
   return out;
 }
 const tri=new Triangle(),ray=new Ray(),test=new Vector3(),diff=new Vector3();

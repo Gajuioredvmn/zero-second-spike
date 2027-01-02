@@ -180,6 +180,7 @@ export class StudioPose {
     c.clearChest();
     a.wristCap(35,17);
     c.clearGrip(dt,false);
+    if(!anchor && a.court)a.supportJersey(0,true);
     c.upload();
     a.mi.update(dt,1,this.expression);
   }
