@@ -1,6 +1,7 @@
 import {TEAMS,PLAYERS} from './config.js';
 import {face} from './faces.js';
-import {GROUPS,PALETTE,contourButtons,dialLimits,SUPPORT_NOTE,cleanEdit,savedEdit,saveEdit} from './sculpt.js';
+import {defaultContour} from './looks.js';
+import {CONTOURS,GROUPS,PALETTE,contourButtons,dialLimits,SUPPORT_NOTE,cleanEdit,savedEdit,saveEdit} from './sculpt.js';
 import {StudioView,EXPRESSIONS,MOVES} from './studio-view.js';
 
 const $=(el,q)=>el.querySelector(q);
@@ -174,7 +175,9 @@ export function studio(io){
     for(const [id,label] of group[2]){
       if(id==='contour'){
         const title=document.createElement('strong');
-        title.className='contourTitle';title.textContent='胸型';
+        title.className='contourTitle';
+        const original=defaultContour(key);
+        title.textContent=original?'胸型　原始為'+CONTOURS[original][0]+'型':'胸型';
         rows.append(title,contourButtons(edit.contour,n=>{
           finish();stage({...edit,contour:n});
           if(view.frameEdit){view.frameEdit=false;view.zoom=1;}

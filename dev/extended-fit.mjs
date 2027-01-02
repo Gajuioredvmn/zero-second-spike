@@ -98,7 +98,10 @@ async function check(key){
   const full=[-100,0,100].map(t=>jump(200,t));
   const mid=full[1];
   assert(full[0].down>full[2].down*1.6 && full[0].nadir>full[2].nadir+20,key+' landing delay');
-  assert(old.front-base.front>50 && mid.front-old.front>47,'grading at '+key);
+  // A deliberate shallower pattern scales the entire size dial.
+  // Preserve the original minimum travel in pattern space.
+  const projection=1+.865*(CONTOURS[c.look.contour||0][1]-1);
+  assert(old.front-base.front>50*projection && mid.front-old.front>47*projection,'grading at '+key);
   for(const prop of ['front','vertical','down','rebound','lateral']){
     assert(full[0][prop]>mid[prop] && mid[prop]>full[2][prop],key+' support '+prop);
   }

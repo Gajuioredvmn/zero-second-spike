@@ -71,7 +71,7 @@ try{
       select.value=k;select.dispatchEvent(new Event('change'));
     }
   });
-  await span(72.7);await at(84);
+  await span(70.6);await at(84);
   await p.selectOption('#player','me');await span(72.5);await at(84);
   for(const [width,height] of [[320,640],[360,780],[390,844],[430,932]]){
     await p.setViewportSize({width,height});
@@ -86,7 +86,7 @@ try{
   still.searchParams.set('size','200');
   still.searchParams.set('tension','100');
   await p.goto(still.href,{waitUntil:'domcontentloaded'});
-  await span(77.4);await at(54);
+  await span(76.1);await at(54);
   assert.equal(await p.inputValue('#player'),'i_cannon');
   assert.equal(await p.textContent('#phase'),'騰空');
   assert.equal(await p.getAttribute('[data-angle="45"]','aria-pressed'),'true');

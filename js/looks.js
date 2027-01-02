@@ -111,12 +111,46 @@ const streetFit = {
   s_feng:.013, s_lan:.022, s_qing:.017, s_ru:.019, s_ke:.032, s_dan:.026,
   s_shan:.028, s_die:.016, s_wen:.037, s_hai:.025, s_sha:.023, s_bo:.030
 };
+// Art-directed cuts for the original player rigs. Keep a stable choice
+// across transfers and shared hairstyle models. The custom player and
+// background cast use their own templates. A saved selection wins.
+const disc=1, cone=2, drop=3, spindle=4, round=5;
+const stockCuts=Object.freeze({
+  // Gale starters and bench
+  setter:cone, ace:drop, quick:disc, lefty:spindle, elegant:drop,
+  tower:disc, libero:round, xia:round, han:round, tang:cone,
+  i_goggle:cone, i_cannon:drop, i_wall:round, i_violet:spindle,
+  i_wave:round, i_giant:disc, i_libero:disc,
+  b_shadow:disc, b_wave:spindle, b_spark:cone, b_violet:round,
+  b_cannon:drop, b_wall:round, b_libero:cone,
+  c_shadow:spindle, c_queen:drop, c_giant:round, c_goggle:cone,
+  c_violet:round, c_spark:drop, c_libero:disc,
+  t_chart:cone, t_wake:drop, t_reef:disc, t_sail:round,
+  t_rill:spindle, t_bank:disc, t_pearl:round,
+  r_tempo:spindle, r_brass:round, r_sync:cone, r_echo:drop,
+  r_swing:round, r_bass:spindle, r_click:disc,
+  p_stem:spindle, p_ridge:drop, p_ash:disc, p_peak:round,
+  p_leaf:cone, p_grove:spindle, p_moss:round,
+  f_lens:spindle, f_dawn:drop, f_arc:cone, f_glint:round,
+  f_prism:round, f_halo:spindle, f_lux:disc,
+  // Local trios each have three distinct silhouettes.
+  s_mei:round, s_yue:disc, s_chun:drop,
+  s_mai:cone, s_ayu:round, s_hua:spindle,
+  s_lan:round, s_feng:disc, s_qing:cone,
+  s_ru:cone, s_dan:spindle, s_ke:drop,
+  s_die:disc, s_shan:round, s_wen:drop,
+  s_sha:spindle, s_hai:disc, s_bo:round
+});
+export function defaultContour(key){
+  return Object.hasOwn(stockCuts,key)?stockCuts[key]:0;
+}
 export function lookOf(key,edit) {
   const l=LOOKS[key], q=l.shape||{}, player=!!PLAYERS[key];
   const shape=player ? q : {...q,eye:(q.eye||0)*.6+.09,eyeH:(q.eyeH||0)*.9+.03};
   const base={...l,chestDepth:l.chestDepth ?? streetFit[key],iris:player?q.iris:(l.iris||1)*1.025,shape,
     browW:player?q.stroke:(l.brow||0),lineW:(l.line||0)-(player ? .022 : 0),
     lashW:(l.lashw||0)-(player ? .032 : 0)};
+  if(player && defaultContour(key))base.contour=defaultContour(key);
   // A new campaign has its own player. Never inherit the previous
   // career's facial edits from a global "me" entry.
   return player?sculpt(base,edit??(key==='me'?l.sculpt:savedEdit(key))):base;

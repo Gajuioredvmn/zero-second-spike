@@ -3,7 +3,7 @@ import {CONTOURS} from '../js/sculpt.js';
 import {Character,loadModel,shared} from '../js/figure.js';
 import {fresh,dress} from '../js/career.js';
 import {PLAYERS,TEAMS} from '../js/config.js';
-import {lookOf,kitOf} from '../js/looks.js';
+import {defaultContour,lookOf,kitOf} from '../js/looks.js';
 import {loadMotion} from '../js/motion.js';
 import '../js/streetfolk.js';
 import {Replay} from '../js/replay.js';
@@ -260,6 +260,8 @@ async function load(){
   controls();
   const changed=loadedKey!==player.value;
   key=player.value;
+  const original=defaultContour(key);
+  type.options[0].textContent=original?'原始 · '+CONTOURS[original][0]:'胸型 · 原始';
   if(changed||!rig||size!==loadedSize||loadedAction!==action.value)cache.clear();
   if(!cache.has(selected())||!cache.has(paired?100:0))loading(true,changed||!rig?'載入球員中…':'比對同一段動作…');
   try{
@@ -355,7 +357,10 @@ canvas.onpointermove=e=>{
   if(drag?.id===e.pointerId)orbit(drag.a+(drag.x-e.clientX)*Math.PI/canvas.clientWidth);
 };
 canvas.onlostpointercapture=()=>drag=null;
-player.onchange=load;
+player.onchange=()=>{
+  // Show each new player's own cut. Retain the pose, size and support.
+  contour=0;type.value='0';cache.clear();load();
+};
 action.onchange=()=>{
   frame=actions[action.value].at;
   firstPlay=true;load();
