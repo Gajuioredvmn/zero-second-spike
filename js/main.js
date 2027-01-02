@@ -453,14 +453,20 @@ class Game {
     if(!by || e.over)at(mistake?2.24:.65,()=>reply(e.win,by,e.over?'win':'good'));
     if(!e.over && mistake)at(3.12,()=>reply(1-e.win,err,'ok'));
   }
+  pointCaption(e) {
+    const {by,info={}}=e,us=e.win===0;
+    const n = by ? by.d.name : '', w = { kill: info.overpass ? '過網搶攻' : info.kind === 'joust' ? '爭球得分' : info.kind === 'push' ? '網前推球' : info.opt === 'Q' ? '快攻得分' : info.opt === 'P' ? '後排攻擊' : info.kind === 'tip' ? '吊球得分' : info.zero ? '快攻得分' : '扣球得分', ace: '發球直接得分', stuff: '攔網封殺', tool: '打手出界', out: us ? '對手出界' : '打出界了', net: us ? '對手觸網' : '掛網了', in: '落地得分' }[e.why] || '得分';
+    const h = info.kind === 'drop' ? '沒按到，球掉了' : n && (e.why === 'kill' || e.why === 'ace' || e.why === 'stuff' || e.why === 'tool') ? w + '！' : w;
+    const sub=n||e.rally>=4?{
+      name:n,rally:e.rally,speed:pointSpeeds(e),label:info.serve?'發球':info.kind==='tip'?'吊球':'擊球'
+    }:null;
+    this.caption(h,sub,5.2);
+  }
   pointFilm(e) {
     // The coach tracks blocks in play. The result only credits a rally won at the net.
     if (e.win === 0 && e.why === 'stuff') this.blockPoints++;
     const m = this.m, us = e.win === 0, demo = this.demo, by = e.by, d = this.dir, fx = this.fx, A = this.arena, info = e.info || {}; A.setScore(e.score, m.pendingRot ?? (e.win !== m.serving ? e.win : m.serving)); if (demo) { m.slap(1.1, .2); return; } this.setScore(e.score, e.win); if (e.over) $('mp').classList.add('hide'); this.streak = us ? Math.max(1, (this.streak || 0) + 1) : Math.min(-1, (this.streak || 0) - 1); snd.whistle(e.over); this.ref.signal('whistle'); this.later(.55, () => this.ref.signal('point', e.win)); snd.point(us); snd.pointCrowd(A.stands.support); this.cheerUp(e, us, by); this.moods(e, by); if (e.over) this.later(1.4, () => snd.whistleEnd()); fx.lines.want = 0; fx.dimWant = 0; this.grades = this.grades || [0, 0, 0, 0];
-    const n = by ? by.d.name : '', w = { kill: info.overpass ? '過網搶攻' : info.kind === 'joust' ? '爭球得分' : info.kind === 'push' ? '網前推球' : info.opt === 'Q' ? '快攻得分' : info.opt === 'P' ? '後排攻擊' : info.kind === 'tip' ? '吊球得分' : info.zero ? '快攻得分' : '扣球得分', ace: '發球直接得分', stuff: '攔網封殺', tool: '打手出界', out: us ? '對手出界' : '打出界了', net: us ? '對手觸網' : '掛網了', in: '落地得分' }[e.why] || '得分'; const h = info.kind === 'drop' ? '沒按到，球掉了' : n && (e.why === 'kill' || e.why === 'ace' || e.why === 'stuff' || e.why === 'tool') ? w + '！' : w; const sub=n||e.rally>=4?{
-      name:n,rally:e.rally,speed:pointSpeeds(e),label:info.serve?'發球':info.kind==='tip'?'吊球':'擊球'
-    }:null;
-    this.later((380) / 1000, () => { if (G_ === this && m.state === 'point') this.caption(h, sub, 5.2); });
+    this.later(.38,()=>{if(G_===this&&m.state==='point')this.pointCaption(e);});
     // the film after a point. Ours: the camera lets the ball bounce, flies back over the net and finds the scorer, then opens up to the whole team; one move, no cut.
     // Theirs: one soft change to whoever has a face worth seeing, and that is all.
     this.film.winnerAt=0;
