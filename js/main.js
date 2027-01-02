@@ -882,7 +882,7 @@ $('bStudio').onclick=()=>{
   },!joinedTeam);
 };
 let albumBack = null; const album = new Album({ $, show, snd, save, book, bond, at: toStage, disc: n => disc(n), arena: () => T_?.arena, home: () => { cam.clearViewOffset(); albumBack ? albumBack() : show('title'); }, booth: () => new Booth(renderer, cam, figure, () => [W, H]), live: b => { V_ = b; }, load: t => Promise.all([loadMotion(), ...crew(t).map(k => loadModel(styleOf(k)))]), read: k => scene(STORIES[k], { replay: 1 }) });
-const locker = new Locker({ $, show, snd, growth, home: () => show('title'), pic: async (P, w, h) => { await preload(['gale']); return comic.one(P, w, h); } });
+const locker = new Locker({ $, show, snd, growth, cardUp:()=>joinedTeam&&tale.t?tale.t.pro.up(growth):growth.up(), home: () => show('title'), pic: async (P, w, h) => { await preload(['gale']); return comic.one(P, w, h); } });
 // ---- the practice court ----
 async function startDrill(kind, o) { const id = kind === 'dig' ? RIVALS[Math.random() * RIVALS.length | 0] : 'iron'; await startMatch(id, { drill: kind, quick: 1, target: 999, level: kind === 'dig' ? 'easy' : 'normal', ...(o || {}) }); show(''); }
 const CUPS = ['', '銅牌', '銀牌', '金牌'], disc = n => `<svg viewBox="0 0 44 56"><path d="M10 0h9l6 20-9 4zM34 0h-9l-6 20 9 4z" fill="${n ? '#ff5436' : '#c9d6de'}"/><circle cx="22" cy="36" r="18" fill="${['#dfe8ee', '#d08a4e', '#b9c6d2', '#ffc832'][n]}"/><circle cx="22" cy="36" r="13" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="2.5"/><path d="m22 27 2.700 5.600 6.100.8-4.500 4.300 1.100 6.100-5.400-2.900-5.400 2.900 1.100-6.100-4.500-4.300 6.100-.8z" fill="${n ? '#fff' : '#c9d6de'}"/></svg>`;
