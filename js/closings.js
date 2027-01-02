@@ -180,7 +180,9 @@ function select(o){
   }
 }
 const numerals='一二三四五六七';
+import {personalScene} from './people.js';
 export function closing(o){
+  if(o?.kind==='people')return personalScene(o);
   const shots=select(o);
   if(!shots?.length)return;
   const {kind,ch=0,id,option,mate,team,slot,stage}=o;

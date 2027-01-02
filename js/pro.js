@@ -1,6 +1,7 @@
 // Personal record for a signed player. No clock, dice, or simulated games:
 // one ledger observes the same contacts as the camera, then settles once.
 import { PLAYERS, TEAMS, RIVALS } from './config.js';
+import {completePromise} from './people.js';
 import { kmh } from './ricochet.js';
 import { loadGear,addGear } from './equipment.js';
 import { PARTNER } from './growth.js';
@@ -245,6 +246,8 @@ export class Pro {
     const rec={peak:{...g.logbook.peak},defense,trophy,buddy,link,team:g.away,court:k||'',tour:!!opt?.tour,stage:opt?.stage||'',score:[...g.m.score],won,stats,job,met,grade,
       trust:tt,fans:d.fans-oldFans,xp,cash,deal:deal?.id||null,skill:this.skill()>skill,role:this.role>before?this.role:0,partner:bond?partner:null,bond};
     d.diary.unshift(rec);if(d.diary.length>10)d.diary.pop();
+    const invitation=completePromise(this.save.d.saga,g,won);
+    if(invitation)rec.invitation=invitation;
     g.personal=rec;
     return rec;
   }

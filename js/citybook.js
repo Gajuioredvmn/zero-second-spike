@@ -1,4 +1,6 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
+import {people,sideData,teamFor,invite,claim,activeSide,routeCount,tasks} from './people.js';
+import {STORIES_BY_PLAYER} from './sidelines.js';
 import {FRIENDS,WORK} from './saga.js';
 import {measure,jumpGain} from './reach.js';
 import {describe} from './trial.js';
@@ -54,6 +56,10 @@ export function reportCard(R,r){
   if(r.deal)extra.push(DEALS[r.deal].n+'履約');
   if(r.link)extra.push(PLAYERS[r.buddy].name+' 配合 '+r.link+' 次　默契 +6');
   if(r.buddy&&!r.link)extra.push('未與'+PLAYERS[r.buddy].name+'連續觸球');
+  if(r.invitation){
+    const v=r.invitation;
+    extra.push(PLAYERS[v.k].name+'　'+(v.ready?'約定達成，回生涯找她':tasks[v.task][0]+' '+v.tally+'/'+v.needed));
+  }
   if(r.partner)extra.push(PLAYERS[r.partner].name+' 默契 +'+r.bond);
   if(bestShots(r))extra.push('最快球速　'+bestShots(r)+' km/h');
   if(r.trophy)extra.push('衛冕一輪　獎金 170 萬');
@@ -83,7 +89,39 @@ export function present(t,section='player'){
   if(W.mode!=='walk'||W.view||!t.S.st)return;
   const p=t.pro,d=p.d,me=PLAYERS.me,team=TEAMS.gale,R=$('pro');
   const categories={player:'球員',skill:'分工',league:'街球',deal:'合約',diary:'紀錄',more:'球隊'};
-  let slot='shoe',trialKey,feedback='';
+  let slot='shoe',trialKey,feedback='',group='',inScene=false;
+  async function meeting(mate){
+    if(inScene||t.io.encore.playing)return;
+    inScene=true;
+    const S=t.S,a=activeSide(S),p=sideData(S,mate),opt=p.chosen;
+    const movie=(step,option,replay=false)=>t.io.encore.play({kind:'people',step,mate,option,done:p.done},replay);
+    try{
+      if(a?.k===mate&&a.p.ready){
+        await movie(2,opt);
+        if(claim(t,mate))feedback=PLAYERS[mate].name+'　默契 +15　經驗 +70　經費 +12 萬';
+      }else if(p.done===3){
+        await movie(2,p.reward??0,true);
+      }else if(a?.p.ready){
+        feedback='先去見'+PLAYERS[a.k].name+'，完成約定。';group='';
+      }else{
+        const choice=await movie(0);
+        if(choice==null)return;
+        if(invite(S,mate,choice)){
+          t.keep();await movie(1,choice);
+          feedback='已約好　'+tasks[activeSide(S).task][0];
+        }
+      }
+    }finally{
+      W.cut=true;inScene=false;
+      if(R.isConnected&&R.classList.contains('cp')){group='';draw();}
+    }
+  }
+  const peopleLink=()=>{
+    const a=activeSide(t.S);
+    const txt=a?PLAYERS[a.k].name+'　'+(a.p.ready?'赴約 ›':a.rule[0]+'　'+(a.p.tally||0)+'/'+a.rule[1]):
+      '球館內外的 77 個故事';
+    return button('cpSchedule cpPeople',()=>goto('people'),div('',b('球友的約定'),sm(txt)),b(routeCount(t.S)+' / 154　›'));
+  };
   const resetFit=()=>{
     if(W.kitFocus){W.kitFocus=null;W.portraitTurn=0;W.cut=true;stylePlayer(W.hero.c,'me',save);}
   };
@@ -107,7 +145,7 @@ export function present(t,section='player'){
     if(section!=='gear')resetFit();
     R.classList.toggle('trialOpen',section==='trial');
     head.querySelector('b').textContent=section==='trial'?'同球比較':'我的生涯';
-    const active=section==='films'?'diary':['gear','train','ability','trial'].includes(section)?'player':section;
+    const active=section==='people'?'more':section==='films'?'diary':['gear','train','ability','trial'].includes(section)?'player':section;
     nav.replaceChildren(...Object.entries(categories).map(([key,name])=>{
       const a=navLink(key,name,key===active?'on':'');a.dataset.tab=key;a.setAttribute('aria-pressed',key===active);return a;
     }));
@@ -121,6 +159,7 @@ export function present(t,section='player'){
       case 'player':{
         add(div('cpVitals',...[[d.fans,'球迷'],[d.trust,'教練信任'],[d.wins+' / '+d.games,'勝場 / 場次'],[p.grade,'上場評價']].map(([n,txt])=>div('',num(typeof n==='number'?nfmt(n):n),sm(txt)))));
         add(button('cpSchedule cpSeason',()=>{back();t.seasonHub();},div('',b('職業球季　'+t.season.fixtureName),sm(t.season.subtitle)),b('進入 ›')));
+        add(peopleLink());
         add(row('能力值',pill(LEVELS[p.role][1]),sm('可用點數 '+pt)));
         const o=div('cpAttrs');
         for(const [k,n] of Object.entries(ATTRS)){
@@ -311,7 +350,34 @@ export function present(t,section='player'){
         }
         foot(navLink('player','回到球員'),button('cpWhite',()=>launch(t.io.album),'圖鑑相簿'));break;
       }
+      case 'people':{
+        const a=activeSide(t.S),select=el('select','peopleSelect');
+        select.setAttribute('aria-label','球隊');
+        for(const team of ['',...new Set(people.map(teamFor))]){
+          const opt=el('option','',team?TEAMS[team].name:'全市球員　'+people.length+' 人');
+          opt.value=team;select.append(opt);
+        }
+        select.value=group;
+        select.onchange=()=>{group=select.value;feedback='';draw();};
+        add(row('球友的約定',pill(routeCount(t.S)+' / 154')),select);
+        if(feedback)add(div('cpItem',b(feedback)));
+        if(a){
+          const {k,rule,p}=a;
+          const note=p.ready?'約定達成，去赴約 ›':rule[0]+'　'+(p.tally||0)+' / '+rule[1];
+          add(button('cpSchedule cpPeople active',()=>meeting(k),div('',b(PLAYERS[k].name+'　'+STORIES_BY_PLAYER[k][0]),sm(note)),b(p.ready?'赴約 ›':'重選 ›')));
+        }
+        add(sm('每人兩種選擇。本人上場後全隊的表現都算。換人約練會保留原進度，改選另一條路才重新計算。'));
+        for(const k of people){
+          if(group&&teamFor(k)!==group||a?.k===k)continue;
+          const p=sideData(t.S,k),n=p.done===3?2:p.done>0?1:0,who=PLAYERS[k];
+          const btn=button('cpSchedule cpFriend',()=>meeting(k),face(k),div('',b(who.name+'　'+who.pos),
+            sm(TEAMS[teamFor(k)].short+'　'+STORIES_BY_PLAYER[k][0])),b(n===2?'重溫':p.chosen!=null?'續約':n+' / 2'));
+          btn.dataset.cast=k;add(btn);
+        }
+        foot(navLink('more','球隊'),button('cpWhite',()=>{back();t.map();},'去球場'));break;
+      }
       case 'more':{
+        add(peopleLink());
         const mate=PARTNER.me, z=PLAYERS[mate];
         add(row(team.name,sm('經費 '+nfmt(growth.d.money)+' 萬')));
         if(z)add(div('cpItem',div('cpBetween',div('cpDuo',face(mate),div('',b('搭檔　'+z.name),sm('同場 '+(d.partnered[mate]||0)+' 次　默契 '+bond.lv(mate)+' / '+HEARTS.length))),

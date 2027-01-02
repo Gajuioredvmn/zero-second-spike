@@ -1,6 +1,7 @@
 // Short renderable endings. Every frame uses the player's actual rig,
 // uniform, expression and cloth simulation. Playback owns the same canvas
 // as the match, but no match clock, touch input or reward callbacks.
+import {prepareLines,speak,vowelAt,hush} from './dialogue.js';
 import * as T from './vendor/three.module.min.js';
 import {BALL_R,PLAYERS,G} from './config.js';
 import {shared} from './figure.js';
@@ -19,8 +20,9 @@ const {clamp,lerp,smoothstep:step}=T.MathUtils;
 
 const action={save:'dive',receive:'pass',set:'set',hit:'spike',wall:'block'};
 const lengths={between:2.25,save:1.30,receive:1.25,set:1.15,hit:1.36,wall:1.34,dash:1.60,win:2};
-function duration({line,shot}){
-  return Math.max(lengths[shot]||1.65,line?.length ? .142*line.length+.84 : 0);
+function duration({line,shot,take,time}){
+  return time||Math.max(lengths[shot]||({listen:1.29,face:2,pair:2.53}[shot]||1.65),
+    line?.length ? .158*line.length+.82 : 0,take?take.length+.50:0);
 }
 const pad=n=>String(n).padStart(2,'0');
 function cleanup(g){
@@ -63,7 +65,7 @@ export class Encore {
     kept.unshift({code:film.code,scene:copy});
     // Keep all main story endings even after multiple pro seasons.
     let seasons=0;
-    d.saga.reels=kept.filter(e=>e?.scene&&(e.scene.kind!=='season'||++seasons<=28)).slice(0,220);
+    d.saga.reels=kept.filter(e=>e?.scene&&(e.scene.kind!=='season'||++seasons<=28)).slice(0,1650);
     if(commit)this.io.save.put();
     return film;
   }
@@ -80,22 +82,27 @@ export class Encore {
     if(!film)return;
     let release;
     const done=new Promise(res=>{release=res;});
-    const a=this.active={film,release,clock:0,last:0,frame:-1,scene:new T.Scene(),
+    const a=this.active={film,replay,release,clock:0,last:0,frame:-1,scene:new T.Scene(),
       cam:new T.PerspectiveCamera(38,1,.03,64),cast:[],shot:-1,held:false,
       reduced:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
       focus:document.activeElement,controller:new AbortController()};
     try{
       this.mount(a);
       a.timeout=setTimeout(()=>{if(this.active===a&&!a.ready)this.stop();},17000);
-      await Promise.race([this.prepare(a),done]);
+      await Promise.race([Promise.all([this.prepare(a),prepareLines(film,this.io.snd)]),done]);
       if(this.active!==a)return;
       clearTimeout(a.timeout);
       a.ready=true;
-      this.seek(0);
+      a.duration=0;
+      for(const [i,s] of film.shots.entries()){
+        s.start=a.duration;s.dur=duration(s);a.duration+=s.dur;
+        a.cells[i].parentElement.style.flex=String(s.dur);
+      }
+      this.seek(0,true);
       a.el.classList.remove('acLoading');
       a.last=performance.now();
       a.raf=requestAnimationFrame(now=>this.loop(a,now));
-      await done;
+      return await done;
     }catch(e){
       console.warn('片尾載入失敗',e);if(this.active===a)this.stop();
     }
@@ -116,7 +123,16 @@ export class Encore {
     };
     a.pause=button('acPause','Ⅱ',()=>this.toggle());
     a.pause.setAttribute('aria-label','暫停');
-    a.skip=button('acSkip','跳過 ›',()=>this.stop());
+    a.skip=button('acSkip','跳過 ›',()=>this.advance(a));
+    a.branch=element('div','acBranch',a.el);
+    a.branch.hidden=true;
+    a.sub=button('acSub','字',()=>{
+      const data=this.io.save.d;data.offScript=!data.offScript;this.io.save.put();
+      a.sub.setAttribute('aria-pressed',String(!data.offScript));this.updateSubtitle(a);
+    });
+    a.sub.setAttribute('aria-pressed',String(!this.io.save.d.offScript));
+    a.sub.setAttribute('aria-label','有配音時顯示字幕');
+    a.sub.hidden=!film.shots.some(s=>s.line&&s.who>=0);
     a.flash=element('div','acFlash',a.el);
     const caption=element('div','acCaption',a.el);a.caption=caption;
     caption.setAttribute('aria-live','polite');caption.setAttribute('aria-atomic','true');
@@ -130,12 +146,21 @@ export class Encore {
     });
     a.el.addEventListener('pointerdown',e=>e.stopPropagation(),{signal});
     window.addEventListener('keydown',e=>{
-      if(e.key==='Tab'){e.preventDefault();(document.activeElement===a.pause?a.skip:a.pause).focus();}
-      if(e.key==='Escape'){e.preventDefault();this.stop();}
+      if(e.key==='Tab'){
+        const buttons=[...a.el.querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
+        e.preventDefault();buttons[(buttons.indexOf(document.activeElement)+(e.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();
+      }
+      if(e.key==='Escape'){e.preventDefault();this.advance(a);}
+      if(e.key==='Enter'&&a.el.contains(document.activeElement)){
+        e.preventDefault();if(!e.repeat)document.activeElement.click();
+      }
       if(e.key===' '){e.preventDefault();if(!e.repeat)this.toggle();}
       e.stopImmediatePropagation();
     },{signal,capture:true});
-    document.addEventListener('visibilitychange',()=>{a.last=performance.now();},{signal});
+    document.addEventListener('visibilitychange',()=>{
+      a.last=performance.now();
+      if(document.hidden)hush(a);else this.resumeLine(a);
+    },{signal});
     a.skip.focus({preventScroll:true});
   }
   async prepare(a){
@@ -153,27 +178,72 @@ export class Encore {
       scene.add(c.group);c.u.uSweat.value.set(.66,.38,.45);
     }));
   }
+  resumeLine(a){
+    if(!a?.ready||a.shot<0||a.deciding)return;
+    const s=a.film.shots[a.shot];
+    speak(a,s,a.clock-s.start,this.io.snd);
+  }
+  updateSubtitle(a){
+    const s=a.film.shots[a.shot];
+    a.caption.hidden=!s?.line||!!(this.io.save.d.offScript&&s.take&&this.io.snd.on&&this.io.snd.ok?.());
+  }
+  advance(a){
+    if(this.active!==a)return;
+    const i=a.replay?-1:a.film.shots.findIndex(s=>s.options?.length);
+    if(i<0)return this.stop();
+    if(!a.ready||a.deciding)return;
+    a.held=false;
+    if(a.shot!==i)this.seek(a.film.shots[i].start);
+    this.choose(a,a.film.shots[i]);
+  }
+  choose(a,s){
+    if(a.replay||a.deciding||!s.options?.length)return;
+    hush(a);
+    a.deciding=true;a.pause.hidden=true;a.skip.hidden=true;
+    a.branch.hidden=false;a.el.classList.add('acChoosing');
+    for(const option of s.options){
+      const b=element('button','acPick',a.branch);
+      b.type='button';b.dataset.value=String(option.value);
+      element('span','',b).textContent=option.label;
+      if(option.hint)element('small','',b).textContent=option.hint;
+      b.onclick=()=>{
+        if(this.active!==a)return;
+        this.io.snd.tap?.();this.stop(option.value);
+      };
+    }
+    a.branch.firstChild.focus({preventScroll:true});
+  }
   toggle(){
     const a=this.active;if(!a?.ready)return;
+    if(a.deciding)return;
     a.held=!a.held;a.last=performance.now();
+    if(a.held)hush(a);else this.resumeLine(a);
     a.pause.textContent=a.held?'▶':'Ⅱ';
     a.pause.setAttribute('aria-label',a.held?'繼續播放':'暫停');
   }
-  stop(){
+  stop(answer){
     const a=this.active;if(!a)return;
     this.active=null;clearTimeout(a.timeout);cancelAnimationFrame(a.raf);
     try{
-      a.controller.abort();a.el?.remove();this.io.$('stage').classList.remove('rolling');
+      hush(a);a.controller.abort();a.el?.remove();this.io.$('stage').classList.remove('rolling');
       for(const pl of a.cast)pl?.c.free();
       a.stage?.dispose();if(a.ballGroup)cleanup(a.ballGroup);
       if(a.focus?.isConnected)a.focus.focus({preventScroll:true});
-    }finally{a.release();}
+    }finally{a.release(answer);}
   }
   loop(a,now){
     if(this.active!==a)return;
     const delta=Math.max(0,(now-a.last)/1000);a.last=now;
     if(!a.held&&!document.hidden){
-      const t=a.clock+Math.min(delta,.16);
+      const before=a.film.shots[a.shot];
+      if(!a.replay&&before.options?.length&&a.clock>=before.start+Math.max(.24,before.dur-.25))this.choose(a,before);
+      let t=a.clock+Math.min(delta,.23);
+      if(a.deciding){
+        a.waitTime=(a.waitTime||0)+Math.min(delta,.11);
+        if(!a.reduced)this.render(a,before,.75+.14*Math.sin(a.waitTime*.8),1/50,false,false);
+        a.raf=requestAnimationFrame(n=>this.loop(a,n));
+        return;
+      }
       if(t>=a.duration){this.stop();return;}
       try{this.seek(t,true);}catch(e){console.warn('片尾播放失敗',e);this.stop();return;}
     }
@@ -193,7 +263,8 @@ export class Encore {
       a.who.textContent=shot.who<0?'':PLAYERS[film.keys[shot.who]].name;
       a.line.textContent=shot.line;
       a.caption.classList.toggle('asNote',shot.who<0);
-      a.caption.hidden=!shot.line;
+      this.updateSubtitle(a);hush(a);
+      if(audible)speak(a,shot,elapsed,this.io.snd);
       a.count.textContent=pad(i+1)+'  /  '+pad(film.shots.length);
       a.el.dataset.shot=shot.shot;
       for(const pl of a.cast){
@@ -229,7 +300,7 @@ export class Encore {
       // Facial beats never trigger a second voice in the live match mix.
       if(pl===actor&&s.who>=0&&t>.14&&t<s.dur-.33){
         const vowel='aiueoa_i_ae_u'[Math.floor(t*9)%13];
-        p.a.mi.talk([[vowel,.42+.18*Math.sin(12*t)]]);
+        p.a.mi.talk([[vowel,vowelAt(s,t)]]);
       }else p.a.mi.hush();
       if(warm){
         for(let j=3;j>0;j--){
@@ -329,6 +400,17 @@ export class Encore {
       for(let i=0;i<6;i++)cue('shoe'+i,.10+.30*i,'squeak',.38,i%2?.3:-.35);
       stage.net.visible=false;
       lens(V(.02,w[5].y-.34,z),-.67+.91*gain,-.11,3.45-.78*gain,.063-.095*gain);
+    }else if(['reverse','face','listen','pair'].includes(move)){
+      // Stay on one side of the axis. For the reverse, the listener's
+      // shoulder softens the edge of frame without crossing the eyeline.
+      const close=move!=='pair',listening=move==='listen';
+      const x=.385*side;
+      const hp=pose(actor,'idle2',.22+t,listening?(gain<.55?'think':'worry'):move==='face'?'focus':gain<.4?'worry':'relief',
+        x,0,-side*(1.04+.22*gain));
+      const pt=pose(partner,'idle2',.79+t,gain<.6?'think':'warm',-x,.04,side*1.22);
+      const at=hp[5].clone().lerp(pt[5],close?.12:.5);at.y-=close?.09:.3;
+      lens(at,close?-side*(.69+.22*gain):.36-.68*gain,listening?.084:-.026,
+        close?(listening?1.31:1.54)-.23*gain:2.58+.61*gain,.012*side);
     }else if(['still','promise','laugh','win'].includes(move)){
       const cheering=move==='win',smile=move==='laugh'||cheering,idle=move==='still';
       const dist=cheering?.35:idle?.45:.331;

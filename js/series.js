@@ -95,7 +95,7 @@ export function restoreGame(g){
   if(!s)return;
   startSet(g.m,s);
   if(g.o.fixture)Object.assign(g.o.fixture,{starter:s.starter,standin:s.standin});
-  if(s.grades)Object.assign(g,clone(s.grades));
+  if(s.grades){Object.assign(g,clone(s.grades));g.promise=s.promise&&clone(s.promise);}
   if(g.leagueBook&&s.box)g.leagueBook.stat=clone(s.box);
   if(g.logbook&&s.book){
     const {links,...rest}=clone(s.book);
@@ -113,6 +113,7 @@ export function recordPoint(g){
 function common(g,s){
   const m=g.m;
   s.grades=clone(pick(g,grade));
+  s.promise=g.promise?clone(g.promise):null;
   if(g.logbook)s.book=clone({...pick(g.logbook,['peak','stats','played','together']),links:Array.from(g.logbook.links)});
   if(g.leagueBook)s.box=clone(g.leagueBook.stat);
   const all=m.teams.flatMap(t=>[...t.all,...(t.off?.values()||[])]);

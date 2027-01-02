@@ -1,3 +1,4 @@
+import {seePromise,startPromise} from './people.js';
 import {checkpoint,finishSet,matchBall,openSeries,recordPoint,restoreGame,resumeOf,resultLine,setLabel,setOptions} from './series.js';
 import {interval,pickFormat,showEnds} from './series-view.js';
 import { beginService, rememberPoint, servicePause } from './serve-routines.js';
@@ -114,7 +115,7 @@ class Game {
     this.series=openSeries(save.d,away,o,squad);
     this.blockPoints = 0;
     this.pro=(!o.demo&&!o.drill&&joinedTeam&&tale.t&&(o.street||o.saga||!o.league))?tale.t.pro:null;
-    if(this.pro)this.logbook=new Scorebook();
+    if(this.pro){this.logbook=new Scorebook();this.promise=startPromise(save.d.saga);}
     const duelLevel=this.pro?encounter(growth,away,o,save.d.saga?.ch):null;
     if(!o.demo&&!o.drill)this.pointbook=new PointBook();
     if(o.fixture)this.leagueBook=new Box();
@@ -206,6 +207,7 @@ class Game {
   on(e) {
     if(!this.ended)this.pointbook?.see(e);
     if(!this.ended)this.logbook?.see(e,this.m);
+    if(!this.ended&&this.promise)seePromise(this.promise,e,this.m);
     if(!this.ended&&this.leagueBook){
       this.leagueBook.see(e,this.m);
       const f=this.o.fixture,match=this.m;

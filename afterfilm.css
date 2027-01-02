@@ -29,3 +29,23 @@
 .acFlash{position:absolute;inset:4% 0;z-index:1;background:radial-gradient(ellipse at 48% 41%,#fffffff3,#ffedd2a3 35%,#ffecd800 80%);opacity:0;pointer-events:none}
 @container (max-width:350px){.acHead{max-width:54%}.acTools{right:3%}.acTools button{font-size:13px;padding:0 8px}.acCount{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.acFlash{display:none}}
+
+.acBranch{position:absolute;z-index:6;left:5%;right:5%;bottom:10%;display:grid;gap:7px}
+.acBranch[hidden],.acTools button[hidden]{display:none}
+.acBranch button{border-radius:8px;box-shadow:0 3px 9px #0c21354d;display:flex;align-items:center;text-align:left;gap:8px;justify-content:space-between;font:900 clamp(16px,4cqw,19px)/1.45 var(--t);min-height:60px;padding:11px 16px;color:#fff;background:#0c2345f1;border-left:6px solid #ffcd51}
+.acBranch button small{font:700 13px/1.4 var(--t);color:#c2defc;max-width:43%;text-align:right}
+.acBranch button:focus-visible,.acBranch button:active{background:#ffdb67;color:#152747}
+.acBranch button:focus-visible small,.acBranch button:active small{color:#324865}
+.acChoosing .acCaption,.acChoosing .acCount,.acChoosing .acProgress{display:none}
+.acTools .acSub{padding:0 8px;min-width:31px}
+.acTools .acSub[aria-pressed=false]{text-decoration:line-through;opacity:.65}
+.acHead{max-width:49%}
+.cp .cpPeople{background:linear-gradient(123deg,#142c51,#264b7c);color:white;text-align:left}
+.cp .cpPeople b,.cp .cpPeople small{color:white}
+.cp .cpPeople.active b,.cp .cpPeople>b:last-child{color:#ffda67}
+.cp .peopleSelect{border:1px solid #dde4ed;min-height:48px;padding:0 12px;font:800 16px/1.3 var(--t);border-radius:8px;width:100%;background:white;color:#132744}
+.cp .cpFriend{gap:11px;text-align:left}
+.cp .cpFriend>div{flex:1}
+.cp .cpFriend>b{font-size:13px;white-space:nowrap}
+.cp .cpFriend>.fc{flex:none;width:43px;height:43px}
+.cp .cpFriend small{white-space:normal}
