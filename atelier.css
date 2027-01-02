@@ -109,3 +109,14 @@
 }
 
 .gearNote{margin:0 0 6px;padding:8px 12px;line-height:1.48;color:#36567e;font-size:13px;font-weight:600;background:#ecf5fc;border-radius:8px}
+
+/* One part per tile. The hair sheet is local, taken from the actual meshes. */
+.atelier .partIcon{display:block;width:100%;height:auto;aspect-ratio:1;pointer-events:none;object-fit:contain}
+.acHair{background:url('assets/atelier-hair.webp') no-repeat;background-size:800% 800%}
+.atelier .mkF small{font-size:clamp(10px,3cqw,13px);padding:4px 0}
+.acFilters{display:flex;gap:5px;overflow:auto hidden;scrollbar-width:none;padding:8px 1px;touch-action:pan-x pan-y}
+.acFilters button{flex:none;border-radius:16px;background:#e5edf6;color:var(--deepink);font:800 13px/1 var(--t);padding:8px 12px;min-height:33px}
+.acFilters button[aria-pressed=true]{background:var(--deepink);color:#fff}
+.acChins{padding:2px 0}
+.acChins button{flex:auto;min-width:0}
+.atelier .acGrid button[hidden],.atelier .acEmpty[hidden]{display:none}

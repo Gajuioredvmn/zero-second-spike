@@ -1,6 +1,7 @@
 // Appearance-only recipes. Numeric inputs are deterministic starting points;
 // the reversible code records every later change without a name or RPG data.
 import { SKINS, HAIRS, EYES, BANDS, STYLES, FACES } from './career.js';
+import { cuts, designs, noses, numberedFace, numberOf } from './designs.js';
 import { cleanEdit, GROUPS, PALETTE } from './sculpt.js';
 
 export const PARTS=[
@@ -31,7 +32,10 @@ export function cleanParts(raw){
   const parts={};
   for(const k of features){
     const q=raw?.[k];
-    if(Array.isArray(q)&&index(q[0],FACES.length)&&index(q[1],101)&&q[1])parts[k]=[q[0],q[1]];
+    if(Array.isArray(q)&&index(q[0],FACES.length)&&index(q[1],101)&&q[1]){
+      parts[k]=[q[0],q[1]];
+      if(q[1]<100&&index(q[2],FACES.length))parts[k].push(q[2]);
+    }
   }
   return parts;
 }
@@ -51,7 +55,11 @@ export function applyLook(me,a){
 export function lookCode(me){
   const a=appearance(me),bytes=keys.map(k=>a[k]);
   let mask=0;
-  for(const [i,k] of features.entries())if(a.parts[k])mask|=1<<i;
+  for(const [i,k] of features.entries())if(a.parts[k]){
+    mask|=1<<i;
+    // An independent base for a blended part, only after changing outline.
+    if(a.parts[k].length===3)mask|=16<<i;
+  }
   bytes.push(mask);
   for(const k of features)if(a.parts[k])bytes.push(...a.parts[k]);
   const values=fields.map(k=>a.sculpt[k]||0);
@@ -78,8 +86,8 @@ export function parseLookCode(text){
   for(const k of keys){
     a[k]=bytes.shift();if(!index(a[k],BASE[k]))return null;
   }
-  const m=bytes.shift();if(!index(m,16))return null;
-  for(const [i,k] of features.entries())if(m&(1<<i))a.parts[k]=bytes.splice(0,2);
+  const m=bytes.shift();if(!index(m,256))return null;
+  for(const [i,k] of features.entries())if(m&(1<<i))a.parts[k]=bytes.splice(0,m&(16<<i)?3:2);
   const n=bytes.shift();
   if(n===255){
     if(bytes.length!==fields.length)return null;
@@ -107,13 +115,35 @@ export function fromSeed(seed){
   if(next(8)===0){b.dotX=(next(2)?-1:1)*(43+next(42));b.dotY=next(70)-35;}
   return appearance(a);
 }
-export const readLook=text=>typeof text==='string'?(parseLookCode(text)||fromSeed(text.trim())):null;
+// F numbers replace five features and the chin. The rest of the look
+// (including custom colours, accessories and detail marks) remains intact.
+export function readLook(text,me={}){
+  if(typeof text!=='string')return null;
+  const a=numberedFace(text.trim());
+  if(!a)return parseLookCode(text)||fromSeed(text.trim());
+  const old=appearance(me);
+  for(const [,,keys] of PARTS.slice(5))for(const k of keys)if(old.sculpt[k])a.sculpt[k]=old.sculpt[k];
+  return appearance({...old,...a});
+}
+export function faceNumber(me){
+  const code=numberOf(me);
+  if(!code)return null;
+  const raw=numberedFace(code),s=me.sculpt||{};
+  for(const [,,keys] of PARTS.slice(0,5))for(const k of keys)
+    if((s[k]||0)!==(raw.sculpt[k]||0))return null;
+  return code;
+}
 
 // A frozen feature must retain its source even when its default face changes.
 // For a partial blend this also means retaining the base, so roll the editable
 // outline relative to that base while varying all other unlocked features.
 export function rollLook(me,seed,locked={}){
-  const a=fromSeed(seed);
+  const f=numberedFace(String(seed));
+  const a=fromSeed(f?Number(seed.slice(1))%1000000000:seed);
+  if(f){
+    for(const [,,keys] of PARTS.slice(0,5))for(const k of keys)delete a.sculpt[k];
+    a.face=f.face;a.parts=f.parts;Object.assign(a.sculpt,f.sculpt);
+  }
   if(!a)return null;
   const older=appearance(me);
   const keepBase=features.some(k=>locked[k]&&older.parts[k]?.[1]<100);
@@ -131,16 +161,31 @@ export function rollLook(me,seed,locked={}){
   return applyLook(me,a);
 }
 export function labelOf(a){
-  return FACES[a.face][1]+' · '+STYLES[a.style][1];
+  return designs.face[a.face].title+' · '+cuts[a.style];
 }
 export function editGroup(me,id,source,mix=100){
   const a=appearance(me);
   if(!index(source,BASE.face)||!index(mix,101))return me;
-  if(id==='face')a.face=source;
+  if(id==='face'){
+    if(a.face!==source)for(const k of features){
+      const value=a.parts[k];
+      if(!value)a.parts[k]=[a.face,100];
+      else if(value[1]<100&&value.length===2)value.push(a.face);
+    }
+    a.face=source;
+  }
   else if(features.includes(id)){
-    if(mix===0)delete a.parts[id];else a.parts[id]=[source,mix];
+    const anchor=a.parts[id]?.[2]??a.face;
+    if(mix===0&&anchor===a.face)delete a.parts[id];
+    else a.parts[id]=mix===0?[anchor,100]:mix===100||anchor===a.face?[source,mix]:[source,mix,anchor];
   }else return me;
   return applyLook(me,a);
+}
+export function pickNose(me,i){
+  if(!index(i,noses.length))return me;
+  const {source,bridge,noseY,noseW}=noses[i],a=editGroup(me,'nose',source);
+  a.sculpt=cleanEdit({...a.sculpt,bridge,noseY,noseW,nose:0});
+  return a;
 }
 export function paletteOf(me,k) {
   const n=me.sculpt?.[k+'Tone'];

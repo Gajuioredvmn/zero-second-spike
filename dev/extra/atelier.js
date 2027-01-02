@@ -46,7 +46,7 @@ check(base.sculpt.projection===74&&base.sculpt.rebound===63,'face seed changed b
 check(base.name===before.name&&base.h===before.h&&base.parts.eyes,'seed');
 await draw('seed');
 await click('.acTabs [data-part=eyes]');await click('.acShow');
-check(await p.locator('.acGrid .fc').count()===59,'incomplete gallery');
+check(await p.locator('.acGrid .partIcon').count()===59 && await p.locator('.acGrid .fc').count()===0,'incomplete gallery');
 await draw('gallery');
 await click('.acGrid [data-source="7"]');
 await set('mix',63);await set('tilt',-45);await set('eyeH',22);

@@ -38,7 +38,8 @@ export function features(me){
     const a=me.parts?.[id];
     if(!Array.isArray(a)||!Number.isInteger(a[0])||!FACES[a[0]]||!Number.isInteger(a[1])||a[1]<1||a[1]>100)continue;
     const from=LOOKS[FACES[a[0]][0]].shape,t=a[1]*.01;
-    for(const key of keys)q[key]=t===1?from[key]:(1-t)*q[key]+t*from[key];
+    const base=Number.isInteger(a[2])&&FACES[a[2]]?LOOKS[FACES[a[2]][0]].shape:q;
+    for(const key of keys)q[key]=t===1?from[key]:(1-t)*base[key]+t*from[key];
   }
   return q;
 }

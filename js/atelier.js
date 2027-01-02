@@ -1,8 +1,9 @@
 // Portrait tools shared by first sign-up and the career dressing room.
-import { HAIRS, SKINS, EYES, BANDS, FACES, STYLES } from './career.js';
-import { face } from './faces.js';
+import { HAIRS, SKINS, EYES, BANDS } from './career.js';
+import { partIcon } from './feature-icons.js';
+import { designs, selected, chinTips, faceCount, numberCode } from './designs.js';
 import { PALETTE } from './sculpt.js';
-import { PARTS, LABEL, lookCode, readLook, editGroup, applyLook, labelOf, rollLook } from './appearance.js';
+import { PARTS, LABEL, lookCode, readLook, editGroup, applyLook, labelOf, rollLook, faceNumber, pickNose } from './appearance.js';
 
 const icons={
   undo:'M9 4 3 10l6 6 M4 10h9c6 0 8 4 8 10',
@@ -59,47 +60,51 @@ function sheet(c,title){
   return {body,back};
 }
 
-function preset(c,id){
-  const m=c.me;
-  return id==='hair'?m.style:id==='face'?m.face:m.parts?.[id]?.[0]??m.face;
-}
 function choices(c,id,all=false){
-  const g=row('mkF'+(all?' acGrid':'')),hair=id==='hair',sel=preset(c,id);
-  const list=hair?STYLES:FACES;
-  list.forEach(([key,title],i)=>{
+  const g=row('mkF'+(all?' acGrid':'')),sel=selected(c.me,id);
+  designs[id].forEach(({title,i},order)=>{
     const b=btn(sel===i?'on':'',title,()=>{
-      if(hair)c.set('style',i);
+      if(id==='hair')c.set('style',i);
+      else if(id==='nose')c.update(pickNose(c.me,i));
       else c.update(editGroup(c.me,id,i,c.me.parts?.[id]?.[1]||100));
       if(all&&b.isConnected)c.draw(true);
     },null,false);
     b.dataset.source=i;b.setAttribute('aria-pressed',i===sel);
-    b.append(face(key),el('small','',title));
+    b.append(partIcon(id,i),el('small','',title));
+    if(all)b.append(el('span','acNo',String(order+1).padStart(2,'0')));
     g.append(b);
   });
   return g;
 }
 function catalog(c,id,title){
   const {body}=sheet(c,title+'選單');
-  const grid=choices(c,id,true),search=el('input','acSearch');
+  const grid=choices(c,id,true),search=el('input','acSearch'),no=el('p','acEmpty','沒有相符的款式');
   Object.assign(search,{type:'search',placeholder:'找名稱或款式編號',autocomplete:'off',enterKeyHint:'search'});
   search.setAttribute('aria-label','找造型');
-  const list=id==='hair'?STYLES:FACES;
+  no.hidden=true;
+  const tags=row('acFilters');
+  const groups=id==='hair'?['短髮','丸子','馬尾','長髮','辮','髮帶','夾','束']:id==='nose'?['自然','秀窄','柔圓','直樑']:[...new Set(designs[id].map(q=>q.title.split(' ')[0]))];
+  for(const text of ['全部',...groups])tags.append(btn('',text,()=>{
+    search.value=text==='全部'?'':text;search.oninput();
+  }));
   search.oninput=()=>{
     const term=search.value.trim();
-    for(const b of grid.children){
-      const i=+b.dataset.source;
-      b.hidden=term&&!list[i][1].includes(term)&&String(i+1)!==term;
-    }
+    let n=0;
+    [...grid.children].forEach((b,j)=>{
+      b.hidden=!!term&&!(+term===j+1||designs[id][j].title.includes(term));
+      if(!b.hidden)n++;
+    });
+    for(const b of tags.children)b.setAttribute('aria-pressed',b.textContent===(term||'全部'));
+    no.hidden=n>0;body.scrollTop=0;
   };
-  [...grid.children].forEach((b,i)=>b.append(el('span','acNo',String(i+1).padStart(2,'0'))));
-  body.append(search,grid);
+  body.append(search,tags,grid,no);search.oninput();
 }
 function roll(c){
-  const seed=Math.floor(Math.random()*999999999);
+  const seed=numberCode(1+Math.floor(Math.random()*faceCount));
   if(PARTS.every(([id])=>c.locked[id]))return note(c,'全部已鎖定，請先開啟一個部位');
   c.io.snd.card(.6);c.update(rollLook(c.me,seed,c.locked));
   const locks=Object.values(c.locked).filter(Boolean).length;
-  note(c,locks?'保留 '+locks+' 個部位':'種子 '+seed);
+  note(c,locks?'保留 '+locks+' 個部位':'五官編號 '+seed);
 }
 function library(c){
   const {body}=sheet(c,'造型庫');
@@ -110,10 +115,10 @@ function library(c){
     try{await navigator.clipboard.writeText(code);message.textContent='已複製造型碼';}
     catch{text.focus();text.select();message.textContent=document.execCommand('copy')?'已複製造型碼':'請長按已選取的文字複製';}
   },'copy');
-  Object.assign(seed,{type:'text',maxLength:240,autocapitalize:'off',autocomplete:'off',spellcheck:false,placeholder:'輸入 1–9 位數種子或貼上造型碼',enterKeyHint:'done'});
+  Object.assign(seed,{type:'text',maxLength:240,autocapitalize:'off',autocomplete:'off',spellcheck:false,placeholder:'輸入 F 編號、舊種子或貼上造型碼',enterKeyHint:'done'});
   seed.setAttribute('aria-label','種子或造型碼');
   const apply=()=>{
-    const a=readLook(seed.value);
+    const a=readLook(seed.value,c.me);
     if(!a){message.textContent='請確認數字長度或造型碼是否完整';seed.setAttribute('aria-invalid','true');return;}
     c.update(applyLook(c.me,a));note(c,'已套用造型，可按復原');
   };
@@ -144,7 +149,7 @@ function library(c){
       const tile=btn('acSlot'+(code===item.code?' same':''),name,()=>{c.update(applyLook(c.me,a));note(c,'已套用收藏');},null,false);
       if(typeof item.image==='string'&&/^data:image\/jpeg;base64,/.test(item.image)){
         const thumb=el('img');thumb.src=item.image;thumb.alt='';tile.append(thumb);
-      }else tile.append(face(FACES[a.face][0]));
+      }else tile.append(partIcon('face',a.face));
       tile.append(el('small','',name));
       const del=tool('del','移除收藏',()=>{
         if(del.dataset.armed==='1'){write(slotList().filter(a=>a.code!==item.code));return;}
@@ -156,8 +161,9 @@ function library(c){
     if(!list.length)slots.append(el('p','acEmpty','收藏後，可以隨時換回喜歡的臉和髮型。'));
   }
   message.setAttribute('role','status');
-  body.append(el('h4','','目前造型碼'),row('acPair',text,copy),el('h4','','試穿別款'),row('acPair',seed,btn('acHot','套用',apply)),message,
-    el('p','acInfo','只套用長相和頭髮。鎖定只在按「隨機」時生效。'),
+  const serial=faceNumber(c.me);
+  body.append(el('h4','','目前造型碼'),row('acPair',text,copy),el('h4','',serial?'五官編號　'+serial:'試用其他造型'),row('acPair',seed,btn('acHot','套用',apply)),message,
+    el('p','acInfo','F0000000001 至 F1143550272 只換輪廓和五官。造型碼和舊版 1–9 位數種子包含髮型、配色和細節。'),
     row('acLine',count,save),slots);
   draw();
 }
@@ -253,25 +259,34 @@ export function personalize(c,P,B){
     const e={...m.sculpt},p={...m.parts};
     for(const k of keys) delete e[k];
     delete p[id];
-    const a={...m,sculpt:e,parts:p};
+    const a=id==='face'?editGroup({...m,sculpt:e,parts:p},'face',c.original.face):{...m,sculpt:e,parts:p};
+    if(!c.original.parts?.[id]&&['mouth','eyes','nose','brows'].includes(id)&&c.original.face!==m.face)p[id]=[c.original.face,100];
     const fields=hair?['style','band','hair']:id==='colour'?['skin','eye']:id==='face'?['face']:[];
     for(const k of fields)a[k]=c.original[k];if(c.original.parts?.[id])a.parts[id]=c.original.parts[id];
     for(const k of keys) if(c.original.sculpt?.[k])a.sculpt[k]=c.original.sculpt[k];
     c.update(a);
   });
   const hasGrid=!['detail','colour'].includes(id);
-  if(hasGrid)tools.append(btn('acShow','全部 '+(hair?STYLES:FACES).length,()=>catalog(c,id,name),'tiles'));
+  if(hasGrid)tools.append(btn('acShow','全部 '+designs[id].length,()=>catalog(c,id,name),'tiles'));
   else tools.append(el('b','',name));
   tools.append(lock,clear,btn('mkFine','精修',()=>{c.io.snd.tap();c.io.studio(hair?'colour':id==='nose'?'mouth':id);},'tune'));
   B.append(tools);
   if(hasGrid){
     const g=choices(c,id);B.append(g);
     requestAnimationFrame(()=>{const on=g.querySelector('.on');if(on&&g.isConnected)g.scrollLeft=on.offsetLeft-g.offsetLeft-(g.clientWidth-on.clientWidth)*.5;});
-    if(!hair&&id!=='face'){
-      const i=preset(c,id);
-      if(m.parts?.[id]&&i!==m.face){
-        slider(c,B,'mix',name+'混合',m.parts[id][1],v=>{c.me=editGroup(c.me,id,i,v);c.fit(true);},0,100,'%');
-      }else B.append(el('p','acHelp','選擇另一張臉，單獨混合'+name+'。'));
+    if(id==='face'){
+      const bar=row('acFilters acChins');
+      for(const [title,w] of chinTips){
+        const b=btn('',title,()=>{c.dial('tipW',w);c.finish();c.draw(true);});
+        b.setAttribute('aria-label','下巴'+title);b.setAttribute('aria-pressed',m.sculpt?.tipW===w);
+        bar.append(b);
+      }
+      B.append(bar);
+    }else if(!hair&&id!=='nose'){
+      const i=selected(m,id);
+      if(m.parts?.[id]&&i!==(m.parts[id][2]??m.face)){
+        slider(c,B,'mix',name+'混合',m.parts[id][1],v=>{c.me=editGroup(m,id,i,v);c.fit(true);},0,100,'%');
+      }else B.append(el('p','acHelp','選擇其他款式，可微調'+name+'。'));
     }
   }
   if(hair)swatches(c,B,'hair','髮色',HAIRS);
