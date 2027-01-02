@@ -1,4 +1,6 @@
 // The impact insert is a second view of the court pose. Never take over the input camera.
+import { displayBall } from './contact.js';
+import { blockFlight, sampleFlight } from './block-flight.js';
 import { touchBall } from './ink7.js';
 import { projectLens } from './lens.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -192,6 +194,36 @@ export class Smash {
     }
     this.pair={hit,block,stop,extra,age:0};
     return stop;
+  }
+  // One visual centre for the match, the recorder and slow-motion tools.
+  // The physics path stays in m.ball for scoring and the next defender.
+  present(ball,meet,dt){
+    const {m,ch}=this.g;
+    if(meet){
+      const hit=displayBall(this.contact(ball,meet,dt),ch.values());
+      if(hit.impact!=='block'){
+        this.exit=null;
+        return hit;
+      }
+      if(this.exit?.event!==meet){
+        const arc=blockFlight(hit,ch,m.t,meet.p);
+        this.exit={event:meet,path:ball.path,arc};
+      }
+      const {arc}=this.exit;
+      return arc?{...hit,arc,progress:0}:hit;
+    }
+    const exit=this.exit;
+    if(exit){
+      const arc=exit.arc;
+      if(arc && exit.path===ball.path && m.t>=arc.t && !ball.held){
+        const progress=(m.t-arc.t)/arc.duration;
+        if(progress>=1)this.exit=null;
+        const pos=progress>=1?ball:sampleFlight(arc,progress,V());
+        return displayBall({...ball,x:pos.x,y:pos.y,z:pos.z,arc,progress},ch.values());
+      }
+      this.exit=null;
+    }
+    return displayBall(ball,ch.values());
   }
   contact(ball,meet,dt){
     const pair=this.pair, ch=this.g.ch;

@@ -1,5 +1,6 @@
 // Slow-motion replay: every frame of a rally is remembered (bone matrices and the ball),
 // so the winning hit can be shown again from cameras that were never there.
+import { sampleFlight } from './block-flight.js';
 import { displayBall } from './contact.js';
 import { feel, LAST, root } from './hand.js';
 import { rollFist } from './signs.js';
@@ -65,7 +66,20 @@ function playbackRate(after) {
 export class Replay {
   constructor(chars, span = SPAN) { this.span = span; this.ch = [...chars.values()]; this.keys = [...chars.keys()]; this.rigs = []; this.f = []; this.pool = []; this.last = -1; this.on = false; this.marks = {}; }
   record(t, ball, path = ball) {
-    if (this.on || t <= this.last || (!ball.contact && t - this.last < STEP)) return;
+    if (this.on || t < this.last) return;
+    if (t === this.last) {
+      // One simulation tick may contain the strike and a block. The
+      // impact pause shows them in sequence. Preserve both poses while
+      // keeping the block at the original event time.
+      const hit=this.f.at(-1);
+      if(ball.impact!=='block' || !(hit?.impact==='attack' || hit?.impact==='tip'))return;
+      const gap=t-(this.f.at(-2)?.t ?? t-STEP*2);
+      if(gap<.00004)return;
+      hit.t-=Math.min(STEP,gap*.5);
+    }
+    // At high refresh rates the return to the match path can land
+    // between recording ticks. Retain that endpoint for slow motion.
+    if(!ball.contact && !(ball.arc && ball.progress>=1) && t-this.last<STEP)return;
     this.last = t;
     const o = this.pool.pop() || {
       faces: this.ch.map(()=>({})),
@@ -83,6 +97,8 @@ export class Replay {
     // Retain the simulation centre as well. A failed dig can push the
     // displayed ball up to the forearms for one frame before it lands.
     (o.path ??= V()).copy(path);
+    o.arc=ball.arc;
+    o.progress=ball.progress;
     o.normal = ball.normal && { ...ball.normal };
     o.impact = ball.impact;
     o.charge = ball.charge;
@@ -147,6 +163,7 @@ export class Replay {
   flight() {
     const {tc} = this, end = this.f[this.f.length - 1];
     if (end.t - tc < .1 || end.t - tc > .65 || end.z > -1) return null;
+    if(this.f.some(f=>f.t>=tc && (f.impact==='block'||f.arc)))return null;
     const at = t => {
       const [a,b,u] = this.sample(t);
       return V().lerpVectors(this.flightPoint(a),this.flightPoint(b),u);
@@ -273,7 +290,7 @@ export class Replay {
       for (let k = 0; k < o.length; k++) o[k] = A[k] + (B[k] - A[k]) * u;
       if (c.court) c.floorBounds();
     });
-    const touch = a.contact ? a : b;
+    const touch = a.contact && u<1 ? a : b;
     ballOut.normal = touch.normal;
     ballOut.impact = touch.impact;
     ballOut.charge = touch.charge;
@@ -282,7 +299,23 @@ export class Replay {
     const A = this.chase ? this.flightPoint(a) : a, B = this.chase ? this.flightPoint(b) : b;
     ballOut.x = lerp(A.x, B.x, u); ballOut.y = lerp(A.y, B.y, u); ballOut.z = lerp(A.z, B.z, u);
     ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
-    if (ballOut.contact) {
+    // Held frames can share the first point of the arc. A final sample
+    // can fall beyond it. Keep the recorded centres at both boundaries.
+    const arc=a.arc && a.arc===b.arc ? a.arc : null;
+    if(arc && u>0 && u<1){
+      const progress=lerp(a.progress,b.progress,u);
+      const point=sampleFlight(arc,progress,V()), end=V();
+      if(progress>1){
+        point.lerp(b,(progress-1)/(b.progress-1));
+      }else{
+        const left=sampleFlight(arc,a.progress,end);
+        const fade=b.progress<=1 ? 1-u : (1-progress)/(1-a.progress);
+        point.addScaledVector(left.sub(a),-fade);
+        if(b.progress<=1)point.addScaledVector(sampleFlight(arc,b.progress,end).sub(b),-u);
+      }
+      ballOut.x=point.x;ballOut.y=point.y;ballOut.z=point.z;
+    }
+    if (ballOut.contact || arc) {
       this.ch.forEach((c, i) => { this.rigs[i] = sampleRig(c, this.rigs[i]); });
       const point = displayBall(ballOut, this.rigs);
       ballOut.x = point.x; ballOut.y = point.y; ballOut.z = point.z;

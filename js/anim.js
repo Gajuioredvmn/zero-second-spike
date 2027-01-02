@@ -27,6 +27,7 @@ import { POSE, READY, WAIT, WAY, restBeat } from './ways.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const activeReach = ik => ik && (ik.k!=='blk' || ik.w>0);
 const TAU = Math.PI * 2, D2R = Math.PI / 180, wrap = a => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), ONE = Q();
 const v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), v6 = V(), v7 = V(), v8 = V(), v9 = V(), q1 = Q(), q2 = Q(), q3 = Q(), q4 = Q(), e1 = new THREE.Euler();
@@ -1435,7 +1436,7 @@ export class Animator {
   // across the shirt. The planted feet, hips and head tracking stay live.
   gatherRibs(S){
     const c=this.c, spin=S.turnBall?S.dribW:0;
-    const draw=this.hemReach || (this.hemHand && !S.ik && !S.solo && !S.hold && !this.p.air ?
+    const draw=this.hemReach || (this.hemHand && !activeReach(S.ik) && !S.solo && !S.hold && !this.p.air ?
       this.hemHand.weight*(1-ss(0,.16,this.hemHand.time+this.dt_)) : 0);
     if(!draw && !spin)return;
     const w=Math.max(draw,spin);
@@ -1544,7 +1545,9 @@ export class Animator {
     // the cloth immediately, but arc back into the run with the same arm.
     const h=this.hemHand,c=this.c,j=h.j;
     h.time+=dt;
-    if(h.time>=.15 || S.ik || S.hold || this.grip || this.p.air || c.joined>.05 || S.solo){
+    // The last block target survives with zero weight while the feet
+    // settle. Only an active target needs this hand back immediately.
+    if(h.time>=.15 || activeReach(S.ik) || S.hold || this.grip || this.p.air || c.joined>.05 || S.solo){
       this.hemHand=null;
       return;
     }
@@ -4067,10 +4070,18 @@ export class Animator {
       // On release the contact target can disappear in one simulation
       // step. Limit the follow-through in metres per second of game time.
       const hit = this.airA?.k === 'hit' && this.p.air;
-      const limit = hit ? (this.airA.done ? 12 : 16) * dt : waiting ? 1.32*dt : this.S.listen ? 1.85*dt : Infinity;
+      // Restart a backswing from the wrist that was actually drawn.
+      // The final pass can hold it for a reversal after guardWrist ran.
+      const approach=this.court && !pair && !this.S.ik?.w && !this.hemReach &&
+        (!this.p.air && this.p.act.k==='blk' || this.p.act.k==='hit' &&
+          (!this.p.air || hit && !this.airA.done && this.p.air.t0+.13>this.m?.t));
+      if(approach && this.finalArms)delta.subVectors(relative,this.finalArms[a===7?0:1].position);
+      const limit = waiting ? 1.32*dt : this.S.listen ? 1.85*dt :
+        approach ? (this.p.act.k==='blk'?4.8:7.1)*dt*c.scale :
+        hit ? (this.airA.done ? 12 : 16)*dt : Infinity;
       const distance = delta.length();
       if ((turn && distance < .30) || distance > limit || last) {
-        const fraction = Math.min(turn ? (pair ? -.22 * ss(.45, .95, c.joined) : .01) : 1, distance ? limit / distance : 1);
+        const fraction = Math.min(turn && !approach ? (pair ? -.22 * ss(.45, .95, c.joined) : .01) : 1, distance ? limit / distance : 1);
         if (last) delta.multiplyScalar(fraction).add(prev.p).sub(relative);
         else delta.multiplyScalar(fraction - 1);
         if (pair) {

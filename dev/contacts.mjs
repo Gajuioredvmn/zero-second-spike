@@ -14,6 +14,7 @@ const braids=process.env.BRAIDS ? await import('./braids.mjs') : null;
 const wristsInPlay=process.env.WRISTS ? await import('./court-wrists.mjs') : null;
 const audit=process.env.JOINTS ? await import('./joint-limits.mjs') : null;
 import { BALL_R } from '../js/config.js';
+import { Smash } from '../js/smash.js';
 import { displayBall } from '../js/contact.js';
 import { Bot } from './bot/bot.mjs';
 import { Match, RNG } from '../js/sim.js';
@@ -173,7 +174,8 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
   const m = new Match({ human: 0, seed, level:'normal',away,six,target:Number(process.env.POINTS||3) });
   m.pauseLen = .1;
   const controller=new Bot(m,{sig:.041,eye:.90,blk:.66,seed});
-  const rig = new Map(), active = new Map();
+  const rig = new Map(), active = new Map(), ch = new Map();
+  const film=Object.assign(Object.create(Smash.prototype),{g:{m,ch}});
   for (let n = 0; !m.over && n * dt < 500; n++) {
     if(m.state==='timeout')m.resume();
     const t = m.t;
@@ -182,7 +184,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
     for(const e of m.ev) observe(e,m);
     const events = m.ev.filter(e => Object.hasOwn(stats, e.type));
     for (const e of events) active.set(e.p, m.t + .25);
-    const players = [];
+    ch.clear();
     for (const q of m.players) {
       const inWindow = Math.abs(m.t - q.act.tc) < .76 || m.t < active.get(q) ||
         q.act.k==='blk' && (q.air || Math.abs(q.act.tj-m.t)<.12);
@@ -205,7 +207,7 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
       checkHands(a, m.t, inWindow);
       checkChest(a.c,q,seed,n,m.t);
       if(process.env.LEGS)checkLegs(a.c,q,n,seed);
-      players.push(a.c);
+      ch.set(q,a.c);
       for (const e of events) if (e.p === q) {
         if (e.type === 'recv' && e.style === 'plat') {
           assert.equal(a.S.ik?.k, 'plat', q.key + ' lost platform at ' + m.t);
@@ -216,10 +218,8 @@ for (let seed = Number(process.env.FIRST || 1); seed <= Number(process.env.N || 
       }
     }
     if (!m.ball.held) {
-      const e=events.at(-1);
-      const shown=e?touchBall(m.ball,rig.get(e.p)?.c,e,BALL_R):m.ball;
-      p.copy(displayBall(shown, players));
-      for (const c of players) checkDisplay(c);
+      p.copy(film.present(m.ball,events.at(-1),dt));
+      for (const c of ch.values()) checkDisplay(c);
     }
     m.ev.length = 0;
   }

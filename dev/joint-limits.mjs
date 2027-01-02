@@ -144,7 +144,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1]
         c.arcWeight=undefined;
         actionArc(c,.38,act,moving?sw:null,null,null,moving?scale:0);
         c.fk();
-        if(moving)driveSwing({sw,c,p:{key,act,air:true},airA:act});
+        if(moving)driveSwing({sw,c,p:{key,act,air:true},airA:act,m:{t:tc+sw.d},air0:{t0:0},airL:.81});
         c.upload();
         check(c,k);
       }
