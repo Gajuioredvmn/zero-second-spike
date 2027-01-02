@@ -262,7 +262,19 @@ export class Replay {
       this.t += dt * playbackRate(this.t-this.tc);
     }
     if (!this.finish && this.t >= this.end) { this.on = false; return false; }
-    const [a, b, u] = this.sample(this.t);
+    const [a,b,u]=this.poseAt(this.t,ballOut);
+    if (this.finish) this.finish.view(cam,ballOut);
+    else if (this.chase) this.chaseView(cam);
+    else this.orbitView(dt,cam,ballOut,a,b,u);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    this.justHit = !this.hit && this.t >= this.tc;
+    if (this.justHit) this.hit = true;
+    return true;
+  }
+  // A paired training replay supplies its own shared clock and fixed lens.
+  poseAt(t,ballOut) {
+    const [a,b,u]=this.sample(t);
     this.ch.forEach((c, i) => {
       // The live skeleton is already celebrating. Cull and select detail
       // from the recorded torso without touching its live world positions.
@@ -329,20 +341,13 @@ export class Replay {
       }
       ballOut.x=point.x;ballOut.y=point.y;ballOut.z=point.z;
     }
-    if (this.finish && this.t>this.tc+.045)ballOut.contact=false;
+    if (this.finish && t>this.tc+.045)ballOut.contact=false;
     if (ballOut.contact || arc) {
       this.ch.forEach((c, i) => { this.rigs[i] = sampleRig(c, this.rigs[i]); });
       const point = displayBall(ballOut, this.rigs);
       ballOut.x = point.x; ballOut.y = point.y; ballOut.z = point.z;
     }
-    if (this.finish) this.finish.view(cam,ballOut);
-    else if (this.chase) this.chaseView(cam);
-    else this.orbitView(dt,cam,ballOut,a,b,u);
-    cam.updateProjectionMatrix();
-    cam.updateMatrixWorld();
-    this.justHit = !this.hit && this.t >= this.tc;
-    if (this.justHit) this.hit = true;
-    return true;
+    return [a,b,u];
   }
   stillView(cam) {
     this.steadyAspect=cam.aspect;
