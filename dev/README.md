@@ -21,6 +21,25 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 
 動作的工具（`tools/mbake.py`、`tools/motion.py`、`tools/mview.py`）不依賴上面的路徑，在儲存庫裡直接跑就可以：`python3 tools/motion.py` 會讀 `meshy/swift/*.bvh`、寫出 `assets/motion.json`（需要 numpy；`mview.py` 另外需要 opencv-python）。
 
+## 生涯、加點與回看
+
+在遊戲根目錄執行。下方的瀏覽器測試使用本機伺服器，網址路徑為 `/game/index.html`，PORT 預設 8123。
+
+```bash
+node dev/roster-cuts.mjs
+node dev/match-attributes.mjs
+node dev/trial.mjs iron W
+node dev/tryout.mjs iron W
+SAME=1 node dev/tryout.mjs iron W
+N=75 node dev/pointbook.mjs
+node dev/endings.mjs iron W
+HOLD=1 TOUCH=1 SHOTS=1 node dev/play.mjs dev/extra/trial.js 390 844
+HOLD=1 TOUCH=1 CANCEL=1 SHOTS=1 node dev/play.mjs dev/extra/tryout.js 320 568
+HOLD=1 TOUCH=1 node dev/play.mjs dev/extra/story-replay.js 320 568
+```
+
+`trial.mjs` 測七項能力的點數、落點、硬地、沙地及存檔隔離。`tryout.mjs` 檢查同一套骨架的兩段動作，`SAME=1` 保持能力相同，排除隨機姿勢造成的假差異。`pointbook.mjs` 以相同種子比較啟用、關閉記錄時的比分和落點。動作試算和賽後回看都不能寫進生涯存檔。
+
 ## 在手機上檢查動作
 
 從本機伺服器或 GitHub Pages 開啟 [4 號發球站姿對照](stance.html) 或 [逐格查看動作](kit.html?shot=stand&player=ace&lines=1)。拖曳可繞著選手看，雙指可縮放。開啟碰撞線看角度及球面間距，量法見[關節與動作幅度](joint-limits.md)。
