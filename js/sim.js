@@ -375,6 +375,7 @@ export class Match {
   }
 
   intoNet(path, from) {
+    if(this.attackInfo)this.attackInfo.netTape=true;
     const N = path.at(this.t), v = path.vel(this.t), over = N.y > NET + .02 && this.rng.chance(.5); this.emit('net', { pos: { ...N }, vz: v.z, speed: hyp(v.x, v.y, v.z) });
     const s = from ? -1 : 1, q = new Path(this.t, { ...N, z: over ? -s * .13 : s * .13 }, { x: v.x * .25, y: over ? 1.1 : -.4, z: over ? -s * 1.7 : s * 1.1 }, -G); this.setPath(q); const land = q.tDown(BALL_R); q.T = land - this.t;
     if (over) { this.touches = 0; this.planDefense(q, from, 3); } else this.at(land, () => this.floor(q, from), 'ball');
@@ -919,10 +920,11 @@ export class Match {
     if (inn) { win = 1 - side; why = side === last && this.touches === 0 && info.kind !== 'stuff' ? 'net' : 'in'; } else { win = 1 - last; why = 'out'; }
     if (info.kind === 'stuff' && inn && win !== info.p.team) why = 'stuff'; else if (info.serve && win === info.p.team) why = this.cross === 0 && this.lastTouch === info.p ? 'ace' : 'ace'; else if (inn && win === this.attackInfo?.p.team) why = 'kill'; else if (!inn && win === info.p?.team) why = info.serve ? 'ace' : this.offBlock ? 'tool' : 'kill';
     const v=path.vel(this.t),b=this.ball;
-    Object.assign(b,{x:L.x,y:BALL_R,z:L.z,path:null,free:true});
+    Object.assign(b,{x:L.x,y:BALL_R,z:L.z,path:null,free:true,groundAt:this.t});
     const rebound=ground(this,v);
-    this.emit('floor',{pos:{...L},speed:hyp(v.x,v.y,v.z),inn,tier:b.tier,win,why,rebound,fromPlayer:this.lastTouch});
-    this.point(win,why,info,this.lastTouch===info.p?rebound:null);
+    const direct=this.lastTouch===info.p&&!info.netTape;
+    this.emit('floor',{pos:{...L},speed:hyp(v.x,v.y,v.z),inn,tier:b.tier,win,why,rebound,direct,fromPlayer:this.lastTouch});
+    this.point(win,why,info,direct?rebound:null);
   }
 
   point(win, why, info, rebound) {
@@ -989,11 +991,20 @@ export class Match {
   moveBall(dt) {
     const b = this.ball; if (b.held) { const p = b.held; b.x = p.x - p.s * .16; b.y = 1.12; b.z = p.z - p.s * .30; b.vx = b.vy = b.vz = 0; b.spin.x = b.spin.y = b.spin.z = 0; return; }
     if (b.path) { b.path.at(this.t, b); const v = b.path.vel(this.t); b.vx = v.x; b.vy = v.y; b.vz = v.z; if (this.t < b.path.t0) { b.path.at(b.path.t0, b); } return; }
-    if (!b.free) return; const pz = b.z; b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    if (!b.free) return;
+    // A scheduled first landing can fall anywhere within this step. Only
+    // integrate the fraction left, so the ball leaves the actual contact
+    // point and the recorded rebound matches the velocity in the caption.
+    if(b.groundAt!=null){
+      dt=Math.min(dt,Math.max(0,this.t-b.groundAt));delete b.groundAt;
+      if(!dt)return;
+    }
+    const pz=b.z;
+    b.x+=b.vx*dt;b.y+=(b.vy-G*dt*(this.loose?1:.5))*dt;b.vy-=G*dt;b.z+=b.vz*dt;
     if (b.y < BALL_R) { b.y = BALL_R; if (this.loose) { const P = { x: b.x, y: BALL_R, z: b.z }, v = { x: b.vx, y: b.vy, z: b.vz }, from = this.loose.from; this.loose = null; return this.floor({ at: () => P, vel: () => v }, from); } if (b.vy < -.5) { if (b.vy < -1.6) this.emit('bounce', { pos: { x: b.x, y: b.y, z: b.z }, speed: -b.vy }); ground(this,{x:b.vx,y:b.vy,z:b.vz}); } else { b.vy = 0; const k = Math.exp(-dt * .55); b.vx *= k; b.vz *= k; b.spin.x = b.vz/BALL_R; b.spin.z = -b.vx/BALL_R; } }
     if (this.bodies) for (const p of this.players) { if (Math.abs(p.x - b.x) > 1.4 || Math.abs(p.z - b.z) > 1.4) continue; const W = this.bodies(p); if (W) for (const [i, j, r, up] of SOLID) { // it rolls against somebody, or drops on her
       const A = W[i], C = W[j], ex = C.x - A.x, ey = C.y - A.y, ez = C.z - A.z, u = clamp(((b.x - A.x) * ex + (b.y - A.y - up) * ey + (b.z - A.z) * ez) / (ex * ex + ey * ey + ez * ez + 1e-9), 0, 1); let nx = b.x - A.x - ex * u, ny = b.y - A.y - up - ey * u, nz = b.z - A.z - ez * u; const d = hyp(nx, ny, nz), R = r + BALL_R; if (d >= R) continue; if (d < 1e-3) { nx = 0; ny = 1; nz = 0; } else { nx /= d; ny /= d; nz /= d; }
-      const g = Math.min(R - d, 4.5 * dt + .01); b.x += nx * g; b.y = Math.max(BALL_R, b.y + ny * g); b.z += nz * g; const vn = b.vx * nx + b.vy * ny + b.vz * nz; if (vn < 0) { const e = this.loose ? 1.16 : 1.35; b.vx -= e * vn * nx; b.vy -= e * vn * ny; b.vz -= e * vn * nz; if (this.loose && p.on) this.lastTouch = p; } } }
+      const g = Math.min(R - d, 4.5 * dt + .01); b.x += nx * g; b.y = Math.max(BALL_R, b.y + ny * g); b.z += nz * g; const vn = b.vx * nx + b.vy * ny + b.vz * nz; if (vn < 0) { const e = this.loose ? 1.16 : 1.35; b.vx -= e * vn * nx; b.vy -= e * vn * ny; b.vz -= e * vn * nz; if(this.loose&&p.on&&this.lastTouch!==p){this.lastTouch=p;this.emit('brush',{p,pos:{x:b.x,y:b.y,z:b.z}});} } } }
     if (pz * b.z < 0 && b.y < NET + BALL_R && b.y > NET - 1.05 && Math.abs(b.x) < 4.9) { b.z = Math.sign(pz) * .12; b.vz *= -.18; b.vx *= .5; } const mx = 9.6, mz = 15.2; if (Math.abs(b.x) > mx) { b.x = Math.sign(b.x) * mx; b.vx *= -.45; } if (Math.abs(b.z) > mz) { b.z = Math.sign(b.z) * mz; b.vz *= -.45; }
   }
 

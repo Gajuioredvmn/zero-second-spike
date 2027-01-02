@@ -33,10 +33,21 @@ function contact(value,mode='attack',surface='hall',deflected=false){
   const me={key:'me',team:0};
   log.see({...e,p:me});log.see({...f,fromPlayer:me});
   assert.equal(log.peak.rebound,Math.round(f.rebound.speed*3.6));
+  const tape=new Scorebook(),miss=new Scorebook();
+  tape.see({...e,p:me});tape.see({type:'net'});tape.see({...f,fromPlayer:me,direct:false});
+  assert.equal(tape.peak.rebound,0);
+  miss.see({...e,p:me});miss.see({type:'miss',p:{key:'other',team:1}});miss.see({...f,fromPlayer:me});
+  assert.equal(miss.peak.rebound,Math.round(f.rebound.speed*3.6));
   const block=new Scorebook();
   block.see({...e,p:me});block.see({type:'block',p:{key:'rival',team:1}});block.see(f);
   assert.equal(block.peak.rebound,0);
   assert(f.rebound.speed<f.speed);assert.equal(f.rebound.vy,m.ball.vy);
+  // The contact happened 1 ms before the end of this simulation step.
+  const dt=.001,r=f.rebound;
+  m.t+=dt;m.moveBall(1/120);
+  assert(Math.abs(m.ball.z-f.pos.z-r.vz*dt)<1e-8);
+  assert(Math.abs(m.ball.y-BALL_R-r.vy*dt+.5*9.81*dt*dt)<1e-8);
+  assert(Math.abs(m.ball.vy-r.vy+9.81*dt)<1e-8);
   return {e,f,spin:path.wob,v:e.speed,ball:m.ball,path};
 }
 for(const mode of ['attack','serve','float']){

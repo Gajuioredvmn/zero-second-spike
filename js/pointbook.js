@@ -6,7 +6,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const valid=q=>q&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.z);
 const point=(t,q)=>({t,x:q.x,y:q.y,z:q.z});
 const contacts={serve:'發球',attack:'扣球',block:'攔網',set:'托球',recv:'接球',net:'擦網',
-  joust:'網上爭球',netPush:'探頭球',netRelease:'壓球',shank:'接偏',overpass:'過網球'};
+  brush:'碰身',joust:'網上爭球',netPush:'探頭球',netRelease:'壓球',shank:'接偏',overpass:'過網球'};
 const name=e=>e.type==='attack'?(e.tip?'吊球':e.kind==='roll'?'輕推':e.overpass?'探頭球':'扣球'):
   e.type==='serve'?(e.p?.act?.style==='float'?'飄球':'發球'):contacts[e.type];
 const why={tool:'打手出界',net:'掛網',out:'出界',stuff:'攔網得分',ace:'發球得分',kill:'扣球得分',in:'落地'};
@@ -119,4 +119,3 @@ export class PointBook{
     if(r.floor)r.end=r.track[r.track.length-1].t;
   }
 }
-
