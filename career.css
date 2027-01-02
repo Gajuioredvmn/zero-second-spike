@@ -276,3 +276,98 @@
   .cpTrial button{min-height:32px}
   .trBoard{padding-bottom:2px}
 }
+
+/* Single-match court review */
+#res .pvOpen{display:flex;flex:none;align-items:center;gap:18px;justify-content:space-between;background:#11294c;color:white;padding:9px 14px;border-radius:7px;border-left:5px solid #ffca42;font:900 15px/1.35 var(--t);box-shadow:0 3px 12px #0a234824}
+#res .pvOpen span{color:#ffe28a;font-size:13px}
+#res:has(.pvOpen){justify-content:safe center}
+#res:has(.pvOpen)>*{flex-shrink:0}
+#res .pvDialog{position:fixed;inset:0;margin:auto;border:0;padding:0;border-radius:16px;max-width:100%;max-height:100%;width:min(100vw,462px);color:#152948;background:#f6fafc;text-align:left;overflow:hidden;font:700 14px/1.42 var(--t);box-shadow:0 22px 58px #0b1f4870}
+.pvDialog[open]{display:flex;flex-direction:column}
+.pvDialog::backdrop{background:#061836b8}
+.pvDialog button,.pvDialog select{font:800 14px/1.2 var(--t);color:inherit;min-height:38px;border:none;border-radius:7px;text-align:center;cursor:pointer}
+.pvDialog :focus-visible{outline:3px solid #ffa743;outline-offset:-2px}
+.pvDialog button:disabled{cursor:default;opacity:.46}
+.pvHead,.pvBar,.pvStatus,.pvNumbers,.pvControl,.pvFilter,.pvLive,.pvLower{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pvHead{flex:none;background:#122b4c;color:white;border-bottom:3px solid #ffcb47;padding:calc(9px + var(--st)) 14px 9px}
+.pvHead h2{font:900 19px/1.35 var(--t);color:#fff}
+.pvHead span{min-width:68px;font-size:12px;text-align:right;color:#c3d6e9}
+.pvHead .pvClose{border:1px solid #b5cee4;width:68px}
+.pvScroll{display:flex;flex-direction:column;gap:12px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:12px 14px calc(18px + var(--sb));min-height:0}
+.pvScroll>*{flex:none}
+.pvBar button,.pvBar select,.pvFilter button{background:#dfebf4;padding:0 7px}
+.pvBar select{color:#102749;flex:1;min-width:0;max-width:100%;font-variant-numeric:tabular-nums;text-align-last:center}
+.pvBar button{font:900 25px/1 var(--t);width:40px}
+.pvStatus{justify-content:flex-start;gap:8px;align-items:flex-start}
+.pvPoint{color:white;background:#ad412e;border-radius:4px;padding:4px 7px;white-space:nowrap;font-size:12px}
+.pvPoint[data-ours="1"]{background:#096c77}
+.pvWho{font-size:13px;padding-top:2px;overflow-wrap:anywhere}
+.pvBoard{background:#102846;color:white;border-radius:10px;overflow:hidden;padding:8px}
+.pvCourt{height:clamp(121px,20vh,178px);position:relative;background:linear-gradient(transparent 85%,#e9ffff 85.4% 86.5%,#0f7480 86.6%);overflow:hidden}
+.pvBall,.pvShadow,.pvPulse,.pvGround,.pvNet,.pvLine{position:absolute;display:block;bottom:14%}
+.pvGround{height:14%;bottom:0;border:solid white;border-width:0 2px}
+.pvLine{height:14%;bottom:0;width:1px;background:#bbe5ed}
+.pvNet{width:3px;background:linear-gradient(#fff 0 6%,#8ab2c9 6% 44%,#698da9 44%);left:50%;transform:translateX(-50%)}
+.pvLive{position:relative;color:#bce4ed;padding:0 3px;font-size:12px;line-height:1.35;pointer-events:none}
+.pvPhase{color:#ffdb80}
+.pvState{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvA,.pvB{position:absolute;bottom:1%;font-size:11px;line-height:1.3;color:white}
+.pvA{left:30%}.pvB{right:30%}
+.pvBall{width:21px;height:21px;background:center/contain no-repeat url('assets/volley.svg');filter:drop-shadow(0 1px 2px #00162d66);transform:translateX(-50%) scale(calc(1 + var(--press)*.25),calc(1 - var(--press)*.24)) rotate(var(--turn));transform-origin:50% 50%}
+.pvShadow,.pvPulse{transform:translate(-50%,50%);border-radius:50%}
+.pvShadow{width:17px;height:5px;background:#020d27aa}
+.pvPulse{height:7px;border:2px solid #ffe26a;box-shadow:0 0 7px #ffc331}
+.pvControl{padding-top:7px;gap:5px}
+.pvControl button{padding:0 8px;background:#2e4665;font-size:13px;white-space:nowrap}
+.pvControl .pvPlay{background:#ffcc49;color:#182644}
+.pvTime{width:51px;white-space:nowrap;font:800 12px/1 var(--t);font-variant-numeric:tabular-nums;text-align:right}
+.pvRange{flex:1;min-width:42px;width:0;accent-color:#ffcb47;height:32px;cursor:pointer;touch-action:none}
+.pvNumbers{background:#e2edf6;border-radius:8px;gap:0;text-align:center}
+.pvMetric{flex:1;line-height:1.25;margin:9px 0}
+.pvMetric+.pvMetric{border-left:1px solid #c2d0de}
+.pvMetric small{font-size:12px;display:block}
+.pvMetric b{font:900 23px/1.25 var(--t);font-variant-numeric:tabular-nums;margin-right:4px}
+.pvMetric span{font-size:11px}
+.pvMetric:last-child{color:#006e76}
+.pvLower{align-items:stretch;gap:16px}
+.pvField{display:grid;position:relative;margin:1px 0 0 20px;grid-template-columns:repeat(3,1fr);grid-template-rows:2fr 1fr 1fr 2fr;flex:0 0 47%;background:white;gap:2px;border:2px solid white;box-shadow:0 0 0 1px #488197;border-radius:3px}
+.pvField::after{content:"";position:absolute;top:50%;height:3px;background:#122744;left:-5px;right:-5px;transform:translateY(-50%);pointer-events:none}
+.pvField .pvTile{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:38px;gap:2px;border-radius:1px;background:rgba(5,116,131,calc(.21 + .79*var(--hot)));font-weight:900;line-height:1.1;color:#122744}
+.pvField .pvTile:nth-child(-n+6){background:rgba(238,119,53,calc(.16 + .84*var(--hot)))}
+.pvField .pvTile:disabled{opacity:1;color:#5a6a7a;background:#e6edf3}
+.pvTile small{font-size:10px}
+.pvTile b{background:white;font-size:13px;min-width:21px;line-height:15px;border-radius:7px}
+.pvTile:disabled b{background:none}
+.pvTile[aria-pressed=true]{box-shadow:inset 0 0 0 3px #142946}
+.pvMark{position:absolute;left:0;top:0;transform:translate(-50%,-50%);background:#ffce40;border:2px solid #10264a;width:12px;height:12px;box-shadow:0 0 0 1.5px white;border-radius:50%;pointer-events:none;z-index:1}
+.pvFar,.pvNear{position:absolute;writing-mode:vertical-rl;left:-22px;font-size:11px;font-weight:800;letter-spacing:3px}
+.pvFar{top:16%}.pvNear{bottom:16%}
+.pvReadout{display:flex;flex-direction:column;justify-content:center;gap:7px;min-width:0;flex:1}
+.pvReadout h3{font:900 17px/1.35 var(--t)}
+.pvTally{color:#086977;font:900 13px/1.35 var(--t)}
+#res .pvReadout .pvNote{font:650 12px/1.5 var(--t);background:none;color:#455b74;max-width:none;padding:0}
+.pvFilter{flex-wrap:wrap;gap:4px}
+.pvFilter button{font-size:12px;padding:4px;flex:auto}
+.pvFilter button[aria-pressed=true]{background:#0a6e79;color:#fff}
+@media(max-width:370px),(max-height:705px){
+  #res .pvDialog{border-radius:0}
+  .pvScroll{gap:7px;padding:7px 10px calc(9px + var(--sb))}
+  .pvHead{padding-block:calc(5px + var(--st)) 5px}
+  .pvDialog button,.pvDialog select{min-height:34px}
+  .pvBar select{font-size:13px}
+  .pvControl{gap:3px;padding-top:4px}
+  .pvControl button{font-size:12px;padding:0 5px}
+  .pvCourt{height:106px}
+  .pvBall{width:16px;height:16px}
+  .pvA,.pvB{font-size:10px}
+  .pvMetric{margin:5px 0}
+  .pvMetric b{font-size:20px}
+  .pvLower{gap:10px}
+  .pvField .pvTile{min-height:32px}
+}
+@media(max-height:450px) and (min-width:650px){
+  #res .pvDialog{width:calc(100vw - var(--sl) - var(--sr));border-radius:0}
+  .pvScroll{display:grid;grid-template-columns:1.25fr 1fr;align-items:start;grid-template-rows:auto auto auto auto}
+  .pvScroll>*{grid-column:1}
+  .pvLower{grid-row:1 / 5;grid-column:2;align-self:center}
+}
