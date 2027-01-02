@@ -1,0 +1,31 @@
+/* The match, town and chapter endings share the same WebGL canvas. */
+#stage.rolling>:not(#gl):not(.afterFilm){visibility:hidden!important;pointer-events:none!important}
+#stage.rolling #gl{visibility:visible!important;opacity:1!important;display:block!important}
+.afterFilm{position:absolute;inset:0;z-index:4000;color:#fff;isolation:isolate;overflow:hidden;touch-action:none;container-type:size;text-align:left;background:linear-gradient(180deg,#06193692,#11264c00 25%,#15244500 61%,#0a1b37a3 87%,#081931f2)}
+.afterFilm:before,.afterFilm:after{position:absolute;content:"";inset:0 0 auto;height:4%;background:#07172c;pointer-events:none}
+.afterFilm:after{inset:auto 0 0}
+.afterFilm.acLoading{background:linear-gradient(158deg,#132f55,#081831)}
+.acHead,.acTools,.acCount,.acCaption,.acProgress{position:absolute;z-index:2}
+.acHead{top:calc(4% + 14px);left:5%;max-width:59%;line-height:1.28;display:flex;flex-direction:column;gap:5px;align-items:start;filter:drop-shadow(0 2px 4px #00122652)}
+.acHead small{font-size:clamp(11px,3.2cqw,16px);background:#ca3c2f;letter-spacing:.13em;padding:3px 8px;font-family:var(--t);clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+.acHead b{font-size:clamp(15px,4.3cqw,25px);letter-spacing:.04em;text-shadow:0 1px 5px #091933c9}
+.acTools{top:calc(4% + 10px);right:4%;display:flex;gap:5px}
+.acTools button{margin:0;min-width:39px;height:42px;padding:0 11px;border-radius:22px;border:1px solid #ffffff7a;box-shadow:0 2px 8px #040d221b;background:#0c2047ad;color:white;font-size:14px;line-height:1}
+.acTools button:focus-visible{outline:2px solid #fff6af;outline-offset:1px}
+.acPause{font-family:system-ui,sans-serif}
+.acLoading .acPause{visibility:hidden}
+.acLoading .acCaption:after{content:"準備中…";font-size:14px}
+.acCaption{left:6%;right:6%;bottom:12%;padding:0;filter:drop-shadow(0 2px 4px #10223aba)}
+.acCaption[hidden]{display:none}
+.acName{color:#fff5bb;font-size:clamp(15px,4.2cqw,21px);letter-spacing:.085em;padding-left:10px;border-left:4px solid #ff6d4c;text-shadow:0 1px 3px #041b32}
+.acCaption p{margin:9px 0 0;font-size:clamp(19px,5.7cqw,31px);line-height:1.52;color:#fff;letter-spacing:.026em;text-wrap:pretty;text-shadow:0 2px 4px #061c36,0 0 10px #061c36ce}
+.acCaption.asNote{bottom:13%;text-align:center}
+.asNote .acName{display:none}
+.acCaption.asNote p{font-size:clamp(16px,4.65cqw,24px);letter-spacing:.08em;text-wrap:balance}
+.acCount{right:6%;bottom:5.65%;font:italic 700 13px/1.1 Vn,system-ui,sans-serif;letter-spacing:.16em;font-variant-numeric:tabular-nums}
+.acProgress{left:6%;right:25%;bottom:6.25%;height:3px;display:flex;gap:5px;transform:skewX(-15deg)}
+.acProgress span{display:block;background:#ffffff4a}
+.acProgress i{display:block;height:100%;background:#ffcc67;transform-origin:left;transform:scaleX(0)}
+.acFlash{position:absolute;inset:4% 0;z-index:1;background:radial-gradient(ellipse at 48% 41%,#fffffff3,#ffedd2a3 35%,#ffecd800 80%);opacity:0;pointer-events:none}
+@container (max-width:350px){.acHead{max-width:54%}.acTools{right:3%}.acTools button{font-size:13px;padding:0 8px}.acCount{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.acFlash{display:none}}

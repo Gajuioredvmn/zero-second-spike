@@ -74,7 +74,11 @@ check(week===1&&mine.games===1&&mine.points===report.stats.points,'stat line');
 check(report.salary===(report.won?26:16)&&money>=before[1]+report.salary&&line.includes('合約收入'),'pay');
 await snap('result');await click('#res .go');
 await p.waitForSelector('#pro.ss .ssPress');
-await snap('press');await tab('answer0');await tab('table');await tab('prev');
+await snap('press');await tab('answer0');
+await p.waitForSelector('.acSkip');
+await p.locator('.acSkip').click();
+await p.waitForSelector('.afterFilm',{state:'detached'});
+await tab('table');await tab('prev');
 await snap('games');await tab('league');await snap('leaders');await tab('exit');
 const ok=await p.evaluate(()=>{
   const {world:w,tale:t}=dev;

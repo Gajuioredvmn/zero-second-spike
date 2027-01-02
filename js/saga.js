@@ -54,7 +54,7 @@ export const CHAPTERS = [
     gate2: [['s_hai', '……鞋子裡都是沙吧？', 'ask', 'laugh', 'shy'], ['me', '滿出來了。', 'short', 'laugh', 'haha'], ['s_bo', '這裡以後妳們隨時可以來。', 'offer', 'warm', 'smile']], gate3: [['s_sha', '沙灘上跳不高沒關係，看風往哪裡吹。', 'line', 'warm', 'think']],
     foe1: [['f_dawn', '站著別動。……好，現在妳在光裡了。', 'line', 'focus', 'oh'], ['me', '妳們裝燈都這樣跟人說話？', 'ask', 'oh', 'smile'], ['f_dawn', '我在找影子。妳們接球的時候，中間有一塊是暗的。', 'close', 'smirk', 'focus'], ['f_glint', '她會一直往那裡發喔。', 'offer', 'grin', 'worry']],
     foe2: [['f_dawn', '影子不見了。', 'short', 'oh', 'grin'], ['f_dawn', '球館的燈是我們公司裝的。那裡每一個角落我都知道。', 'own', 'smirk', 'bold']], foe3: [['f_glint', '兩個人中間那顆，誰都沒動。', 'two', 'grin', 'bitter'], ['me', '下次我會喊。', 'call', 'bold', 'warm']],
-    win: [['f_dawn', '好亮。第二名借妳們站一下。', 'offer', 'warm', 'laugh'], ['me', '一下就好。前面還有一個。', 'own', 'bold', 'grin']], lose: [['setter', '我們都以為對方會接。', 'shy', 'bitter', 'worry'], ['quick', '那就都去接！撞到了再說！', 'high', 'bold', 'laugh']] },
+    win: [['f_dawn', '好亮。第二名借妳們站一下。', 'offer', 'warm', 'laugh'], ['me', '一下就好。前面還有一個。', 'own', 'bold', 'grin']], lose: [['setter', '我們都以為對方會接。', 'shy', 'bitter', 'worry'], ['quick', '下次我先喊。妳來補第二球。', 'offer', 'focus', 'warm']] },
   { rival: 'crown', film: 'cup', t: '王座', court: 'plaza', final: 1, gate: null, foe: { ...P(12, 13.6, 0), goal: 'first', tri: ['c_queen', 'c_shadow', 'c_violet'] }, open: ['park', 'river', 'roof', 'hill', 'beach'],
     start: [['setter', '名次表上，我們上面只剩一隊了。', 'line', 'warm', 'focus'], ['quick', '王座電機。三連霸。', 'short', 'worry', 'think'], ['me', '三次了。該換人坐了。', 'own', 'bold', 'oh'], ['setter', '她們在球館廣場。好像在等我們。', 'close', 'focus', 'bold']],
     q2: '去球館廣場，見王座電機的趙凰',

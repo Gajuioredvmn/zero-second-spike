@@ -1,5 +1,6 @@
 // Portrait-only club diary and match room. The town stays resident behind
 // this page, and its animation loop goes idle while the page owns input.
+import {epilogueSeason} from './closings.js';
 import {face} from './faces.js';
 import {PLAYERS} from './config.js';
 import {PLAN} from './league.js';
@@ -73,7 +74,10 @@ export function seasonHub(t,tab='home',notice=null){
     snd.start();busy=true;busyLine('正在確認本輪名單…');
     try{
       const o=await s.next();
-      if(!o){busy=false;draw();return;}
+      if(!o){
+        if(s.finished)await t.io.encore?.play(epilogueSeason(s));
+        busy=false;draw();return;
+      }
       reset();
       await t.seasonGame(o);
     }catch(error){
@@ -93,10 +97,12 @@ export function seasonHub(t,tab='home',notice=null){
     const ask=block('ssAnswers');
     for(const [i,choice] of q.choices.entries()){
       const effect=choice.fans?'球迷 ＋'+choice.fans:choice.bond?'默契 ＋'+choice.bond:'信任 ＋'+choice.trust;
-      ask.append(button('ssReply','answer'+i,()=>{
+      ask.append(button('ssReply','answer'+i,async()=>{
         if(d.interview!==q)return;
         const c=s.answer(i,bond);if(!c)return;
-        snd.card(.6);notice=c.line+'　'+effect;draw();
+        snd.card(.6);notice=c.line+'　'+effect;
+        await t.io.encore?.play(epilogueSeason(s,{...c,partner:q.partner}));
+        draw();
       },b(choice.text),small(effect+'　›')));
     }
     row(ask);

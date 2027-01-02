@@ -4,7 +4,8 @@ import { HELLO, CHAPTERS, AFTER, AGAIN, PROWL, GOALS_OF, FRIENDS, WORK, INFO, HA
 import { STREET } from './streetfolk.js';
 import { GOALS } from './street.js';
 import { AREAS, COURTS } from './town.js';
-import { HOME } from './growth.js';
+import { HOME, PARTNER } from './growth.js';
+import {epilogueSeason} from './closings.js';
 import { Season } from './season.js';
 import { seasonHub } from './seasonhub.js';
 import { DRILLS } from './drill.js';
@@ -25,6 +26,8 @@ export class Tale {
   // io: { $, show, snd, save, growth, bond, world, load, street, league, drill, film, locker, six, wipe, home, photo }
   constructor(io) {
     this.io = io; const { $, snd } = io, d = io.save.d; const S = this.S = d.saga = { ch: 0, st: 0, trio: [], at: [10, 11], n: {}, rest: {}, talk: {}, work: {}, info: {}, fights: 0, lost: 0, ...(d.saga || {}) }; const T3 = TEAMS.gale.six; if (S.trio.length !== 3 || S.trio[0] !== 'me' || new Set(S.trio).size < 3 || !S.trio.every(k => HOME.includes(k))) S.trio = ['me', ...[T3[0], T3[1], T3[2]].filter(k => k !== 'me').slice(0, 2)];
+    if(!S.partner||S.partner==='me'||!HOME.includes(S.partner))
+      S.partner=PARTNER.me||S.trio[1];
     this.pro=new Pro(io.save);
     this.season=new Season(io.save,this.pro);
     $('tWalk').onclick=()=>this.navigate();
@@ -51,7 +54,17 @@ export class Tale {
   async enter() {
     const { show, load, snd } = this.io; show('load'); await load(); const W = this.io.world, S = this.S; W.view = null; if (W.us) W.leave(); await W.enter({ trio: S.trio, at: S.at, yaw: 0 }); show('town'); W.on = true; W.mode = 'walk'; W.cut = true; W.area = ''; snd.more(); W.ui();this.refresh(); if (W.goal && S.st) { const h = W.hero.p; h.yaw = h.goal.face = Math.atan2(W.goal[0] - h.x, W.goal[1] - h.z); W.rest(W.hero, h.yaw); } clearInterval(this.bi); this.bi = setInterval(() => { if (!W.on || W.view || W.mode !== 'walk' || document.hidden) return; let ch = 0; for (const k of S.trio) if (this.sta(k) < 1) { S.sta[k] = Math.min(1, this.sta(k) + .015); ch = 1; } if (ch) this.breath(); }, 4000); if (S.st === 0) this.begin(); else if (this.io.growth.back?.length) { const n = this.io.growth.back.map(k => PLAYERS[k].name); this.io.growth.back = []; this.note('升級改了', `現在點數不夠全學，每個人要選路線。${n.join('、')}的點數已經全部還給她們，可以重新選。`); }
   }
-  async begin() { const W = this.io.world, S = this.S; W.mode='note';W.ui();await new Promise(r => setTimeout(r, 700)); if (!W.on || W.view || S.st) return; if (!S.met) { S.met = 1; const T = TEAMS.gale, cap = T.cap && T.cap !== 'me' && HOME.includes(T.cap) ? T.cap : S.trio[2], g = S.trio.includes(cap) ? null : { id: 'cap', kind: 'talk', team: 'gale', keys: [cap], at: [W.hero.p.x, W.hero.p.z - 1.9], yaw: 0, d: 1, L: null }; if (g) { W.cast.set('cap', g); await W.wake(g); } const mate = S.trio.find((k, i) => i && k !== cap); await W.say(HELLO(PLAYERS.me.name).map(([k, ...r]) => [k === 'cap' ? cap : k === 'mate' ? mate : k, ...r]), g?.L ? g : null); if (g) W.send(g); } await W.say(this.cast3(this.C.start)); S.st = this.C.gate ? 1 : 2; this.keep(); this.refresh(); this.io.snd.stamp?.(4); }
+  async outro(kind,o={}){
+    if(!this.io.encore)return;
+    const W=this.io.world,S=this.S,mode=W.mode;
+    if(mode==='walk'){W.mode='note';W.ui();}
+    try{
+      await this.io.encore.play({kind,ch:Math.min(6,S.ch),mate:S.partner,...o});
+    }finally{
+      if(W.on&&mode==='walk'){W.mode=mode;W.cut=true;W.calm=1.8;W.ui();}
+    }
+  }
+  async begin() { const W = this.io.world, S = this.S; W.mode='note';W.ui();await new Promise(r => setTimeout(r, 700)); if (!W.on || W.view || S.st) return; if (!S.met) { S.met = 1; const T = TEAMS.gale, cap = T.cap && T.cap !== 'me' && HOME.includes(T.cap) ? T.cap : S.trio[2], g = S.trio.includes(cap) ? null : { id: 'cap', kind: 'talk', team: 'gale', keys: [cap], at: [W.hero.p.x, W.hero.p.z - 1.9], yaw: 0, d: 1, L: null }; if (g) { W.cast.set('cap', g); await W.wake(g); } const mate = S.trio.find((k, i) => i && k !== cap); await W.say(HELLO(PLAYERS.me.name).map(([k, ...r]) => [k === 'cap' ? cap : k === 'mate' ? mate : k, ...r]), g?.L ? g : null); if (g) W.send(g); } await W.say(this.cast3(this.C.start)); S.st = this.C.gate ? 1 : 2; this.keep(); this.refresh(); this.io.snd.stamp?.(4); await this.outro('start'); }
   // lines written for the setter and the quick one are spoken by whoever is there
   cast3(L) { const T = this.S.trio, s = PLAYERS[T[2]].pos === '舉球' ? 2 : 1, sub = { setter: T[s], quick: T[3 - s] }; return L.map(([k, ...r]) => [sub[k] || k, ...r]); }
   resting(id) { const r = this.S.rest[id]; return r !== undefined && this.S.fights - r < REST; }
@@ -128,7 +141,7 @@ export class Tale {
       ['me','來，水給妳。休息一下再走。','nod','smile','warm']]);
     this.S.sta ||= {};
     for(const k of this.S.trio)this.S.sta[k]=Math.min(1,this.sta(k)+.4);
-    d.benchDay=day;this.keep();this.breath();this.toast(['出賽三人恢復體力']);
+    d.benchDay=day;this.keep();this.breath();await this.outro('rest',{mate});this.toast(['出賽三人恢復體力']);
   }
   async on_practice(){
     const W=this.io.world;
@@ -194,6 +207,12 @@ export class Tale {
     const adv=!!r.adv;
     if(r.quit)this.spend(r.sta);
     this.io.$('tCard').classList.add('hide'); W.back(L); W.mode = 'talk'; W.place(g); { const y = Math.atan2(g.at[0] - pos[0], g.at[1] - pos[1]); W.us.forEach((w, i) => { const s = i === 1 ? -1 : 1, q = i ? { x: pos[0] + Math.cos(y) * s * .95 - Math.sin(y) * .5, z: pos[1] - Math.sin(y) * s * .95 - Math.cos(y) * .5 } : { x: pos[0], z: pos[1] }; if (i) W.town.clear(q); w.p.x = q.x; w.p.z = q.z; W.rest(w, y); }); } this.io.show('town'); if (r.quit || !words) { W.hush(); W.calm = 4; } else { await W.say(r.won ? words.win : words.lose, g); }
+    if(!r.quit&&(words||g.buddy)){
+      const opts={won:!!r.won,court:g.court};
+      if(g.buddy)await this.outro('buddy',{...opts,mate:g.buddy});
+      else if(g.role==='again')await this.outro('again',{...opts,team:g.team,mate:g.keys[0]});
+      else if(g.role==='gate'||g.role==='foe')await this.outro(g.role,opts);
+    }
     if (this.sta('me') < .35) this.toast(['大家累了，去咖啡車或宿舍休息一下']); W.calm = 3; if (adv) { this.refresh(); snd.fanfare?.(true); this.news(S.st === 2 && this.C.open.length ? AREAS.find(a => a.id === this.C.open.at(-1))?.n + '可以去了' : S.st === 3 ? '球館見' : ''); } else this.refresh(); this.keep();
   }
   // three names in the order the match wants them: who sets, who hits, and four who are not there
@@ -216,9 +235,19 @@ export class Tale {
     const L = this.io.growth.give(got); this.io.growth.d.money += cash; const plus = won && first && g.role === 'gate' ? S.trio.filter(k => this.io.growth.extra(k)) : []; for (const k of S.trio) this.io.bond.add(k, won ? 3 : 2); this.io.save.put(); return game.payout={ L, cash, plus, report, adv }; }
 
   // ---------- friends, colleagues, clues ----------
-  async talk2(g, d) { const W = this.io.world, { growth, bond } = this.io; await W.say(d.lines, g, { stay: 1 }); const i = await W.ask(d.q, d.a, g), A = d.a[i]; await W.say([A.say], g); const xp = {}; for (const k in A.xp || {}) xp[k === 'me' ? this.S.trio[0] : k] = A.xp[k]; if (A.us) for (const k of this.S.trio) xp[k] = A.us; const L = growth.give(xp); if (A.bond) for (const k in A.bond) bond.add(k, A.bond[k]); if (A.team) for (const k of HOME) bond.add(k, A.team); if (A.cash) growth.d.money += A.cash; this.toast([...L.map(q => `${PLAYERS[q.k].name} 經驗 +${q.n}${q.to.lv > q.from.lv ? `　升到 ${q.to.lv} 級！` : ''}`), ...(A.cash ? [`經費 +${A.cash} 萬`] : []), ...(A.bond || A.team ? ['默契變好了'] : [])]); this.io.snd.stamp?.(4); }
-  async on_friend(g) { await this.talk2(g, g.data); this.S.talk[g.tid] = 1; this.keep(); setTimeout(() => this.refresh(), 60); g.icon = ''; g.shut = 1; }
-  async on_work(g) { await this.talk2(g, g.data); this.S.work[Math.min(this.S.ch, 6)] = 1; this.keep(); this.refresh(); }
+  async talk2(g, d) { const W = this.io.world, { growth, bond } = this.io; await W.say(d.lines, g, { stay: 1 }); const i = await W.ask(d.q, d.a, g), A = d.a[i]; await W.say([A.say], g); const xp = {}; for (const k in A.xp || {}) xp[k === 'me' ? this.S.trio[0] : k] = A.xp[k]; if (A.us) for (const k of this.S.trio) xp[k] = A.us; const L = growth.give(xp); if (A.bond) for (const k in A.bond) bond.add(k, A.bond[k]); if (A.team) for (const k of HOME) bond.add(k, A.team); if (A.cash) growth.d.money += A.cash; this.toast([...L.map(q => `${PLAYERS[q.k].name} 經驗 +${q.n}${q.to.lv > q.from.lv ? `　升到 ${q.to.lv} 級！` : ''}`), ...(A.cash ? [`經費 +${A.cash} 萬`] : []), ...(A.bond || A.team ? ['默契變好了'] : [])]); this.io.snd.stamp?.(4); return i; }
+  async on_friend(g) {
+    const option=await this.talk2(g,g.data),[ch,i]=g.tid.split('-').map(Number);
+    this.S.talk[g.tid]=1;g.icon='';g.shut=1;this.keep();
+    await this.outro('friend',{ch,option,mate:g.data.k,slot:g.data.slot??i});
+    this.refresh();
+  }
+  async on_work(g) {
+    const option=await this.talk2(g,g.data),ch=Math.min(this.S.ch,6);
+    this.S.work[ch]=1;this.keep();
+    await this.outro('work',{ch,option,mate:g.data.k});
+    this.refresh();
+  }
   async on_info(g) { const S = this.S, c = Math.min(S.ch, 6), L = S.info[c] = S.info[c] || []; if (!L.includes(g.i)) L.push(g.i); this.io.snd.card(.7); await this.note(g.data.n, g.data.t, `看穿${TEAMS[this.C.rival].name}　${L.length} / 3`); this.keep(); this.refresh(); }
   // a sheet of paper with something on it
   note(h, t, s) { const { $, snd } = this.io, W = this.io.world, B = $('tCard'); W.mode = 'note'; W.ui(); return new Promise(r => { const p = el('div', 'nt'); p.append(el('h3', '', h), el('p', '', t), ...(s ? [el('small', '', s)] : [])); const b = el('button', 'go', '知道了'); b.onclick = () => { snd.tap(); B.classList.add('hide'); W.mode = 'walk'; W.calm = 1; W.ui(); r(); }; p.append(b); B.replaceChildren(p); B.className = 'ntC'; }); }
@@ -240,6 +269,7 @@ export class Tale {
       const r=await this.io.league(id,{saga:1,defend:1,season:1+Math.floor(this.pro.d.defenses/7),
         sta:Object.fromEntries(HOME.map(k=>[k,this.sta(k)]))});
       if(r.quit)this.spend(r.sta);W.back(L);this.resume();this.keep();
+      if(!r.quit)await this.outro('defend',{won:!!r.won});
       if(!r.quit)this.news(r.won?'衛冕成功　'+this.pro.d.run+' 連勝':'再挑戰　'+TEAMS[id].name);
     }
   }
@@ -253,8 +283,17 @@ export class Tale {
     if(!g.o.saga||g.settled||!g.m.over)return;
     const S=this.S;
     g.settled=true;
-    if(g.o.fixture)this.season.record(g);
-    else if(!g.o.defend&&!this.done&&S.st===3&&this.C.rival===g.away){
+    // Save the ending alongside the result. If the page closes on the
+    // score screen it can still be seen from the career journal.
+    const remember=o=>this.io.encore?.remember?.(o,false);
+    if(g.o.fixture){
+      if(this.season.record(g)&&!this.season.d.interview)remember(epilogueSeason(this.season));
+    }else if(g.o.defend){
+      remember({kind:'defend',ch:Math.min(6,S.ch),mate:S.partner,won});
+    }else if(!this.done&&S.st===3&&this.C.rival===g.away){
+      const ch=S.ch;
+      remember({kind:won?'win':'loss',ch,retried:S.lost>0,won,mate:S.partner,
+        court:won&&ch===5?'beach':'hall'});
       if(won){S.ch++;S.st=S.ch>=7?9:0;S.lost=0;}
       else S.lost++;
     }
@@ -270,6 +309,8 @@ export class Tale {
       const sta=Object.fromEntries(HOME.map(k=>[k,this.sta(k)]));
       result=await this.io.league(this.season.awayId,{...options,sta});
       if(result.quit&&result.sta)this.spend(result.sta);
+      if(!result.quit&&!this.season.d.interview&&this.season.d.last)
+        await this.io.encore?.play(epilogueSeason(this.season));
     }finally{
       W.back(old);this.resume();this.keep();
       this.seasonHub('home',!result||result.failed?'球賽載入失敗，賽程已保留。請再試一次。':null);
@@ -277,10 +318,18 @@ export class Tale {
   }
   // the real thing, six against six
   async official() {
-    const S = this.S, C = this.C, W = this.io.world, { film, league } = this.io; this.keep(); S.at = [10, -2.6]; const L = this.away(); if (S.ch === 0 && !S.op) { S.op = 1; await film('open'); } const r = await league(C.rival, { saga: 1, final: C.final, scout: (S.info[S.ch] || []).length, rank: this.rank, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])) }); if (r.quit) this.spend(r.sta); let after = null; if (r.quit) { W.back(L); W.hero.p.x = 10; W.hero.p.z = -2.6; return this.resume(); }
-    if (r.won) { await film(C.film); after = C.win; } else after = C.lose;
+    const S = this.S, C = this.C, W = this.io.world, { film, league } = this.io;
+    const ch=S.ch,retried=S.lost>0; this.keep(); S.at = [10, -2.6]; const L = this.away(); if (S.ch === 0 && !S.op) { S.op = 1; await film('open'); } const r = await league(C.rival, { saga: 1, final: C.final, scout: (S.info[S.ch] || []).length, rank: this.rank, sta: Object.fromEntries(HOME.map(k => [k, this.sta(k)])) }); if (r.quit) this.spend(r.sta); let after = null; if (r.quit) { W.back(L); W.hero.p.x = 10; W.hero.p.z = -2.6; return this.resume(); }
+    if (r.won) { await film(C.film,{chapter:true}); after = C.win; } else after = C.lose;
     W.back(L); W.us.forEach((w, i) => { w.p.x = 10 + (i ? i === 1 ? -.9 : .9 : 0); w.p.z = -2.6 + (i ? .9 : 0); W.rest(w, 0); }); this.resume(); W.mode = 'talk';
-    if (r.won) { const cap = TEAMS[C.rival].cap, g = { id: 'cap', kind: 'talk', team: C.rival, keys: [cap], at: [10, -4.6], yaw: 0 }; g.d = 1; W.cast.set('cap', g); g.L = null; await W.wake(g); W.mode = 'talk'; if (g.L) await W.say(after, g); W.send(g); this.news(`第 ${this.rank} 名！`); this.io.snd.fanfare?.(true); this.refresh(); if (this.done) await W.say(this.cast3(AFTER)); else await this.begin(); } else { await W.say(this.cast3(after)); this.refresh(); }
+    if (r.won) { const cap = TEAMS[C.rival].cap, g = { id: 'cap', kind: 'talk', team: C.rival, keys: [cap], at: [10, -4.6], yaw: 0 }; g.d = 1; W.cast.set('cap', g); g.L = null; await W.wake(g); W.mode = 'talk'; if (g.L) await W.say(after, g); W.send(g); this.news(`第 ${this.rank} 名！`); this.io.snd.fanfare?.(true); this.refresh();
+      if(this.done)await W.say(this.cast3(AFTER));
+      await this.outro('win',{ch,retried,won:true,court:ch===5?'beach':'hall'});
+      if(!this.done)await this.begin();
+    }else{
+      await W.say(this.cast3(after));
+      await this.outro('loss',{ch,retried,won:false});this.refresh();
+    }
   }
   async lift(to, yaw) { const W = this.io.world; this.io.snd.go?.(); await this.io.wipe(() => { W.hero.p.x = to[0]; W.hero.p.z = to[1] + .8; W.rest(W.hero, yaw); W.cut = true; W.calm = 1.5; W.area = ''; }); this.refresh(); }
   async transfer(to){

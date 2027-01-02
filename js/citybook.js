@@ -1,4 +1,5 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
+import {FRIENDS,WORK} from './saga.js';
 import {measure,jumpGain} from './reach.js';
 import {GEAR,SLOTS,equip} from './equipment.js';
 import {changeFit,matchGear,stylePlayer} from './accessories.js';
@@ -101,7 +102,7 @@ export function present(t,section='player'){
   function draw(keep=false){
     const scroll=keep?page.scrollTop:0,lv=growth.at('me'),pt=growth.points('me'),{stats,overall}=p.ratings(growth);
     if(section!=='gear')resetFit();
-    const active=['gear','train','ability'].includes(section)?'player':section;
+    const active=section==='films'?'diary':['gear','train','ability'].includes(section)?'player':section;
     nav.replaceChildren(...Object.entries(categories).map(([key,name])=>{
       const a=navLink(key,name,key===active?'on':'');a.dataset.tab=key;a.setAttribute('aria-pressed',key===active);return a;
     }));
@@ -258,7 +259,32 @@ export function present(t,section='player'){
         }
         foot(button('cpPrimary',()=>{back();t.map();},'找下一場球'),navLink('skill','調整分工','cpWhite'));break;
       }
+      case 'films':{
+        const movies=t.io.encore.entries();
+        add(row('過場回放',pill(movies.length+' 段'),sm('依最近解鎖排序')));
+        for(const [i,m] of movies.entries()){
+          const scene=m.source,choice=scene.answer||(
+            scene.kind==='work'?WORK[scene.ch]?.a[scene.option]?.t:
+            scene.kind==='friend'?FRIENDS[scene.ch]?.find(f=>f.k===scene.mate)?.a[scene.option]?.t:
+            scene.kind==='event'?m.shots[0].line:null);
+          const mark=scene.retried?'再戰':['win','loss','defend'].includes(scene.kind)?'':
+            scene.won===false?'落敗':scene.won===true?'勝利':'';
+          const title=[m.crest,m.title,mark].filter(Boolean).join('　');
+          const show=button('cpSchedule cpReel',async()=>{
+            if(t.io.encore.playing)return;
+            snd.start();await t.io.encore.play(scene,true);W.cut=true;
+          },div('',b(title),sm(choice||m.shots.find(s=>s.line)?.line||'')),b('▶'));
+          show.setAttribute('aria-label','重播　'+title);show.dataset.reel=i;
+          add(show);
+        }
+        if(!movies.length)add(div('cpItem',b('還沒有片段'),sm('看完故事或章節後，就可以在這裡重播。')));
+        foot(navLink('diary','回到紀錄'));break;
+      }
       case 'diary':{
+        if(t.io.encore){
+          const link=navLink('films','過場回放　'+t.io.encore.entries().length+' 段　›','cpPrimary');
+          link.dataset.reels='open';add(link);
+        }
         add(row('個人累計',sm('最長連勝 '+d.best+' 場')),statLine(d.totals,Object.keys(SCOREKEYS)));
         if(t.done)add(wide('衛冕戰勝場',d.defenses+' 場'));
         add(row('最近十場',sm('最新在上方')));
