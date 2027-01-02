@@ -4,6 +4,7 @@ import * as T from './vendor/three.module.min.js';
 import { Builder } from './props.js';
 import { DYES,fit,casual,activeFit } from './fashion.js';
 import { dressOutside } from './tailoring.js';
+import { GEAR,SLOTS } from './equipment.js';
 import { NATURE } from './anim.js';
 
 const tau=Math.PI*2, glint='#fffbee';
@@ -197,9 +198,19 @@ function attach(c,a){
   };
   c.syncAccessories();
 }
+export function matchGear(c,worn={}){
+  if(!c.u?.uSport)return;
+  Object.keys(SLOTS).forEach((slot,i)=>{
+    const q=GEAR[worn[slot]],u=c.u.uSport.value[i];
+    if(q?.slot!==slot){u.set(0,0,0,0);return;}
+    const {r,g,b}=new T.Color(q.color);
+    u.set(r,g,b,q.pts-1);
+  });
+}
 export function changeFit(c,look,playing=false){
   if(!c.court)return;
   const a=look&&activeFit(look,playing);
+  matchGear(c);
   dressOutside(c,a,playing);
   attach(c,a);
 }

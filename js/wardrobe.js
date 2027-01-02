@@ -1,5 +1,5 @@
 import { CATEGORIES, CUTS, DYES, PRINTS, SETS, THEMES, closet, fit, part, total } from './fashion.js';
-import { changeFit } from './accessories.js';
+import { changeFit, matchGear } from './accessories.js';
 import { hanger } from './hangers.js';
 import { PLAYERS } from './config.js';
 import { StudioPose } from './studio-view.js';
@@ -67,7 +67,7 @@ export function wardrobe(t,exit){
   function apply(look,preview=true){
     if(preview)history.push(a);
     if(history.length>60)history.shift();
-    a=fit(look);changeFit(c,a,fitting);confirm=null;
+    a=fit(look);changeFit(c,a,fitting);if(fitting)matchGear(c,t.pro.d.gear.worn);confirm=null;
   }
   function panel(tab){
     mode=tab;topic=-1;confirm=null;render();
@@ -84,7 +84,7 @@ export function wardrobe(t,exit){
     mag.setAttribute('aria-label',enlarged?'全身':'放大');
   }
   function tryCourt(on){
-    fitting=on;changeFit(c,a,on);court.classList.toggle('on',on);court.textContent=on?'回街上':'試上場';
+    fitting=on;changeFit(c,a,on);if(on)matchGear(c,t.pro.d.gear.worn);court.classList.toggle('on',on);court.textContent=on?'回街上':'試上場';
     say(on?'上場摘帽、耳飾和墨鏡，職業賽換隊服':'城鎮外出造型');
   }
   function addLock(slot){

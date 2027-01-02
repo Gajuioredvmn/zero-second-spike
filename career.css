@@ -198,3 +198,32 @@
 .hmN+.hmG small{text-wrap:pretty}
 @container (max-aspect-ratio: 7/14){.hmG small{line-height:1.45}}
 @container (min-aspect-ratio: 53/100){#hm{gap:9px}.hmG{padding:13px 46px 14px 19px}.hmG::after{right:22px;border-left-width:15px}.hmG b{font-size:8.65cqw;gap:8px}.hmN b{font-size:16cqw}.hmWho h3{font-size:7.5cqw}.hmWho small{padding:4px 7px}}
+
+/* Match equipment and the permanent/temporary rating split. */
+.cpFitting{position:absolute;left:5%;bottom:64%;padding:5px 11px;border-left:4px solid var(--sun);background:#112442e3;border-radius:0 5px 5px 0}
+.cpFitting small{display:block;color:#8ff6ee;font-size:11px}
+.cpSlots,.cpOptions,.cpBreakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.cpSlots{background:#e8eff7;padding:4px;border-radius:9px;gap:4px}
+.cpSlots button,.cpPick{border-radius:6px;padding:6px 1px;line-height:1.25;color:#254269}
+.cpSlots button.on{background:#193259;color:white}
+#pro .cpSlots .on small{color:#88f0ea}
+.cpPick{display:grid;gap:4px;background:white;position:relative;border:1px solid #d7e3ef;padding:9px 1px;font-size:15px;justify-items:center}
+.cpPick i{background:linear-gradient(110deg,var(--stripe) 47%,var(--lining) 48% 55%,var(--stripe) 56% 63%,var(--lining) 64% 70%,var(--stripe) 71%);height:12px;width:58%;transform:skew(-17deg);border-radius:3px}
+.cpPick span{font-size:12px;color:#4b6384}
+.cpPick.on{box-shadow:inset 0 0 0 1px #00818b;border-color:#00818b;background:#ecfafa}
+.cpPick.on span{color:#00747d}
+.cpEquip:disabled{background:#e6edf4;color:#516981;box-shadow:0 3px 0 #cedbe6}
+.cpKitNote{color:#086472;display:grid;gap:3px}
+.cpBreakdown{grid-template-columns:repeat(6,minmax(0,1fr));text-align:center;gap:0;overflow:hidden;border-radius:8px;font-size:13px;background:#eef3fa}
+.cpBreakdown>*{padding:8px 0}
+.cpBreakdown span{font-variant-numeric:tabular-nums;font-weight:700}
+.cpBreakdown :nth-child(6n){color:#00787f}
+.cpBreakdown :nth-child(12n+7),.cpBreakdown :nth-child(12n+7)~:nth-child(12n+8),.cpBreakdown :nth-child(12n+9),.cpBreakdown :nth-child(12n+10),.cpBreakdown :nth-child(12n+11),.cpBreakdown :nth-child(12n+12){background:#def0f3}
+.cpBreakdown b:nth-child(-n+6){background:#183258;color:white}
+@container (max-height:735px){
+  #pro .pg[data-screen=gear]>*{margin-bottom:7px}
+  #pro .pg[data-screen=gear]{padding-top:8px;padding-bottom:6px}
+  .cpPick{gap:2px;padding:5px 1px}
+  .cpSlots button{padding:4px 1px}
+  .cpFitting{left:3%;padding:4px 6px;font-size:12px}
+}

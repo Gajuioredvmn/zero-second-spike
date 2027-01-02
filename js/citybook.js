@@ -1,7 +1,9 @@
 // In-town career screens. The portrait is the live skinned figure in World.lens.
+import {GEAR,SLOTS,equip} from './equipment.js';
+import {changeFit,matchGear,stylePlayer} from './accessories.js';
 import {wardrobe} from './wardrobe.js';
 import { TEAMS, PLAYERS, HEARTS } from './config.js';
-import { HOME, PARTNER, ROUTES, route } from './growth.js';
+import { HOME, PARTNER, ROUTES, route, savingAt } from './growth.js';
 import { face } from './faces.js';
 import { STOPS, CIRCUIT, JOB, DEALS, LEVELS, TASKS, ATTRS, SCOREKEYS } from './pro.js';
 import { GOALS } from './street.js';
@@ -71,7 +73,11 @@ export function present(t,section='player'){
   if(W.mode!=='walk'||W.view||!t.S.st)return;
   const p=t.pro,d=p.d,me=PLAYERS.me,team=TEAMS.gale,R=$('pro');
   const categories={player:'球員',skill:'分工',league:'街球',deal:'合約',diary:'紀錄',more:'球隊'};
-  const back=()=>{R.className='hide';R.replaceChildren();W.mode='walk';W.calm=1.8;W.cut=true;W.ui();t.banner();t.keep();};
+  let slot='shoe',trialKey,feedback='';
+  const resetFit=()=>{
+    if(W.kitFocus){W.kitFocus=null;W.portraitTurn=0;W.cut=true;stylePlayer(W.hero.c,'me',save);}
+  };
+  const back=()=>{resetFit();R.className='hide';R.replaceChildren();W.mode='walk';W.calm=1.8;W.cut=true;W.ui();t.banner();t.keep();};
   W.stopGuide();W.stick.id=null;W.look.id=null;W.stick.x=W.stick.y=0;W.keys={};W.knob();
   W.mode='career';W.portraitTurn=0;W.cut=true;W.ui();W.rest(W.hero,W.hero.p.yaw);
   const head=div('cpTop',button('cpBack',()=>{snd.tap();back();},'‹　返回'),b('我的生涯'),sm('第 '+(t.S.day||1)+' 天・'+p.daypart));
@@ -85,11 +91,13 @@ export function present(t,section='player'){
   const launch=(f,k)=>{back();snd.card(.6);f(()=>{t.resume();present(t,section);},k);};
   const target=id=>{back();t.navigate(id);};
   const navLink=(id,name,kind='cpPrimary')=>button(kind,()=>goto(id),name);
-  const goto=k=>{snd.tap();section=k;draw();};
+  const goto=k=>{snd.tap();section=k;trialKey=undefined;feedback='';draw();};
   function draw(keep=false){
     const scroll=keep?page.scrollTop:0,lv=growth.at('me'),pt=growth.points('me'),{stats,overall}=p.ratings(growth);
+    if(section!=='gear')resetFit();
+    const active=['gear','train','ability'].includes(section)?'player':section;
     nav.replaceChildren(...Object.entries(categories).map(([key,name])=>{
-      const a=navLink(key,name,key===section?'on':'');a.dataset.tab=key;a.setAttribute('aria-pressed',key===section);return a;
+      const a=navLink(key,name,key===active?'on':'');a.dataset.tab=key;a.setAttribute('aria-pressed',key===active);return a;
     }));
     bio.replaceChildren(div('cpID',div('cpIDTop',sm(team.name),sm(me.pos+'　'+Math.round(me.h*100)+' cm')),
       div('cpName',num(me.no),b(me.name))),div('cpRank',sm('總評'),num(overall)),
@@ -108,6 +116,9 @@ export function present(t,section='player'){
           if(k===p.task.attr&&p.skill())a.classList.add('trained');o.append(a);
         }
         add(o);
+        const worn=Object.values(d.gear.worn).map(k=>GEAR[k].name).join('・');
+        add(button('cpSchedule cpEquipment',()=>goto('gear'),div('',b('比賽裝備'),sm(worn||'隊發球鞋、護膝、護腕')),b('試穿 ›')),
+          button('cpSchedule cpDetail',()=>goto('ability'),div('',b('等級與能力來源'),sm('跑動、跳躍、撲救省力 '+savingAt(lv.lv)+'%')),b('明細 ›')));
         const task=p.task;
         add(button('cpFocus',()=>goto('skill'),div('',sm('下場分工'),b(task.n)),div('',b(taskName(task)),sm('專長 '+starText(p.skill()))),b('›')));
         add(button('cpSchedule',()=>launch(t.io.makeover),div('',b('球員造型'),sm('五官、髮型、身材和收藏')),b('捏臉 ›')));
@@ -115,7 +126,69 @@ export function present(t,section='player'){
         if(d.active){const q=DEALS[d.active];add(button('cpSchedule',()=>goto('deal'),div('',b(q.n),sm(q.t)),b(d.deals[d.active].n+' / '+q.target)));}
         foot(navLink('train','成長　'+pt+' 點'),button('cpWhite cpWardrobe',()=>launch(cb=>wardrobe(t,cb)),'外出衣櫥'));break;
       }
+      case 'ability':{
+        const g=growth.up().me,now=savingAt(lv.lv);
+        add(row('等級與能力來源',pill('Lv.'+lv.lv)),
+          div('cpItem',b('跑動、起跳、撲救省力 '+now+'%'),sm(lv.top?'已達最高等級。體力恢復速度維持不變。':
+            '再拿 '+(lv.need-lv.xp)+' XP，下一級省力 '+(now+1)+'%，另得 1 點成長點數。')),
+          sm('表中是滿體力時的常態值，上限 120。入場還要看當日狀態、搭檔和體力。'));
+        const grid=div('cpBreakdown');
+        const fmt=n=>n?'+'+Number(n.toFixed(1)):'–';
+        grid.append(...['能力','基礎','成長','專長','裝備','常態'].map(b));
+        for(const [k,n] of Object.entries(ATTRS)){
+          const bonus=Object.values(d.gear.worn).map(id=>GEAR[id]).find(a=>a.stat===k);
+          grid.append(b(n),el('span','',Math.round(me[k]*100)),el('span','',fmt(g[k]*100)),
+            el('span','',fmt(p.task.attr===k?p.skill()*2.5:0)),el('span','',fmt(bonus?.pts)),b(stats[k]));
+        }
+        const mate=PARTNER.me;
+        add(grid,sm('各欄獨立四捨五入。'+(g.sta?'耐力訓練另減少消耗，不列入六項能力。':'')),
+          div('cpItem',b('搭檔　'+(PLAYERS[mate]?.name||'尚未配對')),
+          sm('兩人同時在場，每有一人學會默契，兩人各項能力就多 3 點。換下場後暫停計算。')),
+          sm('體力以十分位更新，低於五成會影響下一球表現。換人、暫停或賽後回宿舍都能恢復。'));
+        foot(navLink('train','使用成長點'),navLink('gear','比賽裝備','cpWhite'));break;
+      }
+      case 'gear':{
+        const {worn,have}=d.gear,got=worn[slot]||null,key=trialKey===undefined?got:trialKey;
+        const tryOn={...worn,[slot]:key},item=GEAR[key],wearing=key===got;
+        const known=!key||have.includes(key),open=known||item.test(p,growth);
+        const can=known||open&&growth.d.money>=item.cost;
+        if(!W.kitFocus)changeFit(W.hero.c,null);
+        if(W.kitFocus!==slot){W.portraitTurn=slot==='wrist'?1.05:.38;W.kitFocus=slot;W.cut=true;}
+        matchGear(W.hero.c,tryOn);
+        bio.replaceChildren(div('cpFitting',b(SLOTS[slot]+'試穿'),sm(wearing?'已穿著':'預覽中')));
+        const tabs=div('cpSlots');
+        for(const [k,name] of Object.entries(SLOTS)){
+          const a=button(k===slot?'on':'',()=>{snd.tap();slot=k;trialKey=undefined;feedback='';draw();},b(name),sm(GEAR[worn[k]]?.name||'隊發'));
+          a.dataset.slot=k;a.setAttribute('aria-pressed',k===slot);tabs.append(a);
+        }
+        const choices=div('cpOptions');
+        for(const id of [null,...Object.keys(GEAR).filter(k=>GEAR[k].slot===slot)]){
+          const q=GEAR[id],owned=!q||have.includes(id);
+          const a=button('cpPick'+(id===key?' on':''),()=>{snd.tap();trialKey=id;feedback='';draw(true);},
+            el('i'),b(q?q.name:'隊發款'),sm(q?ATTRS[q.stat]+' +'+q.pts:'無加成'),
+            el('span','',got===id?'穿著中':owned?'已擁有':q.cost+' 萬'));
+          a.dataset.item=id||'standard';a.setAttribute('aria-pressed',id===key);
+          a.style.setProperty('--stripe',q?.color||'#455c78');a.style.setProperty('--lining',q?.ink||'#def1ff');choices.append(a);
+        }
+        const later=p.ratings(growth,tryOn).stats;
+        const delta=Object.keys(ATTRS).filter(k=>stats[k]!==later[k]).map(k=>ATTRS[k]+' '+stats[k]+' → '+later[k]).join('　');
+        const hint=!open?'解鎖條件　'+item.need:!can?'還差 '+(item.cost-growth.d.money)+' 萬經費':
+          !known?'購買後剩 '+nfmt(growth.d.money-item.cost)+' 萬。永久持有，可換回隊發款。':
+          '裝備套用於生涯比賽。更換外出穿搭不影響能力。';
+        const note=div('cpKitNote',b(feedback||delta||(wearing?'選一件試穿，看看能力變化':'常態能力不變')),sm(hint));
+        note.setAttribute('role','status');
+        add(row('比賽裝備',sm('經費 '+nfmt(growth.d.money)+' 萬')),tabs,choices,note);
+        const choose=button('cpPrimary cpEquip',()=>{
+          const ok=equip(p,growth,slot,key,!known);
+          feedback=ok?'已換上'+(item?.name||'隊發')+SLOTS[slot]:'未能儲存，經費與裝備已保留。';
+          if(ok){trialKey=undefined;snd.stamp?.(4);}
+          draw();
+        },wearing?'已穿著':!open?'尚未解鎖':!can?'經費不足':known?'換上':'購買並穿上 · '+item.cost+' 萬');
+        choose.disabled=wearing||!can;
+        foot(choose,navLink('player','回球員','cpWhite'));break;
+      }
       case 'train':{
+        add(button('cpSchedule',()=>goto('ability'),div('',b('Lv.'+lv.lv+'　體力消耗 −'+savingAt(lv.lv)+'%'),sm('適用於跑動、起跳與撲救')),b('查看明細 ›')));
         add(row('花費點數',sm('剩餘 '+pt+' 點')));
         for(const [r,n] of Object.entries(ROUTES)){
           const i=growth.next('me',r),set=route('me',r),s=set[i];

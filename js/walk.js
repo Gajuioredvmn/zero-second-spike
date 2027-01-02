@@ -516,10 +516,22 @@ export class World {
       f=30;k=14;TW.uHero.value.set(h.x,1,h.z);TW.uCutR.value.set(1.,2.);
     } else if(this.mode==='career') {
       const y=h.yaw+(this.portraitTurn||0)+Math.sin(this.t*.37)*.055, s=Math.sin(y),c=Math.cos(y);
+      if(this.kitFocus){
+        // Frame the selected item in the top 38% while the sheet stays open.
+        const slot=this.kitFocus, scale=PLAYERS.me.h/1.76;
+        const height={shoe:.115,knee:.531,wrist:.92}[slot]*scale;
+        const dist=(slot==='shoe'?1.98:slot==='wrist'?2.65:2.3)*scale;
+        f=34;k=10;
+        const offset=.52*dist*Math.tan(f*D/2);
+        P.set(h.x+s*dist,height+.15,h.z+c*dist);
+        L.set(h.x,height-offset,h.z);
+        TW.uHero.value.set(h.x,height,h.z);TW.uCutR.value.set(.97,1.6);
+      }else{
       const hh=PLAYERS.me.h,sd=tall?0:Math.min(1.22,W/H*.484),d=tall?3.02:2.78;
       P.set(h.x+s*d+c*sd,hh-.24,h.z+c*d-s*sd);
       L.set(h.x+c*sd,tall?hh-.80:hh-.71,h.z-s*sd);
       f=tall?34:39;k=8;TW.uHero.value.set(h.x,1.12,h.z);TW.uCutR.value.set(.96,1.6);
+      }
     } else if (this.mode === 'talk' && this.sp && !off) {
       const s = this.sp.c.wp[5], l = (this.li || this.hero).c.wp[5], n = (this.shotN || 0) % 3, mid = V().addVectors(s, l).multiplyScalar(.5), ax = V(s.x - l.x, 0, s.z - l.z); const far = Math.min(1.45, Math.max(.9, ax.length())); if (ax.lengthSq() < .05) ax.copy(this.axis); ax.normalize(); let sd = V(-ax.z, 0, ax.x); if (sd.z < 0) sd.multiplyScalar(-1);
       if (n === 0) { P.copy(s).addScaledVector(ax, -far - 1.30).addScaledVector(sd, .98); P.y = l.y + .16; L.copy(s).addScaledVector(ax, -.12).addScaledVector(sd, .10); L.y -= tall ? .27 : .14; f = tall ? 36 : 32; } else if (n === 1) { P.copy(s).addScaledVector(ax, -1.62).addScaledVector(sd, .62); P.y = s.y + .02; L.copy(s); L.y -= tall ? .20 : .07; f = tall ? 40 : 29; } else { P.copy(s).addScaledVector(ax, -1.10).addScaledVector(sd, 1.12); P.y = s.y - .26; L.copy(s); L.y -= tall ? .13 : .05; f = tall ? 38 : 28; roll = .035; }

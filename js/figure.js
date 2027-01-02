@@ -973,6 +973,7 @@ vec3 drape(vec3 dye,vec3 p,float px,float pull,float loose,float nl,float streng
   return mix(dye,wash,front*strength*smoothstep(1.017,1.058,y)*(1.-smoothstep(1.356,1.426,y)));
 }
 ${COLOR}
+uniform vec4 uSport[3];
 void main(){
   gX=dFdx(vBind); gY=dFdy(vBind); float part=floor(vX.x+.5), px=max(length(dFdx(vBind)),length(dFdy(vBind)))*.75; vec3 N=normalize(vN), V=normalize(cameraPosition-vW); vec3 alb=dress(part,vBind,vN0,part==29. && vDye>.5?vBind.xy:vUv,px); bool hair=part>6.5&&part<7.5, skin=part<.5||(part>11.5&&part<20.5), inner=part>9.5&&part<10.5;
   float fr=1.-max(dot(N,V),0.), nl=dot(N,uLight), lit, sat, ax=abs(vBind.x), y=vBind.y; vec3 c; { float mx=max(alb.r,max(alb.g,alb.b)), mn=min(alb.r,min(alb.g,alb.b)); sat=(mx-mn)/max(mx,.001); }
@@ -1500,6 +1501,27 @@ void main(){
 #ifdef CIVIL
   }
 #endif
+  // Both street outfits and club kits use the same anatomical panels.
+  // Accessory pigment stays in bind coordinates through a dive or jump.
+  if(part>=19.5){
+    bool shoe=part==32. || part==33.&&y<.17 || part==26.;
+    bool pad=part==25. || part==21.&&y<.60;
+    bool band=(part==31.||part==20.)&&ax>.471&&ax<.537&&y>1.18;
+    vec4 dye=shoe?uSport[0]:pad?uSport[1]:band?uSport[2]:vec4(0.);
+    if(dye.a>0.){
+      float z=vBind.z;
+      float stripe=shoe?z-.53*y-.035:pad?y-.537+abs(ax-.103)*.54:ax-.519;
+      float width=shoe?.006:pad?.004:.002;
+      float mark=abs(stripe);
+      if(dye.a>1.5)mark=min(mark,abs(stripe+(band?.010:.017)));
+      float a=clamp(px*.57,.0004,.005);
+      float light=.49+.51*smoothstep(-.20,.12,nl);
+      vec3 thread=mix(dye.rgb,vec3(1.,.81,.44),.80);
+      vec3 paint=mix(dye.rgb,thread,1.-smoothstep(width-a,width+a,mark));
+      if(shoe&&part==26.)paint=mix(dye.rgb,vec3(.94),.81);
+      c=mix(c,paint*light,.88);
+    }
+  }
   // The floor blocks the fill light under the loaded jersey. Give the
   // contact patch a short, cool return even on a white uniform.
   if(part>=28. && part<=30. && vW.y<.105){
@@ -2908,6 +2930,7 @@ export class Character {
       uVolume: { value:new Float32Array(VOLUME_SIZE) },
       uParting: { value: new THREE.Vector2(...(parting[look.style] || [0,0])) },
       uDraft: { value:new THREE.Vector4(0,0,0,0) },
+      uSport:{value:Array.from({length:3},()=>new THREE.Vector4(0,0,0,0))},
       uBreath: { value:0 }, uSweat: { value: new THREE.Vector3() }, uHairLift: { value:0 }, uBangs: { value:new THREE.Vector4() }, uFringe: { value: new THREE.Vector2() }, uPalm: { value: new THREE.Vector4() }, uTousle: { value: new THREE.Vector4(0,0,0,0) }, uRuffle: { value: new THREE.Vector4(0,0,0,0) }, uBrace:{ value:0 }, uDraw: { value: this.court||kit.illustrated?1:0 }, uCloth: { value: this.cloth }, uTug: { value: this.tug }, uHem: { value: this.hemFit }, uSeat: { value: this.seat }, uProjection:{value:this.projection}, uSeatSize:{value:this.seatSize}, uCut: { value:this.cut || new THREE.Vector4(0,0,0,0) }, uFit: { value: this.fit }, uSupport: { value: this.support }, uDrift: { value: 0 }, uRest: { value: this.restFit }, ...shared, uB: { value: this.B }, uGlow: { value: 0 }, uGlowCol: { value: col('#ff661a') }, uFlash: { value: 0 }, uLit: { value: 0 }, uFade: { value: 1 }, uSmP: { value: new THREE.Vector4(0, 0, 0, 0) }, uSmA: { value: new THREE.Vector4(1, 0, 0, -1) }, uWide: { value: 1 }, uUp: { value: V(0, 1, 0) }, uFwd: { value: V(0, 0, 1) }, uSkin: { value: skin }, uBuild: { value: look.build || 0 }, uK: { value: K }, uS: { value: kit.s.map(col) }, uSw: { value: Array.from({ length: 12 }, () => V()) }, uFg: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uH: { value: [...H.slice(0, 4).map(col), new THREE.Color(...(look.root || [2, 3]), 0), col(H[4] || H[0])] }, uPat: { value: kit.pat || 0 }, uSlv: { value: g4(look.sleeve, [0, 0, 0, 0]) }, uPrint: { value: kit.print || blank() }, uDrawing: { value: model.drawing || blank() }, uHairCel: { value: model.hairCel || blank() }, uHead: { value: new THREE.Vector4(...h.head) } };
     const E = look.eye || ['#2a1a18', '#7a4a2c', '#e8a860']; this.fu = { ...this.u, uInkT: { value: model.ink }, uHS: { value: model.hs || blank() }, uHSr: { value: new THREE.Vector4(0, 0, 0, 0) }, uLash: { value: col(look.lash || '#2a1820') }, uBrow: { value: col(look.browc || H[0]) }, uI0: { value: col(E[0]) }, uI1: { value: col(E[1]) }, uI2: { value: col(E[2]) }, uFx: { value: new THREE.Vector4(0, 0, 0, 0) }, uEP: { value: new THREE.Vector4(look.iris || 1, 1, 1, 0) }, uEy: { value: new THREE.Vector4(look.lineW || 0, look.lashW || 0, look.browW || 0, look.lashA ?? 1) }, uLook: { value: new THREE.Vector2() }, uLift: { value: 0 }, uOver: { value: 0 }, uMO: { value: 0 }, uXe: { value: 0 }, uSh: { value: new THREE.Vector2() } }; if (h.shade >= 0) { const n = 6, i = h.shade; this.fu.uHSr.value.set(-.105 - .210 * (i % n), .255 + .300 * Math.floor(i / n), 1 / (.210 * n), 1 / (.300 * 6)); }
     this.fu.uMark={value:new THREE.Vector4(...(look.shape?.mark||[0,0,0,0]))};
