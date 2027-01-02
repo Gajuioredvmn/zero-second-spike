@@ -301,7 +301,8 @@
 .pvStatus{justify-content:flex-start;gap:8px;align-items:flex-start}
 .pvPoint{color:white;background:#ad412e;border-radius:4px;padding:4px 7px;white-space:nowrap;font-size:12px}
 .pvPoint[data-ours="1"]{background:#096c77}
-.pvWho{font-size:13px;padding-top:2px;overflow-wrap:anywhere}
+.pvWho{font-size:13px;padding-top:2px;min-width:0;overflow-wrap:anywhere}
+.pvActor{display:inline-block;max-width:100%}
 .pvBoard{background:#102846;color:white;border-radius:10px;overflow:hidden;padding:8px}
 .pvCourt{height:clamp(121px,20vh,178px);position:relative;background:linear-gradient(transparent 85%,#e9ffff 85.4% 86.5%,#0f7480 86.6%);overflow:hidden}
 .pvBall,.pvShadow,.pvPulse,.pvGround,.pvNet,.pvLine{position:absolute;display:block;bottom:14%}
@@ -335,6 +336,7 @@
 .pvField .pvTile{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:38px;gap:2px;border-radius:1px;background:rgba(5,116,131,calc(.21 + .79*var(--hot)));font-weight:900;line-height:1.1;color:#122744}
 .pvField .pvTile:nth-child(-n+6){background:rgba(238,119,53,calc(.16 + .84*var(--hot)))}
 .pvField .pvTile:disabled{opacity:1;color:#5a6a7a;background:#e6edf3}
+.pvField .pvTile.dark small{color:white}
 .pvTile small{font-size:10px}
 .pvTile b{background:white;font-size:13px;min-width:21px;line-height:15px;border-radius:7px}
 .pvTile:disabled b{background:none}
@@ -363,7 +365,8 @@
   .pvMetric{margin:5px 0}
   .pvMetric b{font-size:20px}
   .pvLower{gap:10px}
-  .pvField .pvTile{min-height:32px}
+  .pvField .pvTile{min-height:30px}
+  .pvScroll{gap:5px}
 }
 @media(max-height:450px) and (min-width:650px){
   #res .pvDialog{width:calc(100vw - var(--sl) - var(--sr));border-radius:0}

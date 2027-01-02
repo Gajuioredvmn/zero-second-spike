@@ -68,7 +68,8 @@ function openReview(host,list,tap){
       const tile=btn('pvTile','',()=>filter(z));
       tile.dataset.zone=side+'-'+id;
       tile.disabled=!count;
-      tile.style.setProperty('--hot',String(count/Math.max(1,...total[side])));
+      const weight=count/Math.max(1,...total[side]);
+      tile.style.setProperty('--hot',String(weight));tile.classList.toggle('dark',side===0&&weight>.52);
       aria(tile,spot(z)+'，'+count+' 球');
       tile.append(el('small','',id+'區'),el('b','',count?String(count):'·'));
       field.append(tile);tiles.push({tile,z});
@@ -103,7 +104,12 @@ function openReview(host,list,tap){
     prev.disabled=r===subset[0];next.disabled=r===last(subset);pick.value=String(r.n);
     point.textContent=sideOf(r)+' · '+spot(z);point.dataset.ours=r.win===0?'1':'0';
     const sequence=r.shot?[r.shot,...r.after]:r.after;
-    name.textContent=sequence.length?sequence.map(t=>(t.name?t.name+' ':'')+t.kind).join(' → '):'未擊中球';
+    name.replaceChildren();
+    if(sequence.length)sequence.forEach((t,i)=>{
+      if(i)name.append(' → ');
+      name.append(el('span','pvActor',(t.name?t.name+' ':'')+t.kind));
+    });
+    else name.textContent='未擊中球';
     const speed=(label,v)=>div('pvMetric',el('small','',label),
       el('b','',Number.isFinite(v)?String(kmh(v)):'—'),el('span','','km/h'));
     numbers.replaceChildren(speed((r.shot?.kind||'擊球')+'初速',r.shot?.speed),
@@ -115,7 +121,6 @@ function openReview(host,list,tap){
     }
     const mid=r.floor.t;
     scrub.max=Math.ceil(1000*(r.end-r.start));
-    scrub.style.setProperty('--land',pc((mid-r.start)/(r.end-r.start||1)));
     paint=fieldView(court,r);
     seek(mid);
   }
@@ -129,7 +134,7 @@ function openReview(host,list,tap){
   }
   function tick(now){
     if(!dialog.open||!dialog.isConnected)return stop();
-    const rate=clock<(r.shot?.t??r.floor.t)-.12?.95:.28;
+    const rate=clock<(r.shot?.t??r.floor.t)-.12 ? .95 : .28;
     if(!document.hidden)seek(clock+Math.min(80,now-then)*.001*rate);
     then=now;
     if(clock>=r.end-1e-6)return stop();
@@ -185,7 +190,7 @@ function fieldView(view,r){
     pulse.style.opacity=elapsed<0?'0':String(1-.92*a);
     pulse.style.width=(10+40*a)+'px';
     ball.style.setProperty('--turn',(t-r.start)*640+'deg');
-    const k=clamp(1-Math.abs(elapsed)/.038,0,1);
+    const k=clamp(1-Math.abs(elapsed)/.038,0,1)*clamp((r.floor.speed||0)/23,.18,1);
     ball.style.setProperty('--press',k);
     let active=null;
     for(const touch of r.touches){if(touch.t>t+1e-6)break;active=touch;}
@@ -194,4 +199,3 @@ function fieldView(view,r){
     phase.textContent=elapsed<-.002?'飛行':elapsed<.006?'首次觸地':'反彈';
   };
 }
-
