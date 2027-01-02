@@ -23,7 +23,7 @@ export const rounds={
   stuff:{seed:1,frame:2315,keys:['elegant','tower','i_violet','i_goggle'],caption:'攔下'},
   touch:{seed:1,frame:386,keys:['quick','ace','i_cannon'],caption:'擦手'},
   side:{seed:5,frame:1243,away:'pine',target:4,keys:['elegant','quick','p_peak','lefty'],caption:'打手'},
-  low:{seed:7,frame:1615,away:'crown',target:4,result:'stuff',keys:['quick','lefty','c_violet','c_shadow'],caption:'低球'},
+  low:{seed:7,frame:2965,away:'crown',target:4,result:'stuff',keys:['quick','lefty','c_queen','c_shadow'],caption:'低球'},
   miss:{seed:1,frame:620,keys:['lefty','quick','i_cannon','ace'],caption:'漏過'}
 };
 export const drills={receive:'接重扣',dive:'雙臂撲救',set:'舉球',spike:'扣球',tip:'輕吊',block:'雙手攔網',serve:'發球準備',stand:'站定持球'};
