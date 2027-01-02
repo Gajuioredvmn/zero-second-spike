@@ -2,6 +2,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { shared, roofLight } from './figure.js';
 import { col, GL, propMat, canvas, Builder, courtProps } from './props.js';
+import { trainingHall,trainingPaint } from './training-hall.js';
 import { marks } from './fan-art.js';
 import { NET, BALL_R, byTeam, was } from './config.js';
 import { Stands, DECKS, deckHeight, crowdNow, ROWS, X0, Z0, DX, DY, Y0, rowY, FAR, FARZ, AISLE, AISLEZ, TOP } from './stands.js';
@@ -207,11 +208,26 @@ export class Arena {
     const game=plan[season?.day]?.find(pair=>pair.includes('gale') && pair.includes(rival));
     return game?.[0] ?? 'gale';
   }
-  constructor(scene, home, away, hostId=home.id) {
+  constructor(scene, home, away, hostId=home.id, drill=null) {
     this.host=hostId===away.id ? away : home;
     this.venue=COURTS[this.host.id];
+    this.drill=drill;
+    if(drill)this.venue={...this.venue,...trainingPaint(drill.kind)};
     this.pulse={value:2};
     this.g = new THREE.Group(); scene.add(this.g); this.home = home; this.away = away; this.cheer = [.2, .2]; this.t = 0; this.floor();
+    this.floorM.geometry.addEventListener('dispose',()=>{
+      this.optics?.dispose();
+      this.insertLens?.dispose();
+    });
+    if(drill){
+      this.bowl=new THREE.Group();
+      this.poles();
+      this.net();
+      this.updateTrainingBoard=trainingHall(this.bowl,drill);
+      this.stands={ppl:{visible:false},react(){}};
+      this.g.add(this.bowl);
+      return;
+    }
     const sharp=new Set(this.g.children);
     this.windows();
     this.structure();
@@ -226,10 +242,6 @@ export class Arena {
     this.g.add(this.bowl);
     this.banners();
     this.screen();
-    this.floorM.geometry.addEventListener('dispose',()=>{
-      this.optics?.dispose();
-      this.insertLens?.dispose();
-    });
   }
   render(r,scene,cam){
     const run=this.floorM?.material.uniforms.uApproach.value;
@@ -257,7 +269,9 @@ export class Arena {
     return court.g;
   }
   floor() { // everything on the floor is computed, not painted, so lines never blur
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2*(FAR+2.25), 2*(FARZ+.15)), new THREE.ShaderMaterial({ uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2*(FAR+2.25), 2*(FARZ+.15)), new THREE.ShaderMaterial({
+      defines:this.drill?{PRACTICE:1}:{},
+      uniforms: { ...shared, uA: { value: col(this.venue.court) }, uB: { value: col(this.venue.attack) }, uW: { value: col(this.venue.wood) },
         uWear:{value:courtWear()}, uPaint:{value:col(this.venue.paint)}, uTrim:{value:col(this.venue.trim)}, uApproach:{value:new THREE.Vector3()} },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
       fragmentShader: `precision highp float; varying vec3 vW; uniform sampler2D uWear; uniform vec3 uA,uB,uW,uLight,uPaint,uTrim,uApproach; uniform float uInk,uDim; ${GL} ${roofLight}
@@ -299,8 +313,15 @@ export class Arena {
           // Reflect the four actual rows of fixtures through a broad varnish
           // lobe. Footprint filtering keeps the distant rows from flashing.
           vec3 R=reflect(-V,vec3(0.,1.,0.));
+          #ifdef PRACTICE
+          // Actual spacing and height of the gym lamps. Filter their
+          // reflections separately from the larger competition hall.
+          vec2 Q=p+R.xz*(9.80/max(R.y,.04));
+          vec2 d=abs(mod(Q+vec2(0.,2.7785),vec2(6.,5.557))-vec2(3.,2.7785));
+          #else
           vec2 Q=p+R.xz*(13.535/max(R.y,.04));
           vec2 d=abs(mod(Q+vec2(0.,2.5),vec2(7.,5.))-vec2(3.5,2.5));
+          #endif
           vec2 blur=clamp(fwidth(Q),vec2(.01),vec2(1.5));
           vec2 band=1.-smoothstep(vec2(.75,.16),vec2(1.48,.67)+blur,d);
           float lamp=band.x*band.y*(1.-smoothstep(11.35,12.4,abs(Q.x)))*(1.-smoothstep(15.3,16.2,abs(Q.y)));
@@ -332,7 +353,20 @@ export class Arena {
           c*=1.-vec3(.183,.141,.083)*min(1.65,rim);
           // Contact at the LED apron, with an oblique landing shadow
           // under the cantilever. This band never crosses the end line.
+          #ifdef PRACTICE
+          // Light entering through the upper windows. Keep the mullion
+          // shadows broad and clear of the service and attack markings.
+          float paneZ=p.y+.33*p.x;
+          float pillar=abs(mod(paneZ+2.7785,5.557)-2.7785);
+          float glass=smoothstep(.10,.41+f,pillar)*(1.-smoothstep(15.,18.3,abs(paneZ)));
+          float shaft=smoothstep(-1.9,-1.08,p.x)*(1.-smoothstep(4.08,4.93,p.x));
+          float sash=1.-.51*(1.-smoothstep(.04,.25+f,abs(abs(p.x-1.39)-1.50)));
+          vec3 glow=vec3(.097,.078,.046)*shaft*glass*sash;
+          c+=(glow+.034*vec3(1.,.79,.48))*(1.-L)*(.93-.57*smoothstep(.55,.99,c.r));
+          float deck=min(12.39-ax,19.12-az);
+          #else
           float deck=min(10.61-ax,16.02-az);
+          #endif
           c*=1.-vec3(.36,.29,.21)*(1.-smoothstep(-.18,1.34,deck));
           vec2 top=p+vec2(.22,.26)*${NET.toFixed(3)};
           float shade=(1.-smoothstep(.019,.149+f,abs(top.y)))*(1.-smoothstep(4.76,4.98,abs(top.x)));
@@ -362,7 +396,7 @@ export class Arena {
             c=mix(c,stroke,k*streak*fade*(seed<.32 ? .46 : .96));
           }
           c=mix(c,c*vec3(.90,.94,.97),smoothstep(10.,17.,ax)*.5); c=air(c,vW); c=focus(c,uDim); float l=dot(c,vec3(.3,.55,.15)); c=mix(c,vec3(1.)*mix(1.,.0,L*.0),uInk); gl_FragColor=vec4(c,1.); }` })); m.rotation.x = -Math.PI / 2; m.updateMatrix(); m.matrixAutoUpdate = false; m.renderOrder = 0; this.g.add(m); this.floorM = m;
-    if(!this.home)return;
+    if(!this.home || this.drill)return;
     const nm = (txt, z, r) => { const t = canvas(2048, 384, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = `300px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e2a25a'; g.fillText(txt, w / 2, h / 2 + 12); }); const q = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 7.4 * 384 / 2048), propMat({ map: t, transparent: true, flat: 1, depthWrite: false, opacity: .85 })); q.rotation.set(-Math.PI / 2, 0, r); q.position.set(0, .004, z); q.renderOrder = 0; this.g.add(q); }; nm(this.home.name, 13.2, 0); nm(this.away.name, -13.2, Math.PI);
   }
   windows() { // sky behind tall glass on all four walls, pale ceiling
@@ -770,9 +804,13 @@ export class Arena {
     glow.frustumCulled=false;
     this.g.add(glow);
   }
+  poles(){
+    const A=this.venue.paint,W='#ffffff',H='#c9d8e2';
+    this.posts = []; for (const s of [-1, 1]) { const q = new Builder(); { const b = q; b.cyl(s * 5.35, 1.27, 0, .045, 2.55, '#f4f8fb'); b.cyl(s * 5.35, .95, 0, .14, 1.9, A, .14, 20); b.cyl(s * 5.35, 1.86, 0, .143, .09, W, .143, 20); b.cyl(s * 5.35, .10, 0, .143, .09, W, .143, 20); b.box(s * 5.35, .02, 0, .5, .04, .5, H); b.cyl(s * 5.22, 2.0, 0, .025, .10, '#9fb2c0', .025, 8, new THREE.Euler(0, 0, Math.PI / 2)); } const m = q.mesh(); this.g.add(m); this.posts.push({ x: s * 5.35, z: 0, r: .22, m }); }
+  }
   structure() {
-    const b0 = () => new Builder(); let b = b0(); const A = this.venue.paint, W = '#ffffff', G = '#e6eef3', H = '#c9d8e2';
-    this.posts = []; for (const s of [-1, 1]) { const q = b0(); q.s = s; { const b = q; b.cyl(s * 5.35, 1.27, 0, .045, 2.55, '#f4f8fb'); b.cyl(s * 5.35, .95, 0, .14, 1.9, A, .14, 20); b.cyl(s * 5.35, 1.86, 0, .143, .09, W, .143, 20); b.cyl(s * 5.35, .10, 0, .143, .09, W, .143, 20); b.box(s * 5.35, .02, 0, .5, .04, .5, H); b.cyl(s * 5.22, 2.0, 0, .025, .10, '#9fb2c0', .025, 8, new THREE.Euler(0, 0, Math.PI / 2)); } const m = q.mesh(); this.g.add(m); this.posts.push({ x: s * 5.35, z: 0, r: .22, m }); }
+    const b0 = () => new Builder(); let b = b0(); const A = this.venue.paint, W = '#ffffff', G = '#e6eef3';
+    this.poles();
     // referee stand: platform at 1.2 m, rail and ladder
     const main = b; b = b0();
     for (const [x, z] of [[-.38, -.34], [.38, -.34], [-.38, .34], [.38, .34]]) b.cyl(6.35 + x, .60, z, .026, 1.2, G); b.box(6.35, 1.22, 0, .92, .05, .80, W); b.box(5.93, .62, 0, .03, .62, .66, A); for (let i = 1; i < 4; i++) b.box(6.86, i * .3, 0, .05, .04, .5, G); for (const z of [-.38, .38]) { b.box(6.35, 2.12, z, .9, .035, .035, G); b.cyl(5.92, 1.68, z, .018, .9, G); b.cyl(6.78, 1.68, z, .018, .9, G); } { const m = b.mesh(); this.g.add(m); this.posts.push({ x: 6.35, z: 0, r: .62, m }); } b = main;
@@ -1063,6 +1101,7 @@ export class Arena {
     this.bowl.add(b.mesh()); this.setScore([0, 0], 0);
   }
   setScore(s, serving) {
+    if(this.drill)return this.updateTrainingBoard();
     const points=s[this.host===this.home?0:1];
     if(points>this.hostPoints)this.pulse.value=0;
     this.hostPoints=points;
@@ -1071,6 +1110,7 @@ export class Arena {
     this.t += dt;
     this.netStep(dt);
     this.pulse.value=Math.min(2,this.pulse.value+dt);
+    if(this.drill)return this.updateTrainingBoard();
     this.stands.update(dt); this.cheer[0] += (.16 - this.cheer[0]) * (1 - Math.exp(-dt * .34)); this.cheer[1] += (.13 - this.cheer[1]) * (1 - Math.exp(-dt * .34));
   }
 }

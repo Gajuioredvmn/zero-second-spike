@@ -11,7 +11,7 @@ vec3 focus(vec3 c,float k){ float l=dot(c,vec3(.3,.55,.15)); return mix(c,mix(ve
 // Flat, clean cartoon material for props: vertex colours, one soft shade tone, no texture noise
 export function propMat(o = {}) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared, uMap: { value: o.map || null }, uTint: { value: col(o.color || '#ffffff') }, uEmit: { value: o.emit || 0 }, uOp: { value: o.opacity ?? 1 }, uRep: { value: new THREE.Vector2(1, 1) } }, transparent: !!o.transparent, side: o.side || THREE.FrontSide, depthWrite: o.depthWrite ?? true, vertexColors: !!o.vc, defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.vc ? { VC: 1 } : {}), ...(o.flat ? { FLAT: 1 } : {}), ...(o.structure ? { STRUCTURE: 1 } : {}) },
+    uniforms: { ...shared, uMap: { value: o.map || null }, uTint: { value: col(o.color || '#ffffff') }, uEmit: { value: o.emit || 0 }, uOp: { value: o.opacity ?? 1 }, uRep: { value: new THREE.Vector2(1, 1) } }, transparent: !!o.transparent, side: o.side || THREE.FrontSide, depthWrite: o.depthWrite ?? true, vertexColors: !!o.vc, defines: { ...(o.map ? { MAP: 1 } : {}), ...(o.vc ? { VC: 1 } : {}), ...(o.flat ? { FLAT: 1 } : {}), ...(o.structure ? { STRUCTURE: 1 } : {}), ...(o.daylight ? { DAYLIGHT: 1 } : {}) },
     vertexShader: `varying vec3 vN,vW,vC; varying vec2 vU; uniform vec2 uRep; void main(){ vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vU=uv*uRep;
       #ifdef VC
       vC=color;
@@ -38,7 +38,17 @@ export function propMat(o = {}) {
         c=mix(c,c*vec3(.42,.51,.68),bottom);
         c+=vec3(.064,.088,.113)*top;
         c+=vec3(.074,.10,.119)*high*key;
+        #ifdef DAYLIGHT
+        // High windows bounce warm light onto the timber and a soft
+        // blue fill into the roof. Only in the small training gym.
+        float wall=(1.-high)*(1.-bottom);
+        c+=a*vec3(.22,.175,.12)*wall+vec3(.039,.049,.058)*bottom;
+        c=mix(c,vec3(.55,.69,.75),.13*smoothstep(18.,50.,length(cameraPosition-vW)));
+        #else
         c=mix(c,vec3(.37,.51,.68),smoothstep(12.,48.,length(cameraPosition-vW))*.32);
+        #endif
+      #elif defined(DAYLIGHT)
+        c=mix(c,air(c,vW),.24);
       #else
         c=air(c,vW);
       #endif
