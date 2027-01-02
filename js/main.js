@@ -41,6 +41,8 @@ import { face, refreshFaces, setMine } from './faces.js';
 import { studio } from './studio.js';
 import { cleanEdit, edited } from './sculpt.js';
 import { Comic } from './comic.js';
+import { Encore } from './afterfilm.js';
+import { filmId } from './closings.js';
 import { Cinema } from './cinema.js';
 import { STORIES, EVENTS } from './stories.js';
 import { League, LeaguePage, INK } from './league.js';
@@ -825,9 +827,17 @@ async function openPick() {
     } catch(err) { console.warn('portrait',e.dataset.id,err); }
   }));
 }
+const encore=new Encore({ $,snd,renderer,figure,size:()=>[W,H],save });
 const cine = new Cinema({ $, show, snd, renderer, cam, size: () => [W, H], figure, preload: () => preload(['gale', 'iron']), gift: (S, i, cap) => gift(S.ask.a[i], cap) });
 // a scene takes the stage for itself: the title picture (or the match that has just ended) makes room for it
-async function scene(S, o) { titleOff(); if (G_) { G_.dispose(); G_ = null; } try { return await cine.play(S, o); } finally { cam.clearViewOffset(); } }
+async function scene(S, o) { titleOff(); if (G_) { G_.dispose(); G_ = null; } try {
+    const r=await cine.play(S,o),id=filmId(S);
+    if(id&&!o?.chapter&&!cine.skipped){
+      if(id.kind!=='event'||r>=0||o?.replay)
+        await encore.play({...id,option:r>=0?r:o?.choice||0},!!o?.replay);
+    }
+    return r;
+  } finally { cam.clearViewOffset(); } }
 function gift(A, cap) { const L = growth.give(A.xp || {}), g = document.createElement('span'); g.className = 'fG'; for (const q of L) { const e = document.createElement('i'); e.textContent = `${PLAYERS[q.k].name} 經驗 +${q.n}${q.to.lv > q.from.lv ? `　升到 ${q.to.lv} 級！` : ''}`; g.append(e); } for (const k in A.bond || {}) { bond.add(k, A.bond[k]); } if (A.bond) { const e = document.createElement('i'); e.className = 'h'; e.textContent = '默契變好了'; g.append(e); } cap.append(g); snd.stamp?.(4); }
 let world = null;
 const comic = new Comic({ $, show, snd, renderer, figure, size: () => [W, H] });
@@ -1022,7 +1032,7 @@ function endStreet(g) {
 }
 // ---- the town ----
 const wipe = f => new Promise(r => home.wipe(() => { f?.(); r(); })), shutG = () => { if (G_) { G_.dispose(); G_ = null; } };
-const tale = () => tale.t || (tale.t = new Tale({ $, show, snd, save, growth, bond, wipe, makeover: back=>creator.open(save.d.me,back), get world() { return world; }, load: async () => { titleOff(); shutG(); snd.empty = true; getWorld(); await preload(['gale'], p => bar.style.width = 10 + p * 85 + '%'); },
+const tale = () => tale.t || (tale.t = new Tale({ $, show, snd, save, encore, growth, bond, wipe, makeover: back=>creator.open(save.d.me,back), get world() { return world; }, load: async () => { titleOff(); shutG(); snd.empty = true; getWorld(); await preload(['gale'], p => bar.style.width = 10 + p * 85 + '%'); },
   // a street match from the first whistle to the page after it
   street: (id, st, pay) => new Promise(async r => { st.pay = pay; st.end = v => { shutG(); snd.empty = true; r(v); }; try { await startStreet(id, st); } catch (e) { console.error(e); st.end({ quit: 1 }); } }),
   league: (id, o) => new Promise(resolve => {
@@ -1037,7 +1047,7 @@ const tale = () => tale.t || (tale.t = new Tale({ $, show, snd, save, growth, bo
     });
   }),
   drill: k => new Promise(r => startDrill(k, { end: () => { shutG(); snd.empty = true; r(); } })),
-  film: async id => { if (!STORIES[id]) return; await scene(STORIES[id], { next: 1 }); const seen = save.d.seen = save.d.seen || {}; if (!seen[id]) { seen[id] = 1; growth.give(Object.fromEntries(STORIES[id].pair.map(k => [k, 30]))); } },
+  film: async (id,o={}) => { if (!STORIES[id]) return; await scene(STORIES[id], { next: 1,...o }); const seen = save.d.seen = save.d.seen || {}; if (!seen[id]) { seen[id] = 1; growth.give(Object.fromEntries(STORIES[id].pair.map(k => [k, 30]))); } },
   album: back => { albumBack = back; album.show('gale'); }, locker: (back,k) => locker.show(back,k), six: back => openSix(back), pick: () => { openPick(); titleOn(); }, home: () => toTitle(), sound: () => $('uSnd').click() }));
 const openTown = () => tale().enter();
 async function toTitle() { show('title'); $('hud').classList.add('hide'); if (G_) { G_.dispose(); G_ = null; } await titleOn(); }
@@ -1071,10 +1081,10 @@ function adapt(ms,view) {
   shared.uDpr.value=pr;
 }
 function loop(now) {
-  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { if(!world.mapOpen){adapt(ms, 'town');world.frame(dt);} } else if (V_ && (screen === 'card' || screen === 'studio')) V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
+  requestAnimationFrame(loop); if (DEV && window.__hold) return; const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; if(encore.playing){snd.update(dt,{scene:'toss'});return;} if (!G_ || paused || (screen !== 'play' && screen !== 'vs' && screen !== 'res' && screen !== 'huddle' && screen !== 'dres')) { snd.update(dt, { scene: G_ && !G_.demo && (paused || screen === 'how') ? 'toss' : screen === 'load' ? 'intro' : 'title' }); if (cine.ready && screen === 'comic') cine.frame(dt, W, H); else if (screen === 'town' && world?.on) { if(!world.mapOpen){adapt(ms, 'town');world.frame(dt);} } else if (V_ && (screen === 'card' || screen === 'studio')) V_.frame(dt, W, H); else if (world?.on && world.view && !G_ && ['title', 'how', 'make'].includes(screen)) { adapt(ms, 'title'); world.frame(dt); } else if(pace.view)pace.reset(null); return; }
   adapt(ms,screen); G_.tF = performance.now(); G_.frame(dt);
 }
 async function boot() {
-  resize(); try { await Promise.all([document.fonts.load('40px Vb', '零秒扣殺'), document.fonts.load('40px Vn', '0123'), document.fonts.load('40px Vk', '一球入魂')]); } catch (e) {} BOOT.set(.38); await preload(['gale'], p => BOOT.set(.38 + p * .57)); snd.load(); if (save.d.me) { try { signOn(save.d.me); await preload(['gale']); } catch (e) { console.error(e); delete save.d.me; } } else dress(draft); await titleOn(); if (save.d.me) await mugOf(); show('title'); BOOT.done(); requestAnimationFrame(loop); if (DEV) { window.dev = { openTown, get tale() { return tale.t; }, World, get world() { return world; }, set world(w) { world = w; }, toStage, startStreet, Game, setG(g) { G_ = g; }, save_: save, cine, scene, STORIES, EVENTS, growth, locker, home, evening, album, book, photos, startDrill, openPrac, league, lgp, startMatch, comic, squad, figure, get g() { return G_; }, get studio() { return editor; }, get title() { return world; }, creator, signOn, mugOf, stand, snd, input, touch, renderer, cam, shared, THREE, save, resize, show, step(dt) { G_.frame(dt); } }; }
+  resize(); try { await Promise.all([document.fonts.load('40px Vb', '零秒扣殺'), document.fonts.load('40px Vn', '0123'), document.fonts.load('40px Vk', '一球入魂')]); } catch (e) {} BOOT.set(.38); await preload(['gale'], p => BOOT.set(.38 + p * .57)); snd.load(); if (save.d.me) { try { signOn(save.d.me); await preload(['gale']); } catch (e) { console.error(e); delete save.d.me; } } else dress(draft); await titleOn(); if (save.d.me) await mugOf(); show('title'); BOOT.done(); requestAnimationFrame(loop); if (DEV) { window.dev = { openTown, get tale() { return tale.t; }, World, get world() { return world; }, set world(w) { world = w; }, toStage, startStreet, Game, setG(g) { G_ = g; }, save_: save, encore, cine, scene, STORIES, EVENTS, growth, locker, home, evening, album, book, photos, startDrill, openPrac, league, lgp, startMatch, comic, squad, figure, get g() { return G_; }, get studio() { return editor; }, get title() { return world; }, creator, signOn, mugOf, stand, snd, input, touch, renderer, cam, shared, THREE, save, resize, show, step(dt) { G_.frame(dt); } }; }
 }
 boot().catch(e => { console.error(e); BOOT.fail('遊戲沒有載入完成，請按「再來一次」。', String(e?.message || e)); });
