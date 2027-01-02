@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#112842">
+  <title>球員反應與回合回放｜零秒扣殺</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="dev/react.css">
+</head>
+<body>
+<main>
+  <header>
+    <a href="./" aria-label="回到遊戲"><svg viewBox="0 0 24 24"><path d="M10 5l-7 7 7 7M3 12h18"/></svg>球場</a>
+    <h1>零秒扣殺<span>動作室</span></h1>
+    <a href="dev/kit.html?shot=touch&amp;wide=1">攔網<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></a>
+  </header>
+  <nav aria-label="回放類型">
+    <button data-mode="loss" aria-pressed="true">失誤反應</button>
+    <button data-mode="rush">搶攻</button>
+    <button data-mode="clash">爭球</button>
+    <button data-mode="help">補位</button>
+  </nav>
+  <section id="stage" aria-label="可旋轉的球員回放" aria-busy="true">
+    <div class="stripe"></div>
+    <div id="number" aria-hidden="true"></div>
+    <canvas id="court" tabindex="0" aria-label="拖動來轉動視角，雙指縮放"></canvas>
+    <div class="heading">
+      <div><p id="club"></p><h2 id="who"></h2></div>
+      <button id="reset" aria-label="重設視角" title="重設視角">
+        <svg viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 0 6M4 4v6h6"/><circle cx="12" cy="12" r="2"/></svg>
+      </button>
+    </div>
+    <div id="tag" hidden></div>
+    <div id="words"><strong id="label"></strong><span id="tip"></span></div>
+    <div id="busy"><b>準備動作中</b><progress max="1"></progress><button id="retry" hidden>再試一次</button></div>
+  </section>
+  <section id="panel">
+    <div id="choose">
+      <div class="fields">
+        <label><span>隊伍</span><select id="squad" aria-label="球隊"></select></label>
+        <label><span>球員</span><select id="player" aria-label="球員"></select></label>
+        <label><span>情境</span><select id="reason" aria-label="失誤情境"></select></label>
+      </div>
+      <div id="about"><b id="profile"></b><span id="hobby"></span></div>
+      <div class="takes">
+        <button id="prev" aria-label="上一種"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div>
+          <label><span>反應</span><output id="index"></output><em> / 100</em></label>
+          <input type="range" min="1" max="100" id="slot" aria-label="反應編號">
+        </div>
+        <button id="next" aria-label="下一種"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+    <div id="exchange" hidden><h3></h3><p></p><div id="moments"></div></div>
+    <fieldset class="transport" disabled>
+      <button class="play" id="play" aria-label="播放">
+        <svg viewBox="0 0 24 24"><path id="run" d="M6 4v16l14-8Z" fill="currentColor" stroke-width="1"/><path id="hold" d="M8 5v14m8-14v14" stroke-width="4"/></svg>
+      </button>
+      <button class="step" id="back" aria-label="上一幀"><svg viewBox="0 0 24 24"><path d="M4 5v14M19 5L8 12l11 7Z"/></svg></button>
+      <input type="range" id="time" min="0" max="1000" value="0" aria-label="播放進度">
+      <button class="step" id="forward" aria-label="下一幀"><svg viewBox="0 0 24 24"><path d="M20 5v14M5 5l11 7-11 7Z"/></svg></button>
+      <button id="rate" aria-label="切換速度">1×</button>
+    </fieldset>
+    <footer><span>拖曳旋轉　雙指縮放</span><span id="clock"></span></footer>
+  </section>
+</main>
+<script type="module" src="dev/react.js"></script>
+</body>
+</html>

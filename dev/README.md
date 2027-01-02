@@ -27,6 +27,10 @@ mkdir -p /tmp/hand /tmp/mv && cp dev/hand/* /tmp/hand/ && cp dev/extra/* /tmp/ &
 
 * [網前回合](kit.html?shot=stuff&lines=1)用固定的比賽輸入讓引擎重新演算。以 `shot=stuff`、`touch`、`side`、`low`、`miss` 切換攔下、擦手、打手側彈、低球與漏過。面板可定位扣球、離手及落地。漏過時改追後排，按「撲救」可核對 4 號前臂或手掌與球面的距離。實際玩到的不同回合不一定會得到相同結果。
 * [球員動作](kit.html?shot=dive&player=lefty&lines=1)用固定練習情境單獨檢視每位球員。以 `player` 指定球員代號，`shot` 可填 `stand`、`serve`、`receive`、`dive`、`set`、`spike`、`tip` 或 [`block`](kit.html?shot=block&player=quick&wide=1)。個人攔網使用依身高和起跳高度安排的練習球，不影響比賽中的自由球員限制。切換動作後可直接分享網址。
+* [失誤反應與回合](react.html?shot=loss&player=ace&n=7)支援 77 位固定球員與自創球員。選角色、原因和動作編號後可拖時間軸。三個球路來自同場模擬的錄影，依序選 `shot=rush`、`clash` 或 `help`。
+  * `node dev/transitions.mjs` 測雙方爭球、單方沒跳、六人制和三人制銜接。`N=60 FPS=60` 可加長。
+  * `node dev/mistakes.mjs` 測失分歸因、隊友、跨場抽取及動作差異。`HZ=30 node dev/loss-motion.mjs` 量混合後的實際關節和手腕軌跡。
+  * `node dev/react-view.mjs http://localhost:8281/game/` 與 `node dev/loss-album.mjs http://localhost:8281/game/` 測直式動作室及遊戲內圖鑑。
 * [鐵壁 8 號扣球收勢](kit.html?shot=spike&player=i_cannon&after=20&side=-90)停在擊球後第 20 幀。`after` 以每秒 60 幀計算，負數代表觸球前。`side` 是相對軀幹正面的初始角度，從右手側看用 `-90`，從左手側看用 `90`。逐幀時鏡頭跟隨位置，角度由玩家控制。暫停後換球員會保留相對幀數。
   * 用 `FULL=1 node dev/kit-view.mjs` 測所有聯賽球員的觸球與收勢。第 18 至 22 幀從左右側與慣用手斜側檢查近、遠景下緣曲線。用 `node dev/armholes.mjs` 檢查袖口與拼接處，用 `node dev/kit-link.mjs http://localhost:8123/game/` 測直式逐幀連結及換人。
 

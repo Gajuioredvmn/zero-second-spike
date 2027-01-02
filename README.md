@@ -14,6 +14,12 @@
 - **紅黃兩色**：兩個人的合體技，兩個人都學會、都在場上才會出現。
 - **一球入魂**：點得越準，四個字亮得越快。全亮之後，下一次扣球就是必殺球。
 
+## 過網球與撲救接應
+
+- 一傳太靠網時，過網的球可以直接起跳扣回。球還在網子正上方，雙方都有機會起跳搶球。沒有碰到球就不算攔到。
+- 隊友撲救後可以由其他人補舉。六人制有人能空出手時會補防，三對三則由舉球員出手後跟進。
+- [動作室](https://gajuioredvmn.github.io/zero-second-spike/dev/react.html)可以切換隊伍和球員，看每人 100 款失誤反應，或逐格看[搶攻](https://gajuioredvmn.github.io/zero-second-spike/dev/react.html?shot=rush)、[爭球](https://gajuioredvmn.github.io/zero-second-spike/dev/react.html?shot=clash)和[撲救補位](https://gajuioredvmn.github.io/zero-second-spike/dev/react.html?shot=help)。預覽不會推進生涯紀錄。
+
 ## 球員生涯
 
 從八支企業球隊選一支加入。進城後點左上角的球員卡，打開「我的生涯」。

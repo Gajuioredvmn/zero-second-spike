@@ -66,12 +66,12 @@ function nearest(c,b,pass){
 
 // Use the engine's replay pose data. Record the panel orientation and the
 // squeeze as well, so scrubbing a spin or a compressed ball is reversible.
-class Tape extends Replay {
+export class Tape extends Replay {
   orbitView(){}
-  constructor(rigs,mode,m){
+  constructor(rigs,mode,m,duration){
     const ch=new Map(rigs.map(a=>[a.p,a.c]));
     // Hold the entire approach while the player absorbs the landing.
-    super(ch,mode==='stand'?4.5:(rounds[mode]||mode==='spike'||mode==='tip'||mode==='block')?3:undefined);
+    super(ch,duration || (mode==='stand'?4.5:(rounds[mode]||mode==='spike'||mode==='tip'||mode==='block')?3:undefined));
     this.mode=mode;
     this.film=Object.assign(Object.create(Smash.prototype),{g:{ch,m}});
     this.scene=new THREE.Group();
@@ -146,7 +146,7 @@ class Tape extends Replay {
     return [a,z,u];
   }
   pass(i){
-    return i===3 || this.mode==='receive' || this.mode==='dive';
+    return this.receivers?.has(i) || i===3 || this.mode==='receive' || this.mode==='dive';
   }
   inspect(){
     // Read the player in the camera, even when a spike goes untouched
@@ -172,14 +172,14 @@ class Tape extends Replay {
     this.clear();
   }
 }
-function animator(c,p,index=0) {
+export function animator(c,p,index=0) {
   const a=new Animator(c,p);
   a.seed=.3;a.ph=0;a.placeFeet();
   // Repeat the same breath on rewind, with separate phases for teammates.
   if(a.effort)a.effort=new Exertion(a.seed+index*.27);
   return a;
 }
-function play(m,controller){
+export function play(m,controller){
   if(m.state==='timeout')m.resume();
   controller.frame(1/30);
   m.update(1/30);
@@ -187,7 +187,8 @@ function play(m,controller){
 }
 async function duel(mode,make,tick){
   const {seed,frame,keys,away='iron',target=11,result=mode}=rounds[mode];
-  const m=new Match({human:0,away,level:'normal',seed,target});
+  // Keep archived wall takes reproducible across rule changes.
+  const m=new Match({human:0,away,level:'normal',seed,target,tightNet:false});
   m.pauseLen=.1;
   const controller=new Bot(m,{sig:.041,eye:.90,blk:.66,seed});
   const players=keys.map(k=>m.players.find(p=>p.key===k));
