@@ -4,6 +4,7 @@
 // World: x across the court, z along it, net at z = 0. Team 0 plays on z > 0, team 1 on z < 0.
 // "Local" coordinates (lx, d): lx = to the player's right when facing the net, d = distance from the net.
 
+import {riseBy,blockBy,contactHeight} from './reach.js';
 import { COMMAND, PARTNER } from './growth.js';
 import { G, NET, BALL_R, HALF_W, HALF_L, PLAYERS, TEAMS, WINDOWS, LEVELS, ART, was } from './config.js';
 import { Brain } from './brain.js';
@@ -57,7 +58,7 @@ export class Player {
     this.x = this.z = this.y = this.vx = this.vz = 0; this.yaw = team ? 0 : Math.PI; this.look = null;
     this.goal = { x: 0, z: 0, spd: 3, t: 0 }; this.act = { k: 'idle', t0: 0 }; this.air = null; this.landT = -9; this.down = -9; this.slot = 0; this.on = true;
   }
-  body() { const d = this.d; this.reach = d.h * 1.165; this.jumpH = lerp(.70, .99, d.jump); this.blkH = lerp(.54, .74, d.jump) + d.blk * .07; this.spd = lerp(4.6, 6.4, d.spd) * (this.street ? 1.10 : 1); }
+  body() { const d = this.d; this.reach = d.h * 1.165; this.jumpH = riseBy(d.jump); this.blkH = blockBy(d.jump,d.blk); this.spd = lerp(4.6, 6.4, d.spd) * (this.street ? 1.10 : 1); }
   get front() { return this.slot >= 2 && this.slot <= 4; }
   lx() { return this.x * this.s; }
   dd() { return this.z * this.s; }
@@ -177,7 +178,7 @@ export class Match {
   toss(style) {
     const p = this.server, i = p.team, w = this.W(i, 0, 1), t = this.t; this.state = 'toss'; this.ball.held = null; this.serveStyle = style; for (const q of this.players) if (q.on && q !== p && q.goal.spd < 4.6) { q.goal.spd = 4.8; q.skip = q.slump = false; }
     if (style === 'jump') {
-      const rel = t + .20, th = t + 1.32, v = Math.sqrt(2 * G * p.jumpH), rise = v / G * .93, tj = th - rise, pcD = 8.95, hx = (p.d.lefty ? 1 : -1) * .2, pc = { ...this.W(i, p.lx(), pcD), y: p.reach + p.jumpH * .97 - .05 };
+      const rel = t + .20, th = t + 1.32, v = Math.sqrt(2 * G * p.jumpH), rise = v / G * .93, tj = th - rise, pcD = 8.95, hx = (p.d.lefty ? 1 : -1) * .2, pc = { ...this.W(i, p.lx(), pcD), y: contactHeight(p,true) };
       const from = { x: p.x, y: 1.62, z: p.z - p.s * .52 }; this.setPath(Path.to(rel, from, pc, th - rel)); this.ball.tossT = rel;
       this.act(p, 'serve', { tj, tc: th, style, p: pc, rel }); this.hit = { p, tj, th, v, pc, opt: 'SV', to: this.W(i, p.lx() + hx, 9.75), jumped: false };
       this.goL(p, p.lx() + hx, 9.75, 5.2, { arr: tj });
@@ -702,7 +703,7 @@ export class Match {
         sx += lane.angle * (lane.rush ? .92 : .32);
         if (lane.rush) sd = Math.max(d + 1.65, sd - .84);
       }
-      const how = k === 'Q' && !slow && this.fun.chance(p.key === 'quick' || p.key === 'b_spark' ? .55 : .35) ? 'slide' : k === 'R' && p.isFront && this.fun.chance(.22) ? 'slide' : ''; if (how) { sx = lx - (k === 'R' ? 2.3 : 1.9); sd = 2.5; } const v = Math.sqrt(2 * G * p.jumpH), y = p.reach + p.jumpH * .965 - .05, w = this.W(i, lx, d), rise = v / G * .93, back = k === 'P' || (k === 'R' && !p.isFront);
+      const how = k === 'Q' && !slow && this.fun.chance(p.key === 'quick' || p.key === 'b_spark' ? .55 : .35) ? 'slide' : k === 'R' && p.isFront && this.fun.chance(.22) ? 'slide' : ''; if (how) { sx = lx - (k === 'R' ? 2.3 : 1.9); sd = 2.5; } const v = Math.sqrt(2 * G * p.jumpH), y = contactHeight(p), w = this.W(i, lx, d), rise = v / G * .93, back = k === 'P' || (k === 'R' && !p.isFront);
       if (p.down > ts + T - rise - dur + .15) ok = false; const to = this.W(i, lx + (p.d.lefty ? .22 : -.22), d + (back ? 1.08 : .55)), far = hyp(p.x - to.x, p.z - to.z) / 7 + .16 + (p.down > this.t ? p.down - this.t : p.air ? Math.max(0, p.air.t0 + 2 * p.air.v / G - this.t) + .05 : 0); if (this.t + far > ts + T - rise + .04) ok = false; /* she cannot be there in time */ const o = { k, p, lane, pc: { ...w, y }, T, ok, v, far, th: ts + T, tj: ts + T - rise, back, to, st: this.W(i, sx, sd), dur }; pl.opt[k] = o;
       this.go(p, o.st.x, o.st.z, p.spd * .95, { face: 'ball' }); o.how = how; o.fl = this.fun.next(); this.act(p, 'hit', { tj: o.tj, tc: o.th, p: o.pc, opt: k, lane, decoy: true, start: o.tj - dur, how, fl: o.fl }); this.at(Math.max(this.t + .01, o.tj - dur, p.down > this.t ? p.down : 0), () => { if (p.act.k === 'hit' && !p.air) { this.go(p, o.to.x, o.to.z, 7.2, { arr: o.tj }); p.act.run = true; } }, 'appr');
     };

@@ -1,6 +1,7 @@
 // node dev/kit-career.mjs
 import assert from 'node:assert/strict';
 import {fresh,join} from '../js/career.js';
+import {measure,jumpGain} from '../js/reach.js';
 import {Growth,PARTNER,HOME,need,TOP} from '../js/growth.js';
 import {GEAR,loadGear,equip} from '../js/equipment.js';
 import {Pro,ATTRS} from '../js/pro.js';
@@ -71,6 +72,16 @@ assert.deepEqual(pro.d.gear,p.d.gear);
 assert.deepEqual(pro.ratings(growth),p.ratings(g));
 p.d.job='attack';p.d.trust=50;p.d.mastery.attack=6;
 close(get(game()).d0.pow,baseline.pow+.105);
+const tally=measure(PLAYERS.me,p.up(g).me),athlete=get(game());
+close(athlete.reach+athlete.blkH,tally.block);
+const approx=jump=>measure({...baseline,jump});
+const a=approx(.8),b=approx(.9);
+close((b.spike-a.spike)*100,2.7985);close((b.serve-a.serve)*100,2.813);
+close((b.block-a.block)*100,2);close(b.ms-a.ms,6.25869629034);
+assert.match(jumpGain(.8,.05),/1.4.*1.0/);
+const toss=new Match({up:p.up(g),away:'iron',seed:128});
+toss.server=get(toss);toss.toss('jump');
+close(toss.hit.pc.y,tally.serve);close(1000*(toss.hit.th-toss.hit.tj),tally.ms);
 const capped=new Player('me',0,'OH',0,{pow:1,rec:1,jump:1,n:{}});
 for(const a of ['pow','jump','rec']){close(capped.d0[a],1.2);close(capped.u[a],1.2-baseline[a]);}
 g.d.got=Object.fromEntries(HOME.map(k=>[k,['near']]));
