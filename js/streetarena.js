@@ -1,6 +1,8 @@
 // A court out in the town with the same handles as the hall: the net and the posts of a match, the town around it instead of the stands.
 import * as THREE from './vendor/three.module.min.js';
 import { Arena } from './arena.js';
+import { NET } from './config.js';
+import { STOPS } from './pro.js';
 import { Builder } from './props.js';
 import { COURTS } from './town.js';
 import { TW, paintTown } from './ground.js';
@@ -14,7 +16,10 @@ export class StreetArena {
     if(town.sideline.locals)town.sideline.locals.visible=false;
     this.props = { flip() {} }; this.posts = [];
     town.g.removeFromParent(); town.g.position.set(-c.x, 0, -c.z); scene.add(town.g); TW.uOrg.value.set(-c.x, -c.z); town.nets[k].visible = false;
-    for (const s of [-1, 1]) { const b = new Builder(); b.cyl(s * 5.35, 1.27, 0, .045, 2.55, '#f4f8fb'); b.cyl(s * 5.35, .95, 0, .12, 1.9, '#ff6a4f', .12, 20); b.cyl(s * 5.35, 1.86, 0, .123, .09, '#ffffff', .123, 20); b.cyl(s * 5.35, .10, 0, .123, .09, '#ffffff', .123, 20); b.box(s * 5.35, .02, 0, .5, .04, .5, '#c9d8e2'); const m = b.mesh(); this.g.add(m); this.posts.push({ x: s * 5.35, z: 0, r: .22, m }); }
+    for(const side of [-1,1]){
+      const m=streetPost(k,side);
+      this.g.add(m);this.posts.push({x:side*5.35,z:0,r:.22,m});
+    }
     this.net();
   }
   render(r, scene, cam) {
@@ -30,3 +35,42 @@ export class StreetArena {
   leave() { this.town.sun.at=null; this.town.nets[this.k].visible = true; this.town.g.removeFromParent(); this.town.g.position.set(0, 0, 0); TW.uOrg.value.set(0, 0); }
 }
 for (const k of ['net', 'weave', 'tension', 'pushNet', 'netStep']) StreetArena.prototype[k] = Arena.prototype[k];
+
+// The tape, straps and aerials are shared with the regulation net.
+// Only the pole and protective wrap change with the street venue.
+function streetPost(k,s){
+  const b=new Builder(),x=5.35*s,{c,ink,warm}=STOPS[k];
+  const silver='#d6e3e9',white='#fff8ee',axial=new THREE.Euler(Math.PI/2,0,0);
+  if(k==='beach'){
+    b.cyl(x,.039,0,.245,.078,'#d3aa6f',.203,12);
+  }else{
+    b.box(x,.024,0,.434,.048,.432,silver);
+    for(const a of [-1,1])for(const d of [-1,1])
+      b.cyl(x+.164*a,.056,.164*d,.024,.021,ink,.023,6);
+  }
+  b.cyl(x,1.27,0,.054,2.54,silver,.048,10);
+  b.cyl(x,.116,0,.163,.136,ink,.158,12);
+  b.cyl(x,.974,0,.132,1.684,c,.14,18);
+  b.box(x+s*.134,.952,0,.023,1.4,.028,ink);
+  for(const y of [.202,.536,1.395,1.763]){
+    b.cyl(x,y,0,.145,.065,y<.25||y>1.6?ink:white,.146,16);
+    b.box(x+.14*s,y,0,.045,.077,.096,ink);
+    b.box(x+.168*s,y,.013,.01,.045,.042,silver);
+    b.cyl(x,y-.044,0,.144,.02,warm,.143,16);
+  }
+  for(const d of [-1,1]){
+    b.cyl(x,.968,.133*d,.101,.021,ink,.101,12,axial);
+    b.cyl(x,.968,.147*d,.078,.01,white,.078,12,axial);
+    for(const p of [-1,1])b.rod([x,.935,.16*d],[x+p*.06,.994,.16*d],.018,p===s?c:warm,5);
+  }
+  b.cyl(x,2.515,0,.069,.083,c,.068,10);
+  for(const y of [NET-.016,NET-.956]){
+    b.cyl(x,y,0,.156,.055,ink,.156,12);
+    b.box(x+s*.151,y,0,.088,.123,.067,silver);
+  }
+  b.box(x+s*.075,2.107,0,.118,.207,.077,ink);
+  b.cyl(x+s*.112,2.102,0,.078,.12,silver,.078,10,axial);
+  b.cyl(x+s*.112,2.102,0,.041,.146,c,.041,8,axial);
+  b.rod([x+s*.148,2.136,.052],[x+s*.06,1.833,.056],.01,white,4);
+  return b.mesh();
+}

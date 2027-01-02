@@ -6,7 +6,7 @@ const H=Math.PI/2, pi=Math.PI, both=[-1,1], axial=new T.Euler(H,0,0),
   tide='#26859e', red='#f05335', deck='#915435', ink='#23415e', bright='#ffbf35',
   metal='#697e92', milk='#fff8e3', silver='#d2deea';
 
-function buoy(b,x,y,z,scale=1){
+export function buoy(b,x,y,z,scale=1){
   const p=i=>[x+.288*scale*Math.cos(i*pi/10),y+.288*scale*Math.sin(i*pi/10),z];
   b.as('flat');
   for(let i=0;i<20;i++)b.rod(p(i),p(i+1),.080*scale,i%5<2?milk:red,8);

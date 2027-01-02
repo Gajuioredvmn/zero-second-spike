@@ -95,6 +95,23 @@ const state=await p.evaluate(async()=>{
     [[42,-2],[44,-4.5],[51.1,-3.75],[43.2,3.9],[29.4,4.3],[25.1,-3.3],[14.5,-3.3],[-31.98,-4.1],[-67,2.4]]
   ];
   for(const rate of [20,30,45,60,90,120])for(const path of paths)trial(path,rate);
+  // A leader can stand in the clear while a team-mate spawns inside
+  // a new stall. Check all three marks, including the story trios.
+  const [{CHAPTERS,AGAIN,PROWL},{COURTS},{STOPS}]=await Promise.all(['saga','town','pro'].map(load));
+  const groups=CHAPTERS.flatMap(c=>[c.gate,c.foe]).filter(Boolean).concat(Object.values(AGAIN),Object.values(PROWL));
+  stats.trios=0;
+  for(const g of groups)for(let i=0;i<3;i++){
+    const [x,z]=world.spot(g,i,...g.at,(g.yaw||0)*Math.PI/180);
+    const pt={x,z};town.clear(pt,.31);
+    check(Math.hypot(pt.x-x,pt.z-z)<.05,'blocked player '+[...g.at,i,x,z,pt.x,pt.z]);
+    stats.trios++;
+  }
+  for(const [k,c] of Object.entries(COURTS)){
+    const [x,z]=STOPS[k].at;
+    check(town.free(x,z,.34),'inaccessible local match '+k);
+    for(let a=-6;a<=6;a++)for(const side of [-1,1])
+      check(passage(town,c.x+a,c.z+9*side,c.x+a,c.z+12.55*side,.30),'blocked baseline '+[k,a,side]);
+  }
   // The lens can pass through a parked vehicle. Feet still have to go
   // round it. Cover the real coordinates from the shop and two machines.
   const {streetSight,behindFacade}=await load('districts');
