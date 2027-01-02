@@ -1,5 +1,6 @@
 // Slow-motion replay: every frame of a rally is remembered (bone matrices and the ball),
 // so the winning hit can be shown again from cameras that were never there.
+import { planFinish } from './finish-plan.js';
 import { sampleFlight } from './block-flight.js';
 import { displayBall } from './contact.js';
 import { feel, LAST, root } from './hand.js';
@@ -127,7 +128,7 @@ export class Replay {
     this.f.push(o);
     while (this.f.length && t - this.f[0].t > this.span) this.pool.push(this.f.shift());
   }
-  clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; this.chase = null; }
+  clear() { this.pool.push(...this.f.splice(0)); this.last = -1; this.on = false; this.chase = this.finish = null; }
   // Trial setting lasts for this page only. Never override the OS preference.
   static get reduced() {
     return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -136,8 +137,12 @@ export class Replay {
     const requested = Replay.choice ?? (new URLSearchParams(globalThis.location?.search).get('ballcam') === '1');
     return requested && !Replay.reduced;
   }
+  get tracking() { return this.chase || this.finish; }
+  finishPlan(star,tc) {
+    return Replay.reduced || this.f.length<12 ? null : planFinish(this,star,tc);
+  }
   // star: the player to follow, tc: moment of contact
-  start(star, tc, kind, dir) {
+  start(star, tc, kind, dir, plan) {
     if (this.f.length < 12 || tc - this.f[0].t < .12) return false;
     this.on = true; this.star = this.keys.indexOf(star); this.sp = star; this.tc = tc; this.kind = kind;
     this.rt = 0; this.dir = dir || 1; this.hit = false; this.shot = kind === 'stuff' ? 2 : 0; this.cut = true;
@@ -147,6 +152,12 @@ export class Replay {
     // Start partway around the shoulder if the buffer only contains
     // the end of the approach. Do not speed up a shortened replay.
     this.steady = Replay.reduced;
+    this.finish = kind==='finish' && !this.steady ? plan || this.finishPlan(star,tc) : null;
+    if(this.finish) {
+      this.t=this.finish.start;
+      this.end=this.finish.end;
+      return true;
+    }
     this.lead = 0;
     if (!this.chase && kind !== 'stuff') {
       const start=this.t-tc;
@@ -241,18 +252,21 @@ export class Replay {
   sample(t) { const F = this.f; let i = 0; while (i < F.length - 2 && F[i + 1].t < t) i++; const a = F[i], b = F[i + 1] || a, u = clamp((t - a.t) / Math.max(1e-5, b.t - a.t), 0, 1); return [a, b, u]; }
   update(dt, cam, ballOut) { // returns false when finished
     this.rt += dt;
-    if (this.chase) {
+    if(this.finish){
+      if(this.rt>=this.finish.duration){this.on=false;return false;}
+      this.t=this.finish.sample(this.rt);
+    } else if (this.chase) {
       const u = (this.rt-.30)/this.chase.duration;
       this.t = u < 0 ? this.tc-.05*ss(.30,0,this.rt) : lerp(this.tc,this.end,ss(0,1,u));
     } else {
       this.t += dt * playbackRate(this.t-this.tc);
     }
-    if (this.t >= this.end) { this.on = false; return false; }
+    if (!this.finish && this.t >= this.end) { this.on = false; return false; }
     const [a, b, u] = this.sample(this.t);
     this.ch.forEach((c, i) => {
       // The live skeleton is already celebrating. Cull and select detail
       // from the recorded torso without touching its live world positions.
-      if (this.chase) this.chase.centres.get(c).lerpVectors(a.p[i],b.p[i],u);
+      if (this.tracking) this.tracking.centres.get(c).lerpVectors(a.p[i],b.p[i],u);
       showFace(c,a.faces[i],b.faces[i],u);
       c.u.uFg.value.forEach((v, j) => v.lerpVectors(a.fingers[i][j], b.fingers[i][j], u));
       for (let k=0; k<2; k++) {
@@ -296,7 +310,7 @@ export class Replay {
     ballOut.charge = touch.charge;
     ballOut.serveContact = (u < .5 ? a : b).serveContact;
     ballOut.contact = a.contact || b.contact;
-    const A = this.chase ? this.flightPoint(a) : a, B = this.chase ? this.flightPoint(b) : b;
+    const A = this.tracking ? this.flightPoint(a) : a, B = this.tracking ? this.flightPoint(b) : b;
     ballOut.x = lerp(A.x, B.x, u); ballOut.y = lerp(A.y, B.y, u); ballOut.z = lerp(A.z, B.z, u);
     ballOut.vx = b.vx; ballOut.vy = b.vy; ballOut.vz = b.vz;
     // Held frames can share the first point of the arc. A final sample
@@ -315,12 +329,14 @@ export class Replay {
       }
       ballOut.x=point.x;ballOut.y=point.y;ballOut.z=point.z;
     }
+    if (this.finish && this.t>this.tc+.045)ballOut.contact=false;
     if (ballOut.contact || arc) {
       this.ch.forEach((c, i) => { this.rigs[i] = sampleRig(c, this.rigs[i]); });
       const point = displayBall(ballOut, this.rigs);
       ballOut.x = point.x; ballOut.y = point.y; ballOut.z = point.z;
     }
-    if (this.chase) this.chaseView(cam);
+    if (this.finish) this.finish.view(cam,ballOut);
+    else if (this.chase) this.chaseView(cam);
     else this.orbitView(dt,cam,ballOut,a,b,u);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
