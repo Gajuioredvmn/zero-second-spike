@@ -52,8 +52,8 @@ export const MOODS = {
   pant: { MTH_A: .42, JAW: .35, BRW_InUp: .4, EYE_Sorrow: .2, fx: [.45, 0, 0, .9] },
 };
 // mouth shapes while talking
-const VIS = { a: { MTH_A: .95, JAW: .7 }, i: { MTH_I: .9, MTH_Wide: .15 }, u: { MTH_U: 1 }, e: { MTH_E: .7, JAW: .25 }, o: { MTH_O: .9, JAW: .35 }, n: { MTH_I: .25 }, _: {} };
-const MOUTH = k => k[0] === 'M' || k === 'JAW' || k === 'PUFF', SPEED = k => k.startsWith('EYE') || k[0] === 'X' ? [34, .95] : k.startsWith('BRW') ? [21, .62] : [25, .66];
+export const VIS = { a: { MTH_A: .95, JAW: .7 }, i: { MTH_I: .9, MTH_Wide: .15 }, u: { MTH_U: 1 }, e: { MTH_E: .7, JAW: .25 }, o: { MTH_O: .9, JAW: .35 }, n: { MTH_I: .25 }, _: {} };
+export const MOUTH = k => k[0] === 'M' || k === 'JAW' || k === 'PUFF', SPEED = k => k.startsWith('EYE') || k[0] === 'X' ? [34, .95] : k.startsWith('BRW') ? [21, .62] : [25, .66];
 
 // Independently articulated eyes and smiles. Ten eye shapes and ten
 // mouth shapes make one cycle. Only build the current expression.

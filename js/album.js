@@ -266,12 +266,12 @@ export class Album {
     S.append(this.reactions(k));
     const got = save.d.got[k] || [], M = signs(k), box = el('div', 'sgs'); S.append(el('h4', '', `慶祝手勢 ${got.length}／${M.length}`), box); M.forEach((id, i) => { const ok = got.includes(id), b = el('button', ok ? '' : 'no', ok ? i + 1 : '？'); if (ok) b.onclick = () => { snd.tap(); for (const e of box.children) e.classList.toggle('on', e === b); this.booth.play(id); }; box.append(b); });
     // The album and match share the same speaker and clip allowlist.
-    const events={mine:'接發',reach:'救球',saved:'救起',ask:'要球',hit:'進攻',block:'攔網',
+    const events={serve:'發球',mine:'接發',reach:'救球',saved:'救起',ask:'要球',hit:'進攻',block:'攔網',
       good:'得分',tip:'提醒吊球',ready:'準備',win:'獲勝',lose:'落敗',set:'舉球',
       more:'下一球',bitter:'失誤',ok:'鼓勵',sub:'換人',co:'配合',bo:'默契',hold:'提醒',tactics:'戰術提醒'};
     const w=el('div','wds');
     snd.calls.catalog().then(cast=>{
-      const rows=cast?.get(k);
+      const rows=cast?.get(PLAYERS[k]?.voice||k);
       if(!rows || this.k!==k || !box.isConnected)return;
       S.append(el('h4','','球員語音'),w);
       for(const [group,title] of Object.entries(events)){
@@ -281,10 +281,12 @@ export class Album {
         if(heard)b.style.borderColor='var(--coral)';
         b.onclick=async()=>{
           snd.start();
+          const req=this.auditionId={};
+          snd.calls.stopPreview();this.booth?.a.mi.hush();
           if(this.clipButton)this.clipButton.classList.remove('on');
           this.clipButton=b; b.classList.add('on');
           await snd.calls.load(k);
-          if(this.k!==k || this.clipButton!==b)return;
+          if(this.auditionId!==req || this.k!==k || this.clipButton!==b || !b.isConnected)return;
           const lip=snd.calls.audition(k,group);
           if(lip && this.booth?.a)this.booth.a.mi.talk(lip);
         };

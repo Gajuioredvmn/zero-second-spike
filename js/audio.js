@@ -404,8 +404,8 @@ export class Sound {
   lip(n) { const t = this.ix?.lip?.[n], C = this.lipC = this.lipC || {}; if (!t) return null; return C[n] = C[n] || (t.match(/../g) || []).map(q => [q[0], +q[1] / 9]); }
   // shouts from the bench: go, good, bad
   coach(kind, who, o = {}) { const t = performance.now(); if (!this.ok() || t < (this.busy.c || 0)) return null; const L = this.lines('coach' + kind, who); if (!L.length) return null; const S = this.saidL = this.saidL || {}, F = L.filter(q => q !== S[kind + who]), n = (F.length ? F : L)[Math.random() * (F.length || L.length) | 0]; S[kind + who] = n; const d = this.play('voice', n, o.v || .55, { pan: o.pan ?? -.45, fix: 1, at: o.at, lp: 9000 }); if (!d) return null; this.busy.c = t + ((o.at || 0) + d) * 1000 + 900; return { d, lip: this.lip(n) }; }
-  // The referee points half a second after the whistle. Reserve that
-  // moment before optional player or bench reactions can take it.
+  // The referee points half a second after the whistle. If the player
+  // is still responding to a miss, wait until the short reply ends.
   announcePoint({win, why, by, score}, away) {
     const team = 'pt_' + (win ? away : this.home);
     const first = score[0] + score[1] === 1;

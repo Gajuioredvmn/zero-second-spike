@@ -212,7 +212,9 @@ export class Film {
     const {score,opt}=this.g.m;
     const tight=score[p.team]<=score[1-p.team] || Math.max(...score)>=opt.target-1;
     const group=reaction(e,tight);
-    this.when(at,()=>this.snd.speak?.(group,p,{must:1}));
+    const loss=e.loss;
+    const after=loss?.p?.err_ && loss.reason!=='gap' ? Math.max(at,1.84) : at;
+    this.when(after,()=>this.snd.speak?.(group,p,{must:1}));
   }
   loser(p) { const L = this.g.m.players.filter(q => q.on && q.team !== p.team); return L.find(q => q.err_) || L.find(q=>q===this.g.m.loss?.p) || L[0]; }
   when(sec, fn) { const g = this.g, m = g.m, r = m.rally; g.later(sec, () => { if (m.state === 'point' && m.rally === r && !m.skip && !g.gone) fn(); }); }

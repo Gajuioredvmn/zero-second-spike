@@ -1,7 +1,7 @@
 
 import { PLAYERS } from './config.js';
 // the player's own player borrows the voice of the one whose nature she has
-const voiceOf = k => PLAYERS[k]?.voice || k;// Use the approved player recordings in both the gym and the album.
+export const voiceOf = k => PLAYERS[k]?.voice || k;
 // The announcer, coaches and crowd have independent buses and indices.
 const reads=['Q','L','R','P','tip','side','deep','far','weak','who'];
 const bankFiles={voice:'voice6',bench:'bench2'};
@@ -12,6 +12,13 @@ const route={bad:'bitter',ace:'good',rally:'good',pressure:'good'};
 // taunts, or the five setter recordings that call a specific team-mate.
 const excluded=new Set(['hit_quick_1','hit_lefty_1','hit_tang_0','mine_xia_0',
   'block_xia_0','bo_quick_0','good_tang_1','ln_ace_0']);
+// Personal cues in the same original bank as the captains' calls.
+// Some visiting players have just this one recording. Keep it in
+// context instead of assigning the visiting side's generic voice.
+const personal={
+  ln_b_spark_0:'good',ln_i_wall_0:'block',ln_c_giant_0:'block',
+  ln_i_cannon_0:'ask',ln_b_wave_0:'good'
+};
 const pointLines=new Set(['ln_ace_1','ln_setter_0','ln_lefty_1','ln_elegant_1',
   'ln_c_shadow_0','ln_c_queen_0','ln_b_violet_0']);
 export function indexOriginals(index){
@@ -20,13 +27,29 @@ export function indexOriginals(index){
     const [,kind,key,n]=name.match(/^([a-zA-Z]+)_(.+)_(\d+)$/)||[];
     if(!key || excluded.has(name) || !index.lip[name])continue;
     let group=kind;
-    if(pointLines.has(name))group='good';
+    if(personal[name])group=personal[name];
+    else if(pointLines.has(name))group='good';
     else if(kind==='setto' && +n>=5)group='set';
     else if(kind.startsWith('cap') && reads.includes(kind.slice(3)))group='tactics';
     else if(!groups.has(kind))continue;
     let rows=cast.get(key);
     if(!rows)cast.set(key,rows={});
     (rows[group]??=[]).push({bank,name,offset,len,track:index.lip[name]});
+  }
+  return cast;
+}
+
+export function playerBanks(roster) {
+  const cast=new Map();
+  for(const [key,{bank,rows}] of Object.entries(roster.players)){
+    const groups={};
+    if(!roster.banks[bank] || bank in bankFiles)continue;
+    for(const [group,offset,len,track,allow] of rows){
+      const list=groups[group]??=[];
+      list.push({bank,name:group+'_'+key+'_'+list.length,offset,len,track,
+        reasons:allow?.split(' ')});
+    }
+    cast.set(key,groups);
   }
   return cast;
 }
@@ -55,22 +78,36 @@ export class CourtVoice {
   constructor(snd) {
     this.s=snd;
     this.bags=new Rotation();
+    this.responses=new Map();
     this.banks=new Map();
+    this.files={...bankFiles};
     this.live=new Set();
     this.tail=0;
   }
   async catalog(){
-    if(!this.index)this.index=fetch('assets/snd/index8.json').then(r=>{
-      if(!r.ok)throw Error('Missing original recording index');
-      return r.json();
-    }).then(index=>{
-      this.original=index;
-      this.castList=indexOriginals(index);
-      return this.castList;
-    }).catch(e=>{
-      this.index=null;
-      console.warn('Court voice',e.message);
-    });
+    if(this.index)return this.index;
+    // Keep each healthy part usable during a failed fetch and retry
+    // only the missing sheet next time a team or album is opened.
+    const read=async file=>{
+      try{
+        const r=await fetch('assets/snd/'+file+'.json');
+        if(!r.ok)throw Error(file+' unavailable');
+        return await r.json();
+      }catch(e){console.warn('Court voice',e.message);}
+    };
+    this.index=Promise.all([this.original||read('index8'),this.roster||read('roster1')])
+      .then(([index,roster])=>{
+        this.original=index;
+        this.roster=roster;
+        const cast=index?indexOriginals(index):new Map();
+        if(roster){
+          this.files={...roster.banks,...bankFiles};
+          for(const [key,rows] of playerBanks(roster))if(!cast.has(key))cast.set(key,rows);
+        }
+        this.castList=cast.size?cast:undefined;
+        if(!index||!roster)this.index=null;
+        return this.castList;
+      });
     return this.index;
   }
   // The original arena announcements and player shouts share two banks.
@@ -88,8 +125,9 @@ export class CourtVoice {
   async cast(players){
     this.stopPreview();
     this.cancelMatch(true);
+    this.responses.clear();
     if(!players.length)return;
-    return Promise.all(players.map(p=>this.load(p.key)));
+    return Promise.all([...new Set(players.filter(p=>!p.ghost).map(p=>p.key))].map(k=>this.load(k)));
   }
   async load(key){
     const rows=(await this.catalog())?.get(voiceOf(key));
@@ -97,13 +135,17 @@ export class CourtVoice {
     const required=new Set(Object.values(rows).flat().map(r=>r.bank));
     await Promise.all([...required].map(bank=>this.loadBank(bank)));
   }
+  has(key,group){
+    return !!this.castList?.get(voiceOf(key))?.[group]?.length;
+  }
   loadBank(bank){
+    if(!this.files[bank])return;
     const existing=this.banks.get(bank);
     if(existing)return existing.pending;
     const slot={};
     this.banks.set(bank,slot);
     slot.pending=(async()=>{
-      const audio=await fetch('assets/snd/'+bankFiles[bank]+'.mp3');
+      const audio=await fetch('assets/snd/'+this.files[bank]+'.mp3');
       if(!audio.ok)throw Error('Missing original player bank '+bank);
       let ctx=this.s.ctx;
       try{
@@ -143,14 +185,41 @@ export class CourtVoice {
     return this.call('tactics',p,{read:'cap'+v+'_',at:.05});
   }
   call(kind,p,o={}){
-    const s=this.s,key=p?.key,group=route[kind]||kind;
-    if(!s.ok()||s.on===false||(o.p!=null && Math.random()>=o.p))return 0;
+    const s=this.s,key=p?.key;
+    let group=route[kind]||kind;
+    if(!key||p?.ghost||!s.ok()||s.on===false||(o.p!=null && Math.random()>=o.p))return 0;
     const rows=this.castList?.get(voiceOf(key));
-    if(!rows){if(!this.castList)this.load(key);return 0;}
+    if(!rows){if(!this.castList || !this.index)this.load(key);return 0;}
+    const incident=!o.album && group==='bitter' && o.reason;
     let list=rows[group];
+    if(!o.album){
+      if(incident) {
+        if(o.reason==='gap'||o.reason==='support')return 0;
+        const last=this.responses.get(key);
+        list=list?.filter(t=>!t.reasons || t.reasons.includes(o.reason));
+        if(list?.length===1 && last===list[0].name){
+          if(!rows.ok?.length)return 0;
+          list=null;
+        }
+        if(!list?.length && rows.ok?.length===1 && last===rows.ok[0].name)return 0;
+      }
+      if(!list?.length){
+        const fallback={bitter:'ok',win:'good',serve:'ready'}[group];
+        if(fallback){group=fallback;list=rows[group];}
+      }
+    }
     if(!list?.length)return 0;
     if(o.read)list=list.filter(r=>r.name.startsWith(o.read));
-    const ctx=s.ctx,at=Math.max(0,o.at||0),start=ctx.currentTime+at;
+    const ctx=s.ctx;
+    let at=Math.max(0,o.at||0),start=ctx.currentTime+at;
+    if(!o.album && o.settle && list.length){
+      const prev=this.previous;
+      const free=Math.max(this.tail,prev?.key===key ? prev.end+.65 : 0,start);
+      const len=Math.max(...list.map(t=>t.len));
+      start=s.mix?.next(free,len)??free;
+      at=start-ctx.currentTime;
+      if(at>o.settle)return 0;
+    }
     if(!o.album){
       // Only shout while the information is useful. Never queue a late
       // answer or let the receiver narrate her own pass immediately after.
@@ -167,8 +236,11 @@ export class CourtVoice {
       }
     }
     if(!list.length)return 0;
-    const id=(o.album?'preview/':'')+key+'/'+group+'/'+(o.read||'');
-    const take=list[this.bags.next(id,list.length)],slot=this.banks.get(take.bank);
+    const id=(o.album?'preview/':'')+key+'/'+group+'/'+(o.read||'')+(group==='bitter' && o.reason?'/'+list.map(r=>r.name).join(','):'');
+    let take=list[this.bags.next(id,list.length)];
+    if(incident && list.length>1 && take.name===this.responses.get(key))
+      take=list[this.bags.next(id,list.length)];
+    const slot=this.banks.get(take.bank);
     if(!slot?.buf){this.loadBank(take.bank);return 0;}
     if(!o.album && this.previous?.name===take.name && start<this.previous.end+4)return 0;
     const {offset,len,track,name}=take;
@@ -189,6 +261,7 @@ export class CourtVoice {
       this.preview=src;
       src.onended=()=>{if(this.preview===src)this.preview=null;};
     }else{
+      if(incident)this.responses.set(key,name);
       s.mix?.add('player',src,start,len);
       this.live.add(src);
       src.onended=()=>this.live.delete(src);

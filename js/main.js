@@ -199,7 +199,15 @@ class Game {
     if(this.ch.get(e.p)?.court && ['recv','set','attack','serve','block','joust','netPush'].includes(e.type))
       this.inkMeet={...e,time:this.m.t};
     const m = this.m, fx = this.fx, d = this.dir, us = p => p && p.team === 0, demo = this.demo, A = this.arena; const cinema = (n, o = {}, c) => { if (!demo) d.shot(n, { force: true, ...o }, c || d.name === 'stuff'); };
-    if (e.type === 'point' && !demo && !e.over && !this.st) snd.announcePoint(e, this.away); if (e.type === 'goal') { this.goalUI(); snd.stamp?.(4); } if (e.type === 'nogoal') this.later(1.5, () => { if (G_ === this && !this.ended) this.say(e.say, 2.4); });
+    if(e.type==='point' && !demo){
+      const {p,reason}=e.loss||{};
+      // Reserve the very short response with the whistle. PA and bench
+      // use the same audio clock, so the next line waits for the release.
+      if(p?.on && p.err_ && p.team!==e.win && reason!=='gap' && !this.dr)
+        snd.speak('bitter',p,{reason,pan:this.pan(p),at:.32,settle:1.26});
+      if(!e.over && !this.st)snd.announcePoint(e,this.away);
+    }
+    if (e.type === 'goal') { this.goalUI(); snd.stamp?.(4); } if (e.type === 'nogoal') this.later(1.5, () => { if (G_ === this && !this.ended) this.say(e.say, 2.4); });
     const active=this.an.get(e.p);
     if(active && e.type==='miss') active.missedDig=e.p.fell && m.t<e.p.down+.12 ? e.p.fell : e.p.act;
     active?.effort?.contact(e,active.left);
@@ -223,7 +231,7 @@ class Game {
       case 'newRally': this.tidy(); cinema(e.serving === 0 ? 'serveUs' : 'serveThem', { p: e.server }); if (e.point >= 0) { $('mp').textContent = (e.point ? '對手' : '我方') + (m.opt.target ? '賽末點' : ''); $('mp').classList.remove('hide'); if (!demo) this.say(e.point ? '對手賽末點，守住！' : '賽末點，拿下它！', 1.8); } else $('mp').classList.add('hide'); break; // the camera glides back and the next server walks into the picture
       case 'timeout': this.tidy(); this.hd.start(e); break;
       case 'drill': this.drill(e); break;
-      case 'serveReady': if (!demo) { snd.whistle(); this.ref.signal('serve', e.p.team); if (us(e.p)) snd.speak('serve', e.p, { p: .62, at: .21 }); else snd.speak('ready', this.mate(), { p: .55, at: .35 }); if (d.name !== 'serveUs' && d.name !== 'serveThem') cinema(us(e.p) ? 'serveUs' : 'serveThem', { p: e.p }); } break;
+      case 'serveReady': if (!demo) { snd.whistle(); this.ref.signal('serve', e.p.team); if (us(e.p) || snd.calls.has(e.p.key,'serve')) snd.speak('serve', e.p, { p: .62, at: .21 }); else snd.speak('ready', this.mate(), { p: .55, at: .35 }); if (d.name !== 'serveUs' && d.name !== 'serveThem') cinema(us(e.p) ? 'serveUs' : 'serveThem', { p: e.p }); } break;
       case 'call': if (!demo) this.later(.9, () => { if (this.gone || m.state !== 'preServe' && m.state !== 'serveWait') return; const team = m.teams[e.p.team], captain = team.all.find(p => p.key === team.T.cap) || e.p; this.an.get(captain)?.mi.set?.('grit', 1.4, 3); snd.captain(e.v, captain); this.tut('foe', '對手看出來了！', '一直打同一招，對手就會記住，還會互相提醒。<br>聽到她們喊什麼，<b>下一球就換別招</b>，她們就會撲空。'); }); break;
       // the hitter over there does not look for a gap: she has picked one of us
       case 'lock': if (!demo) { const c = this.ch.get(e.p), q = this.ch.get(e.at); d.only = ''; this.fling('square', { q: e.at, p: e.p }); d.only = 'square'; this.aimed = { p: e.p, q: e.at }; c.u.uGlow.value = .75; c.u.uGlowCol.value.set(TEAMS[this.away].col.acc); fx.mark(q, 'bang', Math.min(1.2, e.T + .3), { s: .30 }); this.an.get(e.at).mi.set?.('grit', 1.2, 3); snd.charge(); this.later(.10, () => snd.heart(.9)); fx.nightWant = .38; this.tut('sq'); } break;
@@ -417,9 +425,17 @@ class Game {
   mate(not) { const L = this.m.teams[0].all.filter(p => p.on && p !== not); return L[Math.random() * L.length | 0]; }
   // joy, relief, regret, comfort: who says what once the ball is down
   cheerUp(e, us, by) {
-    const m = this.m, F = this.film, at = (s, f) => F.when(s, f), foe = m.teams[1].all.filter(p => p.on), f = foe[Math.random() * foe.length | 0]; if (e.over) { at(.55, () => snd.speak(us ? 'win' : 'lose', this.mate(), { any: 1, must: 1 })); if (us) at(3.3, () => snd.speak('party', by || this.mate(), { must: 1 })); else at(1.9, () => snd.speak('ok', this.mate(), { any: 1, must: 1 })); return; }
-    if (us) { at(.34, () => snd.speak('good', this.mate(by), { must: 1 })); at(.85, () => snd.speak('bad', f, { p: .5 })); at(3.0, () => snd.speak('good', this.mate(by), { p: .7 })); at(5.3, () => snd.speak(Math.random() < .55 ? 'more' : 'good', this.mate(by), { p: .8, any: 1 })); }
-    else { const err = m.players.find(p => p.team === 0 && p.err_) || this.mate(); at(.30, () => snd.speak('good', foe.find(p => p !== by) || f, { must: 1 })); at(.75, () => snd.speak('bitter', err, { must: 1 })); at(by ? 3.4 : 2.1, () => snd.speak('ok', this.mate(err), { must: 1, any: 1 })); }
+    const m=this.m, at=(delay,fn)=>this.film.when(delay,fn);
+    const err=e.loss?.p, reason=e.loss?.reason;
+    const mistake=err?.on && err.team!==e.win && err.err_ && reason!=='gap';
+    const side=team=>m.players.filter(p=>p.on && !p.ghost && p.team===team);
+    const reply=(team,except,group)=>{
+      const list=side(team).filter(p=>p!==except && snd.calls.has(p.key,group));
+      if(list.length)snd.speak(group,list[Math.floor(Math.random()*list.length)]);
+    };
+    // Film.line already voices the scorer. Teammates do not claim a miss.
+    if(!by || e.over)at(mistake?2.24:.65,()=>reply(e.win,by,e.over?'win':'good'));
+    if(!e.over && mistake)at(3.12,()=>reply(1-e.win,err,'ok'));
   }
   pointFilm(e) {
     // The coach tracks blocks in play. The result only credits a rally won at the net.
