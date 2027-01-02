@@ -4,6 +4,7 @@ import {fresh,dress} from '../js/career.js';
 import {PLAYERS,TEAMS} from '../js/config.js';
 import {lookOf,kitOf} from '../js/looks.js';
 import {loadMotion} from '../js/motion.js';
+import '../js/streetfolk.js';
 import {Replay} from '../js/replay.js';
 import {FPS,LAST,landingFrames,panelProbe,settle} from './landing-sample.js';
 
@@ -12,23 +13,53 @@ const canvas=$('view'),player=$('player'),wait=$('loading');
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(25,1,.03,20);
 const target=new T.Vector3(),framing=new T.Vector3(0,.049,.066),clock=$('timeline'),dpr=Math.min(devicePixelRatio||1,2);
 const rates=[1,.5,.25],zero=new T.Vector3(),out={};
-const mark=t=>t<14?'站姿':t<36?'預備':t<46?'起跳':t<70?'騰空':t<72?'觸地':
-  t<=tape.events.dip?'下沉':t<=tape.events.rebound?'回彈':'回穩';
+const actions={
+  hop:{at:77,axis:'上下位移',labels:['站姿','起跳','騰空','觸地','下沉','回彈','回穩']},
+  run:{at:31,axis:'上下位移',labels:['站姿','起步','擺臂','換腳','擺臂','換腳','續跑'],times:[0,13,31,40,49,58,85]},
+  pass:{at:48,axis:'前片寬差',labels:['站姿','移臂','屈膝','合臂','接球','送球','收勢'],times:[0,16,34,48,62,78,110]},
+  dive:{at:66,axis:'前後位移',labels:['站姿','蹬地','救球','落地','滑行','撐起','收勢'],times:[0,28,41,55,78,115,154]}
+};
+const action=$('action');
+// In a dive the court itself supplies the load. Keep a short strip of
+// floor visible in the near view so the contact and lift-off read clearly.
+const ground=new T.Mesh(new T.PlaneGeometry(36,36),new T.ShaderMaterial({
+  vertexShader:`varying vec3 point;
+    void main(){point=(modelMatrix*vec4(position,1.)).xyz;
+      gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);}`,
+  fragmentShader:`varying vec3 point;
+    void main(){
+      float r=length(point.xz);
+      float line=1.-smoothstep(.022,.022+fwidth(point.x),abs(abs(point.x)-1.3));
+      vec3 col=mix(vec3(.37,.75,.78),vec3(.83,.94,.94),smoothstep(0.,4.,r));
+      gl_FragColor=vec4(mix(col,vec3(.97),.88*line),1.-smoothstep(2.3,6.,r));
+    }`,
+  transparent:true,depthWrite:false
+}));
+ground.rotation.x=-Math.PI/2;ground.renderOrder=-1;ground.visible=false;scene.add(ground);
+const mark=t=>{
+  if(action.value==='hop')return t<14?'站姿':t<36?'預備':t<46?'起跳':t<70?'騰空':t<72?'觸地':
+    t<=tape.events.dip?'下沉':t<=tape.events.rebound?'回彈':'回穩';
+  const {times,labels}=actions[action.value];
+  let k=0;
+  while(k+1<times.length && t>=times[k+1])k++;
+  return labels[k];
+};
 const clamp=T.MathUtils.clamp, tick=()=>new Promise(r=>requestAnimationFrame(r));
 const press=(el,value)=>el.setAttribute('aria-pressed',String(value));
 // Direct links to a pose use the same frame as the timeline and replay.
 const params=new URLSearchParams(location.search),initial=params.get('frame');
-let frame=/^\d{1,3}$/.test(initial)&&+initial<=LAST?+initial:77;
+if(Object.hasOwn(actions,params.get('move')))action.value=params.get('move');
+let frame=/^\d{1,3}$/.test(initial)&&+initial<=LAST?+initial:actions[action.value].at;
 let renderer,key='me',size=100,tension=100,yaw=Math.PI/2,wide=false;
 let generation=0,playing=false,firstPlay=true,rate=0,start=0,origin=0,raf,rig,probe,tape,drag;
-let loadedKey,loadedSize;
+let loadedKey,loadedSize,loadedAction;
 const cache=new Map();
 const clubs=new Map([['me','gale']]);
 dress({...fresh(),name:'林晨',no:11});
 for(const [id,team] of Object.entries(TEAMS)){
   const group=document.createElement('optgroup');
   group.label=team.name;
-  for(const k of [...team.six,team.libero,...(team.bench||[])]){
+  for(const k of new Set([...team.six,team.libero,...(team.bench||[])])){
     clubs.set(k,id);
     const p=PLAYERS[k];
     group.append(new Option(team.short+' '+p.no+' '+p.name,k));
@@ -38,7 +69,7 @@ for(const [id,team] of Object.entries(TEAMS)){
 if(clubs.has(params.get('player')))player.value=params.get('player');
 
 // Keep the match interpolation. Only the live camera and ball are absent.
-class Jump extends Replay {
+class ActionTape extends Replay {
   orbitView(){}
   constructor(c){
     super(new Map([[key,c]]),LAST/FPS+1);
@@ -74,13 +105,16 @@ async function capture(support,id){
   if(cache.has(support))return cache.get(support);
   rig.refit(lookOf(key,{size,tension:support}));
   rig.fitY=null;
-  const actor=settle(rig,key),base=probe.point().y;
-  const clip=new Jump(rig);
+  const move=action.value;
+  const actor=settle(rig,key,move);
+  const sample=move==='pass'?probe.width:move==='dive'?()=>probe.point().z:()=>probe.point().y;
+  const base=sample();
+  const clip=new ActionTape(rig);
   clip.capture(0,0);
   let start=performance.now();
   for(let i=1;i<=LAST;i++){
     actor.step(1/FPS);
-    clip.capture(i,probe.point().y-base);
+    clip.capture(i,sample()-base);
     if(i%6===0&&performance.now()-start>17){
       await tick();
       if(generation!==id)return;
@@ -92,14 +126,22 @@ async function capture(support,id){
   return clip;
 }
 // One scale for all settings, including the largest loose cut.
-const chartY=mm=>18.5-mm*.274;
+let chartY;
 function graph(){
   const samples=tape.samples,ref=cache.get(0).samples;
-  const y=chartY;
+  const {axis,labels,times}=actions[action.value];
+  $('axis').textContent=axis;
+  const ticks=times||[0,39,54,70,tape.events.dip,tape.events.rebound,144];
+  document.querySelectorAll('[data-frame]').forEach((b,j)=>{
+    b.dataset.frame=ticks[j];b.textContent=labels[j];
+  });
+  $('note').textContent=action.value==='pass'?'曲線向下表示兩側靠近。':action.value==='dive'?'曲線向下表示前片往軀幹靠近。':'曲線向下表示前片下沉。';
+  // Fit both traces using a common zero and a margin for the markers.
+  const low=Math.min(-10,...samples,...ref), high=Math.max(10,...samples,...ref);
+  const y=chartY=mm=>5+44*(high-mm)/(high-low);
   const path=arr=>arr.map((v,i)=>(i?'L':'M')+(i*320/LAST).toFixed(2)+' '+y(v).toFixed(2)).join('');
   for(const [point,id] of [['low','dip'],['high','rebound']]){
-    const i=tape.events[id];
-    $(id).dataset.frame=i;
+    const i=times?samples.indexOf((id==='dip'?Math.min:Math.max)(...samples)):tape.events[id];
     $(point).setAttribute('cx',i*320/LAST);
     $(point).setAttribute('cy',y(samples[i]));
   }
@@ -124,10 +166,12 @@ function paint(){
   const rail=wide?Math.min(.25,56/h):0;
   const field=height/(1-rail);
   const r=field/(2*Math.tan(cam.fov*Math.PI/360));
-  rig.shadow.visible=wide;
-  if(wide)target.set(0,1.28*s-field*rail/2,0);
+  ground.visible=action.value==='dive';
+  rig.shadow.visible=wide||ground.visible;
+  if(wide && action.value==='dive')target.set(chest.x,.93*s-field*rail/2,chest.z-.14*s);
+  else if(wide)target.set(0,1.28*s-field*rail/2,0);
   else target.copy(chest).addScaledVector(framing,s);
-  cam.position.set(r*Math.sin(yaw),wide?.08*r:0,r*Math.cos(yaw)).add(target);
+  cam.position.set(r*Math.sin(yaw),ground.visible?.145*r:wide?.08*r:0,r*Math.cos(yaw)).add(target);
   cam.aspect=w/h;cam.lookAt(target);cam.updateProjectionMatrix();
   renderer.render(scene,cam);
 }
@@ -153,8 +197,8 @@ async function load(){
   stop();
   const changed=loadedKey!==player.value;
   key=player.value;
-  if(changed||!rig||size!==loadedSize)cache.clear();
-  if(!cache.has(tension))loading(true,changed||!rig?'載入球員中…':'比對同一段跳躍…');
+  if(changed||!rig||size!==loadedSize||loadedAction!==action.value)cache.clear();
+  if(!cache.has(tension))loading(true,changed||!rig?'載入球員中…':'比對同一段動作…');
   try{
     if(changed||!rig){
       const style=lookOf(key,{}).style,team=clubs.get(key);
@@ -166,7 +210,7 @@ async function load(){
       rig=new Character(model,lookOf(key,{}),kitOf(team,PLAYERS[key],TEAMS[team].libero===key),{height:PLAYERS[key].h});
       scene.add(rig.group);probe=panelProbe(rig);loadedKey=key;
     }
-    loadedSize=size;
+    loadedSize=size;loadedAction=action.value;
     tape=null;
     for(const value of [0,tension]){
       await capture(value,id);
@@ -238,6 +282,10 @@ canvas.onpointermove=e=>{
 };
 canvas.onlostpointercapture=()=>drag=null;
 player.onchange=load;
+action.onchange=()=>{
+  frame=actions[action.value].at;
+  firstPlay=true;load();
+};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail(new Error('WebGL context lost'))});
 try{

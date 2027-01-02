@@ -21,20 +21,28 @@ export function panelProbe(c){
     P.getX(i)>.035 && P.getX(i)<.125 && P.getY(i)>1.12 && P.getY(i)<1.38);
   const pre=new Vector3(),post=new Vector3();
   const read=i=>clothPoint(c,i,post,A,pre);
-  let best=Infinity,ref;
-  for(const i of panel){
-    const err=(P.getY(i)-1.25)**2+(P.getX(i)-.07)**2;
-    if(err<best){best=err;ref=i}
+  function nearest(x,y){
+    let best=Infinity,ref;
+    for(let i=0;i<P.count;i++){
+      if(A.aX.getX(i)!==28 || P.getZ(i)<=.060)continue;
+      const err=(P.getY(i)-y)**2+(P.getX(i)-x)**2;
+      if(err<best){best=err;ref=i}
+    }
+    if(ref===undefined)throw new Error('Missing jersey panel');
+    return ref;
   }
-  if(ref===undefined)throw new Error('Missing jersey panel');
+  const ref=nearest(.07,1.25);
+  const left=nearest(.105,1.225),right=nearest(-.105,1.225);
   return {
     point:()=>read(ref),
+    // Two fixed material points. A whole-panel translation cancels out.
+    width:()=>read(left).x-read(right).x,
     front:()=>panel.reduce((z,i)=>Math.max(z,read(i).z),-Infinity)
   };
 }
-export function settle(c,key){
+export function settle(c,key,move='hop'){
   const actor=new StudioPose(c,key);
   for(let i=0;i<91;i++)actor.step(1/FPS);
-  actor.play('hop');
+  actor.play(move);
   return actor;
 }

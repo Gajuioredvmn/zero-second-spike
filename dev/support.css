@@ -67,3 +67,7 @@ fieldset{border:0;min-width:0;padding:13px 16px 0}
 footer{font-size:12px;color:var(--dim);line-height:1.55;padding:10px 17px 14px;font-weight:500}
 @media(max-width:355px){header{padding-inline:10px;gap:7px}h1{font-size:16px}h1 svg{width:21px}select{font-size:13px;padding-inline:5px}fieldset{padding-inline:11px}.readout{font-size:12px}.readout span{gap:3px}.readout strong{font-size:16px}.readout b{font-size:14px}.transport{gap:4px}}
 @media(max-height:685px){#stage{height:max(212px,calc(100dvh - 358px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}fieldset{padding-top:8px}header{min-height:49px;padding-block:calc(env(safe-area-inset-top) + 5px) 5px}.row button,.marks button{min-height:35px}.readout{margin-top:6px;padding-top:3px}#plot{height:49px}.transport button{min-height:40px}#angles{bottom:5px}#angles button{min-height:32px}}
+#action{background:transparent;font-size:17px;font-weight:800;padding:0 2px;letter-spacing:.02em}
+#action option{color:var(--navy);background:white}
+h1{gap:3px}
+@media(max-width:355px){#action{font-size:15px}h1 svg{display:none}}

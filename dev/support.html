@@ -5,16 +5,16 @@
 <base href="../">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#122c4a">
-<title>跳躍對照 ｜ 零秒扣殺</title>
+<title>動作對照 ｜ 零秒扣殺</title>
 <link rel="icon" href="data:,">
 <link rel="preload" href="assets/vb.woff2?clubs=8" as="font" crossorigin>
 <link rel="preload" href="assets/vn.woff2" as="font" crossorigin>
-<link rel="stylesheet" href="dev/support.css">
+<link rel="stylesheet" href="dev/support.css?four=1">
 </head>
 <body>
 <main>
   <header>
-    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M16 2q-6 5 0 14 7 2 13-5M16 16Q11 24 2 20M8 5Q6 12 10 21M7 26Q16 24 21 16M22 4Q20 9 24 15"/></svg>跳躍對照</h1>
+    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M16 2q-6 5 0 14 7 2 13-5M16 16Q11 24 2 20M8 5Q6 12 10 21M7 26Q16 24 21 16M22 4Q20 9 24 15"/></svg><select id="action" aria-label="選動作"><option value="hop">跳躍對照</option><option value="run">跑步對照</option><option value="pass">低接對照</option><option value="dive">魚躍對照</option></select></h1>
     <select aria-label="選球員" id="player"><option value="me">自創球員 11</option></select>
     <a href="./">回球場</a>
   </header>
@@ -35,8 +35,8 @@
       <span>尺寸</span><button data-value="-100">−100</button><button data-value="0">原始</button><button data-value="100" aria-pressed="true">＋100</button><button data-value="200">＋200</button>
     </div>
     <div class="readout">
-      <span>前片位移 <strong id="offset">—</strong></span>
-      <span>全程高低差 <b id="span">—</b></span>
+      <span><span id="axis">上下位移</span> <strong id="offset">—</strong></span>
+      <span>全程差值 <b id="span">—</b></span>
     </div>
     <div id="plot">
       <svg viewBox="0 0 320 54" preserveAspectRatio="none" aria-hidden="true">
@@ -57,8 +57,8 @@
       <button id="rate" aria-label="切換播放速度">1×</button>
     </div>
   </fieldset>
-  <footer>左右滑動可轉視角。點「下沉」「回彈」跳到該球員的最低點與回彈頂點。實線為球衣前片相對站姿的位移，已扣除軀幹移動。虛線為預設支撐。60 Hz 模擬，不會改動存檔。</footer>
+  <footer>左右滑動可轉視角，拖動曲線可逐格查看。實線是球衣前片相對站姿的變化，虛線為預設支撐。<span id="note"></span>數值來自 60 Hz 遊戲模型，已扣除軀幹移動。此頁不會改動存檔。</footer>
 </main>
-<script type="module" src="dev/support.js"></script>
+<script type="module" src="dev/support.js?four=1"></script>
 </body>
 </html>
